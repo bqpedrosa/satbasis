@@ -4,10 +4,14 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "check": "turbo run check",
-    "typecheck": "turbo run typecheck"
+    "lint": "biome check .",
+    "typecheck": "turbo run typecheck",
+    "test:unit": "turbo run test:unit",
+    "test:integration": "turbo run test:integration",
+    "test:integration:setup": "turbo run test:integration:setup"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.13",
     "turbo": "^2.10.13"
   },
   "packageManager": "pnpm@12.4.2"

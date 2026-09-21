@@ -10,8 +10,16 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
-    "check": {
-      "dependsOn": ["^check"]
+    "test:unit": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "vitest.config.*", "vitest.setup.*"]
+    },
+    "test:integration": {
+      "dependsOn": ["build"],
+      "cache": false
+    },
+    "test:integration:setup": {
+      "cache": false
     },
     "dev": {
       "cache": false,

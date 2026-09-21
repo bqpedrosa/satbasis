@@ -513,7 +513,7 @@ export async function OrdersHeader() {
 
 ### 8.1 Unit Testing (Vitest)
 
-- **Scope:** Business logic, Zod schemas, Hono route handlers, and utility functions.
+- **Scope:** Business logic, Zod schemas, Hono route handlers, utility functions and shared UI components.
 - **Placement:** Put test files next to their implementation files using the `.test.ts` or `.spec.ts` suffix.
 - **Execution:** Run via `pnpm test:unit` configured to execute Vitest across workspaces.
 
