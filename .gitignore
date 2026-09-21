@@ -8,6 +8,14 @@ node_modules
 # testing
 coverage
 
+# turborepo
+.turbo/
+
+# playwright
+playwright-report/
+test-results/
+blob-report/
+
 # next.js
 .next/
 out/

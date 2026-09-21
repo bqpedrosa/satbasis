@@ -18,6 +18,7 @@ This guide provides the core programming conventions, architectural boundaries, 
   - [4.5 Enums vs String Unions and Objects with as const](#45-enums-vs-string-unions-and-objects-with-as-const)
   - [4.6 Named Exports vs Default Exports](#46-named-exports-vs-default-exports)
   - [4.7 Standard API Response Envelope](#47-standard-api-response-envelope)
+  - [4.8 Barrel Files](#48-barrel-files)
 - [5. Workspace Architecture & Boundaries](#5-workspace-architecture--boundaries)
   - [5.1 Workspace Layout](#51-workspace-layout)
   - [5.2 Workspace Imports](#52-workspace-imports)
@@ -209,7 +210,7 @@ type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
 ### 4.6 Named Exports vs Default Exports
 
 - Always use named exports for components, functions, hooks, and schemas.
-- Default exports are permitted only for Next.js routing entry points (`page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`).
+- Default exports are permitted only when strictly necessary.
 
 ### 4.7 Standard API Response Envelope
 
@@ -233,6 +234,14 @@ type ApiResponseError = {
 type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 
 ```
+
+### 4.8 Barrel Files
+
+- Every non-route module exposes its public surface through an `index.ts` barrel, including modules with a single export.
+- Consumers import from the barrel (`@/components/ui`, `@zk-sats/core`), never from the internal file path (`@/components/ui/button`). This keeps import paths stable when files are renamed, moved, or split.
+- Package entry points (`packages/*/src/index.ts`, `@zk-sats/api`) follow the same rule.
+- Keep the barrel authoritative: every public member is reachable through it, and it introduces no circular imports.
+- Do not re-export a `"use client"` module through a barrel that server components import; import those client modules directly to avoid pulling client code across the Server/Client boundary.
 
 ---
 
@@ -263,7 +272,7 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 ### 5.3 Component Placement Rules
 
 - **`apps/web/src/components/ui`**: Base presentational primitives generated and managed via **shadcn/ui** using **Base UI**.
-- **`apps/web/src/components`**: Shared application layouts and navigation shells.
+- **`apps/web/src/components`**: Shared application layouts, navigation shells, and app-wide providers (for example the theme provider).
 - **`apps/web/src/app/**/_components`**: Feature-specific components strictly bound to a single domain entity.
 
 ### 5.4 Secret Isolation
@@ -389,19 +398,14 @@ pnpm dlx shadcn@latest add <component-name>
 
 ```
 
-- **Primitive Engine:** Driven by **Base UI** primitives (`@base-ui-components/react`) with native CSS animations and clean React 19 support.
+- **Primitive Engine:** Driven by **Base UI** primitives with native CSS animations and clean React 19 support.
 - **Design Preset:** Standardized on the **Nova** preset, utilizing **Lucide** icons and **Geist** typography.
 - **Location:** All UI primitives live in `apps/web/src/components/ui`.
 - **Zero Runtime Overhead:** Do not introduce runtime CSS-in-JS solutions (such as Emotion or styled-components).
-- **Class Merging:** Merge conditional classes strictly using the `cn()` utility function:
+- **Class Merging:** Merge conditional classes strictly using the `cn()` utility function exported from the `@/lib/utils` alias. The alias re-exports the `cn` package, the drop-in replacement for `clsx` + `tailwind-merge`:
 
 ```typescript
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+export { cn } from "cn";
 
 ```
 
