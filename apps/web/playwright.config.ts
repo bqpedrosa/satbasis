@@ -21,9 +21,13 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm start --port ${PORT}`,
+    command: `pnpm build && pnpm start --port ${PORT}`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
+    env: {
+      NEXT_PUBLIC_API_MOCKING: "enabled",
+      NEXT_PUBLIC_API_URL: BASE_URL,
+    },
   },
 });

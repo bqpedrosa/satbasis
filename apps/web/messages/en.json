@@ -1,0 +1,12 @@
+{
+  "Metadata": {
+    "title": "zk-sats",
+    "description": "Bitcoin-native trading and explorer dashboard"
+  },
+  "Mock": {
+    "title": "API Mock Playground",
+    "description": "This page renders server-translated copy from next-intl and reads the health endpoint served by MSW.",
+    "loading": "Loading health status…",
+    "loadError": "Failed to load health status."
+  }
+}

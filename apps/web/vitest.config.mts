@@ -18,6 +18,7 @@ export default defineConfig({
           name: "unit-node",
           environment: "node",
           include: ["src/**/*.test.ts"],
+          setupFiles: ["./src/mocks/setup.ts"],
         },
       },
       {
@@ -26,7 +27,7 @@ export default defineConfig({
           name: "unit-dom",
           environment: "jsdom",
           include: ["src/**/*.test.tsx"],
-          setupFiles: ["./vitest.setup.ts"],
+          setupFiles: ["./vitest.setup.ts", "./src/mocks/setup.ts"],
         },
       },
     ],

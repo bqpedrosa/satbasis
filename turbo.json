@@ -15,7 +15,6 @@
       "inputs": ["$TURBO_DEFAULT$", "vitest.config.*", "vitest.setup.*"]
     },
     "test:integration": {
-      "dependsOn": ["build"],
       "cache": false
     },
     "test:integration:setup": {
