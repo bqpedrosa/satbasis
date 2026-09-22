@@ -5,5 +5,27 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts"],
     passWithNoTests: false,
+    coverage: {
+      provider: "v8",
+      enabled: true,
+      reporter: ["text"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.ts"],
+      exclude: [
+        "**/node_modules/**",
+        "**/dist/**",
+        "src/**/*.test.ts",
+        "src/index.ts",
+        "src/server.ts",
+        "src/lib/types.ts",
+        "src/**/index.ts",
+      ],
+      thresholds: {
+        statements: 80,
+        branches: 80,
+        functions: 80,
+        lines: 80,
+      },
+    },
   },
 });

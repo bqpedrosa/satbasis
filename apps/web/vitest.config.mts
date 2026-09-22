@@ -11,6 +11,31 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: false,
+    coverage: {
+      provider: "v8",
+      enabled: true,
+      reporter: ["text"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.ts", "src/**/*.tsx"],
+      exclude: [
+        "**/node_modules/**",
+        "**/.next/**",
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/**/*.d.ts",
+        "src/**/index.ts",
+        "src/mocks/**",
+        "src/app/**",
+        "src/i18n/**",
+        "src/components/*.tsx",
+      ],
+      thresholds: {
+        statements: 80,
+        branches: 80,
+        functions: 80,
+        lines: 80,
+      },
+    },
     projects: [
       {
         extends: true,

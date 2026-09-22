@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.turbo/
+dist/
+build/
+coverage/
+out/
+test-results/
+playwright-report/
+blob-report/
+apps/web/public/
+pnpm-lock.yaml
+*.min.js
+*.min.css
+next-env.d.ts

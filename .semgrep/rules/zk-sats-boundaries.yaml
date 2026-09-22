@@ -1,0 +1,91 @@
+rules:
+  - id: zk-sats.no-raw-process-env
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Raw `process.env` access outside a validated env module. CONTRIBUTING §5.5
+      requires each application to parse and validate the environment at startup
+      with a Zod schema; route this through the app's `lib/env.ts`.
+    patterns:
+      - pattern: process.env
+    paths:
+      exclude:
+        - "**/lib/env.ts"
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+        - "**/*.config.ts"
+        - "**/*.config.mts"
+        - "**/*.config.js"
+    metadata:
+      category: security
+      cwe: "CWE-526: Exposure of Sensitive Information Through Environmental Variables"
+      confidence: HIGH
+      references:
+        - CONTRIBUTING.md §5.5
+
+  - id: zk-sats.no-backend-secret-in-web
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      `$VAR` looks like a backend credential declared or read within apps/web.
+      CONTRIBUTING §5.4 forbids exchange API keys, passphrases and backend
+      credentials from existing or being imported in apps/web; all authenticated
+      exchange calls belong in apps/api.
+    patterns:
+      - pattern-either:
+          - pattern: process.env.$VAR
+          - pattern: $SCHEMA.$VAR
+          - pattern: "z.object({..., $VAR: $VALUE, ...})"
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: (?i)^(.*(api[_-]?key|api[_-]?secret|secret|passphrase|private[_-]?key|credential|access[_-]?token|database[_-]?url|db[_-].*)).*$
+    paths:
+      include:
+        - "apps/web/**"
+    metadata:
+      category: security
+      cwe: "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: HIGH
+      references:
+        - CONTRIBUTING.md §5.4
+
+  - id: zk-sats.type-only-api-import-in-web
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      apps/web imports a runtime value from `@zk-sats/api`. CONTRIBUTING §5.2
+      restricts cross-app imports to type definitions only, because a value
+      import pulls backend code across the app boundary. Use `import type`.
+    patterns:
+      - pattern-either:
+          - pattern: "import { $...SPECIFIERS } from \"@zk-sats/api\""
+          - pattern: "import { $SPECIFIER } from \"@zk-sats/api\""
+          - pattern: "import $DEFAULT from \"@zk-sats/api\""
+          - pattern: "import * as $NS from \"@zk-sats/api\""
+      - pattern-not: "import type { $...SPECIFIERS } from \"@zk-sats/api\""
+      - pattern-not: "import type { $SPECIFIER } from \"@zk-sats/api\""
+      - pattern-not: "import type $DEFAULT from \"@zk-sats/api\""
+      - pattern-not: "import type * as $NS from \"@zk-sats/api\""
+    paths:
+      include:
+        - "apps/web/**"
+    metadata:
+      category: security
+      confidence: HIGH
+      references:
+        - CONTRIBUTING.md §5.2
+
+  - id: zk-sats.no-cross-app-relative-import
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Relative path traversal outside an app boundary. CONTRIBUTING §5.2
+      forbids `../../apps/*` style imports; use the workspace package name.
+    patterns:
+      - pattern-regex: from\s+["'](\.\./)+apps/
+    metadata:
+      category: security
+      confidence: HIGH
+      references:
+        - CONTRIBUTING.md §5.2
