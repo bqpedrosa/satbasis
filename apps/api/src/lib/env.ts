@@ -6,6 +6,9 @@ export const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().default(4000),
   CORS_ORIGIN: z.url().default("http://localhost:3000"),
+  LOG_LEVEL: z
+    .enum(["fatal", "error", "warn", "info", "debug", "trace"])
+    .default("info"),
 });
 
 export type Env = z.infer<typeof envSchema>;

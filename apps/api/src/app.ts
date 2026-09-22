@@ -1,10 +1,18 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { healthRoutes } from "./features";
-import { apiResponseError, env } from "./lib";
+import {
+  type AppVariables,
+  apiResponseError,
+  env,
+  httpLoggerMiddleware,
+  requestIdMiddleware,
+} from "./lib";
 
-export const app = new Hono()
+export const app = new Hono<{ Variables: AppVariables }>()
   .basePath("/api/v1")
+  .use(requestIdMiddleware)
+  .use(httpLoggerMiddleware)
   .use(cors({ origin: env.CORS_ORIGIN }))
   .route("/", healthRoutes)
   .notFound((c) =>
@@ -14,7 +22,7 @@ export const app = new Hono()
     ),
   )
   .onError((err, c) => {
-    console.error("[api] unhandled error", err);
+    c.get("logger").error({ err }, "unhandled error");
     return c.json(
       apiResponseError("INTERNAL_SERVER_ERROR", "An unexpected error occurred"),
       500,

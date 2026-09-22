@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { app } from "./app";
-import { env } from "./lib";
+import { env, logger } from "./lib";
 
 const { PORT } = env;
 
@@ -10,6 +10,6 @@ serve(
     port: PORT,
   },
   (info) => {
-    console.log(`[api] listening on http://localhost:${info.port}`);
+    logger.info({ port: info.port }, "api listening");
   },
 );
