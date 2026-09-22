@@ -3,8 +3,9 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { MockProvider } from "@/components/mock-provider";
+import { QueryProvider } from "@/components/query-provider";
 import { ThemeProvider } from "@/components/theme-provider";
-import { env } from "@/lib/env";
+import { env } from "@/lib";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -44,7 +45,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange
         >
           <NextIntlClientProvider>
-            <MockProvider enabled={apiMockingEnabled}>{children}</MockProvider>
+            <QueryProvider>
+              <MockProvider enabled={apiMockingEnabled}>
+                {children}
+              </MockProvider>
+            </QueryProvider>
           </NextIntlClientProvider>
         </ThemeProvider>
       </body>

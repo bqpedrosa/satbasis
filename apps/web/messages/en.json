@@ -5,8 +5,14 @@
   },
   "Mock": {
     "title": "API Mock Playground",
-    "description": "This page renders server-translated copy from next-intl and reads the health endpoint served by MSW.",
+    "description": "This page consumes the Hono RPC health endpoint through TanStack Query and the shared unwrapApi helper. Network mocking is handled entirely by MSW.",
+    "statusLabel": "Status",
+    "serviceLabel": "Service",
+    "versionLabel": "Version",
+    "timestampLabel": "Timestamp",
     "loading": "Loading health status…",
-    "loadError": "Failed to load health status."
+    "fetchError": "Failed to load the health status.",
+    "retry": "Retry request",
+    "unknown": "Unknown"
   }
 }

@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { HealthStatus } from "./_components/health-status";
+import { HealthCard } from "./_components/health-card";
 
 export default async function MockPage() {
   const t = await getTranslations("Mock");
@@ -8,7 +8,7 @@ export default async function MockPage() {
     <main>
       <h1 data-testid="mock-title">{t("title")}</h1>
       <p>{t("description")}</p>
-      <HealthStatus />
+      <HealthCard />
     </main>
   );
 }

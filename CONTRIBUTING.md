@@ -182,7 +182,7 @@ type CursorPaginatedResponse<T> = {
 - **Files & Directories:** `kebab-case` (e.g., `exchange-client.ts`, `order-table/`).
 - **React Components:** `PascalCase` (e.g., `OrderTable`).
 - **Functions & Variables:** `camelCase` (e.g., `signPayload`, `activeBalance`).
-- **Constants & Environment Variables:** `SCREAMING_SNAKE_CASE` (e.g., `MAX_RETRY_LIMIT`).
+- **Constants & Environment Variables:** `SCREAMING_SNAKE_CASE` (e.g., `MAX_RETRY_LIMIT`, `MOCK_HEALTH`). This covers static data and configuration values, including frozen objects and tuples. Functions, Zod schemas, clients and app/router instances stay `camelCase` even when declared with `const`.
 
 ### 4.5 Enums vs String Unions and Objects with `as const`
 
@@ -240,7 +240,10 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 - Every non-route module exposes its public surface through an `index.ts` barrel, including modules with a single export.
 - Consumers import from the barrel (`@/components/ui`, `@zk-sats/core`), never from the internal file path (`@/components/ui/button`). This keeps import paths stable when files are renamed, moved, or split.
 - Package entry points (`packages/*/src/index.ts`, `@zk-sats/api`) follow the same rule.
+- Package entry points must not acquire long-lived resources or run bootstrap work on import: no listeners, sockets, database pools or timers. That work belongs in a dedicated runtime entry such as `apps/api/src/server.ts`, invoked by the package scripts.
+- One-shot fail-fast configuration parsing (`envSchema.parse(process.env)`, §5.5) is allowed at startup, but must not sit on a package entry other apps import for types. A contract package such as `@zk-sats/api` exports types only, so `import type` is erased and importing it evaluates no runtime code.
 - Keep the barrel authoritative: every public member is reachable through it, and it introduces no circular imports.
+- Colocated unit tests are the one exception to this rule: a test imports its subject by relative path (`./use-health`) because §8.1 requires it to sit beside the implementation.
 - Do not re-export a `"use client"` module through a barrel that server components import; import those client modules directly to avoid pulling client code across the Server/Client boundary.
 
 ---
@@ -267,6 +270,7 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 ### 5.2 Workspace Imports
 
 - Cross-app imports between `apps/web` and `apps/api` are restricted to TypeScript type definitions only (`import type { AppType } from "@zk-sats/api"`).
+- A type-only import is erased at build time, so it does not by itself pull backend code into `apps/web`. Keep the `@zk-sats/api` entry types-only (§4.8) so this stays true even if a value import is introduced by mistake.
 - Relative path traversal outside of an app boundary (`../../apps/*`) is strictly forbidden.
 
 ### 5.3 Component Placement Rules
@@ -325,6 +329,8 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
 ```
 
+Query parameters arrive as strings. Do not use `z.coerce.boolean()` to parse a boolean flag: it applies JavaScript `Boolean(...)`, so `Boolean("false")` is `true`. Use `z.stringbool()` (Zod 4) or an explicit enum with a transform.
+
 ### 6.3 End-to-End Type Safety (RPC)
 
 The root Hono application must chain route definitions and export its composite application type for client consumption:
@@ -349,6 +355,56 @@ export type AppType = typeof app;
 
 - Return semantic HTTP status codes (`400` for bad inputs, `401` for unauthorized, `403` for forbidden, `404` for missing records, `429` for rate limits, `500` for internal failures).
 - All error responses must conform to the `ApiResponseError` schema.
+
+### 6.5 Feature & Endpoint Structure
+
+Organise `apps/api` by feature (domain), not by technical layer. Each feature owns its schemas and its route. There are no global `controllers/`, `services/`, `dtos/` or `repositories/` folders.
+
+```text
+apps/api/src/
+├── app.ts                    # composes middleware and mounts features; exports AppType
+├── server.ts                 # runtime bootstrap (serve)
+├── index.ts                  # public types barrel
+├── lib/                      # cross-cutting helpers (api-response, env, errors when needed)
+└── features/
+    └── health/
+        ├── health.schema.ts     # request/response Zod schemas + inferred types
+        ├── health.route.ts      # Hono route handler (validate -> respond)
+        ├── health.test.ts
+        └── index.ts             # feature barrel
+```
+
+**Schemas are the DTOs.**
+
+- Define request and response payloads as Zod schemas and derive their types with `z.infer`. The schema file is the DTO; do not hand-write an interface or type that mirrors a schema.
+- Name schemas `<name>QuerySchema`, `<name>RequestBodySchema`, `<name>ResponseSchema` and export the inferred types as `<Name>Query`, `<Name>RequestBody`, `<Name>Response`.
+- The response schema is the single source of truth for the endpoint payload. Annotate the handler payload with the inferred type so the compiler enforces it. There is no separate runtime response-validation step for now.
+
+**Routes stay thin.**
+
+A route validates input, delegates, and returns the `ApiResponse` envelope (`§4.7`). Extract a `<name>.service.ts` into the feature folder when any of these is true:
+
+- the logic is shared by two or more routes;
+- it performs side effects (exchange calls, signing, database access);
+- it is too long to read at a glance.
+
+Do not create empty service files "for later", and add a repository layer only once the app owns a database.
+
+**Centralise errors.**
+
+- Schema-validation failures belong to `@hono/zod-validator`'s error hook, which returns the `ApiResponseError` envelope with a `400` (`§6.2`). That is middleware, not a domain error, and is not "hand-rolled".
+- When a route or service first needs to signal a domain failure, add `lib/errors.ts`: an `AppError` base plus subclasses that carry `code`, `status` and optional `details`. Do not create the file before there is a domain error to throw.
+- Routes and services `throw` these errors; `app.onError` maps an `AppError` to `apiResponseError(code, message, details)` with its status, and falls back to a `500 INTERNAL_SERVER_ERROR` for anything else. Do not hand-roll status codes or error envelopes for domain failures inside individual handlers (`§6.4`).
+
+**Keep the RPC chain intact.**
+
+- Each feature exports a chained `Hono` instance (`.get(...)`, `.post(...)`) and is mounted on the root app with `.route(...)`.
+- `app.ts` keeps `export type AppType = typeof app`. Breaking the chain, or wrapping handlers in an untracked helper, erases the client's inferred types (`§6.3`).
+
+**Keep runtime schemas shared deliberately.**
+
+- Runtime schemas live in `apps/api`; `apps/web` imports only inferred types (`§5.2`).
+- When a second app needs to run the same schema (for example client-side form validation), move it to `packages/core` (`@zk-sats/core`) and have both apps consume it there rather than reaching across app boundaries.
 
 ---
 
@@ -420,8 +476,8 @@ To prevent repetitive status checking and error parsing in every `queryFn`, all 
 #### 7.3.1 Shared Client and Error Wrapper (`apps/web/src/lib/api-client.ts`)
 
 ```typescript
+import type { ApiResponse, AppType } from "@zk-sats/api";
 import { hc } from "hono/client";
-import type { AppType } from "@zk-sats/api";
 import { env } from "./env";
 
 export const apiClient = hc<AppType>(env.NEXT_PUBLIC_API_URL);
@@ -434,7 +490,11 @@ export class ApiError extends Error {
 }
 
 export async function unwrapApi<T>(
-  request: Promise<{ ok: boolean; status: number; json: () => Promise<any> }>
+  request: Promise<{
+    ok: boolean;
+    status: number;
+    json: () => Promise<ApiResponse<T>>;
+  }>,
 ): Promise<T> {
   const res = await request;
   const payload = await res.json();
@@ -442,8 +502,8 @@ export async function unwrapApi<T>(
   if (!res.ok || !payload.success) {
     throw new ApiError(
       res.status,
-      payload.error?.code || "UNKNOWN_ERROR",
-      payload.error?.message || "An unexpected API error occurred"
+      payload.error?.code ?? "UNKNOWN_ERROR",
+      payload.error?.message ?? "An unexpected API error occurred",
     );
   }
 
@@ -452,11 +512,13 @@ export async function unwrapApi<T>(
 
 ```
 
+Typing the request as `Promise<{ json: () => Promise<ApiResponse<T>> }>` is what lets `T` infer from the RPC response. Never type `json` as `Promise<unknown>` (it forces `T` to `unknown`) and never pass an explicit type argument at the call site.
+
 #### 7.3.2 Component Consumption
 
 ```typescript
 import { useQuery } from "@tanstack/react-query";
-import { apiClient, unwrapApi } from "@/lib/api-client";
+import { apiClient, unwrapApi } from "@/lib";
 
 export function useOrders() {
   return useQuery({
@@ -466,6 +528,8 @@ export function useOrders() {
 }
 
 ```
+
+The endpoint payload type flows from `$get()` through `unwrapApi`, so `data` is fully typed without naming the payload type by hand. Import the wrapper from the `@/lib` barrel, never the internal file path (§4.8).
 
 ### 7.4 Server Component Guardrails
 
@@ -513,7 +577,7 @@ export async function OrdersHeader() {
 
 ### 8.1 Unit Testing (Vitest)
 
-- **Scope:** Business logic, Zod schemas, Hono route handlers, utility functions and shared UI components.
+- **Scope:** Business logic, Zod schemas, Hono route handlers, utility functions, hooks and shared UI components.
 - **Placement:** Put test files next to their implementation files using the `.test.ts` or `.spec.ts` suffix.
 - **Execution:** Run via `pnpm test:unit` configured to execute Vitest across workspaces.
 
@@ -556,6 +620,13 @@ export const handlers = [
 
 - **Integration Tests (Playwright):** Use MSW inside the Playwright test setup to simulate exchange failures, rate limits, and successful trades without hitting the real `apps/api` service.
 - **No Inline Component Mocks:** Never write conditional logic like `if (process.env.MOCK) return FAKE_DATA;` inside UI components or API clients. Rely purely on MSW's network interception.
+
+### 8.4 Test Code Conventions
+
+Tests are code and are held to the same naming (`§4.4`), formatting (`§9.1`) and type-checking (`§9.2`) standards as application code; they are not exempt. Two rules differ.
+
+- **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. The root is not a package barrel, so this is not a `§4.8` breach. A test does not import a sibling module's internals when a barrel already exposes them.
+- **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
 
 ---
 
