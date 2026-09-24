@@ -27,7 +27,10 @@ export default defineConfig({
         "src/mocks/**",
         "src/app/**",
         "src/i18n/**",
-        "src/components/*.tsx",
+        "src/components/mock-provider.tsx",
+        "src/components/query-provider.tsx",
+        "src/components/theme-provider.tsx",
+        "src/components/ui/**",
       ],
       thresholds: {
         statements: 80,

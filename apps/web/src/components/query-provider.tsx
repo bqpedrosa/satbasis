@@ -18,10 +18,10 @@ const createQueryClient = () =>
     },
   });
 
-export function QueryProvider({ children }: QueryProviderProps) {
+export const QueryProvider = ({ children }: Readonly<QueryProviderProps>) => {
   const [queryClient] = useState(createQueryClient);
 
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-}
+};

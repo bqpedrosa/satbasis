@@ -3,6 +3,17 @@
     "title": "zk-sats",
     "description": "Bitcoin-native trading and explorer dashboard"
   },
+  "Shell": {
+    "brand": "zk-sats",
+    "nav": {
+      "home": "Home",
+      "activity": "Activity",
+      "sources": "Sources",
+      "settings": "Settings"
+    },
+    "toggleSidebar": "Toggle sidebar",
+    "mobileDescription": "Primary navigation"
+  },
   "Mock": {
     "title": "API Mock Playground",
     "description": "This page consumes the Hono RPC health endpoint through TanStack Query and the shared unwrapApi helper. Network mocking is handled entirely by MSW.",

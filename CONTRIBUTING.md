@@ -1,6 +1,6 @@
 # Coding Standards and Guidelines
 
-This guide provides the core programming conventions, architectural boundaries, and best practices for the repository. All human contributors and automated agents must adhere to these standards.
+This guide covers the programming conventions, architectural boundaries, and practices the repository follows. Human contributors and automated agents alike are expected to follow it.
 
 - [1. Branch Naming Convention](#1-branch-naming-convention)
 - [2. Commits](#2-commits)
@@ -36,6 +36,7 @@ This guide provides the core programming conventions, architectural boundaries, 
   - [7.3 Data Fetching via Hono RPC & TanStack Query](#73-data-fetching-via-hono-rpc--tanstack-query)
   - [7.4 Server Component Guardrails](#74-server-component-guardrails)
   - [7.5 Internationalization (i18n)](#75-internationalization-i18n)
+  - [7.6 Privacy & Client-Side Constraints](#76-privacy--client-side-constraints)
 - [8. Testing Standards](#8-testing-standards)
   - [8.1 Unit Testing (Vitest)](#81-unit-testing-vitest)
   - [8.2 Integration & E2E Testing (Playwright)](#82-integration--e2e-testing-playwright)
@@ -63,8 +64,8 @@ Allowed types: `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `perf`.
 
 ### 2.1 Atomic Commits
 
-- Commits must be atomic. Keep changes scoped to a single logical responsibility.
-- Never commit code that breaks builds, type checks, or tests across any workspace package.
+- Commits are atomic: one logical responsibility each.
+- Avoid committing code that breaks builds, type checks, or tests across any workspace package.
 
 ### 2.2 Commit Messages
 
@@ -96,13 +97,12 @@ Pull Request titles must match the Conventional Commit format:
 
 ### 3.2 Work in Progress
 
-Draft PRs must be used while code is actively being developed. Mark the PR as ready for review only after all local tests and type checks pass.
+Open a draft PR while a change is in progress, and mark it ready for review once local tests and type checks pass.
 
 ### 3.3 Code Reviews and Merging
 
-- Use `git commit --fixup` during review iterations.
-- Squash fixups before merging into `main`.
-- A PR can only be merged when all discussions are resolved and CI pipelines pass.
+- Use `git commit --fixup` during review iterations, and squash fixups before merging.
+- Merge once discussions are resolved and CI passes.
 
 ---
 
@@ -209,8 +209,9 @@ type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
 
 ### 4.6 Named Exports vs Default Exports
 
-- Always use named exports for components, functions, hooks, and schemas.
-- Default exports are permitted only when strictly necessary.
+- Use named exports for components, functions, hooks, helpers, and schemas.
+- Declare them as `export const name = (...) => …` rather than a `function` declaration, which is fine where hoisting or recursion needs it.
+- Default exports are for framework entry points that require one — Next.js `page.tsx`, `layout.tsx`, `route.ts`, `error.tsx`, which keep `export default function`. Everything else on the module is a named export.
 
 ### 4.7 Standard API Response Envelope
 
@@ -237,14 +238,11 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 
 ### 4.8 Barrel Files
 
-- Every non-route module exposes its public surface through an `index.ts` barrel, including modules with a single export.
-- Consumers import from the barrel (`@/components/ui`, `@zk-sats/core`), never from the internal file path (`@/components/ui/button`). This keeps import paths stable when files are renamed, moved, or split.
-- Package entry points (`packages/*/src/index.ts`, `@zk-sats/api`) follow the same rule.
-- Package entry points must not acquire long-lived resources or run bootstrap work on import: no listeners, sockets, database pools or timers. That work belongs in a dedicated runtime entry such as `apps/api/src/server.ts`, invoked by the package scripts.
-- One-shot fail-fast configuration parsing (`envSchema.parse(process.env)`, §5.5) is allowed at startup, but must not sit on a package entry other apps import for types. A contract package such as `@zk-sats/api` exports types only, so `import type` is erased and importing it evaluates no runtime code.
-- Keep the barrel authoritative: every public member is reachable through it, and it introduces no circular imports.
-- Colocated unit tests are the one exception to this rule: a test imports its subject by relative path (`./use-health`) because §8.1 requires it to sit beside the implementation.
-- Do not re-export a `"use client"` module through a barrel that server components import; import those client modules directly to avoid pulling client code across the Server/Client boundary.
+- A module exposes its public surface through an `index.ts` barrel, and consumers import from it (`@/components/ui`, `@zk-sats/core`) rather than an internal path (`@/components/ui/button`). This keeps import paths stable when files move or split.
+- A test imports its subject by relative path, because it sits beside it (§8.1).
+- Import a `"use client"` module by its own path instead of re-exporting it through a shared barrel, so the barrel stays safe for a server component to import. This applies to client consumers too, and it is why `apps/web/src/components` has no wholesale barrel.
+- Inside a module, import siblings relatively (`./button`) to keep the barrel acyclic.
+- Package entry points must not run bootstrap work or acquire long-lived resources on import; that belongs in a runtime entry such as `apps/api/src/server.ts`. One-shot fail-fast config parsing (`envSchema.parse(process.env)`, §5.5) is fine at startup, but a types-only contract package such as `@zk-sats/api` should export types only, so `import type` stays erased.
 
 ---
 
@@ -263,27 +261,30 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 
 ### 5.1 Workspace Layout
 
-- `apps/api`: Runs as an independent service. Manages private credentials, database interactions, and exchange signing.
-- `apps/web`: Operates strictly as a presentation and rendering layer.
+- `apps/api`: Runs as an independent, stateless service. Holds only server-side configuration such as relay and price-provider endpoints. It has no database, no ledger, and never receives the user's exchange key or wallet descriptor.
+- `apps/web`: Owns the on-device experience: UI, local persistence and local address derivation, plus direct read-only exchange calls. The user's own credentials stay on-device.
 - UI component primitives reside directly inside `apps/web/src/components/ui`.
 
 ### 5.2 Workspace Imports
 
 - Cross-app imports between `apps/web` and `apps/api` are restricted to TypeScript type definitions only (`import type { AppType } from "@zk-sats/api"`).
 - A type-only import is erased at build time, so it does not by itself pull backend code into `apps/web`. Keep the `@zk-sats/api` entry types-only (§4.8) so this stays true even if a value import is introduced by mistake.
-- Relative path traversal outside of an app boundary (`../../apps/*`) is strictly forbidden.
+- Avoid reaching across app boundaries with relative paths (`../../apps/*`); import through the workspace package instead.
 
 ### 5.3 Component Placement Rules
 
-- **`apps/web/src/components/ui`**: Base presentational primitives generated and managed via **shadcn/ui** using **Base UI**.
+- **`apps/web/src/components/ui`**: Vendored, presentational primitives generated and managed via **shadcn/ui** using **Base UI**. It is the only home for shadcn CLI output; hand-written or composed components never go here and belong in `apps/web/src/components` or a route's `_components` folder.
 - **`apps/web/src/components`**: Shared application layouts, navigation shells, and app-wide providers (for example the theme provider).
 - **`apps/web/src/app/**/_components`**: Feature-specific components strictly bound to a single domain entity.
 
 ### 5.4 Secret Isolation
 
-- Exchange API keys, private passphrases, and backend database credentials must never exist or be imported within `apps/web`.
-- `apps/web` must not declare environment variables for backend secrets.
-- All external authenticated exchange calls must execute inside `apps/api`.
+- **The user's exchange key never leaves the device.** A read-only exchange key is entered in `apps/web`, used from the browser, and is never sent to `apps/api`, persisted server-side, or logged.
+- **The wallet descriptor is never transmitted at all.** Address derivation is local; only individual addresses are ever queried.
+- **No spending secrets.** No seed phrase, no `xprv`, and no passphrase capable of authorising a transaction. Watch-only, always.
+- `apps/api` holds only server-side configuration the browser cannot. It never holds a user's exchange key, ledger, address history or descriptor.
+- `apps/web` must not declare environment variables for backend secrets: anything bundled into the browser is public by definition. A user-supplied credential is never a build-time secret.
+- Credentials are never rendered, logged, or placed in the TanStack Query cache (§7.6).
 
 ### 5.5 Environment Variable Validation
 
@@ -296,8 +297,7 @@ import { z } from "zod";
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().default(4000),
-  EXCHANGE_API_KEY: z.string().min(1),
-  EXCHANGE_API_SECRET: z.string().min(1),
+  UPSTREAM_TIMEOUT_MS: z.coerce.number().default(10_000),
 });
 
 export const env = envSchema.parse(process.env);
@@ -414,6 +414,8 @@ Do not create empty service files "for later", and add a repository layer only o
 
 Folder structures inside `apps/web/src/app/` map directly to URLs. Colocate private components and domain helpers using folders prefixed with `_`.
 
+A route may exist as a placeholder before its screen lands. Keep placeholders minimal and leave them un-abstracted; the screen that owns the route replaces them.
+
 ```text
 apps/web/src/
 ├── app/
@@ -458,14 +460,18 @@ pnpm dlx shadcn@latest add <component-name>
 - **Design Preset:** Standardized on the **Nova** preset, utilizing **Lucide** icons and **Geist** typography.
 - **Location:** All UI primitives live in `apps/web/src/components/ui`.
 - **Zero Runtime Overhead:** Do not introduce runtime CSS-in-JS solutions (such as Emotion or styled-components).
-- **Class Merging:** Merge conditional classes strictly using the `cn()` utility function exported from the `@/lib/utils` alias. The alias re-exports the `cn` package, the drop-in replacement for `clsx` + `tailwind-merge`:
+- **Class Merging:** Merge conditional classes with `cn()` from `@/lib/utils` (the alias re-exports the `cn` package, a drop-in for `clsx` + `tailwind-merge`):
 
 ```typescript
 export { cn } from "cn";
 
 ```
 
-- **Separation of Concerns:** Components inside `components/ui/` remain pure presentational elements. Business logic, data fetching, or route states must live outside this directory.
+- **React Imports:** Import the members you use by name (`import { useState, type ReactNode } from "react"`), rather than `import * as React` or `React.` in a component.
+- **Read-only Props:** Declare props as `Readonly<Props>`, inline or as an intersection; components do not mutate them.
+- **Generated Primitives:** Normalize shadcn CLI output to the rules above before committing it, and keep the file vendored and presentational. When a primitive needs behavior we own, compose it in `apps/web/src/components` instead of editing `components/ui`.
+
+- **Separation of Concerns:** Components inside `components/ui/` stay presentational. Business logic, data fetching, and route states belong outside it.
 
 ### 7.3 Data Fetching via Hono RPC & TanStack Query
 
@@ -538,7 +544,7 @@ The endpoint payload type flows from `$get()` through `unwrapApi`, so `data` is 
 
 ### 7.5 Internationalization (i18n)
 
-All user-facing text in `apps/web` must be internationalized using **`next-intl`**. Hardcoded strings inside React components are strictly prohibited to ensure seamless support for English (`en`) and Portuguese (`pt`).
+All user-facing text in `apps/web` goes through **`next-intl`**; avoid hardcoded strings in components. Keeping strings in the dictionary is what makes a new locale a new file rather than a refactor. English (`en`) is the only locale shipped today; Portuguese (`pt`) is planned.
 
 #### 7.5.1 Dictionary Placement (`apps/web/messages/en.json`)
 
@@ -571,6 +577,14 @@ export async function OrdersHeader() {
 
 ```
 
+### 7.6 Privacy & Client-Side Constraints
+
+These keep the trust model in `README.md` and §5.4 true at runtime.
+
+- **No third-party scripts and no analytics.** No external script tags, no tag managers, no telemetry. A strict Content-Security-Policy is part of the design, not a later hardening task.
+- **Secrets are never rendered, logged, or cached.** A credential must not reach a rendered node, a log sink, an error reporter, or the TanStack Query cache. Read it from the local store at the call site and keep it out of every derived structure.
+- **Drag-and-drop is never the only way to supply a file.** Every dropzone pairs with a real `<input type="file">` that is operable by keyboard alone.
+
 ---
 
 ## 8. Testing Standards
@@ -580,6 +594,7 @@ export async function OrdersHeader() {
 - **Scope:** Business logic, Zod schemas, Hono route handlers, utility functions, hooks and shared UI components.
 - **Placement:** Put test files next to their implementation files using the `.test.ts` or `.spec.ts` suffix.
 - **Execution:** Run via `pnpm test:unit` configured to execute Vitest across workspaces.
+- **Generated code:** shadcn CLI output under `apps/web/src/components/ui` is vendored, so it is excluded from the unit coverage floor and exercised through composition and the Playwright shell suite instead. Exclusion from the floor is not a ban on tests: anything carrying behavior we own, or that is cheap to isolate (a hook, for example), is tested directly and stays inside the floor. Everything outside `components/ui` keeps the floor.
 
 ### 8.2 Integration & E2E Testing (Playwright)
 
@@ -593,7 +608,7 @@ Network mocking for tests and isolated local development must be handled by **Mo
 
 #### 8.3.1 Handler Definitions (`apps/web/src/mocks/handlers.ts`)**
 
-All mock responses must strictly adhere to the `ApiResponse` envelope defined in the architectural standards.
+Mock responses follow the `ApiResponse` envelope defined in the architectural standards.
 
 ```typescript
 import { http, HttpResponse } from "msw";

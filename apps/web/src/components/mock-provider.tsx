@@ -7,7 +7,10 @@ type MockProviderProps = {
   enabled: boolean;
 };
 
-export function MockProvider({ children, enabled }: MockProviderProps) {
+export const MockProvider = ({
+  children,
+  enabled,
+}: Readonly<MockProviderProps>) => {
   const [ready, setReady] = useState(!enabled);
 
   useEffect(() => {
@@ -38,4 +41,4 @@ export function MockProvider({ children, enabled }: MockProviderProps) {
   }
 
   return <>{children}</>;
-}
+};

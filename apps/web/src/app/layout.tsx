@@ -27,7 +27,9 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({
+  children,
+}: Readonly<LayoutProps<"/">>) {
   const locale = await getLocale();
   const apiMockingEnabled = env.NEXT_PUBLIC_API_MOCKING === "enabled";
 

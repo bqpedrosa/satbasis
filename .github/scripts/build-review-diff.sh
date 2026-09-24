@@ -32,8 +32,8 @@ fi
 
 MERGE_BASE="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
 
-NUMSTAT_ARGS=(--no-renames --diff-filter=d)
-PATCH_ARGS=(--no-renames --diff-filter=d --no-color --unified=3 --no-ext-diff)
+NUMSTAT_ARGS=(--no-renames)
+PATCH_ARGS=(--no-renames --no-color --unified=3 --no-ext-diff)
 
 numstat() {
   git diff "${NUMSTAT_ARGS[@]}" --numstat "$MERGE_BASE...$HEAD_SHA" -- "$@"
