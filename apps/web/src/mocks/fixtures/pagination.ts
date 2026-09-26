@@ -1,4 +1,4 @@
-import type { CursorPaginatedResponse } from "@/lib";
+import type { CursorPaginatedResponse } from "@zk-sats/core";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;

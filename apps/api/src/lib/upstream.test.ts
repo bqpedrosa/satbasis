@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { jsonResponse } from "../test/json-response";
+import { requestUpstreamJson } from "./upstream";
+
+const schema = z.object({ value: z.number() });
+const URL = "https://upstream.test/data";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("requestUpstreamJson", () => {
+  it("returns the parsed payload when the response is valid", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ value: 42 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await requestUpstreamJson(schema, URL);
+
+    expect(result).toEqual({ ok: true, data: { value: 42 } });
+    expect(fetchMock).toHaveBeenCalledWith(URL, expect.anything());
+  });
+
+  it("forwards the abort signal", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ value: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+
+    await requestUpstreamJson(schema, URL, controller.signal);
+
+    expect(fetchMock).toHaveBeenCalledWith(URL, {
+      signal: controller.signal,
+    });
+  });
+
+  it("reports a request failure with the upstream status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({}, 503)),
+    );
+
+    const result = await requestUpstreamJson(schema, URL);
+
+    expect(result).toEqual({
+      ok: false,
+      failure: { reason: "request", status: 503, url: URL },
+    });
+  });
+
+  it("reports an invalid payload with the parse error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ value: "nope" })),
+    );
+
+    const result = await requestUpstreamJson(schema, URL);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      throw new Error("expected a failed result");
+    }
+    if (result.failure.reason !== "invalid-payload") {
+      throw new Error("expected an invalid-payload failure");
+    }
+    expect(result.failure.url).toBe(URL);
+    expect(result.failure.error.issues).toHaveLength(1);
+  });
+});

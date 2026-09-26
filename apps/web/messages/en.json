@@ -25,5 +25,24 @@
     "fetchError": "Failed to load the health status.",
     "retry": "Retry request",
     "unknown": "Unknown"
+  },
+  "Price": {
+    "title": "Bitcoin price",
+    "loading": "Loading the Bitcoin price…",
+    "error": "Couldn't load the Bitcoin price.",
+    "offline": "You're offline. The Bitcoin price is unavailable.",
+    "retry": "Retry",
+    "rangeLabel": "Chart range",
+    "ranges": {
+      "1D": "1D",
+      "1W": "1W",
+      "1M": "1M",
+      "1Y": "1Y",
+      "ALL": "ALL"
+    },
+    "change": "Change over range",
+    "insufficientData": "Not enough data for this range.",
+    "unavailable": "Unavailable",
+    "chartLabel": "Bitcoin price over the selected range"
   }
 }

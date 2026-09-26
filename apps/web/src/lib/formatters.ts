@@ -1,9 +1,10 @@
-export const DEFAULT_CURRENCY = "USD";
-
 const BTC_SATS_EXPONENT = 8;
 const PERCENT_FRACTION_DIGITS = 2;
 
+export type FiatScale = "minor" | "major";
+
 type FiatFormatOptions = {
+  scale: FiatScale;
   minorUnit?: number;
 };
 
@@ -40,20 +41,38 @@ export const fromMinorUnits = (
 export const toMinorUnits = (amount: number, minorUnit: number): number =>
   Math.round(amount * 10 ** minorUnit);
 
-export const formatFiat = (
+const toFiatAmount = (
   amount: number | bigint,
+  scale: FiatScale,
+  minorUnit: number,
+): number =>
+  scale === "major" ? Number(amount) : fromMinorUnits(amount, minorUnit);
+
+const fiatFormatter = (
   currency: string,
   locale: string,
-  options: FiatFormatOptions = {},
-): string => {
-  const minorUnit = resolveMinorUnit(currency, locale, options.minorUnit);
-
-  return new Intl.NumberFormat(locale, {
+  minorUnit: number,
+  signDisplay?: Intl.NumberFormatOptions["signDisplay"],
+): Intl.NumberFormat =>
+  new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     minimumFractionDigits: minorUnit,
     maximumFractionDigits: minorUnit,
-  }).format(fromMinorUnits(amount, minorUnit));
+    signDisplay,
+  });
+
+export const formatFiat = (
+  amount: number | bigint,
+  currency: string,
+  locale: string,
+  options: FiatFormatOptions,
+): string => {
+  const minorUnit = resolveMinorUnit(currency, locale, options.minorUnit);
+
+  return fiatFormatter(currency, locale, minorUnit).format(
+    toFiatAmount(amount, options.scale, minorUnit),
+  );
 };
 
 export const formatSats = (sats: number | bigint, locale: string): string =>
@@ -79,9 +98,12 @@ const percentFormatter = (
 export const formatPercent = (ratio: number, locale: string): string =>
   percentFormatter(locale, "auto").format(ratio);
 
+export const formatMultiple = (value: number, locale: string): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+
 export type DeltaFormat =
   | { unit: "percent" }
-  | { unit: "fiat"; currency: string; minorUnit?: number };
+  | { unit: "fiat"; currency: string; minorUnit?: number; scale: FiatScale };
 
 export const formatSignedDelta = (
   value: number | bigint,
@@ -94,11 +116,13 @@ export const formatSignedDelta = (
 
   const minorUnit = resolveMinorUnit(format.currency, locale, format.minorUnit);
 
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: format.currency,
-    minimumFractionDigits: minorUnit,
-    maximumFractionDigits: minorUnit,
-    signDisplay: "exceptZero",
-  }).format(fromMinorUnits(value, minorUnit));
+  return fiatFormatter(format.currency, locale, minorUnit, "exceptZero").format(
+    toFiatAmount(value, format.scale, minorUnit),
+  );
 };
+
+export const formatDate = (
+  timestamp: number,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): string => new Intl.DateTimeFormat(locale, options).format(timestamp);

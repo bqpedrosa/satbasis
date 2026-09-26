@@ -10,6 +10,9 @@
     "@zk-sats/api#build": {
       "outputs": []
     },
+    "@zk-sats/core#build": {
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^build"]
     },

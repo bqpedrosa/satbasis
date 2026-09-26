@@ -17,7 +17,7 @@
 | Workspace | Role |
 | --- | --- |
 | `apps/web` | UI, local persistence, address derivation. |
-| `apps/api` | Stateless exchange proxy and node bridge. |
+| `apps/api` | Stateless exchange proxy, price relay and node bridge. |
 | `packages/core` | Domain logic: schemas, parsing, derivation, FIFO engine. |
 
 The only third party contacted before you configure anything is a price provider, because valuing the stack needs a bitcoin price.

@@ -4,7 +4,7 @@ import type {
   PriceSeries,
   Source,
   Wallet,
-} from "@/lib";
+} from "@zk-sats/core";
 
 const FIXTURE_EPOCH = Date.UTC(2024, 0, 1);
 
@@ -61,19 +61,39 @@ export const makeLedgerEvent = (
   ...overrides,
 });
 
+const PRICE_FIXTURE_START = Date.UTC(2024, 0, 1);
+const PRICE_FIXTURE_DAY_MS = 86_400_000;
+const PRICE_FIXTURE_DAILY_DRIFT_USD = 25;
+const PRICE_FIXTURE_EUR_RATIO = 0.9;
+const PRICE_FIXTURE_POINT_COUNT = 60;
+const PRICE_FIXTURE_HEAD_USD = 61_500;
+const PRICE_FIXTURE_BASE_USD =
+  PRICE_FIXTURE_HEAD_USD -
+  (PRICE_FIXTURE_POINT_COUNT - 1) * PRICE_FIXTURE_DAILY_DRIFT_USD;
+
 export const makePricePoint = (
   timestamp: number,
-  prices: Record<string, number>,
-): PricePoint => ({ timestamp, prices });
+  price: number,
+): PricePoint => ({ timestamp, price });
 
 export const makePriceSeries = (
   overrides: Partial<PriceSeries> = {},
-): PriceSeries => ({
-  currency: "USD",
-  points: [
-    makePricePoint(Date.UTC(2024, 0, 1), { USD: 42_000, EUR: 38_500 }),
-    makePricePoint(Date.UTC(2024, 0, 2), { USD: 43_100, EUR: 39_400 }),
-    makePricePoint(Date.UTC(2024, 0, 3), { USD: 41_800, EUR: 38_100 }),
-  ],
-  ...overrides,
-});
+): PriceSeries => {
+  const currency = overrides.currency ?? "USD";
+
+  return {
+    currency,
+    points: Array.from({ length: PRICE_FIXTURE_POINT_COUNT }, (_, index) => {
+      const usd =
+        PRICE_FIXTURE_BASE_USD + index * PRICE_FIXTURE_DAILY_DRIFT_USD;
+      const price =
+        currency === "EUR" ? Math.round(usd * PRICE_FIXTURE_EUR_RATIO) : usd;
+
+      return makePricePoint(
+        PRICE_FIXTURE_START + index * PRICE_FIXTURE_DAY_MS,
+        price,
+      );
+    }),
+    ...overrides,
+  };
+};

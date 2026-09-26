@@ -56,13 +56,17 @@ export type Wallet = Source & {
   };
 };
 
+export const SUPPORTED_CURRENCIES = ["USD", "EUR"] as const;
+
+export type Currency = (typeof SUPPORTED_CURRENCIES)[number];
+
 export type PricePoint = {
   timestamp: number;
-  prices: Record<string, number>;
+  price: number;
 };
 
 export type PriceSeries = {
-  currency: string;
+  currency: Currency;
   points: PricePoint[];
 };
 

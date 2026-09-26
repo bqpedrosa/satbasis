@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_CURRENCY,
   formatBtc,
+  formatDate,
   formatFiat,
+  formatMultiple,
   formatPercent,
   formatSats,
   formatSignedDelta,
@@ -14,25 +15,45 @@ const LOCALE = "en-US";
 
 describe("formatFiat", () => {
   it("formats minor units as grouped fiat in the default currency", () => {
-    expect(formatFiat(123_456, DEFAULT_CURRENCY, LOCALE)).toBe("$1,234.56");
-  });
-
-  it("uses the currency's own minor unit when none is given", () => {
-    expect(formatFiat(123_456, "JPY", LOCALE)).toBe("¥123,456");
-  });
-
-  it("honours an explicit minor unit override", () => {
-    expect(formatFiat(123_456, "USD", LOCALE, { minorUnit: 0 })).toBe(
-      "$123,456",
+    expect(formatFiat(123_456, "USD", LOCALE, { scale: "minor" })).toBe(
+      "$1,234.56",
     );
   });
 
+  it("uses the currency's own minor unit when none is given", () => {
+    expect(formatFiat(123_456, "JPY", LOCALE, { scale: "minor" })).toBe(
+      "¥123,456",
+    );
+  });
+
+  it("honours an explicit minor unit override", () => {
+    expect(
+      formatFiat(123_456, "USD", LOCALE, { scale: "minor", minorUnit: 0 }),
+    ).toBe("$123,456");
+  });
+
   it("accepts bigint minor units", () => {
-    expect(formatFiat(BigInt(123_456), "USD", LOCALE)).toBe("$1,234.56");
+    expect(formatFiat(BigInt(123_456), "USD", LOCALE, { scale: "minor" })).toBe(
+      "$1,234.56",
+    );
   });
 
   it("renders negative amounts", () => {
-    expect(formatFiat(-123_456, "USD", LOCALE)).toBe("-$1,234.56");
+    expect(formatFiat(-123_456, "USD", LOCALE, { scale: "minor" })).toBe(
+      "-$1,234.56",
+    );
+  });
+
+  it("formats major-unit values directly", () => {
+    expect(formatFiat(61_500, "USD", LOCALE, { scale: "major" })).toBe(
+      "$61,500.00",
+    );
+  });
+
+  it("formats major-unit values in zero-decimal currencies", () => {
+    expect(formatFiat(9_400_000, "JPY", LOCALE, { scale: "major" })).toBe(
+      "¥9,400,000",
+    );
   });
 });
 
@@ -62,6 +83,13 @@ describe("formatPercent", () => {
   });
 });
 
+describe("formatMultiple", () => {
+  it("formats a growth multiple", () => {
+    expect(formatMultiple(972_320, LOCALE)).toBe("972,320");
+    expect(formatMultiple(1.0246, LOCALE)).toBe("1.02");
+  });
+});
+
 describe("formatSignedDelta", () => {
   it("signs gains and losses as percentages", () => {
     expect(formatSignedDelta(0.1234, LOCALE, { unit: "percent" })).toBe(
@@ -78,15 +106,38 @@ describe("formatSignedDelta", () => {
 
   it("signs fiat deltas and requires the currency", () => {
     expect(
-      formatSignedDelta(123_456, LOCALE, { unit: "fiat", currency: "USD" }),
+      formatSignedDelta(123_456, LOCALE, {
+        unit: "fiat",
+        currency: "USD",
+        scale: "minor",
+      }),
     ).toBe("+$1,234.56");
     expect(
       formatSignedDelta(-123_456, LOCALE, {
         unit: "fiat",
         currency: "USD",
         minorUnit: 2,
+        scale: "minor",
       }),
     ).toBe("-$1,234.56");
+  });
+
+  it("signs major-unit fiat deltas", () => {
+    expect(
+      formatSignedDelta(750, LOCALE, {
+        unit: "fiat",
+        currency: "USD",
+        scale: "major",
+      }),
+    ).toBe("+$750.00");
+  });
+});
+
+describe("formatDate", () => {
+  it("formats a timestamp with the given options", () => {
+    expect(
+      formatDate(Date.UTC(2024, 0, 15), LOCALE, { dateStyle: "medium" }),
+    ).toBe("Jan 15, 2024");
   });
 });
 

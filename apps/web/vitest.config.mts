@@ -25,6 +25,7 @@ export default defineConfig({
         "src/**/*.d.ts",
         "src/**/index.ts",
         "src/mocks/**",
+        "src/test/**",
         "src/app/**",
         "src/i18n/**",
         "src/components/mock-provider.tsx",
