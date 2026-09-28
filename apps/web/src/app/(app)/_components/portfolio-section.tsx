@@ -1,0 +1,88 @@
+"use client";
+
+import type { RangeValue } from "@zk-sats/core";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import {
+  Button,
+  buttonVariants,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui";
+import { usePortfolio } from "@/hooks";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import type { Currency } from "@/lib";
+import { PortfolioBreakdown } from "./portfolio-breakdown";
+import { PortfolioCard, PortfolioCardSkeleton } from "./portfolio-card";
+import { PortfolioWarnings } from "./portfolio-warnings";
+
+type PortfolioSectionProps = {
+  currency: Currency;
+  range: RangeValue;
+};
+
+export const PortfolioSection = ({
+  currency,
+  range,
+}: Readonly<PortfolioSectionProps>) => {
+  const t = useTranslations("Portfolio");
+  const isOnline = useOnlineStatus();
+  const { data, isPending, isError, refetch } = usePortfolio(currency);
+
+  if (isPending) {
+    return <PortfolioCardSkeleton />;
+  }
+
+  if (isError || data === undefined) {
+    return (
+      <Card data-testid="portfolio-error-card">
+        <CardHeader>
+          <CardTitle>{t("title")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start gap-3">
+          <p data-testid="portfolio-error" className="text-sm text-destructive">
+            {isOnline ? t("error") : t("offline")}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            {t("retry")}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (data.breakdown.length === 0) {
+    return (
+      <Card data-testid="portfolio-empty">
+        <CardHeader>
+          <CardTitle>{t("emptyTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start gap-3">
+          <p className="text-sm text-muted-foreground">
+            {t("emptyDescription")}
+          </p>
+          <Link href="/sources" className={buttonVariants({ size: "sm" })}>
+            {t("addSource")}
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PortfolioCard snapshot={data} currency={currency} range={range} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <PortfolioBreakdown snapshot={data} currency={currency} />
+        <PortfolioWarnings warnings={data.warnings} />
+      </div>
+    </div>
+  );
+};

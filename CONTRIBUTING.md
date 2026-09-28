@@ -260,7 +260,7 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 
 ### 5.1 Workspace Layout
 
-- `apps/api`: Runs as an independent, stateless service. Holds only server-side configuration such as relay and price-provider endpoints. It has no database, no ledger, and never receives the user's exchange key or wallet descriptor.
+- `apps/api`: Runs as an independent, stateless service. Holds only server-side configuration such as relay and price-provider endpoints. It has no database, persists no ledger, and never receives the user's exchange key or wallet descriptor. Any valuation it computes is transient.
 - `apps/web`: Owns the on-device experience: UI, local persistence and local address derivation, plus direct read-only exchange calls. The user's own credentials stay on-device.
 - `packages/core`: Pure domain logic. Framework-, DOM- and storage-agnostic. It declares the persistence port, and must not import from `apps/*`, from `dexie`, or from any browser or Node built-in.
 - `apps/web/src/lib/db`: The only module permitted to import `dexie`. Browser-only, guarded with `import "client-only"` so it throws if it reaches a Server Component, and never imported by a domain module.
@@ -293,7 +293,7 @@ Secrets fall into two categories, with opposite rules.
 - **The user's exchange key never leaves the device.** A read-only exchange key is entered in `apps/web`, used from the browser, is never sent to `apps/api`, persisted server-side, or logged, and is transmitted only to the party that issued it.
 - **The wallet descriptor is never transmitted at all.** Address derivation is local; only individual addresses are ever queried.
 - **No spending secrets.** No seed phrase, no `xprv`, and no passphrase capable of authorising a transaction. Watch-only, always.
-- `apps/api` holds only server-side configuration the browser cannot. It never holds a user's exchange key, ledger, address history or descriptor.
+- `apps/api` holds only server-side configuration the browser cannot. It never persists a user's exchange key, ledger, address history or descriptor.
 - `apps/web` must not declare environment variables for backend secrets: anything bundled into the browser is public by definition. A user-supplied credential is never a build-time secret.
 - Credentials are never rendered, logged, or placed in the TanStack Query cache (§7.6).
 - Anything that leaves the browser as a backup is encrypted with a passphrase-derived key first.

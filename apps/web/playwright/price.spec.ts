@@ -19,7 +19,7 @@ test.describe("price card", () => {
       "true",
     );
 
-    const chart = page.locator('[data-slot="chart"]');
+    const chart = page.getByLabel("Bitcoin price over the selected range");
     await chart.hover();
 
     await expect(chart.locator(".recharts-tooltip-wrapper")).toBeVisible();

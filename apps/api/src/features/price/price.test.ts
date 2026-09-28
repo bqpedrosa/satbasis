@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../app";
-import type { ApiResponse } from "../../lib";
-import { jsonResponse } from "../../test/json-response";
+import {
+  expectError,
+  expectSuccess,
+  jsonResponse,
+} from "../../test/json-response";
 import type { PriceSeriesResponse } from ".";
 
 const SERIES_PAYLOAD = {
@@ -36,23 +39,6 @@ const stubProvider = ({
   vi.stubGlobal("fetch", fetchMock);
 
   return fetchMock;
-};
-
-const asApiResponse = <T>(json: unknown): ApiResponse<T> =>
-  json as ApiResponse<T>;
-
-const expectSuccess = async <T>(res: Response): Promise<T> => {
-  const body = asApiResponse<T>(await res.json());
-  expect(body.success).toBe(true);
-  if (!body.success) throw new Error("expected success response");
-  return body.data;
-};
-
-const expectError = async (res: Response) => {
-  const body = asApiResponse<never>(await res.json());
-  expect(body.success).toBe(false);
-  if (body.success) throw new Error("expected error response");
-  return body.error;
 };
 
 afterEach(() => {

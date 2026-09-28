@@ -28,7 +28,14 @@ export type LedgerEvent = SyncMetadata & {
   pairedEventId: string | null;
 };
 
-export type SourceKind = "strike-api" | "strike-csv" | "wallet" | "manual";
+export const SOURCE_KINDS = [
+  "strike-api",
+  "strike-csv",
+  "wallet",
+  "manual",
+] as const;
+
+export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 export type SourceStatus = "active" | "syncing" | "error" | "disconnected";
 
@@ -68,6 +75,53 @@ export type PricePoint = {
 export type PriceSeries = {
   currency: Currency;
   points: PricePoint[];
+};
+
+export type PortfolioValuePoint = {
+  timestamp: number;
+  valueMinor: number;
+};
+
+export type PortfolioValueSeries = {
+  currency: Currency;
+  points: PortfolioValuePoint[];
+};
+
+export const PORTFOLIO_BUCKET_KINDS = [...SOURCE_KINDS, "unknown"] as const;
+
+export type PortfolioBucketKind = (typeof PORTFOLIO_BUCKET_KINDS)[number];
+
+export type PortfolioSourceBreakdown = {
+  sourceId: string | null;
+  label: string | null;
+  kind: PortfolioBucketKind;
+  sats: number;
+  valueMinor: number;
+};
+
+export const PORTFOLIO_WARNING_KINDS = [
+  "unknownBasis",
+  "backupAge",
+  "syncError",
+] as const;
+
+export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];
+
+export type PortfolioWarning = {
+  id: string;
+  kind: PortfolioWarningKind;
+  sourceId: string | null;
+  label: string | null;
+  count: number | null;
+};
+
+export type PortfolioSnapshot = {
+  currency: Currency;
+  sats: number;
+  costBasisMinor: number;
+  points: PortfolioValuePoint[];
+  breakdown: PortfolioSourceBreakdown[];
+  warnings: PortfolioWarning[];
 };
 
 export type CursorPagination = {

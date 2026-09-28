@@ -2,7 +2,7 @@ import type { HealthResponse } from "@zk-sats/api";
 import { SUPPORTED_CURRENCIES } from "@zk-sats/core";
 import { HttpResponse, http } from "msw";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
-import { makePriceSeries } from "./fixtures";
+import { makePortfolioSnapshot, makePriceSeries } from "./fixtures";
 
 export const MOCK_HEALTH: HealthResponse = {
   status: "ok",
@@ -12,6 +12,8 @@ export const MOCK_HEALTH: HealthResponse = {
 };
 
 const PRICE_ERROR_SCENARIO = "priceError";
+const PORTFOLIO_ERROR_SCENARIO = "portfolioError";
+const EMPTY_SCENARIO = "empty";
 
 const getScenarioParams = (): URLSearchParams => {
   if (typeof window === "undefined") {
@@ -24,11 +26,29 @@ const getScenarioParams = (): URLSearchParams => {
 const isPriceErrorScenario = (): boolean =>
   getScenarioParams().get(PRICE_ERROR_SCENARIO) === "1";
 
+const isPortfolioErrorScenario = (): boolean =>
+  getScenarioParams().get(PORTFOLIO_ERROR_SCENARIO) === "1";
+
+const isEmptyScenario = (): boolean =>
+  getScenarioParams().get(EMPTY_SCENARIO) === "1";
+
 const priceErrorResponse = () =>
   HttpResponse.json(
     {
       success: false,
       error: { code: "PRICE_PROVIDER_ERROR", message: "Price request failed" },
+    },
+    { status: 502 },
+  );
+
+const portfolioErrorResponse = () =>
+  HttpResponse.json(
+    {
+      success: false,
+      error: {
+        code: "PORTFOLIO_UNAVAILABLE",
+        message: "Portfolio request failed",
+      },
     },
     { status: 502 },
   );
@@ -57,6 +77,30 @@ export const handlers = [
     return HttpResponse.json({
       success: true,
       data: makePriceSeries({ currency: getCurrency(request) }),
+    });
+  }),
+  http.get("*/api/v1/portfolio", ({ request }) => {
+    if (isPortfolioErrorScenario()) {
+      return portfolioErrorResponse();
+    }
+
+    if (isEmptyScenario()) {
+      return HttpResponse.json({
+        success: true,
+        data: makePortfolioSnapshot({
+          currency: getCurrency(request),
+          sats: 0,
+          costBasisMinor: 0,
+          points: [],
+          breakdown: [],
+          warnings: [],
+        }),
+      });
+    }
+
+    return HttpResponse.json({
+      success: true,
+      data: makePortfolioSnapshot({ currency: getCurrency(request) }),
     });
   }),
 ];

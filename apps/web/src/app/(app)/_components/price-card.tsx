@@ -6,7 +6,6 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   Button,
   Card,
-  CardAction,
   CardContent,
   CardHeader,
   CardTitle,
@@ -22,12 +21,10 @@ import {
   formatSignedDelta,
 } from "@/lib";
 import { PriceChart } from "./price-chart";
-import { RangeSelector } from "./range-selector";
 
 type PriceCardProps = {
   currency: Currency;
   range: RangeValue;
-  onRangeChange: (range: RangeValue) => void;
 };
 
 const formatChange = (
@@ -58,11 +55,7 @@ export const PriceCardSkeleton = () => {
   );
 };
 
-export const PriceCard = ({
-  currency,
-  range,
-  onRangeChange,
-}: Readonly<PriceCardProps>) => {
+export const PriceCard = ({ currency, range }: Readonly<PriceCardProps>) => {
   const t = useTranslations("Price");
   const locale = useLocale();
   const isOnline = useOnlineStatus();
@@ -115,9 +108,6 @@ export const PriceCard = ({
     <Card data-testid="price-card">
       <CardHeader>
         <CardTitle>{t("title")}</CardTitle>
-        <CardAction>
-          <RangeSelector value={range} onChange={onRangeChange} />
-        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">

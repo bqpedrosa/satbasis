@@ -1,17 +1,17 @@
 "use client";
 
-import { useRangeParam } from "@/hooks/use-range-param";
-import { DEFAULT_CURRENCY } from "@/lib";
+import type { RangeValue } from "@zk-sats/core";
+import type { Currency } from "@/lib";
 import { PriceCard } from "./price-card";
 
-export const PriceSection = () => {
-  const [range, setRange] = useRangeParam();
-
-  return (
-    <PriceCard
-      currency={DEFAULT_CURRENCY}
-      range={range}
-      onRangeChange={setRange}
-    />
-  );
+type PriceSectionProps = {
+  currency: Currency;
+  range: RangeValue;
 };
+
+export const PriceSection = ({
+  currency,
+  range,
+}: Readonly<PriceSectionProps>) => (
+  <PriceCard currency={currency} range={range} />
+);

@@ -15,6 +15,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { type Currency, formatDate, formatFiat } from "@/lib";
+import { RANGE_TICK_OPTIONS } from "./range-ticks";
 
 const CHART_CONFIG = {
   price: {
@@ -22,14 +23,6 @@ const CHART_CONFIG = {
     color: "var(--chart-1)",
   },
 } satisfies ChartConfig;
-
-const TICK_OPTIONS: Record<RangeValue, Intl.DateTimeFormatOptions> = {
-  "1D": { hour: "2-digit", minute: "2-digit" },
-  "1W": { weekday: "short", hour: "2-digit" },
-  "1M": { month: "short", day: "numeric" },
-  "1Y": { month: "short", year: "2-digit" },
-  ALL: { month: "short", year: "2-digit" },
-};
 
 type PriceChartProps = {
   points: readonly PricePoint[];
@@ -77,7 +70,7 @@ export const PriceChart = ({
           axisLine={false}
           minTickGap={48}
           tickFormatter={(value: number) =>
-            formatDate(value, locale, TICK_OPTIONS[range])
+            formatDate(value, locale, RANGE_TICK_OPTIONS[range])
           }
         />
         <YAxis hide domain={["dataMin", "dataMax"]} />

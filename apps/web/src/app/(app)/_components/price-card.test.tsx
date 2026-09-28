@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { PricePoint, RangeValue } from "@zk-sats/core";
 import { HttpResponse, http } from "msw";
 import { NextIntlClientProvider } from "next-intl";
@@ -12,17 +12,14 @@ const renderCard = (range: RangeValue = "1M") => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const onRangeChange = vi.fn();
 
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={queryClient}>
-        <PriceCard currency="USD" range={range} onRangeChange={onRangeChange} />
+        <PriceCard currency="USD" range={range} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
-
-  return { onRangeChange };
 };
 
 const stubPriceSeries = (points: PricePoint[]) =>
@@ -99,17 +96,5 @@ describe("PriceCard", () => {
         "You're offline.",
       );
     });
-  });
-
-  it("forwards a range selection change", async () => {
-    const { onRangeChange } = renderCard("1M");
-
-    await waitFor(() => {
-      expect(screen.getByTestId("price-spot")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "1Y" }));
-
-    expect(onRangeChange).toHaveBeenCalledWith("1Y");
   });
 });

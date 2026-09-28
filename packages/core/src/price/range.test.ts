@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Currency, PricePoint, PriceSeries } from "../contract";
 import {
-  buildRangeView,
-  computeChange,
   DEFAULT_RANGE,
-  downsamplePricePointsLttb,
-  filterPointsByRange,
   parseRange,
   RANGE_OPTIONS,
   type RangeValue,
+} from "../range";
+import {
+  buildRangeView,
+  computeChange,
+  downsamplePricePointsLttb,
+  filterPointsByRange,
 } from "./range";
 
 const DAY_MS = 86_400_000;

@@ -26,23 +26,53 @@
     "retry": "Retry request",
     "unknown": "Unknown"
   },
+  "Range": {
+    "label": "Chart range",
+    "options": {
+      "1D": "1D",
+      "1W": "1W",
+      "1M": "1M",
+      "1Y": "1Y",
+      "ALL": "ALL"
+    }
+  },
   "Price": {
     "title": "Bitcoin price",
     "loading": "Loading the Bitcoin price…",
     "error": "Couldn't load the Bitcoin price.",
     "offline": "You're offline. The Bitcoin price is unavailable.",
     "retry": "Retry",
-    "rangeLabel": "Chart range",
-    "ranges": {
-      "1D": "1D",
-      "1W": "1W",
-      "1M": "1M",
-      "1Y": "1Y",
-      "ALL": "ALL"
-    },
     "change": "Change over range",
     "insufficientData": "Not enough data for this range.",
     "unavailable": "Unavailable",
     "chartLabel": "Bitcoin price over the selected range"
+  },
+  "Portfolio": {
+    "title": "Portfolio",
+    "loading": "Loading your portfolio…",
+    "error": "Couldn't load your portfolio.",
+    "offline": "You're offline. Your portfolio value is unavailable.",
+    "retry": "Retry",
+    "totalValue": "Total value",
+    "holdings": "Holdings",
+    "costBasis": "Cost basis",
+    "gainTitle": "Gain vs cost basis",
+    "changeTitle": "Change over range",
+    "notComputed": "Not yet computed",
+    "insufficientData": "Not enough data for this range.",
+    "chartLabel": "Portfolio value over the selected range",
+    "chartSeries": "Portfolio value",
+    "breakdownTitle": "Breakdown by source",
+    "breakdownUnknownBasis": "Unknown basis",
+    "breakdownSats": "{sats} sats",
+    "warningsTitle": "Warnings",
+    "warnings": {
+      "unknownBasis": "{count, plural, one {# lot has no known cost basis} other {# lots have no known cost basis}}",
+      "backupAge": "Last backup was {count} days ago",
+      "syncError": "{label} could not be synced"
+    },
+    "emptyTitle": "No sources yet",
+    "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",
+    "addSource": "Add a source"
   }
 }

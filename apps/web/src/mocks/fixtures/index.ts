@@ -1,5 +1,7 @@
 export {
   makeLedgerEvent,
+  makePortfolioSnapshot,
+  makePortfolioValuePoint,
   makePricePoint,
   makePriceSeries,
   makeSource,

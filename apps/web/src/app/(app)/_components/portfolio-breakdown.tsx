@@ -1,0 +1,53 @@
+"use client";
+
+import type { PortfolioSnapshot } from "@zk-sats/core";
+import { useLocale, useTranslations } from "next-intl";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
+import { type Currency, formatFiat, formatSats } from "@/lib";
+
+type PortfolioBreakdownProps = {
+  snapshot: PortfolioSnapshot;
+  currency: Currency;
+};
+
+export const PortfolioBreakdown = ({
+  snapshot,
+  currency,
+}: Readonly<PortfolioBreakdownProps>) => {
+  const t = useTranslations("Portfolio");
+  const locale = useLocale();
+
+  return (
+    <Card data-testid="portfolio-breakdown">
+      <CardHeader>
+        <CardTitle>{t("breakdownTitle")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="flex flex-col divide-y">
+          {snapshot.breakdown.map((entry) => (
+            <li
+              key={`${entry.kind}:${entry.sourceId ?? "unknown"}`}
+              className="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0"
+            >
+              <div className="flex flex-col">
+                <span className="text-sm font-medium">
+                  {entry.kind === "unknown"
+                    ? t("breakdownUnknownBasis")
+                    : entry.label}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("breakdownSats", { sats: formatSats(entry.sats, locale) })}
+                </span>
+              </div>
+              <span className="text-sm font-medium tabular-nums">
+                {formatFiat(entry.valueMinor, currency, locale, {
+                  scale: "minor",
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+};

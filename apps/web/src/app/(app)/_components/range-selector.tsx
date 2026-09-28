@@ -14,11 +14,11 @@ export const RangeSelector = ({
   value,
   onChange,
 }: Readonly<RangeSelectorProps>) => {
-  const t = useTranslations("Price");
+  const t = useTranslations("Range");
 
   return (
     <fieldset
-      aria-label={t("rangeLabel")}
+      aria-label={t("label")}
       className="flex min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5"
     >
       {RANGE_OPTIONS.map((option) => {
@@ -40,7 +40,7 @@ export const RangeSelector = ({
               "dark:aria-pressed:bg-foreground/15",
             )}
           >
-            {t(`ranges.${option}`)}
+            {t(`options.${option}`)}
           </Button>
         );
       })}

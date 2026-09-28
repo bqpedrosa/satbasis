@@ -1,0 +1,197 @@
+"use client";
+
+import {
+  buildPortfolioRangeView,
+  type PortfolioSnapshot,
+  type RangeValue,
+} from "@zk-sats/core";
+import { TrendingDown, TrendingUp } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Skeleton,
+} from "@/components/ui";
+import {
+  type Currency,
+  cn,
+  formatBtc,
+  formatFiat,
+  formatSats,
+  formatSignedDelta,
+} from "@/lib";
+import { PortfolioValueChart } from "./portfolio-value-chart";
+
+type PortfolioCardProps = {
+  snapshot: PortfolioSnapshot;
+  currency: Currency;
+  range: RangeValue;
+};
+
+const percentOf = (absoluteMinor: number, baseMinor: number): number =>
+  baseMinor === 0 ? 0 : absoluteMinor / baseMinor;
+
+export const PortfolioCardSkeleton = () => {
+  const t = useTranslations("Portfolio");
+
+  return (
+    <Card data-testid="portfolio-card">
+      <CardHeader>
+        <CardTitle>{t("title")}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div data-testid="portfolio-loading" className="flex flex-col gap-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-9 w-48" />
+        </div>
+        <Skeleton className="h-64 w-full" />
+      </CardContent>
+    </Card>
+  );
+};
+
+export const PortfolioCard = ({
+  snapshot,
+  currency,
+  range,
+}: Readonly<PortfolioCardProps>) => {
+  const t = useTranslations("Portfolio");
+  const locale = useLocale();
+  const head = snapshot.points.at(-1);
+  const valueMinor = head?.valueMinor ?? 0;
+  const gainMinor = valueMinor - snapshot.costBasisMinor;
+  const gainPercent = percentOf(gainMinor, snapshot.costBasisMinor);
+  const isGainPositive = gainMinor >= 0;
+  const view = buildPortfolioRangeView(
+    snapshot,
+    range,
+    head?.timestamp ?? Date.now(),
+  );
+
+  return (
+    <Card data-testid="portfolio-card">
+      <CardHeader>
+        <CardTitle>{t("title")}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        <div className="flex flex-wrap gap-x-10 gap-y-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-muted-foreground">
+              {t("totalValue")}
+            </span>
+            <span
+              data-testid="portfolio-value"
+              className="text-3xl font-semibold tracking-tight tabular-nums"
+            >
+              {formatFiat(valueMinor, currency, locale, { scale: "minor" })}
+            </span>
+            <span
+              data-testid="portfolio-holdings"
+              className="text-sm text-muted-foreground tabular-nums"
+            >
+              {formatBtc(snapshot.sats, locale)} BTC ·{" "}
+              {formatSats(snapshot.sats, locale)} sats
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-muted-foreground">
+              {t("costBasis")}
+            </span>
+            <span
+              data-testid="portfolio-cost-basis"
+              className="text-xl font-medium tabular-nums"
+            >
+              {formatFiat(snapshot.costBasisMinor, currency, locale, {
+                scale: "minor",
+              })}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
+            <span className="text-sm text-muted-foreground">
+              {t("gainTitle")}
+            </span>
+            <span
+              data-testid="portfolio-gain"
+              className={cn(
+                "flex items-center gap-2 text-lg font-medium tabular-nums",
+                isGainPositive
+                  ? "text-emerald-600 dark:text-emerald-500"
+                  : "text-destructive",
+              )}
+            >
+              {isGainPositive ? (
+                <TrendingUp className="size-4" aria-hidden="true" />
+              ) : (
+                <TrendingDown className="size-4" aria-hidden="true" />
+              )}
+              <span>
+                {formatSignedDelta(gainMinor, locale, {
+                  unit: "fiat",
+                  currency,
+                  scale: "minor",
+                })}
+              </span>
+              <span className="text-sm">
+                {formatSignedDelta(gainPercent, locale, { unit: "percent" })}
+              </span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {t("notComputed")}
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
+            <span className="text-sm text-muted-foreground">
+              {t("changeTitle")}
+            </span>
+            {view.change === null ? (
+              <span
+                data-testid="portfolio-change-empty"
+                className="text-sm text-muted-foreground"
+              >
+                {t("insufficientData")}
+              </span>
+            ) : (
+              <span
+                data-testid="portfolio-change"
+                className={cn(
+                  "flex items-center gap-2 text-lg font-medium tabular-nums",
+                  view.change.absolute >= 0
+                    ? "text-emerald-600 dark:text-emerald-500"
+                    : "text-destructive",
+                )}
+              >
+                <span>
+                  {formatSignedDelta(view.change.absolute, locale, {
+                    unit: "fiat",
+                    currency,
+                    scale: "minor",
+                  })}
+                </span>
+                <span className="text-sm">
+                  {formatSignedDelta(view.change.percent, locale, {
+                    unit: "percent",
+                  })}
+                </span>
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground">
+              {t("notComputed")}
+            </span>
+          </div>
+        </div>
+
+        <PortfolioValueChart
+          points={view.points}
+          currency={currency}
+          range={range}
+        />
+      </CardContent>
+    </Card>
+  );
+};

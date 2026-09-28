@@ -5,3 +5,4 @@ export {
   priceQuerySchema,
   priceSeriesResponseSchema,
 } from "./price.schema";
+export { fetchPriceSeries } from "./price.service";
