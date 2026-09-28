@@ -63,6 +63,12 @@ The first line must be exactly:
 
 `<one line>` states the worst finding and the count on each axis, for example `Standards 4 findings (worst: TS enum in order-status.ts) · Spec 1 finding (worst: missing cursor pagination)`. Write `Standards clean` or `Spec clean` when an axis has no findings. Never name a single winner across both axes.
 
+The second line must be exactly one verdict sentinel, with the finding counts as integers:
+
+`<!-- ai-review-verdict: {"hard":<n>,"judgement":<n>,"spec":<n>} -->`
+
+`hard` counts documented-standard breaches labelled `Hard`, `judgement` counts baseline smells labelled `Judgement`, and `spec` counts Spec findings. Write `0` for an axis with no findings.
+
 Then exactly these two sections, in this order:
 
 `## Standards` — the Standards report, under 400 words.

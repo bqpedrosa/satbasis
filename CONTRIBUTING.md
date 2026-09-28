@@ -103,6 +103,7 @@ Open a draft PR while a change is in progress, and mark it ready for review once
 
 - Use `git commit --fixup` during review iterations, and squash fixups before merging.
 - Merge once discussions are resolved and CI passes.
+- When the `ai-review` label is present, the AI review check must pass with no `Hard` findings before merge. See [docs/agents/pr-review-agent.md](docs/agents/pr-review-agent.md).
 
 ---
 

@@ -14,8 +14,8 @@ fi
 
 pi --print "$(cat "$SCRIPT_DIR/../prompts/review.md")" \
   --provider deepseek \
-  --model deepseek-v4-flash \
-  --thinking low \
+  --model deepseek-flash \
+  --thinking high \
   --no-session \
   --tools read,grep,find,ls \
   --skill .agents/skills/code-review \
@@ -27,4 +27,4 @@ pi --print "$(cat "$SCRIPT_DIR/../prompts/review.md")" \
   < "$OUT_DIR/diff.patch" \
   > "$OUT_DIR/agent-output.md"
 
-cat "$OUT_DIR/agent-output.md"
+bash "$SCRIPT_DIR/parse-verdict.sh"

@@ -2,7 +2,7 @@ name: AI PR Review
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, labeled]
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 concurrency:
   group: ai-pr-review-${{ github.event.pull_request.number }}
@@ -10,11 +10,11 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
 
 jobs:
   review:
-    name: Review
+    name: AI Review
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -70,17 +70,12 @@ jobs:
           node-version: "24"
 
       - name: Install pi
-        run: npm install --global @earendil-works/pi-coding-agent@0.85.1
+        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/ai-review/pi-version)"
 
       - name: Run review
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: bash .github/scripts/run-review.sh
 
-      - name: Upsert review comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bash .github/scripts/post-comment.sh
+      - name: Check review verdict
+        run: bash .github/scripts/check-verdict.sh

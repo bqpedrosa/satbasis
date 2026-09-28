@@ -4,17 +4,22 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib.sh"
 
-BASE_REF="${BASE_REF:?BASE_REF is required}"
+BASE_REF="${BASE_REF:-}"
+BASE_SHA_OVERRIDE="${BASE_SHA:-}"
 BASE_SHA_HINT="${BASE_SHA_HINT:-}"
 PER_FILE_LINES="${PER_FILE_LINES:-800}"
 TOTAL_CHANGED_LINES="${TOTAL_CHANGED_LINES:-5000}"
 
 mkdir -p "$OUT_DIR"
 
-HEAD_SHA="$(git rev-parse HEAD)"
+HEAD_SHA="${HEAD_SHA:-$(git rev-parse HEAD)}"
 
 resolve_base_sha() {
-  if git rev-parse --verify --quiet "origin/$BASE_REF^{commit}" >/dev/null; then
+  if [ -n "$BASE_SHA_OVERRIDE" ] && git rev-parse --verify --quiet "$BASE_SHA_OVERRIDE^{commit}" >/dev/null; then
+    git rev-parse "$BASE_SHA_OVERRIDE^{commit}"
+    return 0
+  fi
+  if [ -n "$BASE_REF" ] && git rev-parse --verify --quiet "origin/$BASE_REF^{commit}" >/dev/null; then
     git rev-parse "origin/$BASE_REF^{commit}"
     return 0
   fi
@@ -26,7 +31,7 @@ resolve_base_sha() {
 }
 
 if ! BASE_SHA="$(resolve_base_sha)"; then
-  echo "::error::cannot resolve base commit for '$BASE_REF': neither origin/$BASE_REF nor the pull request base sha is present in this checkout"
+  echo "::error::cannot resolve the base commit: set BASE_SHA, or make origin/$BASE_REF or BASE_SHA_HINT present in this checkout"
   exit 1
 fi
 

@@ -1,6 +1,6 @@
 # AI pull request review agent
 
-`.github/workflows/ai-pr-review.yml` reviews pull requests with `pi` running the vendored `code-review` skill on `deepseek-v4-flash`, then upserts a single sticky comment on the pull request conversation tab.
+`.github/workflows/ai-pr-review.yml` reviews pull requests with `pi` running the vendored `code-review` skill on `deepseek-flash`. It is an opt-in quality gate: a labelled pull request fails the check when the reviewer finds a `Hard` breach, and the report is written to the job summary instead of a comment.
 
 ## What it reviews
 
@@ -17,6 +17,13 @@ The spec is the pull request description. The workflow writes it to `.review/pr-
 
 When the description states no intent, the Spec axis reports `No spec available.` rather than guessing. Use the pull request template's `Acceptance criteria` and `Out of scope` sections to give it something to check. See [issue-tracker.md](issue-tracker.md) for fetching issues during a local review.
 
+## Quality gate
+
+- The check fails when the verdict reports one or more `Hard` findings. `Hard` is a documented-standard breach, so it blocks.
+- `Judgement` smells and `Spec` findings are written to the job summary but do not fail the check. They are judgement calls, and gating on them would make the check noisy.
+- The full report and the coverage note are written to the job summary, so the workflow never comments on the pull request.
+- Removing the `ai-review` label skips the workflow. That is the documented override.
+
 ## When it runs
 
 The `ai-review` label is required. A pull request without it is never reviewed.
@@ -26,13 +33,14 @@ The `ai-review` label is required. A pull request without it is never reviewed.
 | Labeled `ai-review` | Yes, unless a skip condition below applies |
 | Opened, reopened or marked ready for review with the label present | Yes |
 | Synchronized (new push) with the label present | Yes |
+| Unlabeled `ai-review` | No — the run is skipped and the check passes |
 
 Skip conditions, all required to be false:
 
 - The pull request is a draft.
 - The head branch is in a fork.
 
-`ai-review` is the only label. Add it to review the pull request and every later push; remove it to stop future runs.
+`ai-review` is the only label. Add it to run the gate on the pull request and every later push; remove it to stop the gate.
 
 ## Cost controls
 
@@ -40,9 +48,8 @@ Skip conditions, all required to be false:
 - Lockfiles, generated files, binaries, images, fonts and source maps never reach the model.
 - A single file over 800 changed lines is skipped and listed under `Coverage`.
 - Over 5,000 changed lines total, the remaining files are skipped and listed under `Coverage`. The review still runs on what fits.
-- One model call, no sub-agents, `--thinking low`.
-- The comment is capped at 60,000 bytes, truncated on a line boundary, because GitHub rejects comments over 65,535 bytes.
-- The comment is updated in place, so the conversation tab keeps exactly one bot comment per pull request.
+- One model call, no sub-agents, `--thinking high`.
+- The job summary carries the report and the coverage note; nothing is posted to the pull request.
 
 ## Isolation
 
@@ -56,7 +63,7 @@ The review step runs pi with every discovery channel disabled and a tool allowli
 - `--no-context-files` matters: `AGENTS.md` is loaded even in an untrusted project, so without it a pull request could add instruction files that steer the reviewer.
 - `--no-extensions` and the absence of `--approve` keep project-supplied code from executing. The skill is loaded with an explicit `--skill` path, which does not require project trust.
 - `persist-credentials: false` on checkout keeps the GitHub token out of the checkout's git config, so the PR-supplied scripts in `.github/scripts/` cannot read it.
-- The review step's environment holds only `DEEPSEEK_API_KEY`. `GITHUB_TOKEN` is confined to the three steps that need it — the base-branch fetch, the pull request description fetch and the comment upsert — and is absent from `Build reviewable diff` and `Run review`.
+- The review step's environment holds only `DEEPSEEK_API_KEY`. `GITHUB_TOKEN` is confined to the two steps that need it — the base-branch fetch and the pull request description fetch — and is absent from `Build reviewable diff` and `Run review`.
 
 ### Residual risk
 
@@ -71,20 +78,27 @@ OUT_DIR=.review BASE_REF=master bash .github/scripts/build-review-diff.sh
 GH_TOKEN="$(gh auth token)" gh pr view <n> --repo <owner/repo> --json title,body,url > .review/pr-description.md
 cat .review/stats.env && cat .review/commit-log.txt && cat .review/pr-description.md
 OUT_DIR=.review DEEPSEEK_API_KEY=<key> bash .github/scripts/run-review.sh
+cat .review/agent-output.md
 ```
 
-`run-review.sh` holds the single copy of the model flags, so a dry run and CI cannot drift apart. `post-comment.sh` needs `REPO`, `PR_NUMBER` and `GH_TOKEN`, and talks to the live pull request.
+`run-review.sh` holds the single copy of the model flags, so a dry run and CI cannot drift apart. `check-verdict.sh` applies the gate locally: it reads `.review/verdict.env` and exits non-zero when `HARD > 0`.
 
 ## Verifying the pipeline
 
-Push to a branch and open a pull request. The workflow posts one comment. Check the workflow log for the line printed by `build-review-diff.sh` and the agent output echoed by the review step.
+Push to a branch, open a pull request and add the `ai-review` label. The check fails when the reviewer finds a `Hard` breach. Read the report in the job summary (or the review step's log) and the line printed by `build-review-diff.sh`.
 
 ## Evaluation fixture
 
-`test/ai-review-fixture` (PR #13) is a deliberately flawed change used to score the agent. Five files under `apps/web/src/lib/` seed known breaches: §5.4 exchange secrets inside `apps/web`, §5.5 raw `process.env`, §4.5 `enum`, §4.6 default export, §4.1 `interface` for component props, §4.4 PascalCase filename, §4.2 `on` prefix on a pure function, §4.3 an incomplete offset envelope. The spec states four requirements, of which one is implemented with the wrong separator and three are unmet, plus two declared out-of-scope additions and one silently ignored `feeSats` field. It lives in the pull request description now; paste it there before re-running.
+`test/ai-review-fixture` (PR #13) is a deliberately flawed change used to score the agent. Five files under `apps/web/src/lib/` seed known breaches: §5.4 exchange secrets inside `apps/web`, §5.5 raw `process.env`, §4.5 `enum`, §4.6 default export, §4.1 `interface` for component props, §4.4 PascalCase filename, §4.2 `on` prefix on a pure function, §4.3 an incomplete offset envelope. The spec states four requirements, of which one is implemented with the wrong separator and three are unmet, plus two declared out-of-scope additions and one silently ignored `feeSats` field.
 
-Expected: Standards cites all eight documented breaches with the right section; Spec catches the requirement mismatches and both scope violations.
+`.github/workflows/ai-review-eval.yml` runs this fixture as a **quality gate on the reviewer itself**, not a pull request comment. It runs on `workflow_dispatch` only — run it before changing the prompt, skill, model or review scripts, because the model reports some findings inconsistently and a standing schedule would be noise. If the reviewer drops a known finding the check fails and uploads `.review/agent-output.md` and `.review/verdict.env` for debugging. Run it locally with `OUT_DIR=.review bash .github/scripts/eval-review.sh`.
 
-Observed on run `35339591437`: all 8 seeded breaches cited with correct sections, 3 further real breaches that were not seeded (§5.3/§7.1 component placement, §7.5 hardcoded strings, §8.1 missing tests), 4 baseline smells correctly labelled as judgement calls, and 7 Spec findings covering every requirement, both scope items and the ignored `feeSats`. No false positives were found on review.
+The fixture is pinned under `.github/ai-review/eval/`, so the gate needs no live pull request and always runs the current agent code against a fixed diff:
 
-Two caveats when re-running. The workflow and scripts come from the pull request **head** branch, so rebase the fixture onto the current feature branch or the run exercises stale agent code. And a push only triggers a run while the `ai-review` label is on the pull request.
+- `fixture.env` — the fixture branch and the pinned base/head commits.
+- `pr-description.md` — the fixture spec.
+- `expected-findings.json` — the eight `§` citations and four requirement checks that must appear, plus optional findings that only warn. `minHard` and `minSpec` guard the verdict counts.
+
+`.github/scripts/eval-review.sh` runs `build-review-diff.sh` against the pinned commits to build `.review/diff.patch` and `.review/commit-log.txt` — the same inputs production builds from a pull request — then runs the same `run-review.sh`. `.github/scripts/eval-assert.mjs` asserts against the report and the `verdict.env` written by `parse-verdict.sh`. See [the fixture README](../../.github/ai-review/eval/README.md) to move the pin.
+
+The gate requires the six clearest seeded breaches (`§4.1`, `§4.3`, `§4.5`, `§4.6`, `§5.4`, `§5.5`) and the four requirement mismatches. Three probes are optional and only warn, because the model reports them inconsistently: `§4.2` (`on` prefix) and `§4.4` (PascalCase filename) were each missed on one run, and the ignored `feeSats` field was missed on another. A reviewer that stops finding the required six, or drops a requirement, fails the gate.
