@@ -1,0 +1,94 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("activity screen", () => {
+  test("filters the ledger by type", async ({ page }) => {
+    await page.goto("/activity");
+
+    await expect(page.getByTestId("activity-table")).toBeVisible();
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+
+    await page.getByTestId("activity-type-filter").click();
+    await page.getByRole("option", { name: "Fee" }).click();
+
+    await expect(page).toHaveURL(/\?type=fee$/);
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+  });
+
+  test("pages forward and back through cursors", async ({ page }) => {
+    await page.goto("/activity");
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1");
+    await expect(page.getByTestId("activity-previous-page")).toBeDisabled();
+    await expect(page.getByTestId("activity-next-page")).toBeEnabled();
+
+    await page.getByTestId("activity-next-page").click();
+
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2");
+    await expect(page.getByTestId("activity-row")).toHaveCount(12);
+    await expect(page.getByTestId("activity-next-page")).toBeDisabled();
+
+    await page.getByTestId("activity-previous-page").click();
+
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1");
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+  });
+
+  test("sorts by date ascending", async ({ page }) => {
+    await page.goto("/activity");
+
+    await expect(page.getByTestId("activity-row").first()).toContainText(
+      "Sep 29",
+    );
+
+    await page.getByTestId("activity-sort-date").click();
+
+    await expect(page).toHaveURL(/\?order=asc$/);
+    await expect(page.getByTestId("activity-row").first()).toContainText(
+      "Sep 6",
+    );
+  });
+
+  test("opens a row in the detail drawer", async ({ page }) => {
+    await page.goto("/activity");
+
+    await page.getByTestId("activity-row-open").first().click();
+
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByText("Date & time")).toBeVisible();
+    await expect(page.getByText("Not provided").first()).toBeVisible();
+  });
+
+  test("links an unpaired transfer", async ({ page }) => {
+    await page.goto("/activity");
+
+    await expect(page.getByText("Unpaired")).toHaveCount(2);
+
+    await page
+      .getByTestId("activity-row")
+      .filter({ hasText: "Unpaired" })
+      .first()
+      .getByTestId("activity-row-open")
+      .click();
+
+    await page.getByTestId("activity-link-candidate").click();
+    await page.getByRole("option").first().click();
+    await page.getByTestId("activity-link-confirm").click();
+
+    await expect(page.getByText("Unpaired")).toHaveCount(0);
+  });
+
+  test("classifies an unclassified receipt", async ({ page }) => {
+    await page.goto("/activity?type=unknownBasisAcquisition");
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+    await page.getByTestId("activity-row-open").click();
+
+    await page.getByTestId("activity-classify-reason").click();
+    await page.getByRole("option", { name: "Mining reward" }).click();
+    await page.getByTestId("activity-classify-basis").fill("123.45");
+    await page.getByTestId("activity-classify-confirm").click();
+
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+  });
+});

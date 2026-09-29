@@ -1,6 +1,11 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { healthRoutes, portfolioRoutes, priceRoutes } from "./features";
+import {
+  healthRoutes,
+  ledgerRoutes,
+  portfolioRoutes,
+  priceRoutes,
+} from "./features";
 import {
   AppError,
   type AppVariables,
@@ -18,6 +23,7 @@ export const app = new Hono<{ Variables: AppVariables }>()
   .route("/", healthRoutes)
   .route("/price", priceRoutes)
   .route("/portfolio", portfolioRoutes)
+  .route("/ledger", ledgerRoutes)
   .notFound((c) =>
     c.json(
       apiResponseError("NOT_FOUND", `Route not found: ${c.req.path}`),

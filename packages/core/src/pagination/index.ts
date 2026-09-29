@@ -1,4 +1,4 @@
-import type { CursorPaginatedResponse } from "@zk-sats/core";
+import type { CursorPaginatedResponse } from "../contract";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;

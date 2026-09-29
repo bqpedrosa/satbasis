@@ -9,6 +9,7 @@ export { type Env, env, envSchema } from "./env";
 export {
   AppError,
   type AppErrorStatus,
+  LedgerEventNotFoundError,
   PriceProviderError,
   PriceProviderInvalidResponseError,
 } from "./errors";

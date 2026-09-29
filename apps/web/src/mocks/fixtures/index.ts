@@ -1,3 +1,4 @@
+export { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
 export {
   makeLedgerEvent,
   makePortfolioSnapshot,
@@ -7,4 +8,3 @@ export {
   makeSource,
   makeWallet,
 } from "./factories";
-export { paginateByCursor } from "./pagination";

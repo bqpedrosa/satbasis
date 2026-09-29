@@ -4,14 +4,41 @@ export type SyncMetadata = {
   updatedAt: number;
 };
 
-export type LedgerEventType =
-  | "acquisition"
-  | "disposal"
-  | "selfTransferOut"
-  | "selfTransferIn"
-  | "withdrawal"
-  | "fee"
-  | "unknownBasisAcquisition";
+export const LEDGER_EVENT_TYPES = [
+  "acquisition",
+  "disposal",
+  "selfTransferOut",
+  "selfTransferIn",
+  "withdrawal",
+  "fee",
+  "unknownBasisAcquisition",
+] as const;
+
+export type LedgerEventType = (typeof LEDGER_EVENT_TYPES)[number];
+
+export const LEDGER_ORDERS = ["desc", "asc"] as const;
+
+export type LedgerOrder = (typeof LEDGER_ORDERS)[number];
+
+export const BASIS_PROVENANCES = [
+  "unknown",
+  "recorded",
+  "estimated",
+  "user",
+  "paired",
+] as const;
+
+export type BasisProvenance = (typeof BASIS_PROVENANCES)[number];
+
+export const RECEIPT_CLASSIFICATIONS = [
+  "mining",
+  "salary",
+  "gift",
+  "p2p",
+  "externalSource",
+] as const;
+
+export type ReceiptClassification = (typeof RECEIPT_CLASSIFICATIONS)[number];
 
 export type LedgerEvent = SyncMetadata & {
   type: LedgerEventType;
@@ -23,9 +50,12 @@ export type LedgerEvent = SyncMetadata & {
   description: string | null;
   note: string | null;
   sourceId: string | null;
+  sourceLabel: string | null;
   counterparty: string | null;
   externalId: string | null;
   pairedEventId: string | null;
+  classification: ReceiptClassification | null;
+  basisProvenance: BasisProvenance;
 };
 
 export const SOURCE_KINDS = [

@@ -1,0 +1,156 @@
+"use client";
+
+import type { LedgerOrder } from "@zk-sats/core";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  Badge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui";
+import { cn, formatDate, formatSignedDelta } from "@/lib";
+import {
+  formatSignedBtc,
+  getFiatAmountMinor,
+  isIncoming,
+  isUnpairedTransfer,
+  type LedgerMovement,
+} from "../_lib/activity";
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+};
+
+type LedgerTableProps = {
+  movements: LedgerMovement[];
+  order: LedgerOrder;
+  onToggleOrder: () => void;
+  onSelect: (id: string) => void;
+};
+
+export const LedgerTable = ({
+  movements,
+  order,
+  onToggleOrder,
+  onSelect,
+}: Readonly<LedgerTableProps>) => {
+  const t = useTranslations("Activity");
+  const locale = useLocale();
+
+  return (
+    <Table data-testid="activity-table">
+      <TableHeader>
+        <TableRow>
+          <TableHead aria-sort={order === "asc" ? "ascending" : "descending"}>
+            <button
+              type="button"
+              data-testid="activity-sort-date"
+              aria-label={t("sort.toggle")}
+              className="inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={onToggleOrder}
+            >
+              {t("columns.date")}
+              {order === "asc" ? (
+                <ArrowUp className="size-3.5" aria-hidden="true" />
+              ) : (
+                <ArrowDown className="size-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </TableHead>
+          <TableHead>{t("columns.type")}</TableHead>
+          <TableHead className="text-right">{t("columns.amount")}</TableHead>
+          <TableHead className="text-right">{t("columns.btc")}</TableHead>
+          <TableHead>{t("columns.description")}</TableHead>
+          <TableHead>{t("columns.source")}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {movements.map((movement) => {
+          const { event, counterpart } = movement;
+          const fiatMinor = getFiatAmountMinor(event);
+          const incoming = isIncoming(event);
+
+          return (
+            <TableRow
+              key={movement.key}
+              data-testid="activity-row"
+              className="cursor-pointer"
+              onClick={() => onSelect(event.id)}
+            >
+              <TableCell>
+                <button
+                  type="button"
+                  data-testid="activity-row-open"
+                  className="rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={(clickEvent) => {
+                    clickEvent.stopPropagation();
+                    onSelect(event.id);
+                  }}
+                >
+                  {formatDate(event.occurredAt, locale, DATE_FORMAT)}
+                </button>
+              </TableCell>
+              <TableCell>
+                <span className="flex items-center gap-2">
+                  {t(`types.${event.type}`)}
+                  {movement.paired ? (
+                    <Badge variant="secondary">{t("paired")}</Badge>
+                  ) : null}
+                  {isUnpairedTransfer(event) ? (
+                    <Badge variant="outline">{t("unpaired")}</Badge>
+                  ) : null}
+                </span>
+              </TableCell>
+              <TableCell
+                className={cn(
+                  "text-right tabular-nums",
+                  fiatMinor !== null &&
+                    fiatMinor > 0 &&
+                    "text-emerald-600 dark:text-emerald-500",
+                )}
+              >
+                {fiatMinor === null ? (
+                  <span className="text-muted-foreground">{t("noAmount")}</span>
+                ) : (
+                  formatSignedDelta(fiatMinor, locale, {
+                    unit: "fiat",
+                    currency: event.settlementCurrency,
+                    scale: "minor",
+                  })
+                )}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  "text-right tabular-nums",
+                  incoming && "text-emerald-600 dark:text-emerald-500",
+                )}
+              >
+                {formatSignedBtc(event.sats, locale, incoming)}
+              </TableCell>
+              <TableCell className="max-w-[16rem] truncate text-muted-foreground">
+                {event.description ??
+                  counterpart?.description ??
+                  t("notProvided")}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {event.sourceLabel === null
+                  ? t("notProvided")
+                  : counterpart?.sourceLabel
+                    ? t("pairedSource", {
+                        from: event.sourceLabel,
+                        to: counterpart.sourceLabel,
+                      })
+                    : event.sourceLabel}
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+};

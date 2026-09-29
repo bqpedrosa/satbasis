@@ -1,10 +1,12 @@
 export type {
+  BasisProvenance,
   ChainScan,
   Currency,
   CursorPaginatedResponse,
   CursorPagination,
   LedgerEvent,
   LedgerEventType,
+  LedgerOrder,
   PortfolioBucketKind,
   PortfolioSnapshot,
   PortfolioSourceBreakdown,
@@ -14,6 +16,7 @@ export type {
   PortfolioWarningKind,
   PricePoint,
   PriceSeries,
+  ReceiptClassification,
   Source,
   SourceKind,
   SourceStatus,
@@ -21,11 +24,21 @@ export type {
   Wallet,
 } from "./contract";
 export {
+  BASIS_PROVENANCES,
+  LEDGER_EVENT_TYPES,
+  LEDGER_ORDERS,
   PORTFOLIO_BUCKET_KINDS,
   PORTFOLIO_WARNING_KINDS,
+  RECEIPT_CLASSIFICATIONS,
   SOURCE_KINDS,
   SUPPORTED_CURRENCIES,
 } from "./contract";
+export {
+  classifyLedgerReceipt,
+  pairLedgerEvents,
+  unpairLedgerEvent,
+} from "./ledger";
+export { paginateByCursor } from "./pagination";
 export {
   buildPortfolioRangeView,
   computeValueChange,

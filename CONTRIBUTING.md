@@ -559,6 +559,8 @@ The endpoint payload type flows from `$get()` through `unwrapApi`, so `data` is 
 
 All user-facing text in `apps/web` goes through **`next-intl`**; avoid hardcoded strings in components. Keeping strings in the dictionary is what makes a new locale a new file rather than a refactor. English (`en`) is the only locale shipped today; Portuguese (`pt`) is planned.
 
+Asset units and tickers are the exception. `sats`, `BTC`, `Bitcoin` and the Bitcoin glyph `₿` read the same in every locale — they are units and proper nouns, not copy — so they may appear literally in a component (a formatted amount followed by `sats`, for example). Fiat currency symbols and all number formatting still come from `Intl` through `@/lib`, and every other user-facing string still goes through the dictionary.
+
 #### 7.5.1 Dictionary Placement (`apps/web/messages/en.json`)
 
 ```json
@@ -651,10 +653,11 @@ export const handlers = [
 
 ### 8.4 Test Code Conventions
 
-Tests are code and are held to the same naming (`§4.4`), formatting (`§9.1`) and type-checking (`§9.2`) standards as application code; they are not exempt. Two rules differ.
+Tests are code and are held to the same naming (`§4.4`), formatting (`§9.1`) and type-checking (`§9.2`) standards as application code; they are not exempt. Three rules differ.
 
 - **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. The root is not a package barrel, so this is not a `§4.8` breach. A test does not import a sibling module's internals when a barrel already exposes them.
 - **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
+- **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
 
 ---
 

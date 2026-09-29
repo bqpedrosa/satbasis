@@ -32,3 +32,12 @@ export class PriceProviderInvalidResponseError extends AppError {
   readonly code = "PRICE_PROVIDER_INVALID_RESPONSE";
   readonly status = 502;
 }
+
+export class LedgerEventNotFoundError extends AppError {
+  readonly code = "LEDGER_EVENT_NOT_FOUND";
+  readonly status = 404;
+
+  constructor(id: string) {
+    super(`Ledger event not found: ${id}`);
+  }
+}

@@ -60,9 +60,12 @@ export const makeLedgerEvent = (
   description: "Via an on-chain transaction",
   note: null,
   sourceId: "src_1",
+  sourceLabel: null,
   counterparty: "Strike",
   externalId: null,
   pairedEventId: null,
+  classification: null,
+  basisProvenance: "recorded",
   ...overrides,
 });
 

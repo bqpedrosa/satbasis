@@ -26,6 +26,88 @@
     "retry": "Retry request",
     "unknown": "Unknown"
   },
+  "Activity": {
+    "title": "Activity",
+    "filter": {
+      "label": "Filter by type",
+      "all": "All types"
+    },
+    "columns": {
+      "date": "Date",
+      "type": "Type",
+      "amount": "Amount",
+      "btc": "BTC amount",
+      "description": "Description",
+      "source": "Source"
+    },
+    "types": {
+      "acquisition": "Acquisition",
+      "disposal": "Disposal",
+      "selfTransferOut": "Transfer out",
+      "selfTransferIn": "Transfer in",
+      "withdrawal": "Withdrawal",
+      "fee": "Fee",
+      "unknownBasisAcquisition": "Unclassified receipt"
+    },
+    "classifications": {
+      "mining": "Mining reward",
+      "salary": "Salary",
+      "gift": "Gift",
+      "p2p": "P2P purchase",
+      "externalSource": "Transfer from a source not yet added"
+    },
+    "provenance": {
+      "unknown": "Unknown",
+      "recorded": "Recorded",
+      "estimated": "Estimated",
+      "user": "Entered by you",
+      "paired": "Paired transfer"
+    },
+    "paired": "Paired",
+    "unpaired": "Unpaired",
+    "notProvided": "Not provided",
+    "noAmount": "—",
+    "pairedSource": "{from} → {to}",
+    "sort": {
+      "toggle": "Toggle sort direction"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
+    },
+    "empty": "No transactions match this filter.",
+    "error": "Couldn't load your activity.",
+    "offline": "You're offline. Your activity is unavailable.",
+    "retry": "Retry",
+    "close": "Close",
+    "detail": {
+      "date": "Date & time",
+      "description": "Description",
+      "note": "Note",
+      "counterparty": "Counterparty",
+      "reference": "Reference",
+      "source": "Source",
+      "fee": "Fee",
+      "classification": "Classification",
+      "basisProvenance": "Basis"
+    },
+    "link": {
+      "title": "Link to a transfer",
+      "select": "Counterpart",
+      "placeholder": "Select a counterpart",
+      "confirm": "Link"
+    },
+    "unlink": "Unlink",
+    "classify": {
+      "title": "Classify receipt and set basis",
+      "reasonLabel": "Reason",
+      "reasonPlaceholder": "Select a reason",
+      "basisLabel": "Basis amount",
+      "basisPlaceholder": "0.00",
+      "confirm": "Confirm basis"
+    }
+  },
   "Range": {
     "label": "Chart range",
     "options": {
