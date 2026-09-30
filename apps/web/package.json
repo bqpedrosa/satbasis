@@ -19,7 +19,7 @@
     "@zk-sats/api": "workspace:*",
     "@zk-sats/core": "workspace:*",
     "class-variance-authority": "^0.7.1",
-    "cn": "^0.3.0",
+    "cn": "^0.4.0",
     "hono": "^4.13.9",
     "lucide-react": "^1.48.0",
     "next": "16.3.6",
