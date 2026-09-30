@@ -1,0 +1,247 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { WalletScan } from "@zk-sats/core";
+import {
+  DEMO_CORRUPTED_DESCRIPTOR,
+  DEMO_NON_ACCOUNT_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+  DEMO_XPUB_DESCRIPTOR,
+} from "@zk-sats/core/fixtures";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import messages from "../../../../../messages/en.json";
+import { WalletDescriptorForm } from "./wallet-descriptor-form";
+
+const emptyScan = vi.hoisted(() => ({ current: false }));
+
+vi.mock("@/lib", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib")>();
+
+  return {
+    ...actual,
+    scanWalletDescriptor: async (onProgress?: (scan: WalletScan) => void) =>
+      emptyScan.current
+        ? {
+            status: "complete",
+            utxoCount: 0,
+            chains: {
+              external: {
+                gapLimit: 20,
+                scannedAddresses: 20,
+                usedAddresses: 0,
+                gapLimitReached: false,
+                scanComplete: true,
+              },
+              internal: {
+                gapLimit: 20,
+                scannedAddresses: 20,
+                usedAddresses: 0,
+                gapLimitReached: false,
+                scanComplete: true,
+              },
+            },
+          }
+        : actual.scanWalletDescriptor(onProgress),
+  };
+});
+
+const renderForm = (onDone = vi.fn()) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <QueryClientProvider client={queryClient}>
+        <WalletDescriptorForm onDone={onDone} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+
+  return { onDone, queryClient };
+};
+
+const fill = (label: string, descriptor: string) => {
+  fireEvent.change(screen.getByTestId("source-label-input"), {
+    target: { value: label },
+  });
+  fireEvent.change(screen.getByTestId("wallet-descriptor-input"), {
+    target: { value: descriptor },
+  });
+};
+
+const submit = () => {
+  const form = screen.getByTestId("wallet-descriptor-submit").closest("form");
+
+  if (form === null) {
+    throw new Error("the submit button is not inside a form");
+  }
+
+  fireEvent.submit(form);
+};
+
+const waitForResults = () =>
+  waitFor(
+    () => {
+      expect(screen.getByTestId("wallet-results")).toBeInTheDocument();
+    },
+    { timeout: 3000 },
+  );
+
+afterEach(() => {
+  emptyScan.current = false;
+});
+
+describe("WalletDescriptorForm", () => {
+  it("asks for a label before deriving anything", () => {
+    const { onDone } = renderForm();
+
+    fill("", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(screen.getByText("Give this source a label.")).toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("rejects a value that is not an extended public key", async () => {
+    const { onDone } = renderForm();
+
+    fill("Cold storage", "not a key at all");
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-error"),
+    ).toHaveTextContent("That does not look like an extended public key.");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("rejects a key that fails its checksum", async () => {
+    const { onDone } = renderForm();
+
+    fill("Cold storage", DEMO_CORRUPTED_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-error"),
+    ).toHaveTextContent("did not pass its checksum");
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("rejects a key that is not account level", async () => {
+    const { onDone } = renderForm();
+
+    fill("Cold storage", DEMO_NON_ACCOUNT_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-error"),
+    ).toHaveTextContent("not an account key");
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("asks before reading an xpub as a native segwit account", async () => {
+    const { onDone } = renderForm();
+
+    fill("Ledger", DEMO_XPUB_DESCRIPTOR);
+    submit();
+
+    expect(await screen.findByTestId("wallet-prefix-notice")).toHaveTextContent(
+      "Ledger Live calls this an xpub",
+    );
+    expect(screen.getByTestId("wallet-prefix-confirm")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("wallet-descriptor-error"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("derives from an xpub once the account type is confirmed", async () => {
+    renderForm();
+
+    fill("Ledger", DEMO_XPUB_DESCRIPTOR);
+    submit();
+
+    fireEvent.click(await screen.findByTestId("wallet-prefix-confirm"));
+    submit();
+
+    await waitForResults();
+
+    expect(screen.getByTestId("wallet-scan-done")).toHaveTextContent(
+      "4 UTXOs found",
+    );
+  });
+
+  it("shows derivation progress and then the gap-limit results", async () => {
+    const { onDone } = renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("wallet-progress")).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+
+    await waitForResults();
+
+    expect(screen.getByTestId("wallet-scan-done")).toHaveTextContent(
+      "4 UTXOs found",
+    );
+    expect(screen.getByTestId("wallet-chain-external")).toHaveTextContent(
+      "20 scanned",
+    );
+    expect(screen.getByTestId("wallet-chain-external")).toHaveTextContent(
+      "12 used",
+    );
+    expect(
+      screen.queryByTestId("wallet-gap-limit-external"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("wallet-gap-limit-internal")).toHaveTextContent(
+      "gap limit of 20 was reached",
+    );
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("wallet-scan-done-button"));
+
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("warns when a completed scan found no used addresses", async () => {
+    emptyScan.current = true;
+    renderForm();
+
+    fill("Ledger", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    expect(screen.getByTestId("wallet-empty-scan")).toHaveTextContent(
+      "the account type is probably not native segwit",
+    );
+  });
+
+  it("clears the descriptor once the wallet is added", async () => {
+    const { queryClient } = renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    const dump = JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.variables),
+    );
+
+    expect(dump).not.toContain(DEMO_WALLET_DESCRIPTOR);
+    expect(document.body.textContent).not.toContain(DEMO_WALLET_DESCRIPTOR);
+  });
+});

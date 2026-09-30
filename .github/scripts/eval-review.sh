@@ -3,42 +3,75 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+EVAL_DIR="${EVAL_DIR:-$REPO_ROOT/.github/ai-review/eval}"
 
-. "$SCRIPT_DIR/lib.sh"
-
-FIXTURE_DIR="${FIXTURE_DIR:-$REPO_ROOT/.github/ai-review/eval}"
-
-if [ ! -f "$FIXTURE_DIR/fixture.env" ]; then
-  printf '::error::eval fixture is missing %s/fixture.env\n' "$FIXTURE_DIR" >&2
+if [ ! -d "$EVAL_DIR" ]; then
+  printf '::error::eval directory %s is missing\n' "$EVAL_DIR" >&2
   exit 1
 fi
-. "$FIXTURE_DIR/fixture.env"
 
-for file in pr-description.md expected-findings.json; do
-  if [ ! -f "$FIXTURE_DIR/$file" ]; then
-    printf '::error::eval fixture is missing %s/%s\n' "$FIXTURE_DIR" "$file" >&2
-    exit 1
-  fi
+CASE_DIRS=()
+for case_dir in "$EVAL_DIR"/*/; do
+  [ -f "$case_dir/fixture.env" ] || continue
+  CASE_DIRS+=("${case_dir%/}")
 done
+
+if [ "${#CASE_DIRS[@]}" -eq 0 ]; then
+  printf '::error::no case with a fixture.env found under %s\n' "$EVAL_DIR" >&2
+  exit 1
+fi
 
 cd "$REPO_ROOT"
 
-for sha in "$FIXTURE_BASE" "$FIXTURE_HEAD"; do
-  if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
-    printf '::error::fixture commit %s is not in this checkout; fetch %s before running the eval\n' "$sha" "$FIXTURE_REF" >&2
-    exit 1
-  fi
+failures=0
+
+for case_dir in "${CASE_DIRS[@]}"; do
+  case_name="$(sed -n 's/^CASE_NAME=//p' "$case_dir/fixture.env")"
+  [ -n "$case_name" ] || case_name="$(basename "$case_dir")"
+  printf '\n===== eval case: %s =====\n' "$case_name"
+
+  (
+    set -euo pipefail
+    . "$case_dir/fixture.env"
+
+    for file in diff.patch commit-log.txt pr-description.md expected-findings.json; do
+      if [ ! -f "$case_dir/$file" ]; then
+        printf '::error::%s is missing %s\n' "$case_dir" "$file" >&2
+        exit 1
+      fi
+    done
+
+    # The prompts name `.review/<file>` literally, so every case runs from
+    # `.review/` itself. Clear the previous case's run artifacts, keep the
+    # archived reports under `.review/cases/`.
+    OUT_DIR="$REPO_ROOT/.review"
+    mkdir -p "$OUT_DIR"
+    rm -f "$OUT_DIR"/agent-output*.md "$OUT_DIR"/verdict*.env \
+      "$OUT_DIR/diff.patch" "$OUT_DIR/commit-log.txt" \
+      "$OUT_DIR/pr-description.md" "$OUT_DIR/stats.env" "$OUT_DIR/notes.md"
+    export OUT_DIR
+
+    cp "$case_dir/diff.patch" "$OUT_DIR/diff.patch"
+    cp "$case_dir/commit-log.txt" "$OUT_DIR/commit-log.txt"
+    cp "$case_dir/pr-description.md" "$OUT_DIR/pr-description.md"
+
+    bash "$SCRIPT_DIR/run-review.sh"
+
+    archive="$OUT_DIR/cases/$case_name"
+    mkdir -p "$archive"
+    cp "$OUT_DIR/agent-output.md" "$archive/agent-output.md"
+    cp "$OUT_DIR/verdict.env" "$archive/verdict.env"
+
+    node "$SCRIPT_DIR/eval-assert.mjs" \
+      "$archive/agent-output.md" \
+      "$archive/verdict.env" \
+      "$case_dir/expected-findings.json"
+  ) || failures=$((failures + 1))
 done
 
-mkdir -p "$OUT_DIR"
-BASE_SHA="$FIXTURE_BASE" HEAD_SHA="$FIXTURE_HEAD" bash "$SCRIPT_DIR/build-review-diff.sh"
-cp "$FIXTURE_DIR/pr-description.md" "$OUT_DIR/pr-description.md"
+if [ "$failures" -ne 0 ]; then
+  printf '::error::%s of %s eval case(s) failed\n' "$failures" "${#CASE_DIRS[@]}" >&2
+  exit 1
+fi
 
-bash "$SCRIPT_DIR/run-review.sh"
-
-cat "$OUT_DIR/agent-output.md"
-
-node "$SCRIPT_DIR/eval-assert.mjs" \
-  "$OUT_DIR/agent-output.md" \
-  "$OUT_DIR/verdict.env" \
-  "$FIXTURE_DIR/expected-findings.json"
+printf 'All %s eval case(s) passed\n' "${#CASE_DIRS[@]}"

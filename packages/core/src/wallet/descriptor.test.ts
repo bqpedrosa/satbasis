@@ -1,0 +1,205 @@
+import { base58 } from "@scure/base";
+import { describe, expect, it } from "vitest";
+import {
+  DEMO_CORRUPTED_DESCRIPTOR,
+  DEMO_NON_ACCOUNT_DESCRIPTOR,
+  DEMO_TRUNCATED_DESCRIPTOR,
+  DEMO_VPUB_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+  DEMO_XPUB_DESCRIPTOR,
+  DEMO_YPUB_DESCRIPTOR,
+} from "../fixtures";
+import { validateDescriptor } from "./descriptor";
+
+const NATIVE_SEGWIT = {
+  accountType: "nativeSegwit",
+  confirmedPrefix: false,
+} as const;
+const CONFIRMED_XPUB = {
+  accountType: "nativeSegwit",
+  confirmedPrefix: true,
+} as const;
+
+describe("validateDescriptor", () => {
+  it("accepts a native segwit account key", () => {
+    expect(validateDescriptor(DEMO_WALLET_DESCRIPTOR, NATIVE_SEGWIT)).toEqual({
+      valid: true,
+      prefix: "zpub",
+      accountType: "nativeSegwit",
+      scriptType: "p2wpkh",
+    });
+  });
+
+  it("ignores surrounding whitespace from a paste", () => {
+    expect(
+      validateDescriptor(`  ${DEMO_WALLET_DESCRIPTOR}\n`, NATIVE_SEGWIT),
+    ).toMatchObject({ valid: true, scriptType: "p2wpkh" });
+  });
+
+  it("asks for confirmation before treating an xpub as native segwit", () => {
+    expect(validateDescriptor(DEMO_XPUB_DESCRIPTOR, NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "unconfirmedPrefix",
+      detectedPrefix: "xpub",
+    });
+  });
+
+  it("accepts a confirmed xpub, which is how Ledger Live labels a zpub", () => {
+    expect(validateDescriptor(DEMO_XPUB_DESCRIPTOR, CONFIRMED_XPUB)).toEqual({
+      valid: true,
+      prefix: "xpub",
+      accountType: "nativeSegwit",
+      scriptType: "p2wpkh",
+    });
+  });
+
+  it("rejects a ypub even when confirmed, because nested segwit is not derived", () => {
+    expect(validateDescriptor(DEMO_YPUB_DESCRIPTOR, CONFIRMED_XPUB)).toEqual({
+      valid: false,
+      reason: "prefixMismatch",
+      detectedPrefix: "ypub",
+    });
+  });
+
+  it("rejects a legacy account however the key is labelled", () => {
+    expect(
+      validateDescriptor(DEMO_XPUB_DESCRIPTOR, {
+        accountType: "legacy",
+        confirmedPrefix: true,
+      }),
+    ).toEqual({
+      valid: false,
+      reason: "unsupportedAccountType",
+      detectedPrefix: "xpub",
+    });
+  });
+
+  it("rejects a taproot account rather than deriving segwit addresses for it", () => {
+    expect(
+      validateDescriptor(DEMO_WALLET_DESCRIPTOR, {
+        accountType: "taproot",
+        confirmedPrefix: true,
+      }),
+    ).toEqual({
+      valid: false,
+      reason: "unsupportedAccountType",
+      detectedPrefix: "zpub",
+    });
+  });
+
+  it("rejects a nested segwit account", () => {
+    expect(
+      validateDescriptor(DEMO_YPUB_DESCRIPTOR, {
+        accountType: "nestedSegwit",
+        confirmedPrefix: false,
+      }),
+    ).toMatchObject({ valid: false, reason: "unsupportedAccountType" });
+  });
+
+  it("rejects a testnet key", () => {
+    expect(validateDescriptor(DEMO_VPUB_DESCRIPTOR, NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "wrongNetwork",
+      detectedPrefix: "vpub",
+    });
+  });
+
+  it("rejects a key that does not sit at depth 3, because it is not an account", () => {
+    expect(
+      validateDescriptor(DEMO_NON_ACCOUNT_DESCRIPTOR, NATIVE_SEGWIT),
+    ).toEqual({
+      valid: false,
+      reason: "notAccountLevel",
+      detectedPrefix: "zpub",
+    });
+  });
+
+  it("rejects a key that fails its checksum", () => {
+    expect(
+      validateDescriptor(DEMO_CORRUPTED_DESCRIPTOR, NATIVE_SEGWIT),
+    ).toEqual({
+      valid: false,
+      reason: "checksumMismatch",
+      detectedPrefix: "zpub",
+    });
+  });
+
+  it("rejects a prefix retyped onto a key whose checksum does not cover it", () => {
+    const retyped = `zpub${DEMO_XPUB_DESCRIPTOR.slice(4)}`;
+
+    expect(validateDescriptor(retyped, CONFIRMED_XPUB)).toEqual({
+      valid: false,
+      reason: "checksumMismatch",
+      detectedPrefix: "zpub",
+    });
+  });
+
+  it("reports a corrupt key as corrupted before reading its prefix", () => {
+    const corruptYpub = `ypub${DEMO_WALLET_DESCRIPTOR.slice(4)}`;
+
+    expect(validateDescriptor(corruptYpub, NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "checksumMismatch",
+      detectedPrefix: "ypub",
+    });
+  });
+
+  it("rejects a truncated key", () => {
+    expect(
+      validateDescriptor(DEMO_TRUNCATED_DESCRIPTOR, NATIVE_SEGWIT),
+    ).toEqual({
+      valid: false,
+      reason: "malformed",
+      detectedPrefix: "zpub",
+    });
+  });
+
+  it("rejects a value whose prefix is not an extended key at all", () => {
+    const notAKey = `seed${"a".repeat(110)}`;
+
+    expect(validateDescriptor(notAKey, NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "malformed",
+      detectedPrefix: null,
+    });
+  });
+
+  it("rejects a seed phrase", () => {
+    const seedPhrase =
+      "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+    expect(validateDescriptor(seedPhrase, NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "malformed",
+      detectedPrefix: null,
+    });
+  });
+
+  it("rejects characters outside the base58 alphabet", () => {
+    const withZero = `zpub0${DEMO_WALLET_DESCRIPTOR.slice(5)}`;
+
+    expect(validateDescriptor(withZero, NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "malformed",
+      detectedPrefix: "zpub",
+    });
+  });
+
+  it("rejects an empty value", () => {
+    expect(validateDescriptor("", NATIVE_SEGWIT)).toEqual({
+      valid: false,
+      reason: "malformed",
+      detectedPrefix: null,
+    });
+  });
+
+  it("keeps the xpub and zpub fixtures on the same key, differing only by label", () => {
+    const zpubBody = base58.decode(DEMO_WALLET_DESCRIPTOR).subarray(0, 78);
+    const xpubBody = base58.decode(DEMO_XPUB_DESCRIPTOR).subarray(0, 78);
+    const zpubVersion = zpubBody.subarray(0, 4);
+    const xpubVersion = xpubBody.subarray(0, 4);
+
+    expect(xpubBody.subarray(4)).toEqual(zpubBody.subarray(4));
+    expect(xpubVersion).not.toEqual(zpubVersion);
+  });
+});

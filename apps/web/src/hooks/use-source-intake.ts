@@ -1,0 +1,93 @@
+import type {
+  AccountType,
+  CsvImportReport,
+  DescriptorValidation,
+  Source,
+  WalletScan,
+} from "@zk-sats/core";
+import {
+  importStrikeCsv,
+  type StrikeKeyValidation,
+  scanWalletDescriptor,
+  validateStrikeKey,
+  validateWalletDescriptor,
+} from "@/lib";
+import { useAddSource } from "./use-add-source";
+
+export type StrikeKeySubmission =
+  | { ok: true; source: Source }
+  | { ok: false; validation: StrikeKeyValidation };
+
+export type StrikeCsvSubmission = {
+  source: Source;
+  reports: CsvImportReport[];
+};
+
+export type WalletDescriptorSubmission =
+  | { ok: true; source: Source; scan: WalletScan }
+  | { ok: false; validation: DescriptorValidation };
+
+export const useSourceIntake = () => {
+  const addSource = useAddSource();
+
+  const submitStrikeKey = async ({
+    apiKey,
+    label,
+  }: {
+    apiKey: string;
+    label: string;
+  }): Promise<StrikeKeySubmission> => {
+    const validation = await validateStrikeKey(apiKey);
+
+    if (!validation.valid) {
+      return { ok: false, validation };
+    }
+
+    const source = await addSource.mutateAsync({ kind: "strike-api", label });
+
+    return { ok: true, source };
+  };
+
+  const submitStrikeCsv = async ({
+    fileNames,
+    label,
+  }: {
+    fileNames: readonly string[];
+    label: string;
+  }): Promise<StrikeCsvSubmission> => {
+    const reports = await importStrikeCsv(fileNames);
+    const source = await addSource.mutateAsync({ kind: "strike-csv", label });
+
+    return { source, reports };
+  };
+
+  const submitWalletDescriptor = async ({
+    descriptor,
+    label,
+    accountType,
+    confirmedPrefix,
+    onProgress,
+  }: {
+    descriptor: string;
+    label: string;
+    accountType: AccountType;
+    confirmedPrefix: boolean;
+    onProgress: (scan: WalletScan) => void;
+  }): Promise<WalletDescriptorSubmission> => {
+    const validation = validateWalletDescriptor(descriptor, {
+      accountType,
+      confirmedPrefix,
+    });
+
+    if (!validation.valid) {
+      return { ok: false, validation };
+    }
+
+    const scan = await scanWalletDescriptor(onProgress);
+    const source = await addSource.mutateAsync({ kind: "wallet", label });
+
+    return { ok: true, source, scan };
+  };
+
+  return { submitStrikeKey, submitStrikeCsv, submitWalletDescriptor };
+};

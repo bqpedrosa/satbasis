@@ -7,6 +7,7 @@
     "lint": "biome check .",
     "typecheck": "turbo run typecheck",
     "test:unit": "turbo run test:unit",
+    "test:mutation": "turbo run test:mutation",
     "test:integration": "turbo run test:integration",
     "test:integration:setup": "turbo run test:integration:setup"
   },

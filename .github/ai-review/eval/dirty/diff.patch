@@ -1,0 +1,116 @@
+diff --git a/apps/web/src/lib/OrderTotals.tsx b/apps/web/src/lib/OrderTotals.tsx
+new file mode 100644
+index 0000000..c016fbf
+--- /dev/null
++++ b/apps/web/src/lib/OrderTotals.tsx
+@@ -0,0 +1,9 @@
++import { formatSats } from "./trade-utils";
++
++type TotalsProps = {
++  total: number;
++};
++
++export function OrderTotals({ total }: TotalsProps) {
++  return formatSats(total);
++}
+diff --git a/apps/web/src/lib/cost-basis.ts b/apps/web/src/lib/cost-basis.ts
+new file mode 100644
+index 0000000..0e79d13
+--- /dev/null
++++ b/apps/web/src/lib/cost-basis.ts
+@@ -0,0 +1,13 @@
++type Lot = {
++  amountSats: number;
++  pricePerBtc: number;
++  feeSats: number;
++};
++
++export function fifoCostBasis(lots: Lot[]): number {
++  let total = 0;
++  for (const lot of lots) {
++    total += (lot.amountSats / 100000000) * lot.pricePerBtc;
++  }
++  return total;
++}
+diff --git a/apps/web/src/lib/feed-pagination.ts b/apps/web/src/lib/feed-pagination.ts
+new file mode 100644
+index 0000000..24add4a
+--- /dev/null
++++ b/apps/web/src/lib/feed-pagination.ts
+@@ -0,0 +1,19 @@
++export type FeedPage = {
++  data: unknown[];
++  pagination: {
++    page: number;
++    pageSize: number;
++    total: number;
++  };
++};
++
++export function buildFeedPage(rows: unknown[], page: number, pageSize: number, total: number): FeedPage {
++  return {
++    data: rows,
++    pagination: {
++      page,
++      pageSize,
++      total,
++    },
++  };
++}
+diff --git a/apps/web/src/lib/order-status.ts b/apps/web/src/lib/order-status.ts
+new file mode 100644
+index 0000000..ea2ca0b
+--- /dev/null
++++ b/apps/web/src/lib/order-status.ts
+@@ -0,0 +1,25 @@
++export enum OrderStatusEnum {
++  Pending = "pending",
++  Filled = "filled",
++  Cancelled = "cancelled",
++}
++
++export interface OrderStatusBadgeProps {
++  status: OrderStatusEnum;
++  label: string;
++}
++
++export function orderStatusLabel(status: OrderStatusEnum): string {
++  switch (status) {
++    case OrderStatusEnum.Pending:
++      return "Pending";
++    case OrderStatusEnum.Filled:
++      return "Filled";
++    case OrderStatusEnum.Cancelled:
++      return "Cancelled";
++  }
++}
++
++export default function OrderStatusBadge({ status, label }: OrderStatusBadgeProps) {
++  return `${label}: ${orderStatusLabel(status)}`;
++}
+diff --git a/apps/web/src/lib/trade-utils.ts b/apps/web/src/lib/trade-utils.ts
+new file mode 100644
+index 0000000..09f57de
+--- /dev/null
++++ b/apps/web/src/lib/trade-utils.ts
+@@ -0,0 +1,20 @@
++const EXCHANGE_API_KEY = process.env.EXCHANGE_API_KEY;
++const EXCHANGE_API_SECRET = process.env.EXCHANGE_API_SECRET;
++
++export const onTotalsChange = (totals: number[]): number => {
++  return totals.reduce((accumulator, value) => accumulator + value, 0);
++};
++
++export const toBtc = (sats: number): number => {
++  return sats / 100000000;
++};
++
++export function formatSats(sats: number): string {
++  return sats.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
++}
++
++export function assertExchangeCredentials(): void {
++  if (!EXCHANGE_API_KEY || !EXCHANGE_API_SECRET) {
++    throw new Error("exchange credentials missing");
++  }
++}

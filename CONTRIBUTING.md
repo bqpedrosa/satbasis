@@ -19,6 +19,7 @@ This guide covers the programming conventions, architectural boundaries, and pra
   - [4.6 Named Exports vs Default Exports](#46-named-exports-vs-default-exports)
   - [4.7 Standard API Response Envelope](#47-standard-api-response-envelope)
   - [4.8 Barrel Files](#48-barrel-files)
+  - [4.9 Optional Chaining](#49-optional-chaining)
 - [5. Workspace Architecture & Boundaries](#5-workspace-architecture--boundaries)
   - [5.1 Workspace Layout](#51-workspace-layout)
   - [5.2 Workspace Imports](#52-workspace-imports)
@@ -244,6 +245,10 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 - Import a `"use client"` module by its own path instead of re-exporting it through a shared barrel, so the barrel stays safe for a server component to import. This applies to client consumers too, and it is why `apps/web/src/components` has no wholesale barrel.
 - Inside a module, import siblings relatively (`./button`) to keep the barrel acyclic.
 - Package entry points must not run bootstrap work or acquire long-lived resources on import; that belongs in a runtime entry such as `apps/api/src/server.ts`. One-shot fail-fast config parsing (`envSchema.parse(process.env)`, §5.5) is fine at startup, but a types-only contract package such as `@zk-sats/api` should export types only, so `import type` stays erased.
+
+### 4.9 Optional Chaining
+
+- **Prefer an optional chain over a null check that only guards a dereference of the same value.** Write `value?.length !== expected`, not `value === null || value.length !== expected`. SonarQube reports this as `typescript:S6582`, which Biome does not cover, so it is a review responsibility rather than a lint failure.
 
 ---
 
@@ -550,6 +555,12 @@ export function useOrders() {
 
 The endpoint payload type flows from `$get()` through `unwrapApi`, so `data` is fully typed without naming the payload type by hand. Import the wrapper from the `@/lib` barrel, never the internal file path (§4.8).
 
+#### 7.3.3 One Hook per File
+
+A React Query hook is its own module: one hook per file, named after the hook (`use-sources.ts` exports `useSources`), with a colocated test file (`use-sources.test.tsx`). A file that exports several hooks hides which one a failing test belongs to, and makes an import read as a group rather than as an individual dependency.
+
+Composition belongs in the component, not in the hook module. A hook that wraps other hooks — `useSourceIntake` calling `useAddSource`, say — is still one hook and still gets one file.
+
 ### 7.4 Server Component Guardrails
 
 - Any server-side utility or data fetcher in `apps/web` must declare `import "server-only";` at the top of the file.
@@ -656,6 +667,7 @@ export const handlers = [
 Tests are code and are held to the same naming (`§4.4`), formatting (`§9.1`) and type-checking (`§9.2`) standards as application code; they are not exempt. Three rules differ.
 
 - **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. The root is not a package barrel, so this is not a `§4.8` breach. A test does not import a sibling module's internals when a barrel already exposes them.
+- **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string fails the build for every later pull request, not only the one that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
 - **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
 

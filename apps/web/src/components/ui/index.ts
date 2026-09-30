@@ -1,3 +1,4 @@
+export { Alert, AlertAction, AlertDescription, AlertTitle } from "./alert";
 export { Badge, badgeVariants } from "./badge";
 export { Button, buttonVariants } from "./button";
 export {
@@ -21,3 +22,4 @@ export {
   TableHeader,
   TableRow,
 } from "./table";
+export { Textarea } from "./textarea";

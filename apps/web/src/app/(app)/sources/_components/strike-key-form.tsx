@@ -1,0 +1,94 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { type FormEvent, useId, useState } from "react";
+import { Alert, AlertDescription, Button, Input } from "@/components/ui";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { useSourceIntake } from "@/hooks";
+import { SourceLabelField } from "./source-label-field";
+
+type StrikeKeyFormProps = {
+  onDone: () => void;
+};
+
+export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
+  const t = useTranslations("Sources");
+  const apiKeyId = useId();
+  const labelId = useId();
+  const [label, setLabel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [errors, setErrors] = useState<{
+    label: string | null;
+    key: string | null;
+  }>({ label: null, key: null });
+  const [isPending, setIsPending] = useState(false);
+  const { submitStrikeKey } = useSourceIntake();
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (label.trim() === "") {
+      setErrors({ label: t("labelRequired"), key: null });
+      return;
+    }
+
+    setIsPending(true);
+    setErrors({ label: null, key: null });
+    const result = await submitStrikeKey({ apiKey, label: label.trim() });
+    setIsPending(false);
+
+    if (!result.ok) {
+      setErrors({ label: null, key: t("strikeKey.rejected") });
+      return;
+    }
+
+    setApiKey("");
+    onDone();
+  };
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <SourceLabelField
+        id={labelId}
+        value={label}
+        error={errors.label}
+        onChange={setLabel}
+      />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={apiKeyId}>{t("strikeKey.field")}</Label>
+        <Input
+          id={apiKeyId}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={apiKey}
+          aria-invalid={errors.key !== null}
+          data-testid="strike-key-input"
+          onChange={(event) => setApiKey(event.target.value)}
+        />
+        {errors.key === null ? null : (
+          <p
+            role="alert"
+            data-testid="strike-key-error"
+            className="text-xs text-destructive"
+          >
+            {errors.key}
+          </p>
+        )}
+      </div>
+      <Alert>
+        <AlertDescription>{t("strikeKey.privacy")}</AlertDescription>
+      </Alert>
+      <DialogFooter>
+        <Button
+          type="submit"
+          data-testid="strike-key-submit"
+          disabled={isPending}
+        >
+          {t("strikeKey.submit")}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+};

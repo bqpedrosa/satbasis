@@ -1,0 +1,206 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const ZPUB =
+  "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
+const XPUB =
+  "xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V";
+const YPUB =
+  "ypub6XR9pJPUsVBFKweLeV85HtwdxjjmKEuUr6djm9mNdkh47X7ASsD6byaXFotRAKByFoWgSzCuoTjaYdrv2yoJroLAPtBuHFjVm5vNmhyNehE";
+const CORRUPTED =
+  "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYt";
+
+const openAddFlow = async (page: Page) => {
+  await page.getByTestId("sources-add").click();
+  await expect(page.getByTestId("add-source-dialog")).toBeVisible();
+};
+
+const chooseKind = async (page: Page, name: string) => {
+  await page.getByTestId("add-source-kind").click();
+  await page.getByRole("option", { name }).click();
+};
+
+const chooseAccountType = async (page: Page, name: string) => {
+  await page.getByTestId("wallet-account-type").click();
+  await page.getByRole("option", { name }).click();
+};
+
+test.describe("sources screen", () => {
+  test("lists every configured source", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+
+    await page.goto("/sources");
+
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+    await expect(page.getByText("Strike API key")).toBeVisible();
+    await expect(page.getByText("Wallet descriptor").first()).toBeVisible();
+    await expect(page.getByText("Passport")).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("adds a strike key without ever putting it on the page", async ({
+    page,
+  }) => {
+    const apiKey = "fake-strike-key-for-tests";
+
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await page.getByTestId("source-label-input").fill("Strike live");
+    await page.getByTestId("strike-key-input").fill(apiKey);
+    await page.getByTestId("strike-key-submit").click();
+
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await expect(page.getByTestId("source-row")).toHaveCount(5);
+    await expect(page.getByText("Strike live")).toBeVisible();
+    expect(await page.content()).not.toContain(apiKey);
+  });
+
+  test("derives a zpub and reports the gap limit", async ({ page }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-progress")).toBeVisible();
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await expect(page.getByTestId("wallet-chain-external")).toContainText(
+      "12 used",
+    );
+    await expect(page.getByTestId("wallet-gap-limit-internal")).toContainText(
+      "gap limit of 20",
+    );
+
+    await page.getByTestId("wallet-scan-done-button").click();
+
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await expect(page.getByTestId("source-row")).toHaveCount(5);
+  });
+
+  test("asks before reading an xpub as a native segwit account", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(XPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-prefix-notice")).toBeVisible();
+    await expect(page.getByTestId("wallet-scan")).toBeHidden();
+
+    await page.getByTestId("wallet-prefix-confirm").click();
+    await expect(page.getByTestId("wallet-prefix-confirm")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+
+    await page.getByTestId("wallet-scan-done-button").click();
+
+    await expect(page.getByTestId("source-row")).toHaveCount(5);
+    await expect(page.getByText("Ledger")).toBeVisible();
+  });
+
+  test("refuses a legacy account rather than deriving from it", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await chooseAccountType(page, "Legacy (BIP44)");
+    await page.getByTestId("source-label-input").fill("Old wallet");
+    await page.getByTestId("wallet-descriptor-input").fill(XPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-descriptor-error")).toContainText(
+      "cannot be tracked yet",
+    );
+    await expect(page.getByTestId("wallet-scan")).toBeHidden();
+  });
+
+  test("refuses a nested segwit key as a native segwit account", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(YPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-descriptor-error")).toContainText(
+      "does not match the Native segwit (BIP84) account",
+    );
+    await expect(page.getByTestId("wallet-scan")).toBeHidden();
+  });
+
+  test("refuses a key that fails its checksum", async ({ page }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(CORRUPTED);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-descriptor-error")).toContainText(
+      "did not pass its checksum",
+    );
+    await expect(page.getByTestId("wallet-scan")).toBeHidden();
+  });
+
+  test("imports csv exports and reports the unrecognised rows", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Strike CSV export");
+    await page.getByTestId("source-label-input").fill("Strike export");
+    await page.getByTestId("sources-csv-input").setInputFiles([
+      {
+        name: "strike-h1.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("date,amount,btc\n2024-01-01,100,0.001\n"),
+      },
+      {
+        name: "strike-h2.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("date,amount,btc\n2024-02-01,200,0.002\n"),
+      },
+    ]);
+
+    await expect(page.getByTestId("sources-csv-count")).toContainText(
+      "2 files ready",
+    );
+    await page.getByTestId("strike-csv-submit").click();
+
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expect(page.getByTestId("report-counts").first()).toContainText(
+      "412 imported",
+    );
+    await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(2);
+
+    await page.getByTestId("strike-csv-done").click();
+
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await expect(page.getByTestId("source-row")).toHaveCount(5);
+  });
+
+  test("removes a source and reminds the user to revoke the key", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await page.getByTestId("source-remove").first().click();
+
+    await expect(page.getByTestId("remove-source-revoke")).toBeVisible();
+
+    await page.getByTestId("remove-source-confirm").click();
+
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
+    await expect(page.getByText("Strike API key")).toBeHidden();
+  });
+});

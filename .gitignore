@@ -45,3 +45,7 @@ next-env.d.ts
 
 # ai review artifacts
 .review/
+
+# stryker mutation testing
+.stryker-tmp/
+packages/core/reports/

@@ -15,4 +15,17 @@ export {
   toMinorUnits,
 } from "./formatters";
 export { QUERY_KEYS } from "./query-keys";
+export {
+  importStrikeCsv,
+  type StrikeKeyValidation,
+  scanWalletDescriptor,
+  validateStrikeKey,
+  validateWalletDescriptor,
+} from "./source-intake";
+export {
+  addSource,
+  listSources,
+  type NewSource,
+  removeSource,
+} from "./sources-store";
 export { cn } from "./utils";

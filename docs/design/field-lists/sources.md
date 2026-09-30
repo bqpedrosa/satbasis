@@ -1,0 +1,235 @@
+# Field list — Sources
+
+Per-screen field list for `apps/web/src/app/(app)/sources`, required by #40 and
+consumed by #43 ("Consolidate the API contract and field list").
+
+Value sources are named using #34's vocabulary: **event log**, **derived**,
+**fetched**, **cached**, **user input**.
+
+## Scope of this pass
+
+#40 builds the screen against an in-memory adapter, not a real repository. Two
+consequences worth carrying into #43:
+
+- **Sources are local, not HTTP.** There is no `apps/api/sources` endpoint and
+  there must not be one: a wallet descriptor is never transmitted (`README.md`,
+  `CONTRIBUTING.md` §5.4) and a Strike key only ever travels to Strike (#33).
+  The contract below is therefore the shape of the **repository port** (#30) and
+  of local UI state, not of a relay route.
+- **All network and derivation work is simulated.** The Strike key check, the
+  CSV parse and the address scan are fixtures in `apps/web/src/lib/source-intake.ts`.
+  Descriptor validation is real — prefix, network, base58check integrity and
+  account depth — because it is pure, cheap and is itself an acceptance
+  criterion.
+
+## Screen
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Page title | `Shell.nav.sources` | static copy |
+| "Add source" button | label | static copy |
+| Column headers: source, type, status, last synced, actions | `Sources.columns.*` | static copy |
+| Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
+| Row: type | `Source.kind`, translated via `Sources.kinds.*` | fetched |
+| Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
+| Row: last synced | `Source.lastSyncedAt`; `null` renders `Sources.neverSynced` | fetched |
+| Row: last error | `Source.lastError` | fetched |
+| Row: remove button label | `Sources.remove` with `Source.label` | derived |
+| Empty state | `Sources.empty` | static copy |
+| Failure state | `Sources.error`, or `Sources.offline` when offline | static copy + derived (`navigator.onLine`) |
+| Retry button | label | static copy |
+
+## Add-source dialog
+
+Shared, across all three flows:
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Title, description | `Sources.addTitle`, `Sources.addDescription` | static copy |
+| Source type selector | `INTAKE_KINDS` (`strike-api`, `strike-csv`, `wallet`) | static list |
+| Label field | `Source.label` | user input |
+| Label requirement | `Sources.labelRequired` | derived (non-empty after trim) |
+
+### Strike API key
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Field description | `Sources.strikeKey.description` | static copy |
+| Key field | never read again after submit | user input, **never persisted, rendered, logged or cached** |
+| Privacy statement | `Sources.strikeKey.privacy` | static copy |
+| Rejection message | `Sources.strikeKey.rejected` | derived from the key check |
+
+### Strike CSV export
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Field description | `Sources.strikeCsv.description` | static copy |
+| Dropzone label, choose-files button | `Sources.strikeCsv.dropzone`, `.chooseFiles` | static copy |
+| File input | real `<input type="file" multiple accept=".csv,text/csv">`, keyboard reachable | browser |
+| Chosen file names | file names only — #40 never reads file contents | user input |
+| File count | derived from the chosen names | derived |
+| Import report: per file name | `CsvImportReport.fileName` | parser output |
+| Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts | parser output |
+| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
+| Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
+
+### Wallet descriptor
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Field description | `Sources.wallet.description` | static copy |
+| Account type selector | `ACCOUNT_TYPES` — native segwit, nested segwit, legacy, taproot | user input (the declaration) |
+| Descriptor field | written once, never read back | user input, **never rendered, logged or cached** |
+| Security statement | `Sources.wallet.security` | static copy |
+| Malformed error | `Sources.wallet.malformed` | derived from core validation |
+| Checksum error | `Sources.wallet.checksumMismatch` | derived |
+| Account-level error | `Sources.wallet.notAccountLevel` | derived |
+| Testnet error | `Sources.wallet.wrongNetwork` | derived |
+| Unsupported account type | `Sources.wallet.unsupportedAccountType` with the declared type | derived |
+| Prefix mismatch | `Sources.wallet.prefixMismatch` with `DescriptorValidation.detectedPrefix` and the declared type | derived |
+| xpub confirmation notice | `Sources.wallet.unconfirmedTitle`, `.unconfirmedBody` | static copy, shown when the failure is `unconfirmedPrefix` |
+| xpub confirmation checkbox | consent to treat an `xpub` as a native segwit account | user input |
+| Scan progress | scanned / total addresses and percent | derived from `WalletScan.chains` (simulated in #40) |
+| Per-chain scanned, used | `ChainScan.scannedAddresses`, `ChainScan.usedAddresses` | derived |
+| UTXO count | `WalletScan.utxoCount` | derived |
+| Gap-limit warning | `ChainScan.gapLimitReached` and `ChainScan.gapLimit` | derived |
+| Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
+
+## Remove-source confirm
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Title | `Sources.removeTitle` with `Source.label` | derived |
+| Description | `Sources.removeDescription` | static copy |
+| Revocation reminder | `Sources.removeRevoke`, shown only when `Source.kind === "strike-api"` | derived |
+| Confirm, cancel | labels | static copy |
+
+## Contract additions this screen forced
+
+New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
+
+| Addition | Why | Confidence |
+| --- | --- | --- |
+| `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason` | The report is the only way a user learns a file imported partially. Unrecognised rows are deliberately **not** `LedgerEvent`s: a row that could not be read has no place in the event taxonomy. | Counts are solid (#30 requires them). The `CsvImportRowReason` set is a **guess** — #30 owns the parser and should confirm or replace it. |
+| `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPE` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a legacy or taproot one. | The four types are BIP44/49/84/86 fact. Only native segwit is supported today; the rest exist so the screen can refuse them in words. |
+| `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, unsupportedAccountType, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
+| `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |
+| `ChainScan.usedAddresses`, `ChainScan.gapLimitReached` | Without them the screen cannot report gap-limit results or warn about a reached gap limit. | **Guess.** #33 owns derivation and must confirm the field set. |
+| `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Guess**, as above. |
+| `Wallet.descriptor` treated as write-only | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is never read back out. | Design decision, not a guess. |
+
+## Decision changed by a design finding
+
+Building the screen turned up something neither #33 nor #40 anticipated, which is
+what #34's "list of unknowns" is for.
+
+**Ledger Live exports an `xpub` for a native segwit account.** An `xpub` and a
+`zpub` are the same key — only the four SLIP-132 version bytes differ — so that
+`xpub` is not the wrong key. It is the right key with a legacy label. Refusing
+it, as #33 and #40 both specified, would have made the product unusable for the
+self-custody users it is aimed at.
+
+But a key cannot be accepted on that basis alone either, because **the account
+type is not recoverable from the string**: a BIP32 account key sits at depth 3
+and records the account index, not the purpose level, so `m/44'/0'/0'`,
+`m/49'/0'/0'`, `m/84'/0'/0'` and `m/86'/0'/0'` all serialise to identically
+shaped keys. Ledger Live's `xpub` can therefore be a native segwit account (fine),
+a legacy account, or a taproot account (both of which would derive the wrong
+addresses).
+
+So the rule became: **the user declares the account type, and the declaration
+carries the meaning.**
+
+| Pasted prefix | Declared account | Outcome |
+| --- | --- | --- |
+| `zpub` | native segwit | accepted |
+| `xpub` | native segwit | accepted only after explicit confirmation |
+| `xpub` | legacy or taproot | `unsupportedAccountType` |
+| `ypub` | native segwit | `prefixMismatch` |
+| `ypub` | nested segwit | `unsupportedAccountType` |
+| any testnet prefix | any | `wrongNetwork` |
+| valid key whose depth is not 3 | any | `notAccountLevel` |
+| corrupted base58check | any | `checksumMismatch` |
+| unknown prefix, bad shape | any | `malformed` |
+
+Three follow-ups this creates:
+
+- **#33's acceptance criterion "a mismatched descriptor prefix is rejected" and
+  #40's "a wrong descriptor prefix is rejected with a readable error" both need
+  rewording**, because as written they mandate the behaviour that breaks Ledger.
+  The intent — never silently derive wrong addresses — is preserved; the
+  mechanism is a declaration plus confirmation instead of a hard refusal.
+- **Depth 3 is now enforced**, because it is what makes a key an account key:
+  the purpose level sits above it and the address branches below it, so a master
+  or chain key would derive a different address set. Decoding the serialized key
+  exposes the depth byte, so anything else is refused as `notAccountLevel`.
+- **The residual risk is a wrong declaration**, which is now covered by the
+  empty-account warning: a completed scan that finds no used address on either
+  chain is surfaced, so a taproot or legacy account confirmed as segwit produces
+  a visible warning rather than a silently empty portfolio.
+
+## Unknowns
+
+- **Does the Strike key persist at all?** #40 never persists it, and the UI says
+  so. Whether it can ever persist, and under what protection, is #31's open
+  decision.
+- **Should the import report survive navigation?** It is component state today,
+  so it is discarded when the dialog closes. Nothing in #30 requires it to be
+  stored.
+- **`Source.lastError` is free prose.** That is not translatable and leaks
+  implementation wording into the UI. It should probably be an error code with a
+  message per code. Flagged for #30.
+- **Resolved — a checksum failure is now told apart from a malformed string.**
+  This was the open question left by the pass above, and the answer turned out
+  to rest on a misreading of §5.1. That rule forbids importing `apps/*`, `dexie`
+  and platform built-ins; it does not forbid libraries. `@noble/hashes` and
+  `@scure/base` are pure JavaScript, depend on nothing themselves, and run on a
+  browser, on Node and on a future mobile runtime that has no WebCrypto — which
+  is the property that actually matters for `packages/core`. The validator
+  decodes base58check, verifies the double-SHA256 checksum and requires depth 3,
+  so a Ledger `xpub` retyped as a `zpub` is refused as corrupt at intake rather
+  than failing later at derivation.
+- **Is a declaration the right long-term mechanism?** It is the only signal that
+  exists, but it puts the risk on the user. Reading the account's own metadata
+  (BIP380 descriptors, or the wallet's export format, which do carry the script
+  type) would remove the guess. Flagged for #33.
+- **Nested segwit, legacy and taproot are offered but unsupported.** They are
+  listed so the screen can refuse them in words instead of failing obscurely.
+  Deriving them is #33's call, and `Wallet.scriptType` is a single literal today.
+- **Should the declared account type be stored?** It is reduced to
+  `Wallet.scriptType` today. If derivation ever needs the distinction (taproot and
+  legacy are also distinct script types, so it does not), this becomes an entity
+  field.
+- **One entry per account.** A wallet that exports several account keys produces
+  several `Source`s, each added separately. Whether the flow should ask for the
+  account once and fan out is unspecified.
+- **Does the source list need pagination?** §4.3 mandates cursor pagination for
+  the ledger feed; the source list is not paginated. Flagged for #43.
+- **`Source.status` has no `validating`.** The window between paste and scan
+  start is local component state, deliberately not a contract value, so that UI
+  state does not leak into the domain.
+
+## Removal candidates — fields no element renders
+
+- `Source.createdAt`, `Source.updatedAt` (`SyncMetadata`) — nothing on this screen
+  shows them. The activity screen does not either.
+- `Wallet.scriptType` — only `p2wpkh` is derivable, so no element needs it. It
+  becomes renderable only if support widens.
+- `Wallet.descriptor` — write-only by design, and never rendered.
+- `DescriptorValidation`'s valid branch (`prefix`, `accountType`, `scriptType`) —
+  carried into `Wallet`, not shown.
+
+## Secret handling
+
+Summarised here because #43 and #31 both need it:
+
+- The Strike key lives in component state for the duration of the add flow, is
+  cleared on success, and is never a query key, a query payload or a mutation
+  variable — so it cannot reach the TanStack caches, which outlive the form and
+  are readable by unrelated code.
+- The descriptor follows the same rule and is additionally never read back out
+  of the port.
+- Add-flow functions are returned from a hook and take the credential as an
+  argument, so no credential is ever a cache entry.
+- Both flows are covered by assertions that the value is absent from the DOM,
+  from every console sink, and from the query and mutation caches.

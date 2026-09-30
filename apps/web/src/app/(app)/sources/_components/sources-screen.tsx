@@ -1,0 +1,92 @@
+"use client";
+
+import type { Source } from "@zk-sats/core";
+import { Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { Button, Card, CardContent } from "@/components/ui";
+import { useRemoveSource, useSources } from "@/hooks";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import { AddSourceDialog } from "./add-source-dialog";
+import { RemoveSourceDialog } from "./remove-source-dialog";
+import { SourceList } from "./source-list";
+import { SourceListSkeleton } from "./source-list-skeleton";
+
+export const SourcesScreen = () => {
+  const t = useTranslations("Sources");
+  const isOnline = useOnlineStatus();
+  const { data, isPending, isError, refetch } = useSources();
+  const removeSource = useRemoveSource();
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<Source | null>(null);
+
+  if (isPending) {
+    return <SourceListSkeleton />;
+  }
+
+  if (isError || data === undefined) {
+    return (
+      <Card data-testid="sources-error-card">
+        <CardContent className="flex flex-col items-start gap-3">
+          <p data-testid="sources-error" className="text-sm text-destructive">
+            {isOnline ? t("error") : t("offline")}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            {t("retry")}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-end">
+        <Button
+          type="button"
+          size="sm"
+          data-testid="sources-add"
+          onClick={() => setIsAddOpen(true)}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {t("add")}
+        </Button>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border bg-card">
+        {data.length === 0 ? (
+          <p
+            data-testid="sources-empty"
+            className="p-8 text-center text-sm text-muted-foreground"
+          >
+            {t("empty")}
+          </p>
+        ) : (
+          <SourceList sources={data} onRemove={setPendingRemoval} />
+        )}
+      </div>
+
+      <AddSourceDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
+      <RemoveSourceDialog
+        source={pendingRemoval}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingRemoval(null);
+          }
+        }}
+        onConfirm={() => {
+          if (pendingRemoval !== null) {
+            removeSource.mutate({ id: pendingRemoval.id });
+          }
+
+          setPendingRemoval(null);
+        }}
+      />
+    </div>
+  );
+};

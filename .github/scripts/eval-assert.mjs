@@ -43,6 +43,7 @@ for (const item of expected.optional ?? []) {
 }
 
 const hard = verdict.hard ?? 0;
+const judgement = verdict.judgement ?? 0;
 const spec = verdict.spec ?? 0;
 
 if (hard < (expected.minHard ?? 0)) {
@@ -50,6 +51,17 @@ if (hard < (expected.minHard ?? 0)) {
 }
 if (spec < (expected.minSpec ?? 0)) {
   failures.push(`spec=${spec} is below minSpec=${expected.minSpec}`);
+}
+if (expected.maxHard !== undefined && hard > expected.maxHard) {
+  failures.push(`hard=${hard} exceeds maxHard=${expected.maxHard}`);
+}
+if (expected.maxSpec !== undefined && spec > expected.maxSpec) {
+  failures.push(`spec=${spec} exceeds maxSpec=${expected.maxSpec}`);
+}
+if (expected.maxJudgement !== undefined && judgement > expected.maxJudgement) {
+  failures.push(
+    `judgement=${judgement} exceeds maxJudgement=${expected.maxJudgement}`,
+  );
 }
 
 console.log(

@@ -108,6 +108,117 @@
       "confirm": "Confirm basis"
     }
   },
+  "Sources": {
+    "add": "Add source",
+    "addTitle": "Add a source",
+    "addDescription": "Sources stay on this device. Nothing is uploaded.",
+    "close": "Close",
+    "cancel": "Cancel",
+    "kindField": "Source type",
+    "kinds": {
+      "strike-api": "Strike API key",
+      "strike-csv": "Strike CSV export",
+      "wallet": "Wallet descriptor",
+      "manual": "Entered by hand"
+    },
+    "labelField": "Label",
+    "labelPlaceholder": "e.g. Strike",
+    "labelRequired": "Give this source a label.",
+    "columns": {
+      "label": "Source",
+      "kind": "Type",
+      "status": "Status",
+      "lastSynced": "Last synced",
+      "actions": "Actions"
+    },
+    "statuses": {
+      "active": "Active",
+      "syncing": "Syncing",
+      "error": "Error",
+      "disconnected": "Disconnected"
+    },
+    "neverSynced": "Never",
+    "lastError": "Last error: {message}",
+    "empty": "No sources yet. Add one to start building your ledger.",
+    "error": "Couldn't load your sources.",
+    "offline": "You're offline. Your sources are unavailable.",
+    "retry": "Retry",
+    "remove": "Remove {label}",
+    "removeTitle": "Remove {label}?",
+    "removeDescription": "Ledger entries already imported from this source are kept.",
+    "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
+    "removeConfirm": "Remove source",
+    "removeCancel": "Keep source",
+    "strikeKey": {
+      "description": "Paste a read-only Strike API key.",
+      "field": "API key",
+      "privacy": "Read-only. It stays in this browser, is never sent to our server, never logged and never cached. It is not kept after this session.",
+      "rejected": "Strike rejected that key. Check that you copied the whole key.",
+      "submit": "Validate and add"
+    },
+    "strikeCsv": {
+      "description": "Import one or more Strike CSV exports.",
+      "dropzone": "Drop CSV files here, or choose files",
+      "chooseFiles": "Choose files",
+      "fileCount": "{count, plural, one {# file ready} other {# files ready}}",
+      "removeFile": "Remove {name}",
+      "importing": "Importing…",
+      "import": "Import files",
+      "done": "Done"
+    },
+    "wallet": {
+      "description": "Paste the account key of the wallet you want to watch.",
+      "accountTypeField": "Account type",
+      "accountTypes": {
+        "nativeSegwit": "Native segwit (BIP84)",
+        "nestedSegwit": "Nested segwit (BIP49)",
+        "legacy": "Legacy (BIP44)",
+        "taproot": "Taproot (BIP86)"
+      },
+      "field": "Wallet descriptor",
+      "placeholder": "zpub… or xpub…",
+      "security": "Never a seed phrase, never a private key. The descriptor stays on this device and only individual addresses are ever queried.",
+      "malformed": "That does not look like an extended public key.",
+      "wrongNetwork": "That is a testnet key. zk-sats tracks mainnet accounts.",
+      "checksumMismatch": "That key did not pass its checksum — a character is probably missing or mistyped. Copy the whole key again from your wallet.",
+      "notAccountLevel": "That is not an account key. It looks like a master or chain key, so no addresses can be derived from it. Export the account's extended public key instead.",
+      "prefixMismatch": "This key is {prefix}, which does not match the {accountType} account you selected.",
+      "unsupportedAccountType": "zk-sats derives native segwit addresses only, so a {accountType} account cannot be tracked yet. Nothing was added.",
+      "unconfirmedTitle": "Ledger Live calls this an xpub",
+      "unconfirmedBody": "For a Ledger Live \"Bitcoin\" account, an xpub is the same key as a zpub — only the label differs, and this is correct. Confirm the account is native segwit: deriving from a \"Bitcoin Legacy\" or \"Bitcoin Taproot\" account would produce the wrong addresses.",
+      "unconfirmedField": "I checked, and this is a native segwit account",
+      "scanning": "Deriving addresses…",
+      "progress": "{scanned} of {total} addresses scanned",
+      "scanDone": "Scan complete",
+      "resultsTitle": "Gap-limit results",
+      "chains": {
+        "external": "External chain",
+        "internal": "Change chain"
+      },
+      "scanned": "{count} scanned",
+      "used": "{count} used",
+      "utxos": "{count, plural, one {# UTXO found} other {# UTXOs found}}",
+      "gapLimitReached": "The gap limit of {gapLimit} was reached, so addresses beyond it may hold funds.",
+      "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the account type is probably not native segwit.",
+      "submit": "Derive and add",
+      "done": "Done"
+    },
+    "report": {
+      "title": "Import report",
+      "imported": "{count} imported",
+      "updated": "{count} updated",
+      "skipped": "{count} skipped",
+      "duplicated": "{count, plural, one {# duplicate} other {# duplicates}}",
+      "unrecognised": "{count, plural, one {# row couldn't be read} other {# rows couldn't be read}}",
+      "line": "Line {line}",
+      "reasons": {
+        "unrecognisedColumns": "unrecognised columns",
+        "missingAmount": "missing amount",
+        "invalidDate": "unreadable date",
+        "invalidAmount": "unreadable amount"
+      }
+    }
+  },
   "Range": {
     "label": "Chart range",
     "options": {

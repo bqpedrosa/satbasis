@@ -5,8 +5,6 @@ export {
   makePortfolioValuePoint,
   makePricePoint,
   makePriceSeries,
-  makeSource,
-  makeWallet,
 } from "./fixtures";
 export { handlers, MOCK_HEALTH } from "./handlers";
 export {

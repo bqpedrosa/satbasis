@@ -10,7 +10,7 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: write
 
 jobs:
   review:
@@ -24,6 +24,10 @@ jobs:
     env:
       OUT_DIR: .review
       BASE_REF: ${{ github.event.pull_request.base.ref }}
+      STANDARDS_MODEL: deepseek-flash
+      SPEC_MODEL: deepseek-flash
+      ADVERSARIAL: "1"
+      ADVERSARIAL_MODEL: deepseek-flash
 
     steps:
       - name: Checkout pull request
@@ -79,3 +83,11 @@ jobs:
 
       - name: Check review verdict
         run: bash .github/scripts/check-verdict.sh
+
+      - name: Post review comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/post-review.sh

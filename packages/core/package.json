@@ -18,15 +18,22 @@
   "scripts": {
     "build": "tsc --noEmit",
     "test:unit": "vitest run",
+    "test:mutation": "stryker run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check",
     "format": "biome format --write"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
+    "@stryker-mutator/core": "10.0.0",
+    "@stryker-mutator/vitest-runner": "10.0.0",
     "@types/node": "^26",
     "@vitest/coverage-v8": "^5.0.1",
     "typescript": "^7",
     "vitest": "^5.0.1"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@scure/base": "^2.4.0"
   }
 }

@@ -1,9 +1,17 @@
 export type {
+  AccountType,
   BasisProvenance,
   ChainScan,
+  CsvImportReport,
+  CsvImportRowReason,
+  CsvImportUnrecognisedRow,
   Currency,
   CursorPaginatedResponse,
   CursorPagination,
+  DescriptorIntake,
+  DescriptorPrefix,
+  DescriptorValidation,
+  DescriptorValidationReason,
   LedgerEvent,
   LedgerEventType,
   LedgerOrder,
@@ -22,15 +30,20 @@ export type {
   SourceStatus,
   SyncMetadata,
   Wallet,
+  WalletScan,
+  WalletScanStatus,
 } from "./contract";
 export {
+  ACCOUNT_TYPES,
   BASIS_PROVENANCES,
+  DESCRIPTOR_PREFIXES,
   LEDGER_EVENT_TYPES,
   LEDGER_ORDERS,
   PORTFOLIO_BUCKET_KINDS,
   PORTFOLIO_WARNING_KINDS,
   RECEIPT_CLASSIFICATIONS,
   SOURCE_KINDS,
+  SUPPORTED_ACCOUNT_TYPE,
   SUPPORTED_CURRENCIES,
 } from "./contract";
 export {
@@ -63,3 +76,4 @@ export {
   RANGE_PARAM,
   type RangeValue,
 } from "./range";
+export { validateDescriptor } from "./wallet";

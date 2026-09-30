@@ -36,4 +36,7 @@ export const QUERY_KEYS = {
   price: PRICE_KEYS,
   portfolio: PORTFOLIO_KEYS,
   ledger: LEDGER_KEYS,
+  sources: {
+    all: ["sources"] as const,
+  },
 };

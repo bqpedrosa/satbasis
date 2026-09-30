@@ -7,8 +7,6 @@ import type {
   PortfolioWarning,
   PricePoint,
   PriceSeries,
-  Source,
-  Wallet,
 } from "@zk-sats/core";
 
 const FIXTURE_EPOCH = Date.UTC(2024, 0, 1);
@@ -19,31 +17,6 @@ const nextId = (prefix: string): string => {
   sequence += 1;
   return `${prefix}_${sequence}`;
 };
-
-export const makeSource = (overrides: Partial<Source> = {}): Source => ({
-  id: nextId("src"),
-  createdAt: FIXTURE_EPOCH,
-  updatedAt: FIXTURE_EPOCH,
-  kind: "strike-api",
-  label: "Strike",
-  status: "active",
-  lastSyncedAt: FIXTURE_EPOCH,
-  lastError: null,
-  ...overrides,
-});
-
-export const makeWallet = (overrides: Partial<Wallet> = {}): Wallet => ({
-  ...makeSource({ kind: "wallet", label: "Ledger" }),
-  kind: "wallet",
-  descriptor:
-    "zpub6rFixtureDescriptor0000000000000000000000000000000000000000000000",
-  scriptType: "p2wpkh",
-  chains: {
-    external: { gapLimit: 20, scannedAddresses: 20, scanComplete: true },
-    internal: { gapLimit: 20, scannedAddresses: 20, scanComplete: true },
-  },
-  ...overrides,
-});
 
 export const makeLedgerEvent = (
   overrides: Partial<LedgerEvent> = {},

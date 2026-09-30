@@ -1,0 +1,60 @@
+diff --git a/.github/scripts/build-review-diff.sh b/.github/scripts/build-review-diff.sh
+index de19404..0d3419e 100644
+--- a/.github/scripts/build-review-diff.sh
++++ b/.github/scripts/build-review-diff.sh
+@@ -3,15 +3,31 @@ set -euo pipefail
+ 
+ OUT_DIR="${OUT_DIR:-.review}"
+ BASE_REF="${BASE_REF:?BASE_REF is required}"
++BASE_SHA_HINT="${BASE_SHA_HINT:-}"
+ PER_FILE_LINES="${PER_FILE_LINES:-800}"
+ TOTAL_CHANGED_LINES="${TOTAL_CHANGED_LINES:-5000}"
+ 
+ mkdir -p "$OUT_DIR"
+ 
+-git fetch --no-tags origin "$BASE_REF" >/dev/null 2>&1 || true
+-
+-BASE_SHA="$(git rev-parse FETCH_HEAD 2>/dev/null || git rev-parse "origin/$BASE_REF")"
+ HEAD_SHA="$(git rev-parse HEAD)"
++
++resolve_base_sha() {
++  if git rev-parse --verify --quiet "origin/$BASE_REF^{commit}" >/dev/null; then
++    git rev-parse "origin/$BASE_REF^{commit}"
++    return 0
++  fi
++  if [ -n "$BASE_SHA_HINT" ] && git rev-parse --verify --quiet "$BASE_SHA_HINT^{commit}" >/dev/null; then
++    git rev-parse "$BASE_SHA_HINT^{commit}"
++    return 0
++  fi
++  return 1
++}
++
++if ! BASE_SHA="$(resolve_base_sha)"; then
++  echo "::error::cannot resolve base commit for '$BASE_REF': neither origin/$BASE_REF nor the pull request base sha is present in this checkout"
++  exit 1
++fi
++
+ MERGE_BASE="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+ 
+ NUMSTAT_ARGS=(--no-renames --diff-filter=d)
+diff --git a/.github/workflows/ai-pr-review.yml b/.github/workflows/ai-pr-review.yml
+index a33e409..e512a61 100644
+--- a/.github/workflows/ai-pr-review.yml
++++ b/.github/workflows/ai-pr-review.yml
+@@ -46,7 +46,16 @@ jobs:
+             exit 1
+           fi
+ 
++      - name: Fetch base branch
++        env:
++          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++        run: |
++          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
++            fetch --no-tags origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
++
+       - name: Build reviewable diff
++        env:
++          BASE_SHA_HINT: ${{ github.event.pull_request.base.sha }}
+         run: bash .github/scripts/build-review-diff.sh
+ 
+       - name: Fetch spec context

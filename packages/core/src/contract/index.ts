@@ -80,17 +80,97 @@ export type Source = SyncMetadata & {
 export type ChainScan = {
   gapLimit: number;
   scannedAddresses: number;
+  usedAddresses: number;
+  gapLimitReached: boolean;
   scanComplete: boolean;
+};
+
+export type WalletScanStatus = "scanning" | "complete" | "error";
+
+export type WalletScan = {
+  status: WalletScanStatus;
+  utxoCount: number;
+  chains: {
+    external: ChainScan;
+    internal: ChainScan;
+  };
 };
 
 export type Wallet = Source & {
   kind: "wallet";
   descriptor: string;
   scriptType: "p2wpkh";
-  chains: {
-    external: ChainScan;
-    internal: ChainScan;
-  };
+  scan: WalletScan;
+};
+
+export const DESCRIPTOR_PREFIXES = {
+  xpub: { network: "mainnet", scriptType: "p2pkh" },
+  ypub: { network: "mainnet", scriptType: "p2sh-p2wpkh" },
+  zpub: { network: "mainnet", scriptType: "p2wpkh" },
+  tpub: { network: "testnet", scriptType: "p2pkh" },
+  upub: { network: "testnet", scriptType: "p2sh-p2wpkh" },
+  vpub: { network: "testnet", scriptType: "p2wpkh" },
+} as const;
+
+export type DescriptorPrefix = keyof typeof DESCRIPTOR_PREFIXES;
+
+export const ACCOUNT_TYPES = [
+  "nativeSegwit",
+  "nestedSegwit",
+  "legacy",
+  "taproot",
+] as const;
+
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+export const SUPPORTED_ACCOUNT_TYPE = "nativeSegwit" satisfies AccountType;
+
+export type DescriptorValidationReason =
+  | "malformed"
+  | "checksumMismatch"
+  | "wrongNetwork"
+  | "notAccountLevel"
+  | "unsupportedAccountType"
+  | "prefixMismatch"
+  | "unconfirmedPrefix";
+
+export type DescriptorIntake = {
+  accountType: AccountType;
+  confirmedPrefix: boolean;
+};
+
+export type DescriptorValidation =
+  | {
+      valid: true;
+      prefix: DescriptorPrefix;
+      accountType: typeof SUPPORTED_ACCOUNT_TYPE;
+      scriptType: "p2wpkh";
+    }
+  | {
+      valid: false;
+      reason: DescriptorValidationReason;
+      detectedPrefix: DescriptorPrefix | null;
+    };
+
+export type CsvImportRowReason =
+  | "unrecognisedColumns"
+  | "missingAmount"
+  | "invalidDate"
+  | "invalidAmount";
+
+export type CsvImportUnrecognisedRow = {
+  line: number;
+  raw: string;
+  reason: CsvImportRowReason;
+};
+
+export type CsvImportReport = {
+  fileName: string;
+  imported: number;
+  updated: number;
+  skipped: number;
+  duplicated: number;
+  unrecognisedRows: CsvImportUnrecognisedRow[];
 };
 
 export const SUPPORTED_CURRENCIES = ["USD", "EUR"] as const;

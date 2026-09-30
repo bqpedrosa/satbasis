@@ -5,6 +5,4 @@ export {
   makePortfolioValuePoint,
   makePricePoint,
   makePriceSeries,
-  makeSource,
-  makeWallet,
 } from "./factories";
