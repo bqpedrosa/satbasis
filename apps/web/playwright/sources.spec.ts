@@ -38,6 +38,21 @@ test.describe("sources screen", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("does not scroll the page sideways", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto("/sources");
+
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
   test("adds a strike key without ever putting it on the page", async ({
     page,
   }) => {
@@ -76,6 +91,19 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
     await expect(page.getByTestId("source-row")).toHaveCount(5);
+  });
+
+  test("keeps a long account key inside the dialog", async ({ page }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+
+    const overflow = await page
+      .getByTestId("add-source-dialog")
+      .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 
   test("asks before reading an xpub as a native segwit account", async ({

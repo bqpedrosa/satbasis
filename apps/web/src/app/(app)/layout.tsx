@@ -13,7 +13,7 @@ export default function AppLayout({ children }: Readonly<AppLayoutProps>) {
     <TooltipProvider>
       <SidebarProvider>
         <AppSidebar />
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <header className="flex h-12 items-center gap-2 border-b px-3 md:hidden">
             <AppSidebarTrigger />
           </header>

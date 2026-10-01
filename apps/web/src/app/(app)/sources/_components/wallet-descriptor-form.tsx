@@ -250,6 +250,7 @@ export const WalletDescriptorForm = ({
           id={descriptorId}
           value={descriptor}
           placeholder={t("wallet.placeholder")}
+          className="wrap-anywhere"
           spellCheck={false}
           autoComplete="off"
           aria-invalid={failureMessage !== null}
