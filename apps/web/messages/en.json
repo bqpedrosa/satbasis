@@ -14,6 +14,75 @@
     "toggleSidebar": "Toggle sidebar",
     "mobileDescription": "Primary navigation"
   },
+  "Settings": {
+    "description": "Preferences, backup and how this deployment handles your data.",
+    "preferences": {
+      "title": "Preferences",
+      "description": "Stored in this browser only.",
+      "currency": "Display currency",
+      "currencyHelp": "Prices and portfolio values are shown in this currency.",
+      "currencies": {
+        "USD": "US dollar (USD)",
+        "EUR": "Euro (EUR)"
+      },
+      "locale": "Language",
+      "localeHelp": "English is the only language shipped so far.",
+      "locales": {
+        "en": "English"
+      },
+      "theme": "Theme",
+      "themeHelp": "Choose how the interface looks.",
+      "themes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      }
+    },
+    "deployment": {
+      "title": "Deployment",
+      "description": "How this instance reaches a bitcoin node and a price source.",
+      "relay": "Relay endpoint",
+      "priceProvider": "Price provider",
+      "nodeEndpoint": "Node endpoint",
+      "managedByRelay": "Configured by the relay",
+      "note": "The price provider and node endpoint are configured where the relay runs: by us on the hosted instance, or by you when you self-host it."
+    },
+    "backup": {
+      "title": "Backup",
+      "description": "An encrypted copy of your ledger, so a cleared browser is not a lost ledger.",
+      "lastBackup": "Last backup",
+      "never": "Never",
+      "age": "{count, plural, =0 {Today} one {# day ago} other {# days ago}}",
+      "export": "Export backup",
+      "restore": "Restore from backup",
+      "exportTitle": "Export backup",
+      "restoreTitle": "Restore from backup",
+      "notWiredBody": "The real backup format and encryption belong to the persistence work, so this flow does not write or read anything yet.",
+      "notWiredClose": "Close"
+    },
+    "danger": {
+      "title": "Delete all local data",
+      "description": "Removes every source, wallet, ledger entry and preference stored in this browser. It cannot be undone.",
+      "action": "Delete all local data",
+      "confirmTitle": "Delete all local data?",
+      "confirmDescription": "Every source, wallet, ledger entry and preference in this browser is removed. This cannot be undone.",
+      "confirmCancel": "Keep my data",
+      "confirmAction": "Delete everything"
+    },
+    "trust": {
+      "title": "What each mode can see",
+      "description": "zk-sats is local-first. These are the only network calls the app makes.",
+      "selfHosted": {
+        "title": "Self-hosted",
+        "body": "You run the web app and the relay yourself, so your queries never reach us."
+      },
+      "hosted": {
+        "title": "Hosted",
+        "body": "You use our relay. It can see which addresses you query — and nothing else. It never receives your exchange key, your ledger or your descriptor."
+      },
+      "shared": "In both modes: your read-only exchange key never leaves this device, your wallet descriptor is never transmitted at all, and only individual addresses are ever queried."
+    }
+  },
   "Mock": {
     "title": "API Mock Playground",
     "description": "This page consumes the Hono RPC health endpoint through TanStack Query and the shared unwrapApi helper. Network mocking is handled entirely by MSW.",

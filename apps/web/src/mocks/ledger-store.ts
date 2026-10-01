@@ -16,6 +16,10 @@ export const resetLedgerStore = (): void => {
   events = makeDemoLedgerEvents();
 };
 
+export const clearLedgerStore = (): void => {
+  events = [];
+};
+
 type ListStoredLedgerEventsParams = {
   cursor?: string | null;
   limit?: number;

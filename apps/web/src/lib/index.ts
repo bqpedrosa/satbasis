@@ -14,6 +14,17 @@ export {
   fromMinorUnits,
   toMinorUnits,
 } from "./formatters";
+export { clearLocalData, registerLocalDataClearer } from "./local-data";
+export { writeLocaleCookie } from "./locale-cookie";
+export {
+  getPreferences,
+  getServerPreferences,
+  type Preferences,
+  resetPreferences,
+  setCurrency,
+  setLastBackupAt,
+  subscribe,
+} from "./preferences-store";
 export { QUERY_KEYS } from "./query-keys";
 export {
   importStrikeCsv,
@@ -24,6 +35,7 @@ export {
 } from "./source-intake";
 export {
   addSource,
+  clearSources,
   listSources,
   type NewSource,
   removeSource,

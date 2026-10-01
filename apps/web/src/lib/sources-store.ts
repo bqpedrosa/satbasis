@@ -41,3 +41,9 @@ export const removeSource = (id: string): Source[] => {
 
   return [...sources];
 };
+
+export const clearSources = (): Source[] => {
+  sources = [];
+
+  return [];
+};

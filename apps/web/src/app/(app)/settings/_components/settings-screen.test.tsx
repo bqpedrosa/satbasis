@@ -1,0 +1,106 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { ThemeProvider } from "next-themes";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  addSource,
+  getPreferences,
+  listSources,
+  resetPreferences,
+} from "@/lib";
+import { resetSourcesStore } from "@/lib/sources-store";
+import messages from "../../../../../messages/en.json";
+import { SettingsScreen } from "./settings-screen";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
+const renderScreen = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  render(
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <QueryClientProvider client={queryClient}>
+          <SettingsScreen />
+        </QueryClientProvider>
+      </NextIntlClientProvider>
+    </ThemeProvider>,
+  );
+
+  return queryClient;
+};
+
+afterEach(() => {
+  resetSourcesStore();
+  resetPreferences();
+});
+
+describe("SettingsScreen", () => {
+  it("renders every settings section", () => {
+    renderScreen();
+
+    expect(screen.getByTestId("settings-preferences")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-deployment")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-backup")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-trust")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-delete")).toBeInTheDocument();
+  });
+
+  it("states what each deployment mode can see", () => {
+    renderScreen();
+
+    expect(screen.getByTestId("settings-trust-self-hosted")).toHaveTextContent(
+      "your queries never reach us",
+    );
+    expect(screen.getByTestId("settings-trust-hosted")).toHaveTextContent(
+      "It can see which addresses you query — and nothing else.",
+    );
+  });
+
+  it("reports that no backup exists yet", () => {
+    renderScreen();
+
+    expect(screen.getByTestId("backup-last")).toHaveTextContent("Never");
+  });
+
+  it("marks the export and restore flows as not wired", () => {
+    renderScreen();
+
+    fireEvent.click(screen.getByTestId("backup-export"));
+
+    expect(screen.getByTestId("backup-not-wired")).toHaveTextContent(
+      "Export backup",
+    );
+    expect(screen.getByTestId("backup-not-wired")).toHaveTextContent(
+      "does not write or read anything yet",
+    );
+  });
+
+  it("keeps the data until the delete is confirmed", () => {
+    addSource({ kind: "wallet", label: "Ledger" });
+    renderScreen();
+
+    fireEvent.click(screen.getByTestId("settings-delete-open"));
+
+    expect(screen.getByTestId("settings-delete-dialog")).toBeInTheDocument();
+    expect(listSources()).toHaveLength(5);
+  });
+
+  it("deletes every local record once confirmed", async () => {
+    addSource({ kind: "wallet", label: "Ledger" });
+    renderScreen();
+
+    fireEvent.click(screen.getByTestId("settings-delete-open"));
+    fireEvent.click(screen.getByTestId("settings-delete-confirm"));
+
+    await waitFor(() => {
+      expect(listSources()).toEqual([]);
+    });
+    expect(getPreferences()).toEqual({ currency: "USD", lastBackupAt: null });
+  });
+});

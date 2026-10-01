@@ -1,1 +1,7 @@
-export { DEFAULT_LOCALE } from "./request";
+export {
+  DEFAULT_LOCALE,
+  isLocale,
+  LOCALE_COOKIE,
+  LOCALES,
+  type Locale,
+} from "./config";

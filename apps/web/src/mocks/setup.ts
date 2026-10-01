@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { resetSourcesStore } from "@/lib/sources-store";
 import { resetLedgerStore } from "./ledger-store";
+import "./register-local-data";
 import { server } from "./server";
 
 beforeAll(() => {

@@ -1,0 +1,128 @@
+# Field list — Settings
+
+Per-screen field list for `apps/web/src/app/(app)/settings`, required by #41 and
+consumed by #43 ("Consolidate the API contract and field list").
+
+Value sources are named using #34's vocabulary: **event log**, **derived**,
+**fetched**, **cached**, **user input**.
+
+## Scope of this pass
+
+#41 builds the screen against local state and in-memory stores, not a real
+repository. Four consequences worth carrying into #43:
+
+- **Preferences are local, not HTTP.** Currency and backup age live in
+  `localStorage` (`apps/web/src/lib/preferences-store.ts`) and are read through
+  `usePreferences`. Locale is different: the server has to know it to pick the
+  message bundle, so it is carried in a `NEXT_LOCALE` cookie read by
+  `getRequestConfig` and validated against `LOCALES` in `apps/web/src/i18n/config.ts`.
+- **The list of locales is shipped code, not data.** `LOCALES` holds `["en"]`.
+  Adding a language stays a file change: drop `messages/<locale>.json`, add the
+  code to `LOCALES`, and the selector grows by one option.
+- **Backup is a placeholder flow.** Export and restore open a dialog that says
+  nothing is written or read yet. The real format and encryption belong to the
+  persistence epic (#31). Backup age is a local `lastBackupAt` that is `null`
+  until that epic lands, so the card reads "Never".
+- **Delete-all is destructive only in the mock.** It clears the in-memory
+  sources store, resets the preferences, clears the locale cookie and clears the
+  TanStack Query cache. The MSW ledger store is cleared too, but the screen has
+  no mock knowledge: the mock composition root registers a clearer through
+  `registerLocalDataClearer` (`mocks/register-local-data.ts`), so §8.3.2 is kept
+  and the ledger seam is in one place. Because the sources store is in-memory,
+  the deletion does not survive a full page reload today (see Unknowns).
+
+## Screen
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Page title | `Shell.nav.settings` | static copy |
+| Page description | `Settings.description` | static copy |
+| Section: preferences | `Settings.preferences.title`, `.description` | static copy |
+| Display currency | `SUPPORTED_CURRENCIES` (`USD`, `EUR`), labelled via `Settings.preferences.currencies.*` | static list, user input |
+| Language | `LOCALES`, labelled via `Settings.preferences.locales.*` | static list, user input |
+| Theme | `system`, `light`, `dark`, labelled via `Settings.preferences.themes.*` | static list, user input |
+| Per-field help | `Settings.preferences.*Help` | static copy |
+
+### Deployment (read-only)
+
+None of these is editable here; the relay owns them, and the browser cannot
+reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Section title, description | `Settings.deployment.title`, `.description` | static copy |
+| Relay endpoint | `env.NEXT_PUBLIC_API_URL` | build-time config |
+| Price provider | `Settings.deployment.managedByRelay` | static copy |
+| Node endpoint | `Settings.deployment.managedByRelay` | static copy |
+| Explanation | `Settings.deployment.note` | static copy |
+
+### Backup
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Section title, description | `Settings.backup.title`, `.description` | static copy |
+| Last backup age | `lastBackupAt`; `null` renders `Settings.backup.never`, otherwise `Settings.backup.age` with the day count | user input / derived |
+| Last backup date | `lastBackupAt` formatted with the active locale | derived |
+| Export, restore buttons | `Settings.backup.export`, `.restore` | static copy |
+| Not-wired dialog | `Settings.backup.exportTitle` / `.restoreTitle`, `.notWiredBody`, `.notWiredClose` | static copy |
+
+### Delete all local data
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Section title, description | `Settings.danger.title`, `.description` | static copy |
+| Action button | `Settings.danger.action` | static copy |
+| Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
+| Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
+| Deletion | clears sources, resets preferences (currency, backup age and theme), clears the locale cookie, clears the query cache and the MSW ledger store | derived |
+
+### Trust statement
+
+Copy mirrors `README.md` and `CONTRIBUTING.md` §5.4 and must stay in step with
+both.
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Section title, description | `Settings.trust.title`, `.description` | static copy |
+| Self-hosted column | `Settings.trust.selfHosted.title`, `.body` | static copy |
+| Hosted column | `Settings.trust.hosted.title`, `.body` | static copy |
+| Shared statement | `Settings.trust.shared` | static copy |
+
+## Contract additions this screen forced
+
+| Addition | Why | Confidence |
+| --- | --- | --- |
+| `Preferences` (`currency`, `lastBackupAt`) in `lib/preferences-store.ts` | The first persistent local state the app owns. Currency is read app-wide (the home screen's price and portfolio queries), so it needs an observable store rather than component state. | Design decision. The real repository port (#30) may absorb this. |
+| `LOCALES`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`, `isLocale` in `i18n/config.ts` | Locale must be server-readable to select a message bundle, so it cannot live in the same `localStorage` store as currency. | Design decision. |
+| `clearSources` in `lib/sources-store.ts`, `clearLedgerStore` in `mocks/ledger-store.ts` | Delete-all needs a real empty state; the existing `reset*` functions restore demo data, which is the opposite. | Design decision. |
+| `clearLocalData` in `lib/local-data.ts` | One seam that #41 and the future repository port can both call, so the screen never reaches into two stores itself. | Design decision. |
+| `registerLocalDataClearer` in `lib/local-data.ts` | The ledger is served from MSW today and from local persistence later, so delete-all cannot know about either. The composition root registers the clearer, keeping §8.3.2's "no inline component mocks" intact and making the future port a cleaner swap. | Design decision. |
+
+## Unknowns
+
+- **Who owns the price provider and node endpoint?** #33 places the Electrum
+  endpoint in "self-host mode" and leaves open whether a self-hosted relay
+  proxies price lookups. Both are `apps/api` operator configuration, which the
+  browser must not hold (§5.4). This screen shows them read-only rather than
+  inventing an editable contract. #43 should hand the fields to #33.
+- **How is the deployment mode detected?** The screen describes both modes and
+  does not claim which one is active. A hosted/self-hosted flag does not exist
+  yet.
+- **What is the backup format, and what does a backup contain?** #31 owns this.
+  Whether preferences, sources and the ledger all travel together, and whether
+  `lastBackupAt` is part of the backup itself, is unspecified.
+- **Does the deletion survive a reload?** Not today. The sources store is
+  in-memory (#40's adapter), so a full page load restores the demo fixtures.
+  Real persistence (#31) makes deletion durable; the screen is destructive in
+  the mock only.
+- **Is a one-option language selector worth showing?** It is honest about the
+  preference existing and grows automatically, but it cannot do anything until a
+  second message file ships.
+- **Should preferences outlive a backup restore?** A restore may overwrite the
+  currency and language, or leave them alone. Unspecified until #31.
+
+## Removal candidates — fields no element renders
+
+- `lastBackupAt` — always `null` until the backup flow is wired, so the card
+  renders `Settings.backup.never`. It stays because the age display is an
+  acceptance criterion.

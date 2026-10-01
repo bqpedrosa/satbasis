@@ -2,6 +2,7 @@
 
 import { setupWorker } from "msw/browser";
 import { handlers } from "./handlers";
+import "./register-local-data";
 
 export const worker = setupWorker(...handlers);
 

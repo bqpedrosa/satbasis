@@ -666,7 +666,7 @@ export const handlers = [
 
 Tests are code and are held to the same naming (`§4.4`), formatting (`§9.1`) and type-checking (`§9.2`) standards as application code; they are not exempt. Three rules differ.
 
-- **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. The root is not a package barrel, so this is not a `§4.8` breach. A test does not import a sibling module's internals when a barrel already exposes them.
+- **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. The root is not a package barrel, so this is not a `§4.8` breach. A test does not import a sibling module's internals when a barrel already exposes them: take every symbol you can from the barrel and keep an internal path only for one it withholds, such as `resetSourcesStore`.
 - **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string fails the build for every later pull request, not only the one that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
 - **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
@@ -683,6 +683,20 @@ The repository uses **Biome** for formatting and static analysis:
 pnpm biome check --write .
 
 ```
+
+`pnpm lint` runs Biome and then `scripts/check-boundaries.mjs`, a small
+script that enforces the import-shape rules mechanically so a violation fails
+before review:
+
+- a barrel must not re-export a `"use client"` module (§4.8);
+- production code takes its symbols from the barrel and may use a module's own
+path only for a `"use client"` module (§4.8); the vendored `components/ui`
+primitives and the mock setup are exempt;
+- production code must not import `@/mocks` (§8.3.2) — the sole exception,
+the mock composition root, is allowlisted in the script;
+- a test must take a barrel-exposed symbol from the barrel (§8.4).
+
+Run it on its own with `pnpm check:boundaries`.
 
 ### 9.2 Type Checking
 

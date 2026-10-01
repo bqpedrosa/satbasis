@@ -1,0 +1,330 @@
+#!/usr/bin/env node
+// Enforces the import-shape rules CONTRIBUTING.md states, so they are caught by
+// `pnpm lint` before a reviewer has to point them out.
+//
+// §4.8  a barrel must not re-export a "use client" module, and production
+//       code takes symbols from the barrel (own path only for "use client")
+// §8.3.2 production code must not import from @/mocks
+// §8.4  a test must take a barrel-exposed symbol from the barrel
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
+
+const SRC = resolve(process.argv[2] ?? "apps/web/src");
+const ROOT = process.cwd();
+
+const SOURCE_EXTENSIONS = [
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+];
+
+const CLIENT_DIRECTIVE = /^\s*["']use client["']\s*;?\s*$/;
+const FROM_CLAUSE =
+  /(?:^|\n)\s*(import|export)\b([\s\S]*?)\bfrom\s*["']([^"']+)["']/g;
+const SIDE_EFFECT_IMPORT = /(?:^|\n)\s*import\s*["']([^"']+)["']/g;
+const DYNAMIC_IMPORT = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
+
+// The one place allowed to know about the mock worker: the composition root.
+const MOCK_ALLOWLIST = new Set(["apps/web/src/components/mock-provider.tsx"]);
+
+const read = (file) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+const isFile = (file) => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+const walk = (dir) => {
+  const files = [];
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) {
+      continue;
+    }
+
+    const full = join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      files.push(...walk(full));
+    } else if (SOURCE_EXTENSIONS.includes(extname(entry.name))) {
+      files.push(full);
+    }
+  }
+
+  return files;
+};
+
+const toPosix = (file) => file.split(sep).join("/");
+
+const stripComments = (source) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+
+const clausesOf = (source) => {
+  const text = stripComments(source);
+  const clauses = [];
+
+  for (const match of text.matchAll(FROM_CLAUSE)) {
+    clauses.push({
+      keyword: match[1],
+      clause: match[2],
+      specifier: match[3],
+    });
+  }
+
+  for (const match of text.matchAll(SIDE_EFFECT_IMPORT)) {
+    clauses.push({ keyword: "import", clause: "", specifier: match[1] });
+  }
+
+  for (const match of text.matchAll(DYNAMIC_IMPORT)) {
+    clauses.push({ keyword: "import", clause: "", specifier: match[1] });
+  }
+
+  return clauses;
+};
+
+const resolveSpecifier = (fromFile, specifier) => {
+  let base;
+
+  if (specifier.startsWith("@/")) {
+    base = join(SRC, specifier.slice(2));
+  } else if (specifier.startsWith(".")) {
+    base = resolve(dirname(fromFile), specifier);
+  } else {
+    return null;
+  }
+
+  if (isFile(base)) {
+    return base;
+  }
+
+  for (const extension of SOURCE_EXTENSIONS) {
+    if (isFile(base + extension)) {
+      return base + extension;
+    }
+  }
+
+  for (const extension of SOURCE_EXTENSIONS) {
+    const index = join(base, `index${extension}`);
+
+    if (isFile(index)) {
+      return index;
+    }
+  }
+
+  return null;
+};
+
+const isIndex = (file) => /(^|[\\/])index\.[cm]?[jt]sx?$/.test(file);
+const isTest = (file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
+
+const isClientModule = (file) => {
+  const source = read(file);
+
+  if (source === null) {
+    return false;
+  }
+
+  const firstLine = source.split("\n").find((line) => line.trim() !== "") ?? "";
+
+  return CLIENT_DIRECTIVE.test(firstLine);
+};
+
+const namesFromClause = (clause) => {
+  const inner = clause.match(/\{([\s\S]*?)\}/);
+
+  if (!inner) {
+    return [];
+  }
+
+  return inner[1]
+    .split(",")
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/)[0]
+        .trim(),
+    )
+    .filter((name) => name !== "");
+};
+
+const barrelNames = (barrelFile) => {
+  const source = read(barrelFile);
+  const names = new Set();
+
+  if (source === null) {
+    return names;
+  }
+
+  for (const { clause, specifier } of clausesOf(source)) {
+    if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
+      continue;
+    }
+
+    for (const name of namesFromClause(clause)) {
+      names.add(name);
+    }
+  }
+
+  return names;
+};
+
+const barrelAlias = (barrel) => {
+  const directory = toPosix(relative(SRC, dirname(barrel)));
+
+  return directory === "" ? "@" : `@/${directory}`;
+};
+
+const violations = [];
+const report = (rule, file, message) =>
+  violations.push({ rule, file: toPosix(relative(ROOT, file)), message });
+
+const files = walk(SRC);
+
+for (const file of files) {
+  const source = read(file);
+
+  if (source === null) {
+    continue;
+  }
+
+  const relativeFile = toPosix(relative(ROOT, file));
+  const inMocks = relativeFile.startsWith("apps/web/src/mocks/");
+  const inVendoredUi = relativeFile.startsWith("apps/web/src/components/ui/");
+
+  if (isIndex(file)) {
+    for (const { specifier } of clausesOf(source)) {
+      const target = resolveSpecifier(file, specifier);
+
+      if (target !== null && isClientModule(target)) {
+        report(
+          "§4.8",
+          file,
+          `re-exports the "use client" module ${toPosix(relative(ROOT, target))}`,
+        );
+      }
+    }
+  }
+
+  if (!inMocks && !isTest(file) && !MOCK_ALLOWLIST.has(relativeFile)) {
+    for (const { specifier } of clausesOf(source)) {
+      if (specifier === "@/mocks" || specifier.startsWith("@/mocks/")) {
+        report("§8.3.2", file, `imports ${specifier} from production code`);
+      }
+    }
+  }
+
+  if (isTest(file)) {
+    const subject = basename(file).replace(/\.(test|spec)\.[cm]?[jt]sx?$/, "");
+
+    for (const { keyword, clause, specifier } of clausesOf(source)) {
+      if (keyword !== "import") {
+        continue;
+      }
+
+      const isAlias = specifier.startsWith("@/");
+      const isRelative = specifier.startsWith(".");
+
+      if (!isAlias && !isRelative) {
+        continue;
+      }
+
+      const target = resolveSpecifier(file, specifier);
+
+      if (target === null || isIndex(target)) {
+        continue;
+      }
+
+      if (
+        isRelative &&
+        basename(target).replace(/\.[cm]?[jt]sx?$/, "") === subject
+      ) {
+        continue;
+      }
+
+      const barrel = join(dirname(target), "index.ts");
+
+      if (!isFile(barrel)) {
+        continue;
+      }
+
+      const exported = barrelNames(barrel);
+
+      for (const name of namesFromClause(clause)) {
+        if (exported.has(name)) {
+          report(
+            "§8.4",
+            file,
+            `takes ${name} from ${specifier} instead of the barrel ${barrelAlias(barrel)}`,
+          );
+        }
+      }
+    }
+  }
+
+  if (!isTest(file) && !inMocks && !inVendoredUi) {
+    for (const { clause, specifier } of clausesOf(source)) {
+      if (!specifier.startsWith("@/")) {
+        continue;
+      }
+
+      const target = resolveSpecifier(file, specifier);
+
+      if (target === null || isIndex(target) || isClientModule(target)) {
+        continue;
+      }
+
+      const barrel = join(dirname(target), "index.ts");
+
+      if (!isFile(barrel)) {
+        continue;
+      }
+
+      const names = namesFromClause(clause);
+      const subject = names.length > 0 ? names.join(", ") : "this module";
+
+      report(
+        "§4.8",
+        file,
+        `imports ${subject} from ${specifier}; production code takes it from the barrel ${barrelAlias(barrel)}`,
+      );
+    }
+  }
+}
+
+if (violations.length > 0) {
+  for (const violation of violations) {
+    process.stderr.write(
+      `boundaries: ${violation.rule} ${violation.file}\n  ${violation.message}\n`,
+    );
+  }
+
+  process.stderr.write(`\nboundaries: ${violations.length} violation(s)\n`);
+  process.exit(1);
+}
+
+process.stdout.write(
+  `boundaries: checked ${files.length} file(s), no violations\n`,
+);

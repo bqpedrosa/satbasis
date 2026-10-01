@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { useSources } from "@/hooks";
 import { listSources } from "@/lib";
 import { resetSourcesStore } from "../lib/sources-store";
 import { useRemoveSource } from "./use-remove-source";
-import { useSources } from "./use-sources";
 
 afterEach(() => {
   resetSourcesStore();

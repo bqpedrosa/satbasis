@@ -31,6 +31,18 @@
       "react": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/lib/locale-cookie.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDocumentCookie": "off"
+          }
+        }
+      }
+    }
+  ],
   "css": {
     "parser": {
       "tailwindDirectives": true

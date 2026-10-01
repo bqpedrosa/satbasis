@@ -1,11 +1,12 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
-
-export const DEFAULT_LOCALE = "en";
+import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE } from "./config";
 
 export default getRequestConfig(async () => {
-  const locale = DEFAULT_LOCALE;
+  const requested = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const locale = isLocale(requested) ? requested : DEFAULT_LOCALE;
 
   return {
     locale,
