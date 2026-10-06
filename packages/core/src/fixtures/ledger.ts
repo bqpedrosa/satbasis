@@ -9,7 +9,7 @@ const PURCHASE_COUNT = 24;
 
 type LedgerEventSeed = Omit<
   LedgerEvent,
-  "createdAt" | "updatedAt" | "sourceLabel"
+  "createdAt" | "updatedAt" | "sourceLabel" | "txid"
 >;
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -19,6 +19,7 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const seed = (event: LedgerEventSeed): LedgerEvent => ({
   ...event,
+  txid: null,
   sourceLabel:
     event.sourceId === null ? null : (SOURCE_LABELS[event.sourceId] ?? null),
   createdAt: event.occurredAt,

@@ -32,6 +32,7 @@ export const ledgerEventResponseSchema = z.object({
   sourceLabel: z.string().nullable(),
   counterparty: z.string().nullable(),
   externalId: z.string().nullable(),
+  txid: z.string().nullable(),
   pairedEventId: z.string().nullable(),
   classification: z.enum(RECEIPT_CLASSIFICATIONS).nullable(),
   basisProvenance: z.enum(BASIS_PROVENANCES),

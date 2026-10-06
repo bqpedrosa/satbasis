@@ -1,5 +1,7 @@
 import type { LedgerEvent, ReceiptClassification } from "../contract";
 
+export { makeLedgerEventId } from "./id";
+
 export const pairLedgerEvents = (
   events: readonly LedgerEvent[],
   eventId: string,

@@ -284,7 +284,9 @@
         "unrecognisedColumns": "unrecognised columns",
         "missingAmount": "missing amount",
         "invalidDate": "unreadable date",
-        "invalidAmount": "unreadable amount"
+        "invalidAmount": "unreadable amount",
+        "missingTransactionId": "missing transaction id",
+        "unrecognisedType": "unrecognised transaction type"
       }
     }
   },

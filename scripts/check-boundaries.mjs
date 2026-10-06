@@ -7,6 +7,7 @@
 // §8.3.2 production code must not import from @/mocks
 // §8.4  a test must take a barrel-exposed symbol from the barrel
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import {
   basename,
   dirname,
@@ -51,6 +52,14 @@ const read = (file) => {
 const isFile = (file) => {
   try {
     return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+const isDirectory = (dir) => {
+  try {
+    return statSync(dir).isDirectory();
   } catch {
     return false;
   }
@@ -309,6 +318,62 @@ for (const file of files) {
         "§4.8",
         file,
         `imports ${subject} from ${specifier}; production code takes it from the barrel ${barrelAlias(barrel)}`,
+      );
+    }
+  }
+}
+
+// §5.1 packages/core stays pure: no apps/*, no dexie, no Node or browser
+// built-in modules. Libraries are allowed.
+const CORE_SRC = resolve("packages/core/src");
+const APPS_ROOT = resolve("apps");
+const CORE_FORBIDDEN = [
+  /^apps\//,
+  /^@zk-sats\/(?!core$)/,
+  /^dexie(\/|$)/,
+  /^(node|bun|deno):/,
+];
+
+const isForbiddenCoreSpecifier = (specifier) =>
+  isBuiltin(specifier) ||
+  CORE_FORBIDDEN.some((pattern) => pattern.test(specifier));
+
+const reachesApps = (fromFile, specifier) => {
+  if (!specifier.startsWith(".")) {
+    return false;
+  }
+
+  const target = resolve(dirname(fromFile), specifier);
+
+  return target === APPS_ROOT || target.startsWith(APPS_ROOT + sep);
+};
+
+if (isDirectory(CORE_SRC)) {
+  for (const file of walk(CORE_SRC)) {
+    const relativeCore = toPosix(relative(CORE_SRC, file));
+
+    if (isTest(file) || relativeCore.startsWith("test/")) {
+      continue;
+    }
+
+    const source = read(file);
+
+    if (source === null) {
+      continue;
+    }
+
+    for (const { specifier } of clausesOf(source)) {
+      if (
+        !isForbiddenCoreSpecifier(specifier) &&
+        !reachesApps(file, specifier)
+      ) {
+        continue;
+      }
+
+      report(
+        "§5.1",
+        file,
+        `imports ${specifier}; packages/core must not reach apps, dexie or a platform built-in`,
       );
     }
   }

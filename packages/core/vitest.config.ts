@@ -18,6 +18,7 @@ export default defineConfig({
         "src/**/index.ts",
         "src/contract/**",
         "src/fixtures/**",
+        "src/test/**",
       ],
       thresholds: {
         statements: 80,

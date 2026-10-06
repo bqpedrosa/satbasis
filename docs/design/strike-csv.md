@@ -1,0 +1,137 @@
+# Strike CSV — column contract and ledger mapping
+
+Owner: #30 (domain model and ingestion). Consumed by #43 (contract consolidation).
+Implementation: `packages/core/src/strike-csv`. Fixtures: `packages/core/src/test/strike-csv.ts`.
+
+## Why the CSV is the ledger
+
+The public Strike API cannot list purchases or sends. Verified against a live
+read-only key with every permission the dashboard offers:
+
+| Endpoint | Result |
+| --- | --- |
+| `GET /v1/balances` | 200 — current balances |
+| `GET /v1/deposits` | 200 — fiat deposits (ids match the statement) |
+| `GET /v1/rates/ticker` | 200 — BTC pairs |
+| `GET /v1/payouts`, `/invoices`, `/receive-requests`, `/payout-originators` | 200 — empty for this account |
+| `GET /v1/events` | 200 — webhook delivery records, not movements |
+| `GET /v1/payments`, `/transactions`, `/currency-exchanges`, `/activities`, `/ledger`, `/statement` | 404 — no such route |
+
+A statement row's `Transaction ID` does not resolve on `/v1/payments/{id}`
+(404). Of the statement's rows, `Deposit` 6/6 were found in `/v1/deposits`;
+`Purchase` 0/30 and `Send` 0/1 were found anywhere. The dashboard reads from a
+private backend that the public API does not expose.
+
+Consequence: **the monthly statement is the only complete record of the
+ledger.** The API is enrichment — current balance, deposits and rates.
+
+## Source
+
+Strike dashboard account statement, exported once per month, one file per month.
+Sample: `2026-09 Account Statement.csv`.
+
+## File contract
+
+Comma separated, UTF-8, optional BOM, `\r\n` or `\n`, quoted fields with `""`
+escaping. Eleven columns, in this order:
+
+| Column | Meaning |
+| --- | --- |
+| `Transaction ID` | Stable source id (UUID). The dedup key. |
+| `Time (UTC)` | `MMM DD YYYY HH:mm:ss`, UTC — e.g. `Sep 01 2026 09:15:20`. |
+| `Status` | `Completed`, `Pending`, `Failed`, … |
+| `Transaction Type` | `Purchase`, `Deposit`, `Send`. |
+| `Amount EUR` | Settlement-currency amount. The currency in the header is detected, not hardcoded. |
+| `Fee EUR` | Settlement-currency fee. Blank in the sample. |
+| `Amount BTC` | Bitcoin amount. Negative for an outflow. |
+| `Fee BTC` | Bitcoin fee. Blank in the sample. |
+| `Description` | Source's own text. May contain a comma and be quoted. |
+| `Exchange Rate` | BTC price in the settlement currency at the time. |
+| `Transaction Hash` | On-chain transaction id for a `Send`. Blank otherwise. |
+
+The fiat column is named `Amount <CUR>`; `<CUR>` is read from the header, so a
+`USD` or `GBP` statement parses with no code change.
+
+## Parsing rules
+
+- **Signs.** Purchase: negative fiat, positive BTC. Send: negative BTC, blank
+  fiat. Deposit: positive fiat.
+- **Amounts** are parsed as decimal strings to integer minor units (fiat to 2
+  decimals, BTC to 8 sats) — no binary floating point.
+- **Time** is parsed as UTC. `Date.parse` is not used because it would read the
+  stamp in the host's local time.
+- **Status.** Only `Completed` rows become events. `Pending`, `Failed` and any
+  other status is counted as `skipped`.
+- **Unreadable rows** are never dropped silently: each gets a
+  `CsvImportUnrecognisedRow` with a line number, the raw text and a reason.
+
+## Tokenizer
+
+Tokenising is delegated to `papaparse` (MIT, zero runtime dependencies) behind
+`packages/core/src/csv/parse-csv.ts`, which strips a BOM and calls `Papa.parse`
+with `header: false`, `dynamicTyping: false` and `skipEmptyLines: false`. The
+wrapper is the only file that imports the library, so `core`'s public surface
+stays dependency-free and the choice is reversible.
+
+A library is used because more exchanges are coming and each ships its own CSV
+dialect (delimiter, quoting, line endings). Re-verifying a hand-rolled tokenizer
+per dialect is the costlier option. `d3-dsv` was rejected because it pulls
+`iconv-lite` and `commander` (Node built-ins); `csv-parse` is Node-first.
+
+The tokenizer parses text, not bytes. A statement exported as UTF-16 or Latin-1
+must be decoded with `TextDecoder` before it reaches the wrapper. No exchange
+other than Strike does this yet, so decoding is unhandled.
+
+## Mapping to `LedgerEvent`
+
+| CSV type | `LedgerEvent.type` | `amountMinor` | `sats` | `basisProvenance` | `txid` |
+| --- | --- | --- | --- | --- | --- |
+| `Purchase` | `acquisition` | `abs(Amount <CUR>)` | `abs(Amount BTC)` | `recorded` | `null` |
+| `Send` | `selfTransferOut` | `0` | `abs(Amount BTC)` | `unknown` | `Transaction Hash` |
+| `Deposit` | — not a ledger event — | | | | |
+
+A `Deposit` becomes a `StrikeCsvDeposit` (a reconciliation record), not an
+event: funding an account with fiat is not a Bitcoin acquisition, and only the
+`Purchase` carries cost basis.
+
+Event identity follows #30: `makeLedgerEventId("strike-csv", transactionId)` =
+first 32 hex chars of `sha256("strike-csv:<transactionId>")`.
+
+## Import report
+
+`CsvImportReport` counts rows, not events:
+
+- `imported` — rows applied (ledger events **and** deposits).
+- `skipped` — recognised rows not applied (unfinished status).
+- `updated` / `duplicated` — `0` from a single-file parse; the merge step
+  against the existing log computes them.
+- `unrecognisedRows` — rows that could not be read, with a reason code.
+
+## Contract additions handed to #30
+
+- **`LedgerEvent.txid: string | null`** — new. A `Send` carries its on-chain
+  transaction hash, and transfer pairing (#30/#33) matches it against wallet
+  UTXOs. There was no field to hold it, so the value used to be dropped.
+- `StrikeCsvDeposit`, `StrikeCsvParseResult`, `StrikeCsvTransactionType`,
+  `STRIKE_CSV_TRANSACTION_TYPES`.
+- `CsvImportRowReason` gained `missingTransactionId` and `unrecognisedType`.
+- `makeLedgerEventId(sourceKind, externalId)` — the deterministic identity
+  function #30 specifies.
+
+## Guesses — verify in the epics that own them
+
+- **`Send` → `selfTransferOut`.** The statement cannot distinguish a transfer to
+  your own wallet from a payment to a third party. Treating it as a self
+  transfer assumes no taxable disposal. A `Send` that is never paired with a
+  wallet receipt must be reclassified as a disposal/withdrawal. (#30, #32, #33)
+- **`Deposit` is not a ledger event.** Only the `Purchase` has cost basis. (#30)
+
+## Unknowns
+
+- No sample with a `Sell`, a populated fee, a `Failed`/`Reversed` row, a
+  Lightning send, or a non-EUR statement. Those branches are implemented but
+  unverified.
+- The full `Status` vocabulary beyond `Completed`/`Pending`/`Failed`.
+- Whether one statement can span multiple settlement currencies.
+- Whether `Transaction ID` is stable across re-exports. Dedup depends on it.
+- `Sell` (disposal) is not mapped yet — it needs a real row.

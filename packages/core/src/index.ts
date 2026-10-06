@@ -28,6 +28,9 @@ export type {
   Source,
   SourceKind,
   SourceStatus,
+  StrikeCsvDeposit,
+  StrikeCsvParseResult,
+  StrikeCsvTransactionType,
   SyncMetadata,
   Wallet,
   WalletScan,
@@ -43,11 +46,13 @@ export {
   PORTFOLIO_WARNING_KINDS,
   RECEIPT_CLASSIFICATIONS,
   SOURCE_KINDS,
+  STRIKE_CSV_TRANSACTION_TYPES,
   SUPPORTED_ACCOUNT_TYPE,
   SUPPORTED_CURRENCIES,
 } from "./contract";
 export {
   classifyLedgerReceipt,
+  makeLedgerEventId,
   pairLedgerEvents,
   unpairLedgerEvent,
 } from "./ledger";
@@ -76,4 +81,5 @@ export {
   RANGE_PARAM,
   type RangeValue,
 } from "./range";
+export { type ParseStrikeCsvOptions, parseStrikeCsv } from "./strike-csv";
 export { validateDescriptor } from "./wallet";

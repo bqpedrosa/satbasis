@@ -53,6 +53,7 @@ export type LedgerEvent = SyncMetadata & {
   sourceLabel: string | null;
   counterparty: string | null;
   externalId: string | null;
+  txid: string | null;
   pairedEventId: string | null;
   classification: ReceiptClassification | null;
   basisProvenance: BasisProvenance;
@@ -156,7 +157,9 @@ export type CsvImportRowReason =
   | "unrecognisedColumns"
   | "missingAmount"
   | "invalidDate"
-  | "invalidAmount";
+  | "invalidAmount"
+  | "missingTransactionId"
+  | "unrecognisedType";
 
 export type CsvImportUnrecognisedRow = {
   line: number;
@@ -171,6 +174,29 @@ export type CsvImportReport = {
   skipped: number;
   duplicated: number;
   unrecognisedRows: CsvImportUnrecognisedRow[];
+};
+
+export const STRIKE_CSV_TRANSACTION_TYPES = [
+  "purchase",
+  "deposit",
+  "send",
+] as const;
+
+export type StrikeCsvTransactionType =
+  (typeof STRIKE_CSV_TRANSACTION_TYPES)[number];
+
+export type StrikeCsvDeposit = {
+  transactionId: string;
+  occurredAt: number;
+  settlementCurrency: string;
+  amountMinor: number;
+};
+
+export type StrikeCsvParseResult = {
+  settlementCurrency: string | null;
+  events: LedgerEvent[];
+  deposits: StrikeCsvDeposit[];
+  report: CsvImportReport;
 };
 
 export const SUPPORTED_CURRENCIES = ["USD", "EUR"] as const;

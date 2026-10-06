@@ -36,6 +36,7 @@ export const makeLedgerEvent = (
   sourceLabel: null,
   counterparty: "Strike",
   externalId: null,
+  txid: null,
   pairedEventId: null,
   classification: null,
   basisProvenance: "recorded",

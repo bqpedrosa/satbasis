@@ -22,6 +22,7 @@ const makeEvent = (overrides: Partial<LedgerEvent> = {}): LedgerEvent => ({
   sourceLabel: null,
   counterparty: null,
   externalId: null,
+  txid: null,
   pairedEventId: null,
   classification: null,
   basisProvenance: "recorded",
