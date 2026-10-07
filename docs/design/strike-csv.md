@@ -120,11 +120,11 @@ first 32 hex chars of `sha256("strike-csv:<transactionId>")`.
 
 ## Guesses — verify in the epics that own them
 
-- **`Send` → `selfTransferOut`.** The statement cannot distinguish a transfer to
-  your own wallet from a payment to a third party. Treating it as a self
-  transfer assumes no taxable disposal. A `Send` that is never paired with a
-  wallet receipt must be reclassified as a disposal/withdrawal. (#30, #32, #33)
-- **`Deposit` is not a ledger event.** Only the `Purchase` has cost basis. (#30)
+- **`Send` → `selfTransferOut`.** Resolved by ADR-0007: the parser keeps the
+  type and adds an explicit `pairingStatus`. A `Send` whose counterparty search
+  completes with no match becomes a disposal. (#30, #32, #33)
+- **`Deposit` is not a ledger event.** Resolved by ADR-0003. Only the `Purchase`
+  has cost basis. (#30)
 
 ## Unknowns
 
@@ -135,3 +135,6 @@ first 32 hex chars of `sha256("strike-csv:<transactionId>")`.
 - Whether one statement can span multiple settlement currencies.
 - Whether `Transaction ID` is stable across re-exports. Dedup depends on it.
 - `Sell` (disposal) is not mapped yet — it needs a real row.
+- Exchange-reported local time and UTC offset are not stored. The Strike
+  statement reports `Time (UTC)`, so nothing is lost here; a future source that
+  reports local time must supply it (#30).

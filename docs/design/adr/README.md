@@ -1,0 +1,19 @@
+# Architecture Decision Records
+
+Short, dated, append-only records of decisions and why they were made. An ADR is
+not edited after it is accepted; a later decision supersedes it with a new ADR
+that names it. The current specification stays in `docs/design/`, not here.
+
+| ADR | Decision |
+| --- | --- |
+| [0001](0001-strike-csv-tokenizer.md) | Tokenize exchange CSVs with papaparse behind one core wrapper |
+| [0002](0002-strike-csv-is-the-ledger.md) | The Strike statement is the ledger of record; the API is enrichment |
+| [0003](0003-deposits-are-reconciliation-records.md) | A Strike deposit is a reconciliation record, not a ledger event |
+| [0004](0004-core-is-pure.md) | `packages/core` stays pure and dependency-thin |
+| [0005](0005-ledger-event-is-a-discriminated-union.md) | `LedgerEvent` is a Zod discriminated union in core |
+| [0006](0006-schema-ownership.md) | Domain schemas live in core; transport schemas live in apps/api |
+| [0007](0007-send-classification-deferred-to-pairing.md) | A Send's final classification is deferred to transfer pairing |
+| [0008](0008-one-exchange-package.md) | One exchange package, not one per exchange |
+| [0009](0009-field-list-before-core-schemas.md) | Consolidate the contract and field list before deriving core schemas |
+| [0010](0010-drop-withdrawal-and-fee.md) | Drop `withdrawal` and `fee` from the ledger event taxonomy |
+| [0011](0011-union-ships-all-five-variants.md) | The `LedgerEvent` union ships all five variants up front |

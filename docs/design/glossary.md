@@ -1,0 +1,110 @@
+# Glossary
+
+The ubiquitous language for zk-sats. The code and this file must agree; when
+they do not, one of them is a bug. Terms marked **open** have no agreed
+definition yet and are awaiting an ADR.
+
+## Ledger
+
+**Ledger event** — one thing that happened to the user's bitcoin or the money
+that bought it, in the form the domain understands. The event log is the single
+source of truth; lots, balances and metrics are recomputed from it. Defined in
+`packages/core` as a discriminated union (ADR-0005) whose five types are
+`acquisition`, `disposal`, `selfTransferOut`, `selfTransferIn` and
+`unknownBasisAcquisition` (ADR-0010).
+
+**Acquisition** — bitcoin received for a known cost. Carries the fiat amount
+paid and a basis provenance. A `Purchase` row becomes an acquisition.
+
+**Disposal** — bitcoin leaving the user's control for value. Realises a gain or
+loss and consumes lots. A source-reported sale is a disposal; an unpaired
+`selfTransferOut` is interpreted as one (ADR-0007).
+
+**Self-transfer** — bitcoin moving between locations the same user controls. It
+never realises and never consumes a lot; basis moves with the sats. Split into
+`selfTransferOut` (leaving a location) and `selfTransferIn` (arriving).
+
+**Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
+distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
+
+**Fee** — a cost charged in sats (network fee) or fiat (exchange fee). It is an
+amount on the event that incurred it (`feeSats`), not a ledger event type. A
+sats fee is accounted as a disposal of that amount (#30, ADR-0010).
+
+**Unknown-basis acquisition** — bitcoin received without a known reason or cost:
+a gift, a reward, a P2P purchase with no record. Held explicitly rather than
+valued at zero. Its reason may later be classified by the user.
+
+## Money and amounts
+
+**Sat (satoshi)** — 1/100,000,000 of a bitcoin. All bitcoin amounts are integer
+sats; no floating point ever holds a bitcoin amount.
+
+**Minor unit** — the smallest integer unit of a fiat currency: cents for EUR and
+USD. All fiat amounts are integer minor units; no floating point ever holds a
+fiat amount.
+
+**Settlement currency** — the fiat currency a specific event was actually paid
+in (`EUR`, `USD`, ...). It is a property of the event, not a display setting,
+because cost basis is fixed in the currency paid (#30).
+
+**Display currency** — the currency the UI values the stack in. It affects
+valuation only, through a different price pair, and never rewrites basis.
+
+## Basis and confidence
+
+**Cost basis** — the fiat amount attributed to a lot of sats, carried in minor
+units.
+
+**Basis provenance** — how the basis is known: `recorded` (the source stated
+it), `paired` (carried across a self-transfer), `estimated` (fair-market value
+at receipt), `user` (entered by the user), or `unknown` (no value). The engine
+never silently promotes an estimated basis to a known one (#30, #32).
+
+**Lot** — a parcel of sats with a single basis, created by an acquisition and
+consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
+
+## Sources and custody
+
+**Source** — where data comes from. A discriminated union on `kind`:
+`strike-api`, `strike-csv`, `wallet`, `manual` (#30).
+
+**Wallet** — a `Source` of kind `wallet`, described by a public descriptor
+(`zpub`). Watch-only: no spending secret is ever held.
+
+**Descriptor** — a public extended key (`zpub`, matching BIP84). Never
+transmitted; address derivation is local.
+
+**Utxo** — an unspent on-chain output at an address the wallet controls. Also
+the producer of on-chain ledger events: a UTXO with no matching exchange
+withdrawal becomes an unknown-basis acquisition; one that matches resolves the
+transfer pair (#33).
+
+**Gap limit** — the number of consecutive unused addresses that ends a scan
+(BIP44, 20). Without it, used addresses are silently missed.
+
+## Ingestion
+
+**Exchange statement** — the monthly CSV a Strike account can export. For Strike
+it is the ledger of record (ADR-0002).
+
+**Import report** — the result of parsing a statement: counts of imported,
+skipped, updated and duplicated rows, plus every row that could not be read. The
+UI renders it (#30).
+
+**Unrecognised row** — a source row that could not become an event, kept with
+its line number, raw text and a reason code. Never dropped silently.
+
+**Papaparse wrapper** — `packages/core/src/csv/parse-csv.ts`, the only module
+that imports `papaparse` (ADR-0001).
+
+**Pairing** — matching a `selfTransferOut` to the `selfTransferIn` that receives
+it. Persisted, not inferred at read time, so a later import cannot re-pair a
+movement the user corrected (#30, ADR-0007).
+
+**Pairing status** — `pending` (no search completed), `paired` (matched),
+`unpaired` (searched, no match). See ADR-0007.
+
+**Reconciliation** — checking the imported ledger against an independent source
+(for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a
+ledger event (ADR-0003).

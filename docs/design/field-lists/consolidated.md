@@ -1,0 +1,189 @@
+# Consolidated field list
+
+#43's cross-screen view. The per-screen lists are authoritative for elements;
+this file answers the questions #43 asks across them: which shapes and fields
+survive, which are removal candidates, and which unknowns are handed to #30.
+
+## Screens
+
+| Screen | Field list | Screen issue | Status |
+| --- | --- | --- | --- |
+| Sources | [`sources.md`](sources.md) | #40 | complete |
+| Settings | [`settings.md`](settings.md) | #41 | complete |
+| Home | [`home.md`](home.md) | #42 | complete |
+| Activity | [`activity.md`](activity.md) | #39 | complete |
+
+## The provisional contract is already gone
+
+`apps/web/src/lib/contract` was created in `37d8050` (#44) and deleted in
+`e932ff6` (#45); it is absent at HEAD. Its entity shapes now live in
+`packages/core/src/contract/index.ts` as plain TypeScript, and
+`apps/web/src/mocks` types against them through `@zk-sats/core` and
+`@zk-sats/api` inferred types.
+
+So #43's "every shape in `lib/contract` is confirmed against the handlers, and
+the survivors are handed to #30" is answered by the tables below, and the
+removal is recorded here. No `apps/web` response type is hand-written.
+
+## How to read the verdicts
+
+- **rendered** — an element displays it; a survivor handed to #30.
+- **domain** — no element renders it, so it is a removal candidate; a named epic
+  consumes it, so it is retained until that epic lands.
+- **remove** — no element renders it and no epic names it; a removal candidate.
+- **unknown** — rendered or named, but its producer or semantics are unresolved.
+
+## `LedgerEvent`
+
+| Field | Where rendered | Verdict |
+| --- | --- | --- |
+| `id` | Activity keys, pair/unpair/classify mutations | rendered |
+| `createdAt` | nothing | remove |
+| `updatedAt` | nothing | remove, unless the sync metadata decision keeps it |
+| `type` | Activity type cell, filter, detail title | rendered |
+| `occurredAt` | Activity date, detail date | rendered |
+| `settlementCurrency` | Activity amount formatting | rendered |
+| `amountMinor` | Activity amount via `getFiatAmountMinor` | rendered |
+| `sats` | Activity BTC cell, detail BTC | rendered |
+| `feeSats` | Activity detail fee | rendered |
+| `description` | Activity description | rendered |
+| `note` | Activity detail note; never written | unknown |
+| `sourceId` | nothing | remove |
+| `sourceLabel` | Activity source cell | rendered |
+| `counterparty` | Activity detail; never populated | unknown |
+| `externalId` | Activity detail reference | rendered |
+| `txid` | nothing | domain (#33 pairing) |
+| `pairedEventId` | Activity movement derivation, unpaired badge | rendered, extended by `pairingStatus` |
+| `classification` | Activity detail, classify panel | rendered |
+| `basisProvenance` | Activity detail | rendered |
+| `pairingStatus` | not in code yet (ADR-0007) | pending addition |
+
+The union (ADR-0005, ADR-0011) means each variant carries a subset of the above.
+The Activity detail sheet currently reads all of it for every event, which is
+the main rewrite the union forces.
+
+## `Source` and `Wallet`
+
+| Field | Where rendered | Verdict |
+| --- | --- | --- |
+| `Source.id` | row keys, remove flow | rendered |
+| `Source.kind` | type column | rendered |
+| `Source.label` | label column | rendered |
+| `Source.status` | status badge | rendered |
+| `Source.lastSyncedAt` | last synced column | rendered |
+| `Source.lastError` | last error | rendered, but free prose; unknown |
+| `Source.createdAt`, `.updatedAt` | nothing | remove |
+| `Wallet.descriptor` | write-only by design | domain |
+| `Wallet.scriptType` | nothing | remove |
+| `Wallet.scan` | scan progress | rendered |
+| `ChainScan.gapLimit`, `usedAddresses`, `gapLimitReached` | progress and gap warning | rendered |
+| `ChainScan.scannedAddresses` | progress | rendered |
+| `ChainScan.scanComplete` | emptiness warning is derived from `usedAddresses` | remove unless #33 needs it |
+| `WalletScan.status`, `.utxoCount`, `.chains` | progress | rendered |
+| `DescriptorValidation` valid branch | nothing | remove |
+
+## Portfolio and price
+
+| Field | Where rendered | Verdict |
+| --- | --- | --- |
+| `PortfolioSnapshot.currency` | nothing (the preference prop is used) | remove |
+| `PortfolioSnapshot.sats` | holdings | rendered |
+| `PortfolioSnapshot.costBasisMinor` | cost basis and gain | rendered |
+| `PortfolioSnapshot.points` | total value, gain, change, chart | rendered |
+| `PortfolioSnapshot.breakdown` | breakdown | rendered |
+| `PortfolioSnapshot.warnings` | warnings | rendered |
+| `PortfolioValuePoint.timestamp`, `.valueMinor` | chart and change endpoints | rendered |
+| `PortfolioSourceBreakdown.sourceId` | React key only | remove |
+| `PortfolioSourceBreakdown.label`, `.kind` | breakdown row | rendered |
+| `PortfolioSourceBreakdown.sats`, `.valueMinor` | breakdown row | rendered |
+| `PortfolioWarning.id` | React key only | remove |
+| `PortfolioWarning.kind` | text and link target | rendered |
+| `PortfolioWarning.label`, `.count` | warning text | rendered |
+| `PortfolioWarning.sourceId` | nothing | remove |
+| `PriceSeries.currency` | nothing | remove |
+| `PriceSeries.points` (`timestamp`, `price`) | spot value, change, chart | rendered |
+| `CursorPagination.nextCursor`, `.hasNextPage` | pagination | rendered |
+| `CursorPagination.prevCursor` | ignored by `use-ledger-events` | remove |
+
+## Shapes with no rendering element
+
+No element renders any row below, so each is a removal candidate. The named
+epic column says whether a consumer exists yet. The import report shapes are
+included for contrast: they *are* rendered, on Sources.
+
+| Shape | Named epic | Status |
+| --- | --- | --- |
+| `StrikeCsvDeposit` | #31 deposit reconciliation | retained; import report counts are rendered, the deposit rows are not |
+| `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason` | #30, Sources screen | rendered on Sources, not a candidate |
+| `Address` | #33 derivation | not in the contract yet |
+| `Utxo` | #33 reconciliation | not in the contract yet |
+| Sync metadata `deviceId`, `isDeleted`, conflict key | #30 pending skeleton | not in the contract yet |
+
+## Removal candidates (aggregated)
+
+Every field below has no rendering element, so every one is a removal candidate.
+The retained group is kept only for the named epic and is removed if that epic
+drops it.
+
+Retained by a named epic:
+
+- `LedgerEvent.txid` — #33 pairing.
+- `StrikeCsvDeposit` — #31 reconciliation.
+
+Unclaimed:
+
+- `LedgerEvent.createdAt`, `LedgerEvent.updatedAt`
+- `LedgerEvent.sourceId`
+- `Source.createdAt`, `Source.updatedAt`
+- `Wallet.scriptType`
+- `ChainScan.scanComplete` (unless #33 says otherwise)
+- `DescriptorValidation` valid branch
+- `PortfolioSnapshot.currency`
+- `PriceSeries.currency`
+- `PortfolioSourceBreakdown.sourceId`
+- `PortfolioWarning.id`, `PortfolioWarning.sourceId`
+- `CursorPagination.prevCursor`
+- `LedgerEventsQuery.direction`
+
+Not in the contract yet, listed for #30 when it defines them:
+
+- `Address` fields — #33.
+- `Utxo` fields — #33.
+- Sync metadata `deviceId`, `isDeleted` and the `(updatedAt, deviceId)` conflict
+  key — #30.
+
+The listing does not mean delete on sight. `createdAt`/`updatedAt` and the
+conflict metadata are entangled with #30's multi-device decision, and
+`PortfolioSnapshot.currency` and `PriceSeries.currency` become load-bearing the
+moment the response is declared the source of truth for the display currency.
+
+## Unknowns handed to #30
+
+1. **Variant fields.** With ADR-0005/0011, which fields belong to each of the
+   five variants, and does the detail sheet branch per variant or is there a
+   shared base?
+2. **`pairingStatus`.** Replace the `pairedEventId === null` test with the
+   three-state field from ADR-0007.
+3. **`txid` vs `vout`.** A transaction has multiple outputs; pairing by `txid`
+   alone may not identify a counterparty. #33 must confirm.
+4. **`note` and `counterparty` have no producer.** Either an edit path or a
+   producer is needed before they are kept.
+5. **`sourceId` vs `sourceLabel` on the event.** Only the label is rendered, but
+   the id is the real key. Pick one or define both.
+6. **Sync metadata.** `createdAt`, `updatedAt`, `deviceId`, `isDeleted` and the
+   `(updatedAt, deviceId)` conflict key have no screen and no decided consumer.
+   #30 must ratify or remove them.
+7. **Two fiat value scales.** `valueMinor` (minor units) and `price` (major
+   units) coexist; state the rule or unify.
+8. **`points.at(-1)` is treated as "now".** Define what the last point means and
+   how a stale series is surfaced.
+9. **`PortfolioWarning` has no producer.** `backupAge` (#31), `syncError` (#33)
+   and `unknownBasis` (#32) are all future.
+10. **`Source.lastError` is free prose.** It cannot be translated; make it a
+    code plus a message table.
+11. **`prevCursor` and `direction`.** Wire them or remove them from the
+    envelope and query.
+12. **`order` is outside §4.3.** §4.3 already has `direction`; reconcile the
+    two before the query is frozen.
+13. **`Address` and `Utxo` are not in the contract.** #30 requires them; no
+    screen consumes them yet.
