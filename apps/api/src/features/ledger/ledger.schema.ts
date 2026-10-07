@@ -1,7 +1,7 @@
 import {
-  BASIS_PROVENANCES,
   LEDGER_EVENT_TYPES,
   LEDGER_ORDERS,
+  ledgerEventSchema,
   RECEIPT_CLASSIFICATIONS,
 } from "@zk-sats/core";
 import { z } from "zod";
@@ -16,27 +16,7 @@ export const ledgerEventsQuerySchema = z.object({
 
 export type LedgerEventsQuery = z.infer<typeof ledgerEventsQuerySchema>;
 
-export const ledgerEventResponseSchema = z.object({
-  id: z.string(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-  type: z.enum(LEDGER_EVENT_TYPES),
-  occurredAt: z.number(),
-  settlementCurrency: z.string(),
-  amountMinor: z.number(),
-  sats: z.number(),
-  feeSats: z.number().nullable(),
-  description: z.string().nullable(),
-  note: z.string().nullable(),
-  sourceId: z.string().nullable(),
-  sourceLabel: z.string().nullable(),
-  counterparty: z.string().nullable(),
-  externalId: z.string().nullable(),
-  txid: z.string().nullable(),
-  pairedEventId: z.string().nullable(),
-  classification: z.enum(RECEIPT_CLASSIFICATIONS).nullable(),
-  basisProvenance: z.enum(BASIS_PROVENANCES),
-});
+export const ledgerEventResponseSchema = ledgerEventSchema;
 
 export type LedgerEventResponse = z.infer<typeof ledgerEventResponseSchema>;
 

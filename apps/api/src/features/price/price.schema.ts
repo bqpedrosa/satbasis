@@ -1,4 +1,4 @@
-import { SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import { priceSeriesSchema, SUPPORTED_CURRENCIES } from "@zk-sats/core";
 import { z } from "zod";
 
 export const priceQuerySchema = z.object({
@@ -7,14 +7,6 @@ export const priceQuerySchema = z.object({
 
 export type PriceQuery = z.infer<typeof priceQuerySchema>;
 
-export const priceSeriesResponseSchema = z.object({
-  currency: z.enum(SUPPORTED_CURRENCIES),
-  points: z.array(
-    z.object({
-      timestamp: z.number(),
-      price: z.number(),
-    }),
-  ),
-});
+export const priceSeriesResponseSchema = priceSeriesSchema;
 
 export type PriceSeriesResponse = z.infer<typeof priceSeriesResponseSchema>;

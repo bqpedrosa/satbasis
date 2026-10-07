@@ -114,8 +114,6 @@
       "disposal": "Disposal",
       "selfTransferOut": "Transfer out",
       "selfTransferIn": "Transfer in",
-      "withdrawal": "Withdrawal",
-      "fee": "Fee",
       "unknownBasisAcquisition": "Unclassified receipt"
     },
     "classifications": {

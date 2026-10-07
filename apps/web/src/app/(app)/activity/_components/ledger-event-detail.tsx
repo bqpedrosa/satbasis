@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isTransfer,
   type LedgerEvent,
   RECEIPT_CLASSIFICATIONS,
   type ReceiptClassification,
@@ -81,6 +82,12 @@ export const LedgerEventDetail = ({
   );
   const fiatMinor = getFiatAmountMinor(event);
   const candidates = getPairCandidates(event, events);
+  const eventClassification =
+    event.type === "acquisition" || event.type === "unknownBasisAcquisition"
+      ? event.classification
+      : null;
+  const basisProvenance = isTransfer(event) ? null : event.basisProvenance;
+  const pairedEventId = isTransfer(event) ? event.pairedEventId : null;
   const counterpart = candidates.find(
     (candidate) => candidate.id === candidateId,
   );
@@ -148,12 +155,14 @@ export const LedgerEventDetail = ({
                 : `${formatSats(event.feeSats, locale)} sats`}
             </DetailRow>
             <DetailRow label={t("detail.classification")}>
-              {event.classification === null
+              {eventClassification === null
                 ? notProvided
-                : t(`classifications.${event.classification}`)}
+                : t(`classifications.${eventClassification}`)}
             </DetailRow>
             <DetailRow label={t("detail.basisProvenance")}>
-              {t(`provenance.${event.basisProvenance}`)}
+              {basisProvenance === null
+                ? notProvided
+                : t(`provenance.${basisProvenance}`)}
             </DetailRow>
           </dl>
 
@@ -252,7 +261,7 @@ export const LedgerEventDetail = ({
             </div>
           ) : null}
 
-          {event.pairedEventId !== null ? (
+          {pairedEventId !== null ? (
             <Button
               variant="outline"
               data-testid="activity-unlink"

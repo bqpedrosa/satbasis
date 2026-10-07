@@ -39,7 +39,6 @@ describe("parseStrikeCsv", () => {
       txid: null,
       sourceId: "src_strike_csv",
       sourceLabel: "Strike CSV export",
-      createdAt: NOW,
       updatedAt: NOW,
     });
     expect(purchase?.id).toBe(
@@ -62,8 +61,7 @@ describe("parseStrikeCsv", () => {
 
     expect(send).toMatchObject({
       sats: 1_487_199,
-      amountMinor: 0,
-      basisProvenance: "unknown",
+      pairingStatus: "pending",
       pairedEventId: null,
       txid: "ab".repeat(32),
       externalId: "44444444-4444-4444-8444-444444444444",

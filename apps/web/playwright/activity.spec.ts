@@ -8,9 +8,9 @@ test.describe("activity screen", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
 
     await page.getByTestId("activity-type-filter").click();
-    await page.getByRole("option", { name: "Fee" }).click();
+    await page.getByRole("option", { name: "Disposal" }).click();
 
-    await expect(page).toHaveURL(/\?type=fee$/);
+    await expect(page).toHaveURL(/\?type=disposal$/);
     await expect(page.getByTestId("activity-row")).toHaveCount(1);
   });
 
@@ -25,7 +25,7 @@ test.describe("activity screen", () => {
     await page.getByTestId("activity-next-page").click();
 
     await expect(page.getByTestId("activity-page")).toHaveText("Page 2");
-    await expect(page.getByTestId("activity-row")).toHaveCount(12);
+    await expect(page.getByTestId("activity-row")).toHaveCount(10);
     await expect(page.getByTestId("activity-next-page")).toBeDisabled();
 
     await page.getByTestId("activity-previous-page").click();

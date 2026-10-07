@@ -1,5 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
-import type { LedgerEvent } from "@zk-sats/core";
+import {
+  isTransfer,
+  type LedgerEvent,
+  type TransferEvent,
+} from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
 import { createQueryWrapper } from "../test/query-wrapper";
 import {
@@ -7,6 +11,15 @@ import {
   usePairLedgerEvents,
   useUnpairLedgerEvent,
 } from "./use-ledger-mutations";
+
+const transferAt = (
+  events: LedgerEvent[] | undefined,
+  id: string,
+): TransferEvent | null => {
+  const event = events?.find((candidate) => candidate.id === id);
+
+  return event !== undefined && isTransfer(event) ? event : null;
+};
 
 describe("usePairLedgerEvents", () => {
   it("links two unpaired transfers", async () => {
@@ -23,10 +36,9 @@ describe("usePairLedgerEvents", () => {
       });
     });
 
-    expect(
-      events?.find((event) => event.id === "evt_transfer_out_unpaired")
-        ?.pairedEventId,
-    ).toBe("evt_transfer_in_unpaired");
+    expect(transferAt(events, "evt_transfer_out_unpaired")?.pairedEventId).toBe(
+      "evt_transfer_in_unpaired",
+    );
   });
 });
 
@@ -44,7 +56,9 @@ describe("useUnpairLedgerEvent", () => {
       });
     });
 
-    expect(events?.every((event) => event.pairedEventId === null)).toBe(true);
+    expect(
+      transferAt(events, "evt_transfer_out_paired")?.pairedEventId,
+    ).toBeNull();
   });
 });
 
@@ -65,8 +79,10 @@ describe("useClassifyLedgerEvent", () => {
     });
 
     expect(event?.type).toBe("acquisition");
-    expect(event?.classification).toBe("mining");
-    expect(event?.basisProvenance).toBe("user");
-    expect(event?.amountMinor).toBe(12_345);
+    expect(event?.type === "acquisition" && event.classification).toBe(
+      "mining",
+    );
+    expect(event?.type === "acquisition" && event.basisProvenance).toBe("user");
+    expect(event?.type === "acquisition" && event.amountMinor).toBe(12_345);
   });
 });

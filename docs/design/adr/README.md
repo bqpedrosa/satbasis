@@ -17,3 +17,5 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0009](0009-field-list-before-core-schemas.md) | Consolidate the contract and field list before deriving core schemas |
 | [0010](0010-drop-withdrawal-and-fee.md) | Drop `withdrawal` and `fee` from the ledger event taxonomy |
 | [0011](0011-union-ships-all-five-variants.md) | The `LedgerEvent` union ships all five variants up front |
+| [0012](0012-ledger-event-variant-fields.md) | `LedgerEvent` variant fields and sync metadata |
+| [0013](0013-no-mock-drift-test.md) | No mock drift test |

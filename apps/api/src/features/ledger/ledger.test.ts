@@ -1,7 +1,17 @@
+import { isTransfer, type TransferEvent } from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
 import { app } from "../../app";
 import { expectError, expectSuccess } from "../../test/json-response";
 import type { LedgerEventResponse, LedgerEventsResponse } from ".";
+
+const transferAt = (
+  events: LedgerEventResponse[],
+  id: string,
+): TransferEvent | null => {
+  const event = events.find((candidate) => candidate.id === id);
+
+  return event !== undefined && isTransfer(event) ? event : null;
+};
 
 const jsonRequest = (method: string, body?: unknown): RequestInit => ({
   method,
@@ -28,7 +38,7 @@ describe("GET /api/v1/ledger/events", () => {
     const res = await app.request("/api/v1/ledger/events?cursor=19");
 
     const page = await expectSuccess<LedgerEventsResponse>(res);
-    expect(page.data).toHaveLength(12);
+    expect(page.data).toHaveLength(10);
     expect(page.pagination.hasNextPage).toBe(false);
     expect(page.pagination.nextCursor).toBeNull();
     expect(page.pagination.prevCursor).toBe("20");
@@ -50,11 +60,11 @@ describe("GET /api/v1/ledger/events", () => {
   });
 
   it("filters by ledger taxonomy", async () => {
-    const res = await app.request("/api/v1/ledger/events?type=fee");
+    const res = await app.request("/api/v1/ledger/events?type=disposal");
 
     const page = await expectSuccess<LedgerEventsResponse>(res);
     expect(page.data).toHaveLength(1);
-    expect(page.data[0]?.type).toBe("fee");
+    expect(page.data[0]?.type).toBe("disposal");
   });
 
   it("rejects a type outside the taxonomy", async () => {
@@ -80,14 +90,12 @@ describe("POST /api/v1/ledger/events/:id/pair", () => {
 
     expect(res.status).toBe(200);
     const events = await expectSuccess<LedgerEventResponse[]>(res);
-    expect(
-      events.find((event) => event.id === "evt_transfer_out_unpaired")
-        ?.pairedEventId,
-    ).toBe("evt_transfer_in_unpaired");
-    expect(
-      events.find((event) => event.id === "evt_transfer_in_unpaired")
-        ?.pairedEventId,
-    ).toBe("evt_transfer_out_unpaired");
+    expect(transferAt(events, "evt_transfer_out_unpaired")?.pairedEventId).toBe(
+      "evt_transfer_in_unpaired",
+    );
+    expect(transferAt(events, "evt_transfer_in_unpaired")?.pairedEventId).toBe(
+      "evt_transfer_out_unpaired",
+    );
   });
 
   it("is a 404 for an unknown event", async () => {
@@ -119,7 +127,12 @@ describe("DELETE /api/v1/ledger/events/:id/pair", () => {
 
     expect(res.status).toBe(200);
     const events = await expectSuccess<LedgerEventResponse[]>(res);
-    expect(events.every((event) => event.pairedEventId === null)).toBe(true);
+    expect(
+      transferAt(events, "evt_transfer_out_paired")?.pairedEventId,
+    ).toBeNull();
+    expect(
+      transferAt(events, "evt_transfer_in_paired")?.pairedEventId,
+    ).toBeNull();
   });
 });
 
@@ -133,9 +146,9 @@ describe("PATCH /api/v1/ledger/events/:id/classification", () => {
     expect(res.status).toBe(200);
     const event = await expectSuccess<LedgerEventResponse>(res);
     expect(event.type).toBe("acquisition");
-    expect(event.classification).toBe("mining");
-    expect(event.basisProvenance).toBe("user");
-    expect(event.amountMinor).toBe(12_345);
+    expect(event.type === "acquisition" && event.classification).toBe("mining");
+    expect(event.type === "acquisition" && event.basisProvenance).toBe("user");
+    expect(event.type === "acquisition" && event.amountMinor).toBe(12_345);
   });
 
   it("rejects a classification outside the known set", async () => {
@@ -156,7 +169,13 @@ describe("ledger response shape", () => {
 
     const page = await expectSuccess<LedgerEventsResponse>(res);
     expect(page.data).toHaveLength(1);
-    expect(page.data[0]?.basisProvenance).toBe("unknown");
-    expect(page.data[0]?.classification).toBeNull();
+    const receipt = page.data[0];
+    expect(receipt?.type).toBe("unknownBasisAcquisition");
+    expect(
+      receipt?.type === "unknownBasisAcquisition" && receipt.basisProvenance,
+    ).toBe("unknown");
+    expect(
+      receipt?.type === "unknownBasisAcquisition" && receipt.classification,
+    ).toBeNull();
   });
 });

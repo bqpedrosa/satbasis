@@ -187,3 +187,11 @@ moment the response is declared the source of truth for the display currency.
     two before the query is frozen.
 13. **`Address` and `Utxo` are not in the contract.** #30 requires them; no
     screen consumes them yet.
+
+## Resolved in #30
+
+[ADR-0012](adr/0012-ledger-event-variant-fields.md) decides unknown 1 (variant
+fields), 2 (`pairingStatus`), 5 (`sourceId` and `sourceLabel` both stay), 6
+(sync metadata) and 13 (`Address` and `Utxo`). `txid` vs `vout` (3), the missing
+`note`/`counterparty` producers (4) and the envelope, portfolio and price
+unknowns (7–12) stay open.

@@ -1,4 +1,11 @@
-import type { LedgerEvent } from "../contract";
+import type {
+  AcquisitionEvent,
+  DisposalEvent,
+  LedgerEvent,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
+  UnknownBasisAcquisitionEvent,
+} from "../contract";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -7,126 +14,121 @@ const STRIKE_SOURCE_ID = "src_strike";
 const COLD_SOURCE_ID = "src_cold";
 const PURCHASE_COUNT = 24;
 
-type LedgerEventSeed = Omit<
-  LedgerEvent,
-  "createdAt" | "updatedAt" | "sourceLabel" | "txid"
->;
-
 const SOURCE_LABELS: Record<string, string> = {
   [STRIKE_SOURCE_ID]: "Strike",
   [COLD_SOURCE_ID]: "Cold storage",
 };
 
-const seed = (event: LedgerEventSeed): LedgerEvent => ({
-  ...event,
-  txid: null,
-  sourceLabel:
-    event.sourceId === null ? null : (SOURCE_LABELS[event.sourceId] ?? null),
-  createdAt: event.occurredAt,
-  updatedAt: event.occurredAt,
-});
+const sourceLabel = (sourceId: string | null): string | null =>
+  sourceId === null ? null : (SOURCE_LABELS[sourceId] ?? null);
 
-const PURCHASES: LedgerEvent[] = Array.from(
+const PURCHASES: AcquisitionEvent[] = Array.from(
   { length: PURCHASE_COUNT },
-  (_, index) =>
-    seed({
-      id: `evt_buy_${index + 1}`,
-      type: "acquisition",
-      occurredAt: DEMO_NOW - index * DAY_MS,
-      settlementCurrency: "EUR",
-      amountMinor: 6_500,
-      sats: 79_000 + index * 421,
-      feeSats: null,
-      description: "Via an on-chain transaction",
-      note: null,
-      sourceId: STRIKE_SOURCE_ID,
-      counterparty: "Strike",
-      externalId: `strike_order_${index + 1}`,
-      pairedEventId: null,
-      classification: null,
-      basisProvenance: "recorded",
-    }),
+  (_, index) => ({
+    id: `evt_buy_${index + 1}`,
+    type: "acquisition",
+    occurredAt: DEMO_NOW - index * DAY_MS,
+    updatedAt: DEMO_NOW - index * DAY_MS,
+    settlementCurrency: "EUR",
+    amountMinor: 6_500,
+    sats: 79_000 + index * 421,
+    feeSats: null,
+    description: "Via an on-chain transaction",
+    note: null,
+    sourceId: STRIKE_SOURCE_ID,
+    sourceLabel: sourceLabel(STRIKE_SOURCE_ID),
+    counterparty: "Strike",
+    externalId: `strike_order_${index + 1}`,
+    txid: null,
+    basisProvenance: "recorded",
+    classification: null,
+  }),
 );
 
-const PAIRED_TRANSFER = [
-  seed({
+const PAIRED_TRANSFER: LedgerEvent[] = [
+  {
     id: "evt_transfer_out_paired",
     type: "selfTransferOut",
     occurredAt: DEMO_NOW - 2 * DAY_MS,
+    updatedAt: DEMO_NOW - 2 * DAY_MS,
     settlementCurrency: "EUR",
-    amountMinor: 0,
     sats: 500_000,
     feeSats: null,
     description: "Via an on-chain transaction",
     note: null,
     sourceId: STRIKE_SOURCE_ID,
+    sourceLabel: sourceLabel(STRIKE_SOURCE_ID),
     counterparty: null,
     externalId: "strike_withdrawal_paired",
+    txid: null,
+    pairingStatus: "paired",
     pairedEventId: "evt_transfer_in_paired",
-    classification: null,
-    basisProvenance: "paired",
-  }),
-  seed({
+  } satisfies SelfTransferOutEvent,
+  {
     id: "evt_transfer_in_paired",
     type: "selfTransferIn",
     occurredAt: DEMO_NOW - 2 * DAY_MS + HOUR_MS,
+    updatedAt: DEMO_NOW - 2 * DAY_MS + HOUR_MS,
     settlementCurrency: "EUR",
-    amountMinor: 0,
     sats: 500_000,
     feeSats: null,
     description: null,
     note: null,
     sourceId: COLD_SOURCE_ID,
+    sourceLabel: sourceLabel(COLD_SOURCE_ID),
     counterparty: null,
     externalId: null,
+    txid: null,
+    pairingStatus: "paired",
     pairedEventId: "evt_transfer_out_paired",
-    classification: null,
-    basisProvenance: "paired",
-  }),
+  } satisfies SelfTransferInEvent,
 ];
 
-const UNPAIRED_TRANSFER = [
-  seed({
+const UNPAIRED_TRANSFER: LedgerEvent[] = [
+  {
     id: "evt_transfer_out_unpaired",
     type: "selfTransferOut",
     occurredAt: DEMO_NOW - 6 * DAY_MS,
+    updatedAt: DEMO_NOW - 6 * DAY_MS,
     settlementCurrency: "EUR",
-    amountMinor: 0,
     sats: 250_000,
     feeSats: null,
     description: "Via an on-chain transaction",
     note: null,
     sourceId: STRIKE_SOURCE_ID,
+    sourceLabel: sourceLabel(STRIKE_SOURCE_ID),
     counterparty: null,
     externalId: "strike_withdrawal_unpaired",
+    txid: null,
+    pairingStatus: "unpaired",
     pairedEventId: null,
-    classification: null,
-    basisProvenance: "unknown",
-  }),
-  seed({
+  } satisfies SelfTransferOutEvent,
+  {
     id: "evt_transfer_in_unpaired",
     type: "selfTransferIn",
     occurredAt: DEMO_NOW - 5 * DAY_MS,
+    updatedAt: DEMO_NOW - 5 * DAY_MS,
     settlementCurrency: "EUR",
-    amountMinor: 0,
     sats: 250_000,
     feeSats: null,
     description: null,
     note: null,
     sourceId: COLD_SOURCE_ID,
+    sourceLabel: sourceLabel(COLD_SOURCE_ID),
     counterparty: null,
     externalId: null,
+    txid: null,
+    pairingStatus: "unpaired",
     pairedEventId: null,
-    classification: null,
-    basisProvenance: "unknown",
-  }),
+  } satisfies SelfTransferInEvent,
 ];
 
-const REMAINDER = [
-  seed({
+const REMAINDER: LedgerEvent[] = [
+  {
     id: "evt_receipt_unknown",
     type: "unknownBasisAcquisition",
     occurredAt: DEMO_NOW - 4 * DAY_MS,
+    updatedAt: DEMO_NOW - 4 * DAY_MS,
     settlementCurrency: "EUR",
     amountMinor: 0,
     sats: 50_000,
@@ -134,16 +136,18 @@ const REMAINDER = [
     description: "Received on-chain",
     note: null,
     sourceId: COLD_SOURCE_ID,
+    sourceLabel: sourceLabel(COLD_SOURCE_ID),
     counterparty: null,
     externalId: "onchain_receipt_unknown",
-    pairedEventId: null,
-    classification: null,
+    txid: null,
     basisProvenance: "unknown",
-  }),
-  seed({
+    classification: null,
+  } satisfies UnknownBasisAcquisitionEvent,
+  {
     id: "evt_sale_1",
     type: "disposal",
     occurredAt: DEMO_NOW - 8 * DAY_MS,
+    updatedAt: DEMO_NOW - 8 * DAY_MS,
     settlementCurrency: "EUR",
     amountMinor: 6_200,
     sats: 100_000,
@@ -151,46 +155,12 @@ const REMAINDER = [
     description: "Sold bitcoin",
     note: null,
     sourceId: STRIKE_SOURCE_ID,
+    sourceLabel: sourceLabel(STRIKE_SOURCE_ID),
     counterparty: "Strike",
     externalId: "strike_sale_1",
-    pairedEventId: null,
-    classification: null,
+    txid: null,
     basisProvenance: "recorded",
-  }),
-  seed({
-    id: "evt_withdrawal_1",
-    type: "withdrawal",
-    occurredAt: DEMO_NOW - 9 * DAY_MS,
-    settlementCurrency: "EUR",
-    amountMinor: 0,
-    sats: 300_000,
-    feeSats: null,
-    description: "Withdrawn to an external wallet",
-    note: null,
-    sourceId: STRIKE_SOURCE_ID,
-    counterparty: null,
-    externalId: "strike_withdrawal_1",
-    pairedEventId: null,
-    classification: null,
-    basisProvenance: "unknown",
-  }),
-  seed({
-    id: "evt_fee_1",
-    type: "fee",
-    occurredAt: DEMO_NOW - 10 * DAY_MS,
-    settlementCurrency: "EUR",
-    amountMinor: 0,
-    sats: 1_200,
-    feeSats: 1_200,
-    description: "Network fee",
-    note: null,
-    sourceId: COLD_SOURCE_ID,
-    counterparty: null,
-    externalId: null,
-    pairedEventId: null,
-    classification: null,
-    basisProvenance: "recorded",
-  }),
+  } satisfies DisposalEvent,
 ];
 
 export const makeDemoLedgerEvents = (): LedgerEvent[] =>

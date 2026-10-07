@@ -1,5 +1,5 @@
 import type {
-  LedgerEvent,
+  AcquisitionEvent,
   PortfolioBucketKind,
   PortfolioSnapshot,
   PortfolioSourceBreakdown,
@@ -19,13 +19,12 @@ const nextId = (prefix: string): string => {
 };
 
 export const makeLedgerEvent = (
-  overrides: Partial<LedgerEvent> = {},
-): LedgerEvent => ({
+  overrides: Partial<AcquisitionEvent> = {},
+): AcquisitionEvent => ({
   id: nextId("evt"),
-  createdAt: FIXTURE_EPOCH,
-  updatedAt: FIXTURE_EPOCH,
   type: "acquisition",
   occurredAt: FIXTURE_EPOCH,
+  updatedAt: FIXTURE_EPOCH,
   settlementCurrency: "EUR",
   amountMinor: 100_000,
   sats: 2_500_000,
@@ -37,9 +36,8 @@ export const makeLedgerEvent = (
   counterparty: "Strike",
   externalId: null,
   txid: null,
-  pairedEventId: null,
-  classification: null,
   basisProvenance: "recorded",
+  classification: null,
   ...overrides,
 });
 

@@ -1,4 +1,8 @@
-import type { LedgerEvent, LedgerEventType } from "@zk-sats/core";
+import {
+  isTransfer,
+  type LedgerEvent,
+  type TransferEvent,
+} from "@zk-sats/core";
 import { formatBtc } from "@/lib";
 
 export type LedgerMovement = {
@@ -8,16 +12,14 @@ export type LedgerMovement = {
   paired: boolean;
 };
 
-export const isTransfer = (event: LedgerEvent): boolean =>
-  event.type === "selfTransferOut" || event.type === "selfTransferIn";
-
 export const isIncoming = (event: LedgerEvent): boolean =>
   event.type === "acquisition" ||
   event.type === "selfTransferIn" ||
   event.type === "unknownBasisAcquisition";
 
-export const isUnpairedTransfer = (event: LedgerEvent): boolean =>
-  isTransfer(event) && event.pairedEventId === null;
+export const isUnpairedTransfer = (
+  event: LedgerEvent,
+): event is TransferEvent => isTransfer(event) && event.pairedEventId === null;
 
 export const buildLedgerMovements = (
   events: LedgerEvent[],
@@ -33,38 +35,41 @@ export const buildLedgerMovements = (
           byId.has(event.pairedEventId)
         ),
     )
-    .map((event) => ({
-      key: event.id,
-      event,
-      counterpart:
-        event.pairedEventId === null
-          ? null
-          : (byId.get(event.pairedEventId) ?? null),
-      paired: event.pairedEventId !== null,
-    }));
+    .map((event) => {
+      const pairedEventId = isTransfer(event) ? event.pairedEventId : null;
+
+      return {
+        key: event.id,
+        event,
+        counterpart:
+          pairedEventId === null ? null : (byId.get(pairedEventId) ?? null),
+        paired: pairedEventId !== null,
+      };
+    });
 };
 
 export const getPairCandidates = (
   event: LedgerEvent,
   events: LedgerEvent[],
-): LedgerEvent[] => {
+): TransferEvent[] => {
   if (!isUnpairedTransfer(event)) {
     return [];
   }
 
-  const wanted: LedgerEventType =
-    event.type === "selfTransferOut" ? "selfTransferIn" : "selfTransferOut";
-
   return events.filter(
-    (candidate) =>
-      candidate.id !== event.id &&
-      candidate.type === wanted &&
+    (candidate): candidate is TransferEvent =>
+      isTransfer(candidate) &&
+      candidate.type !== event.type &&
       candidate.pairedEventId === null,
   );
 };
 
 export const getFiatAmountMinor = (event: LedgerEvent): number | null => {
-  if (event.amountMinor === 0) {
+  if (isTransfer(event)) {
+    return null;
+  }
+
+  if (event.amountMinor === null || event.amountMinor === 0) {
     return null;
   }
 

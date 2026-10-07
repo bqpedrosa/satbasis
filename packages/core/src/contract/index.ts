@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type SyncMetadata = {
   id: string;
   createdAt: number;
@@ -9,8 +11,6 @@ export const LEDGER_EVENT_TYPES = [
   "disposal",
   "selfTransferOut",
   "selfTransferIn",
-  "withdrawal",
-  "fee",
   "unknownBasisAcquisition",
 ] as const;
 
@@ -40,24 +40,84 @@ export const RECEIPT_CLASSIFICATIONS = [
 
 export type ReceiptClassification = (typeof RECEIPT_CLASSIFICATIONS)[number];
 
-export type LedgerEvent = SyncMetadata & {
-  type: LedgerEventType;
-  occurredAt: number;
-  settlementCurrency: string;
-  amountMinor: number;
-  sats: number;
-  feeSats: number | null;
-  description: string | null;
-  note: string | null;
-  sourceId: string | null;
-  sourceLabel: string | null;
-  counterparty: string | null;
-  externalId: string | null;
-  txid: string | null;
-  pairedEventId: string | null;
-  classification: ReceiptClassification | null;
-  basisProvenance: BasisProvenance;
+export const PAIRING_STATUSES = ["pending", "paired", "unpaired"] as const;
+
+export type PairingStatus = (typeof PAIRING_STATUSES)[number];
+
+export const ledgerEventBaseSchema = z.object({
+  id: z.string().min(1),
+  occurredAt: z.number().int(),
+  updatedAt: z.number().int(),
+  settlementCurrency: z.string().min(1),
+  sats: z.number().int().nonnegative(),
+  feeSats: z.number().int().nonnegative().nullable(),
+  description: z.string().nullable(),
+  note: z.string().nullable(),
+  sourceId: z.string().nullable(),
+  sourceLabel: z.string().nullable(),
+  counterparty: z.string().nullable(),
+  externalId: z.string().nullable(),
+  txid: z.string().nullable(),
+});
+
+export const acquisitionEventSchema = ledgerEventBaseSchema.extend({
+  type: z.literal("acquisition"),
+  amountMinor: z.number().int().nonnegative(),
+  basisProvenance: z.enum(BASIS_PROVENANCES),
+  classification: z.enum(RECEIPT_CLASSIFICATIONS).nullable(),
+});
+
+export const disposalEventSchema = ledgerEventBaseSchema.extend({
+  type: z.literal("disposal"),
+  amountMinor: z.number().int().nonnegative(),
+  basisProvenance: z.enum(BASIS_PROVENANCES),
+});
+
+const transferEventShape = {
+  pairingStatus: z.enum(PAIRING_STATUSES),
+  pairedEventId: z.string().nullable(),
 };
+
+export const selfTransferOutEventSchema = ledgerEventBaseSchema.extend({
+  type: z.literal("selfTransferOut"),
+  ...transferEventShape,
+});
+
+export const selfTransferInEventSchema = ledgerEventBaseSchema.extend({
+  type: z.literal("selfTransferIn"),
+  ...transferEventShape,
+});
+
+export const unknownBasisAcquisitionEventSchema = ledgerEventBaseSchema.extend({
+  type: z.literal("unknownBasisAcquisition"),
+  amountMinor: z.number().int().nonnegative().nullable(),
+  basisProvenance: z.enum(BASIS_PROVENANCES),
+  classification: z.enum(RECEIPT_CLASSIFICATIONS).nullable(),
+});
+
+export const ledgerEventSchema = z.discriminatedUnion("type", [
+  acquisitionEventSchema,
+  disposalEventSchema,
+  selfTransferOutEventSchema,
+  selfTransferInEventSchema,
+  unknownBasisAcquisitionEventSchema,
+]);
+
+export type AcquisitionEvent = z.infer<typeof acquisitionEventSchema>;
+
+export type DisposalEvent = z.infer<typeof disposalEventSchema>;
+
+export type SelfTransferOutEvent = z.infer<typeof selfTransferOutEventSchema>;
+
+export type SelfTransferInEvent = z.infer<typeof selfTransferInEventSchema>;
+
+export type UnknownBasisAcquisitionEvent = z.infer<
+  typeof unknownBasisAcquisitionEventSchema
+>;
+
+export type TransferEvent = SelfTransferOutEvent | SelfTransferInEvent;
+
+export type LedgerEvent = z.infer<typeof ledgerEventSchema>;
 
 export const SOURCE_KINDS = [
   "strike-api",
@@ -68,41 +128,85 @@ export const SOURCE_KINDS = [
 
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
-export type SourceStatus = "active" | "syncing" | "error" | "disconnected";
+export const SOURCE_STATUSES = [
+  "active",
+  "syncing",
+  "error",
+  "disconnected",
+] as const;
 
-export type Source = SyncMetadata & {
-  kind: SourceKind;
-  label: string;
-  status: SourceStatus;
-  lastSyncedAt: number | null;
-  lastError: string | null;
-};
+export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 
-export type ChainScan = {
-  gapLimit: number;
-  scannedAddresses: number;
-  usedAddresses: number;
-  gapLimitReached: boolean;
-  scanComplete: boolean;
-};
+export const sourceSchema = z.object({
+  id: z.string().min(1),
+  createdAt: z.number().int(),
+  updatedAt: z.number().int(),
+  kind: z.enum(SOURCE_KINDS),
+  label: z.string(),
+  status: z.enum(SOURCE_STATUSES),
+  lastSyncedAt: z.number().int().nullable(),
+  lastError: z.string().nullable(),
+});
 
-export type WalletScanStatus = "scanning" | "complete" | "error";
+export type Source = z.infer<typeof sourceSchema>;
 
-export type WalletScan = {
-  status: WalletScanStatus;
-  utxoCount: number;
-  chains: {
-    external: ChainScan;
-    internal: ChainScan;
-  };
-};
+export const chainScanSchema = z.object({
+  gapLimit: z.number().int(),
+  scannedAddresses: z.number().int(),
+  usedAddresses: z.number().int(),
+  gapLimitReached: z.boolean(),
+  scanComplete: z.boolean(),
+});
 
-export type Wallet = Source & {
-  kind: "wallet";
-  descriptor: string;
-  scriptType: "p2wpkh";
-  scan: WalletScan;
-};
+export type ChainScan = z.infer<typeof chainScanSchema>;
+
+export const WALLET_SCAN_STATUSES = ["scanning", "complete", "error"] as const;
+
+export type WalletScanStatus = (typeof WALLET_SCAN_STATUSES)[number];
+
+export const walletScanSchema = z.object({
+  status: z.enum(WALLET_SCAN_STATUSES),
+  utxoCount: z.number().int(),
+  chains: z.object({
+    external: chainScanSchema,
+    internal: chainScanSchema,
+  }),
+});
+
+export type WalletScan = z.infer<typeof walletScanSchema>;
+
+export const walletSchema = sourceSchema.extend({
+  kind: z.literal("wallet"),
+  descriptor: z.string(),
+  scriptType: z.literal("p2wpkh"),
+  scan: walletScanSchema,
+});
+
+export type Wallet = z.infer<typeof walletSchema>;
+
+export const addressSchema = z.object({
+  id: z.string().min(1),
+  walletId: z.string().min(1),
+  chain: z.union([z.literal(0), z.literal(1)]),
+  index: z.number().int().nonnegative(),
+  address: z.string().min(1),
+  derivationPath: z.string().min(1),
+  used: z.boolean(),
+});
+
+export type Address = z.infer<typeof addressSchema>;
+
+export const utxoSchema = z.object({
+  id: z.string().min(1),
+  addressId: z.string().min(1),
+  txid: z.string().min(1),
+  vout: z.number().int().nonnegative(),
+  valueSats: z.number().int().nonnegative(),
+  blockHeight: z.number().int().nonnegative().nullable(),
+  linkedEventId: z.string().nullable(),
+});
+
+export type Utxo = z.infer<typeof utxoSchema>;
 
 export const DESCRIPTOR_PREFIXES = {
   xpub: { network: "mainnet", scriptType: "p2pkh" },
@@ -203,37 +307,49 @@ export const SUPPORTED_CURRENCIES = ["USD", "EUR"] as const;
 
 export type Currency = (typeof SUPPORTED_CURRENCIES)[number];
 
-export type PricePoint = {
-  timestamp: number;
-  price: number;
-};
+export const pricePointSchema = z.object({
+  timestamp: z.number().int(),
+  price: z.number(),
+});
 
-export type PriceSeries = {
-  currency: Currency;
-  points: PricePoint[];
-};
+export type PricePoint = z.infer<typeof pricePointSchema>;
 
-export type PortfolioValuePoint = {
-  timestamp: number;
-  valueMinor: number;
-};
+export const priceSeriesSchema = z.object({
+  currency: z.enum(SUPPORTED_CURRENCIES),
+  points: z.array(pricePointSchema),
+});
 
-export type PortfolioValueSeries = {
-  currency: Currency;
-  points: PortfolioValuePoint[];
-};
+export type PriceSeries = z.infer<typeof priceSeriesSchema>;
+
+export const portfolioValuePointSchema = z.object({
+  timestamp: z.number().int(),
+  valueMinor: z.number().int(),
+});
+
+export type PortfolioValuePoint = z.infer<typeof portfolioValuePointSchema>;
+
+export const portfolioValueSeriesSchema = z.object({
+  currency: z.enum(SUPPORTED_CURRENCIES),
+  points: z.array(portfolioValuePointSchema),
+});
+
+export type PortfolioValueSeries = z.infer<typeof portfolioValueSeriesSchema>;
 
 export const PORTFOLIO_BUCKET_KINDS = [...SOURCE_KINDS, "unknown"] as const;
 
 export type PortfolioBucketKind = (typeof PORTFOLIO_BUCKET_KINDS)[number];
 
-export type PortfolioSourceBreakdown = {
-  sourceId: string | null;
-  label: string | null;
-  kind: PortfolioBucketKind;
-  sats: number;
-  valueMinor: number;
-};
+export const portfolioSourceBreakdownSchema = z.object({
+  sourceId: z.string().nullable(),
+  label: z.string().nullable(),
+  kind: z.enum(PORTFOLIO_BUCKET_KINDS),
+  sats: z.number().int(),
+  valueMinor: z.number().int(),
+});
+
+export type PortfolioSourceBreakdown = z.infer<
+  typeof portfolioSourceBreakdownSchema
+>;
 
 export const PORTFOLIO_WARNING_KINDS = [
   "unknownBasis",
@@ -243,22 +359,26 @@ export const PORTFOLIO_WARNING_KINDS = [
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];
 
-export type PortfolioWarning = {
-  id: string;
-  kind: PortfolioWarningKind;
-  sourceId: string | null;
-  label: string | null;
-  count: number | null;
-};
+export const portfolioWarningSchema = z.object({
+  id: z.string(),
+  kind: z.enum(PORTFOLIO_WARNING_KINDS),
+  sourceId: z.string().nullable(),
+  label: z.string().nullable(),
+  count: z.number().int().nullable(),
+});
 
-export type PortfolioSnapshot = {
-  currency: Currency;
-  sats: number;
-  costBasisMinor: number;
-  points: PortfolioValuePoint[];
-  breakdown: PortfolioSourceBreakdown[];
-  warnings: PortfolioWarning[];
-};
+export type PortfolioWarning = z.infer<typeof portfolioWarningSchema>;
+
+export const portfolioSnapshotSchema = z.object({
+  currency: z.enum(SUPPORTED_CURRENCIES),
+  sats: z.number().int(),
+  costBasisMinor: z.number().int(),
+  points: z.array(portfolioValuePointSchema),
+  breakdown: z.array(portfolioSourceBreakdownSchema),
+  warnings: z.array(portfolioWarningSchema),
+});
+
+export type PortfolioSnapshot = z.infer<typeof portfolioSnapshotSchema>;
 
 export type CursorPagination = {
   nextCursor: string | null;

@@ -20,7 +20,7 @@ describe("useLedgerEvents", () => {
   });
 
   it("filters by ledger taxonomy", async () => {
-    const { result } = renderHook(() => useLedgerEvents({ type: "fee" }), {
+    const { result } = renderHook(() => useLedgerEvents({ type: "disposal" }), {
       wrapper: createQueryWrapper(),
     });
 
@@ -29,7 +29,7 @@ describe("useLedgerEvents", () => {
     });
 
     expect(result.current.data?.data).toHaveLength(1);
-    expect(result.current.data?.data[0]?.type).toBe("fee");
+    expect(result.current.data?.data[0]?.type).toBe("disposal");
     expect(result.current.hasNextPage).toBe(false);
   });
 
@@ -59,7 +59,7 @@ describe("useLedgerEvents", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.data?.data).toHaveLength(12);
+      expect(result.current.data?.data).toHaveLength(10);
     });
 
     expect(result.current.pageIndex).toBe(1);

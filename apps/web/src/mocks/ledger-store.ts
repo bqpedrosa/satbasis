@@ -75,7 +75,10 @@ export const unpairStoredLedgerEvents = (id: string): LedgerEvent[] | null => {
     return null;
   }
 
-  const counterpartId = target.pairedEventId;
+  const counterpartId =
+    target.type === "selfTransferOut" || target.type === "selfTransferIn"
+      ? target.pairedEventId
+      : null;
   events = unpairLedgerEvent(events, id, Date.now());
 
   return counterpartId === null ? [target] : findPair(id, counterpartId);

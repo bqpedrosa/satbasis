@@ -284,7 +284,6 @@ const buildEventBase = (
 
   return {
     id: makeLedgerEventId("strike-csv", facts.transactionId),
-    createdAt: context.now,
     updatedAt: context.now,
     occurredAt: facts.occurredAt,
     settlementCurrency: context.settlementCurrency,
@@ -297,9 +296,7 @@ const buildEventBase = (
     counterparty: null,
     externalId: facts.transactionId,
     txid: transactionHash === "" ? null : transactionHash,
-    pairedEventId: null,
-    classification: null,
-  } satisfies Omit<LedgerEvent, "type" | "amountMinor" | "basisProvenance">;
+  };
 };
 
 const mapDeposit = (
@@ -356,6 +353,7 @@ const mapPurchase = (
       type: "acquisition",
       amountMinor: Math.abs(fiat.value),
       basisProvenance: "recorded",
+      classification: null,
     },
   };
 };
@@ -376,8 +374,8 @@ const mapSend = (
     event: {
       ...buildEventBase(row, context, facts, sats),
       type: "selfTransferOut",
-      amountMinor: 0,
-      basisProvenance: "unknown",
+      pairingStatus: "pending",
+      pairedEventId: null,
     },
   };
 };

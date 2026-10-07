@@ -1,6 +1,13 @@
-import type { LedgerEvent, ReceiptClassification } from "../contract";
+import type {
+  LedgerEvent,
+  ReceiptClassification,
+  TransferEvent,
+} from "../contract";
 
 export { makeLedgerEventId } from "./id";
+
+export const isTransfer = (event: LedgerEvent): event is TransferEvent =>
+  event.type === "selfTransferOut" || event.type === "selfTransferIn";
 
 export const pairLedgerEvents = (
   events: readonly LedgerEvent[],
@@ -12,12 +19,25 @@ export const pairLedgerEvents = (
     return [...events];
   }
 
+  const target = events.find((event) => event.id === eventId);
+  const counterpart = events.find((event) => event.id === counterpartId);
+
+  if (
+    target === undefined ||
+    counterpart === undefined ||
+    !isTransfer(target) ||
+    !isTransfer(counterpart)
+  ) {
+    return [...events];
+  }
+
   const linkedIds = new Set([eventId, counterpartId]);
 
   return events.map((event) =>
-    linkedIds.has(event.id)
+    linkedIds.has(event.id) && isTransfer(event)
       ? {
           ...event,
+          pairingStatus: "paired",
           pairedEventId: event.id === eventId ? counterpartId : eventId,
           updatedAt: now,
         }
@@ -32,15 +52,24 @@ export const unpairLedgerEvent = (
 ): LedgerEvent[] => {
   const target = events.find((event) => event.id === eventId);
 
-  if (target?.pairedEventId == null) {
+  if (
+    target === undefined ||
+    !isTransfer(target) ||
+    target.pairedEventId === null
+  ) {
     return [...events];
   }
 
   const linkedIds = new Set([eventId, target.pairedEventId]);
 
   return events.map((event) =>
-    linkedIds.has(event.id)
-      ? { ...event, pairedEventId: null, updatedAt: now }
+    linkedIds.has(event.id) && isTransfer(event)
+      ? {
+          ...event,
+          pairingStatus: "unpaired",
+          pairedEventId: null,
+          updatedAt: now,
+        }
       : event,
   );
 };
@@ -50,11 +79,17 @@ export const classifyLedgerReceipt = (
   classification: ReceiptClassification,
   basisMinor: number,
   now: number,
-): LedgerEvent => ({
-  ...event,
-  type: "acquisition",
-  classification,
-  basisProvenance: "user",
-  amountMinor: basisMinor,
-  updatedAt: now,
-});
+): LedgerEvent => {
+  if (event.type !== "unknownBasisAcquisition") {
+    return event;
+  }
+
+  return {
+    ...event,
+    type: "acquisition",
+    classification,
+    basisProvenance: "user",
+    amountMinor: basisMinor,
+    updatedAt: now,
+  };
+};
