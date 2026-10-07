@@ -108,3 +108,17 @@ movement the user corrected (#30, ADR-0007).
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a
 ledger event (ADR-0003).
+
+**Re-import merge** — matching an imported event to a stored one by id and
+applying only its source-owned fields. A merge whose source-owned fields are all
+unchanged is a duplicate, not an update (ADR-0014).
+
+**Source-owned field** — a `LedgerEvent` field whose truth belongs to the
+source, so a re-import overwrites it with the incoming value: `occurredAt`,
+`settlementCurrency`, `sats`, `feeSats`, `description`, `externalId`, `txid` and
+`amountMinor` (ADR-0014).
+
+**Local-owned field** — a `LedgerEvent` field whose truth belongs to the user or
+the engine, so a re-import never overwrites it: `type`, `classification`,
+`basisProvenance`, `note`, `counterparty`, `pairingStatus`, `pairedEventId` and
+`updatedAt` (ADR-0014).

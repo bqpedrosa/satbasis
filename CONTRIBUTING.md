@@ -257,7 +257,7 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 ```text
 .
 ├── apps/
-│   ├── api/                # Hono HTTP backend (stateless relay: exchange proxy, node bridge)
+│   ├── api/                # Hono HTTP backend (stateless relay: price provider, node bridge)
 │   └── web/                # Next.js frontend (UI, local persistence, wallet derivation)
 └── packages/
     └── core/               # Pure domain logic (schemas, parsing, derivation, FIFO)
@@ -421,8 +421,9 @@ Do not create empty service files "for later", and add a repository layer only o
 
 **Keep runtime schemas shared deliberately.**
 
-- Runtime schemas live in `apps/api`; `apps/web` imports only inferred types (`§5.2`).
-- When a second app needs to run the same schema (for example client-side form validation), move it to `packages/core` (`@zk-sats/core`) and have both apps consume it there rather than reaching across app boundaries.
+- Endpoint DTOs and the `§4.3`/`§4.7` envelopes live in `apps/api`; `apps/web` imports only inferred types from it (`§5.2`).
+- Domain schemas live in `packages/core` (`@zk-sats/core`): `LedgerEvent`, `Source`, `Wallet`, `Address`, `Utxo`, and the price and portfolio types. `apps/api` response schemas compose these rather than mirroring them, and `apps/web` may import the core runtime schemas. This is ADR-0006's exception to "runtime schemas live in `apps/api`".
+- Move a runtime schema into `packages/core` when it is a domain concept, not when a second consumer appears. Transport and envelope concerns stay in `apps/api`.
 
 ---
 

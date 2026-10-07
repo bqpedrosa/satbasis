@@ -37,7 +37,6 @@ export type {
   StrikeCsvDeposit,
   StrikeCsvParseResult,
   StrikeCsvTransactionType,
-  SyncMetadata,
   TransferEvent,
   UnknownBasisAcquisitionEvent,
   Utxo,
@@ -82,10 +81,18 @@ export {
   walletScanSchema,
   walletSchema,
 } from "./contract";
+export type {
+  DepositRepository,
+  LedgerMergeOutcome,
+  LedgerMergeResult,
+  LedgerRepository,
+} from "./ledger";
 export {
   classifyLedgerReceipt,
   isTransfer,
   makeLedgerEventId,
+  mergeImportedEvent,
+  mergeImportedEvents,
   pairLedgerEvents,
   unpairLedgerEvent,
 } from "./ledger";

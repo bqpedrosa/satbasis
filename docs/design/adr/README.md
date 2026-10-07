@@ -19,3 +19,6 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0011](0011-union-ships-all-five-variants.md) | The `LedgerEvent` union ships all five variants up front |
 | [0012](0012-ledger-event-variant-fields.md) | `LedgerEvent` variant fields and sync metadata |
 | [0013](0013-no-mock-drift-test.md) | No mock drift test |
+| [0014](0014-event-identity-and-reimport-merge.md) | Event identity requires an external id; re-import merges by field ownership |
+| [0015](0015-pairing-heuristic-deferred.md) | The transfer-pairing heuristic is deferred to #33 |
+| [0017](0017-demo-data-and-the-mock-boundary.md) | Demo data lives in core fixtures; MSW mocks only surviving network boundaries |

@@ -1,11 +1,5 @@
 import { z } from "zod";
 
-export type SyncMetadata = {
-  id: string;
-  createdAt: number;
-  updatedAt: number;
-};
-
 export const LEDGER_EVENT_TYPES = [
   "acquisition",
   "disposal",

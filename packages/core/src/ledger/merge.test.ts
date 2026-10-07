@@ -1,0 +1,360 @@
+import { describe, expect, it } from "vitest";
+import type {
+  AcquisitionEvent,
+  DisposalEvent,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
+  UnknownBasisAcquisitionEvent,
+} from "../contract";
+import { mergeImportedEvent, mergeImportedEvents } from "./merge";
+
+const makeAcquisition = (
+  overrides: Partial<AcquisitionEvent> = {},
+): AcquisitionEvent => ({
+  id: "evt_1",
+  type: "acquisition",
+  occurredAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  settlementCurrency: "EUR",
+  sats: 1_000_000,
+  feeSats: null,
+  description: "Via an on-chain transaction",
+  note: null,
+  sourceId: "src_1",
+  sourceLabel: "Strike",
+  counterparty: null,
+  externalId: "tx_1",
+  txid: null,
+  amountMinor: 10_000,
+  basisProvenance: "recorded",
+  classification: null,
+  ...overrides,
+});
+
+const makeTransferOut = (
+  overrides: Partial<SelfTransferOutEvent> = {},
+): SelfTransferOutEvent => ({
+  id: "evt_out",
+  type: "selfTransferOut",
+  occurredAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  settlementCurrency: "EUR",
+  sats: 2_500_000,
+  feeSats: 250,
+  description: null,
+  note: null,
+  sourceId: "src_1",
+  sourceLabel: "Strike",
+  counterparty: null,
+  externalId: "tx_out",
+  txid: "hash_out",
+  pairingStatus: "pending",
+  pairedEventId: null,
+  ...overrides,
+});
+
+const makeTransferIn = (
+  overrides: Partial<SelfTransferInEvent> = {},
+): SelfTransferInEvent => ({
+  id: "evt_in",
+  type: "selfTransferIn",
+  occurredAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  settlementCurrency: "EUR",
+  sats: 2_499_750,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: "wallet_1",
+  sourceLabel: "Coldcard",
+  counterparty: null,
+  externalId: "tx_in",
+  txid: "hash_in",
+  pairingStatus: "pending",
+  pairedEventId: null,
+  ...overrides,
+});
+
+const makeDisposal = (
+  overrides: Partial<DisposalEvent> = {},
+): DisposalEvent => ({
+  id: "evt_disposal",
+  type: "disposal",
+  occurredAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  settlementCurrency: "EUR",
+  sats: 500_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: "src_1",
+  sourceLabel: "Strike",
+  counterparty: null,
+  externalId: "tx_disposal",
+  txid: null,
+  amountMinor: 8_000,
+  basisProvenance: "recorded",
+  ...overrides,
+});
+
+const makeReceipt = (
+  overrides: Partial<UnknownBasisAcquisitionEvent> = {},
+): UnknownBasisAcquisitionEvent => ({
+  id: "evt_receipt",
+  type: "unknownBasisAcquisition",
+  occurredAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  settlementCurrency: "EUR",
+  sats: 750_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor: 5_000,
+  basisProvenance: "estimated",
+  classification: null,
+  ...overrides,
+});
+
+describe("mergeImportedEvent", () => {
+  it("takes a changed source-owned field and stamps updatedAt", () => {
+    const stored = makeAcquisition({ amountMinor: 10_000, updatedAt: 1 });
+    const incoming = makeAcquisition({ amountMinor: 10_050 });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(true);
+    expect(
+      outcome.event.type === "acquisition" && outcome.event.amountMinor,
+    ).toBe(10_050);
+    expect(outcome.event.updatedAt).toBe(42);
+  });
+
+  it("returns the stored event untouched when nothing changed", () => {
+    const stored = makeAcquisition({ updatedAt: 1 });
+    const incoming = makeAcquisition({ updatedAt: 9 });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event).toBe(stored);
+    expect(outcome.event.updatedAt).toBe(1);
+  });
+
+  it("preserves a manual pairing when the source re-sends the pending row", () => {
+    const stored = makeTransferOut({
+      pairingStatus: "paired",
+      pairedEventId: "evt_in",
+    });
+    const incoming = makeTransferOut({
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(
+      outcome.event.type === "selfTransferOut" && outcome.event.pairingStatus,
+    ).toBe("paired");
+    expect(
+      outcome.event.type === "selfTransferOut" && outcome.event.pairedEventId,
+    ).toBe("evt_in");
+  });
+
+  it("does not erase a stored description with an incoming null", () => {
+    const stored = makeAcquisition({ description: "From Banking Circle" });
+    const incoming = makeAcquisition({ description: null });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.event.description).toBe("From Banking Circle");
+  });
+
+  it("leaves the stored event when the incoming type differs", () => {
+    const stored = makeTransferOut();
+    const incoming = makeAcquisition({ id: "evt_out" });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event).toBe(stored);
+  });
+
+  it("leaves an unchanged disposal untouched", () => {
+    const stored = makeDisposal({ updatedAt: 1 });
+    const incoming = makeDisposal({ updatedAt: 9 });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event).toBe(stored);
+  });
+
+  it("leaves an unchanged selfTransferIn untouched", () => {
+    const stored = makeTransferIn({ updatedAt: 1 });
+    const incoming = makeTransferIn({ updatedAt: 9 });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event).toBe(stored);
+  });
+
+  it("merges a disposal amount and keeps the local basis provenance", () => {
+    const stored = makeDisposal({
+      amountMinor: 8_000,
+      basisProvenance: "user",
+    });
+    const incoming = makeDisposal({
+      amountMinor: 8_100,
+      basisProvenance: "recorded",
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(true);
+    expect(outcome.event.type === "disposal" && outcome.event.amountMinor).toBe(
+      8_100,
+    );
+    expect(
+      outcome.event.type === "disposal" && outcome.event.basisProvenance,
+    ).toBe("user");
+  });
+
+  it("keeps a stored receipt value when the incoming amount is null", () => {
+    const stored = makeReceipt({ amountMinor: 5_000, classification: "gift" });
+    const incoming = makeReceipt({ amountMinor: null, classification: null });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event).toBe(stored);
+    expect(
+      outcome.event.type === "unknownBasisAcquisition" &&
+        outcome.event.classification,
+    ).toBe("gift");
+  });
+
+  it("takes an incoming receipt value when it carries one", () => {
+    const stored = makeReceipt({ amountMinor: null });
+    const incoming = makeReceipt({ amountMinor: 7_500 });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(true);
+    expect(
+      outcome.event.type === "unknownBasisAcquisition" &&
+        outcome.event.amountMinor,
+    ).toBe(7_500);
+  });
+
+  it("merges a selfTransferIn without clearing the pairing", () => {
+    const stored = makeTransferIn({
+      sats: 2_400_000,
+      pairingStatus: "paired",
+      pairedEventId: "evt_out",
+    });
+    const incoming = makeTransferIn({
+      sats: 2_499_750,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.event.type === "selfTransferIn" && outcome.event.sats).toBe(
+      2_499_750,
+    );
+    expect(
+      outcome.event.type === "selfTransferIn" && outcome.event.pairingStatus,
+    ).toBe("paired");
+    expect(outcome.event.updatedAt).toBe(42);
+  });
+});
+
+describe("mergeImportedEvents", () => {
+  it("enriches rather than duplicates when a source-owned field changes", () => {
+    const stored = [makeAcquisition({ amountMinor: 10_000, updatedAt: 1 })];
+    const incoming = [makeAcquisition({ amountMinor: 10_050 })];
+
+    const result = mergeImportedEvents(stored, incoming, 42);
+
+    expect(result.events).toHaveLength(1);
+    expect(result.imported).toBe(0);
+    expect(result.updated).toBe(1);
+    expect(result.duplicated).toBe(0);
+    expect(result.events[0]?.updatedAt).toBe(42);
+    expect(
+      result.events[0]?.type === "acquisition" && result.events[0].amountMinor,
+    ).toBe(10_050);
+  });
+
+  it("counts an unchanged re-import as duplicated and leaves the row untouched", () => {
+    const stored = [makeAcquisition()];
+
+    const result = mergeImportedEvents(
+      stored,
+      [makeAcquisition({ updatedAt: 9 })],
+      42,
+    );
+
+    expect(result.duplicated).toBe(1);
+    expect(result.updated).toBe(0);
+    expect(result.events[0]).toBe(stored[0]);
+  });
+
+  it("appends a new event and counts it imported", () => {
+    const result = mergeImportedEvents(
+      [],
+      [
+        makeAcquisition({ id: "evt_a", externalId: "tx_a" }),
+        makeAcquisition({ id: "evt_b", externalId: "tx_b" }),
+      ],
+      42,
+    );
+
+    expect(result.events).toHaveLength(2);
+    expect(result.imported).toBe(2);
+    expect(result.updated).toBe(0);
+    expect(result.duplicated).toBe(0);
+  });
+
+  it("keeps two events with distinct external ids and identical content", () => {
+    const result = mergeImportedEvents(
+      [],
+      [
+        makeAcquisition({ id: "evt_a", externalId: "tx_a" }),
+        makeAcquisition({ id: "evt_b", externalId: "tx_b" }),
+      ],
+      42,
+    );
+
+    expect(result.events.map((event) => event.id)).toEqual(["evt_a", "evt_b"]);
+  });
+
+  it("updates a transfer whose source-owned field changed while keeping the pairing", () => {
+    const stored = [
+      makeTransferOut({
+        sats: 2_500_000,
+        pairingStatus: "paired",
+        pairedEventId: "evt_in",
+      }),
+    ];
+    const incoming = [makeTransferOut({ sats: 2_600_000 })];
+
+    const result = mergeImportedEvents(stored, incoming, 42);
+
+    expect(result.updated).toBe(1);
+    expect(result.events[0]?.sats).toBe(2_600_000);
+    expect(result.events[0]?.updatedAt).toBe(42);
+    expect(
+      result.events[0]?.type === "selfTransferOut" &&
+        result.events[0].pairingStatus,
+    ).toBe("paired");
+  });
+});
