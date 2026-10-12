@@ -20,7 +20,7 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
 
 jobs:
-  mutation:
+  core:
     name: Mutation (core)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -44,7 +44,49 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mutation-report
+          name: mutation-report-core
           path: packages/core/reports/mutation
+          if-no-files-found: ignore
+          retention-days: 7
+
+  extended:
+    name: Mutation (${{ matrix.slug }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: "@zk-sats/api"
+            dir: apps/api
+            slug: api
+            timeout: 45
+          - package: "@zk-sats/web"
+            dir: apps/web
+            slug: web
+            timeout: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run Stryker on ${{ matrix.package }}
+        run: pnpm --filter ${{ matrix.package }} run test:mutation
+
+      - name: Check mutation controls
+        if: always()
+        run: node .github/scripts/check-mutation-controls.mjs ${{ matrix.dir }}/reports/mutation/mutation.json
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report-${{ matrix.slug }}
+          path: ${{ matrix.dir }}/reports/mutation
           if-no-files-found: ignore
           retention-days: 7

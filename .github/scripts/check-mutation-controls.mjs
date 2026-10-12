@@ -31,7 +31,29 @@ try {
 
 let checked = 0;
 
-for (const control of CONTROLS) {
+const reportsCore = /packages[\\/]core/.test(reportPath);
+
+let killed = 0;
+let total = 0;
+
+for (const data of Object.values(report.files ?? {})) {
+  for (const mutant of data.mutants ?? []) {
+    total += 1;
+    if (mutant.status === "Killed") {
+      killed += 1;
+    }
+  }
+}
+
+if (total > 0 && killed === 0) {
+  failures.push(
+    "the report contains " +
+      total +
+      " mutant(s) and not one killed, so the runner is not executing the suite. Check the vitest version against @stryker-mutator/vitest-runner before trusting the mutation score.",
+  );
+}
+
+for (const control of reportsCore ? CONTROLS : []) {
   const lines = readFileSync(control.sourcePath, "utf8").split(/\r?\n/);
   const line = lines.findIndex((text) => text.includes(control.marker)) + 1;
 
@@ -97,7 +119,13 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "Mutation controls passed: " +
-    checked +
-    " control mutant(s) behaved as expected.",
+  reportsCore
+    ? "Mutation controls passed: " +
+        checked +
+        " control mutant(s) behaved as expected."
+    : "Mutation controls passed: the report killed " +
+        killed +
+        " of " +
+        total +
+        " mutant(s).",
 );
