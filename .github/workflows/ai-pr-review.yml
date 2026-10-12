@@ -10,6 +10,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
   pull-requests: write
 
 jobs:
@@ -17,8 +18,7 @@ jobs:
     name: AI Review
     if: >-
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'ai-review')
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -37,7 +37,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Decide whether the review is required
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/decide-review.sh
+
       - name: Require API key
+        if: steps.decide.outputs.required == 'true'
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
@@ -47,6 +61,7 @@ jobs:
           fi
 
       - name: Fetch base branch
+        if: steps.decide.outputs.required == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -54,11 +69,13 @@ jobs:
             fetch --no-tags origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
 
       - name: Build reviewable diff
+        if: steps.decide.outputs.required == 'true'
         env:
           BASE_SHA_HINT: ${{ github.event.pull_request.base.sha }}
         run: bash .github/scripts/build-review-diff.sh
 
       - name: Fetch pull request description
+        if: steps.decide.outputs.required == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -68,21 +85,28 @@ jobs:
             --jq '"# " + .title + "\n\n" + (if (.body // "") == "" then "(no description)" else .body end) + "\n\n" + .url' \
             > "$OUT_DIR/pr-description.md"
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-
       - name: Install pi
+        if: steps.decide.outputs.required == 'true'
         run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/ai-review/pi-version)"
 
       - name: Run review
+        if: steps.decide.outputs.required == 'true'
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: bash .github/scripts/run-review.sh
 
       - name: Check review verdict
         run: bash .github/scripts/check-verdict.sh
+
+      - name: Record the verdict
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AI_REVIEW_METRICS_ISSUE: ${{ vars.AI_REVIEW_METRICS_ISSUE }}
+        run: bash .github/scripts/record-metrics.sh
 
       - name: Post review comment
         if: always()

@@ -27,3 +27,7 @@ load_stats() {
   fi
   . "$STATS_FILE"
 }
+
+changed_files_from_diff() {
+  awk '/^diff --git / { print $4 }' "$1" | sed 's|^b/||'
+}

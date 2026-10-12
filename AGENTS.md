@@ -8,3 +8,23 @@ Read `docs/README.md` inside that installed package first, then read the relevan
 
 This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
 <!-- END:turborepo-agent-rules -->
+
+# Working in this repository
+
+`CONTRIBUTING.md` is authoritative for coding standards. `docs/agents/` holds the workflow: `test-strategy.md` for which oracle is responsible for what, `pr-review-agent.md` for the CI review, `issue-tracker.md` for the spec source.
+
+## Start with the design context
+
+`node .github/scripts/select-design-context.mjs .` prints the architecture decision records and the specification documents for the area, most relevant first. Pipe the paths you expect to touch into it on stdin to rank them. It is the same context the CI review is judged against, so a decision or a specification line means the same thing in both places. Treat both kinds of document as standards sources alongside `CONTRIBUTING.md`.
+
+## Tests
+
+`CONTRIBUTING.md` §8.5 governs: one criterion per field for any data structure the change touches, traceable to a document, and a floor rather than a ceiling. The criteria belong in the pull request description under `Acceptance criteria` — that, not the issue, is what the review's Spec axis reads.
+
+Before opening a pull request: `pnpm lint && pnpm typecheck && pnpm test:unit`, and for core changes `pnpm --filter @zk-sats/core exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`. A surviving mutant is behaviour nothing asserts.
+
+## Reviewing
+
+The CI review runs automatically when a change touches a protected path or exceeds 200 lines; add the `ai-review` label to force it. Running the `code-review` skill locally instead, assemble the design context with the command above and paste it into the Standards sub-agent brief — the sub-agents have no tool access and cannot read it themselves.
+
+The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.

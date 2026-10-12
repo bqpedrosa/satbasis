@@ -20,6 +20,7 @@ This guide covers the programming conventions, architectural boundaries, and pra
   - [4.7 Standard API Response Envelope](#47-standard-api-response-envelope)
   - [4.8 Barrel Files](#48-barrel-files)
   - [4.9 Optional Chaining](#49-optional-chaining)
+  - [4.10 Comments](#410-comments)
 - [5. Workspace Architecture & Boundaries](#5-workspace-architecture--boundaries)
   - [5.1 Workspace Layout](#51-workspace-layout)
   - [5.2 Workspace Imports](#52-workspace-imports)
@@ -42,6 +43,8 @@ This guide covers the programming conventions, architectural boundaries, and pra
   - [8.1 Unit Testing (Vitest)](#81-unit-testing-vitest)
   - [8.2 Integration & E2E Testing (Playwright)](#82-integration--e2e-testing-playwright)
   - [8.3 API Mocking (MSW)](#83-api-mocking-msw)
+  - [8.4 Test Code Conventions](#84-test-code-conventions)
+  - [8.5 Deriving Tests from the Design Context](#85-deriving-tests-from-the-design-context)
 - [9. Tooling & Quality Standards](#9-tooling--quality-standards)
   - [9.1 Linting and Formatting](#91-linting-and-formatting)
   - [9.2 Type Checking](#92-type-checking)
@@ -84,6 +87,8 @@ All commit messages must follow the Conventional Commits specification:
 - **Scope:** Workspace or domain (e.g., `web`, `api`, `deps`, `orders`, `ui`).
 - **Description:** Imperative, present tense, lowercase, no trailing period.
 - **Body:** Line-wrapped at 72 characters. Focus on context and motivation.
+- **Footer:** Footers are optional and carry issue references or breaking-change notes. A co-author or generated-by trailer is never added, including by amending a message after the fact.
+- **Enforced:** the `Commit messages` check runs `node scripts/check-commits.mjs <base>..<head>` on every pull request, or `pnpm check:commits` locally. Type, scope, description and footer breaches fail it; a body over 72 characters reports a warning and does not.
 
 ---
 
@@ -95,6 +100,7 @@ Pull Request titles must match the Conventional Commit format:
 `<type>[optional scope]: <description>`
 
 - **Example:** `feat(api): add hmac signing for exchange order gateway`
+- **Enforced:** the `Pull request description` check validates the title against the rules in §2.2, and requires acceptance criteria in the description whenever the change touches `apps/*/src`, `packages/*/src` or `scripts/`. Run it locally with `pnpm check:pr`.
 
 ### 3.2 Work in Progress
 
@@ -249,6 +255,12 @@ type ApiResponse<T> = ApiResponseSuccess<T> | ApiResponseError;
 ### 4.9 Optional Chaining
 
 - **Prefer an optional chain over a null check that only guards a dereference of the same value.** Write `value?.length !== expected`, not `value === null || value.length !== expected`. SonarQube reports this as `typescript:S6582`, which Biome does not cover, so it is a review responsibility rather than a lint failure.
+
+### 4.10 Comments
+
+- **No comments in application or package source.** `apps/*/src` and `packages/*/src` say what they do; anything needing explanation belongs in the commit message, the pull request description, or a document under `docs/`. This binds the diff: do not add a comment, and remove one on a line you are already changing.
+- **Build tooling, CI and shell scripts are the exception.** `scripts/`, `.github/` and `*.sh` keep a short comment where the reason for something non-obvious would otherwise be lost, such as why a step is skipped or why a value is what it is. A comment that restates the code is still not wanted.
+- **Vendored output keeps what it ships with.** `apps/web/src/components/ui` is shadcn CLI output (§8.1), not ours to reformat.
 
 ---
 
@@ -671,6 +683,21 @@ Tests are code and are held to the same naming (`§4.4`), formatting (`§9.1`) a
 - **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string fails the build for every later pull request, not only the one that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
 - **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
+
+### 8.5 Deriving Tests from the Design Context
+
+A test is derived from the design, never from the implementation. A test written against the code it accompanies can only confirm what that code already does, so the two share whatever the code got wrong. Coverage does not catch this: `packages/core` has sat above 97% statement coverage with a merge rule the ADRs state having no assertion at all.
+
+- **Source.** Every test case is traceable to a decision or a specification line: an ADR under `docs/design/adr/`, or a document under `docs/design/` — `glossary.md`, `strike-csv.md`, or a field list. Where the design context is silent about behaviour a change introduces, that is a spec gap. Raise it; do not record the implementation's behaviour as the expectation.
+- **Per-field criteria.** Any data structure the change stores, parses or transports gets one criterion per field the specification describes: which side wins when both carry a value, what happens when one side omits it, and what a `null` means. Field semantics, not field presence, is where re-import and merge defects hide.
+- **Seams.** Test at a seam agreed while the spec was written, before any code existed. Prefer an existing seam to a new one, and the highest seam that reaches the behaviour.
+- **Unit or scenario.** Each criterion says where it is verified: `unit` for behaviour under §8.1, or `scenario` for a user-visible flow under §8.2. A criterion with neither is unfinished.
+- **A floor, not a ceiling.** The criteria are the minimum a change must show. Behaviour found while implementing is added to them; it does not fall outside the list.
+- **Mutation.** Mutation testing answers what the criteria cannot: which behaviour nothing asserts. The `Mutation (changed files)` workflow runs it on the pull request and reports the survivors. Locally, `pnpm --filter @zk-sats/core exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`. Every survivor is either a missing assertion or a recorded decision that it is equivalent or unreachable. `packages/core/stryker.config.json` carries `thresholds.break`, which gates the full suite; raise it when the score improves, and never lower it to land a change.
+- **Traceability.** The criteria a change is judged by belong in the pull request description under `Acceptance criteria` (§3). The review's Spec axis reads the description, not the issue tracker, so criteria that live only on an issue are not enforced.
+- **Coverage is not assertion strength.** The floors in `packages/core/vitest.config.ts` prove that a line executed. They say nothing about whether anything is checked.
+
+Do not chase a mutation score of 100%: some mutants behave identically to the original and no test can kill them. [docs/agents/test-strategy.md](docs/agents/test-strategy.md) records which oracle is responsible for what.
 
 ---
 

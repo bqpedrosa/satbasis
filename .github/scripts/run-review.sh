@@ -18,6 +18,9 @@ if [ ! -s "$OUT_DIR/diff.patch" ]; then
   exit 0
 fi
 
+changed_files_from_diff "$OUT_DIR/diff.patch" |
+  node "$SCRIPT_DIR/select-design-context.mjs" "$SCRIPT_DIR/../.." > "$OUT_DIR/design-context.md"
+
 run_axis() {
   local axis="$1"
   local model="$2"
@@ -33,6 +36,8 @@ run_axis() {
     cat "$OUT_DIR/commit-log.txt"
     printf '\n=== CONTRIBUTING.md ===\n'
     cat "$SCRIPT_DIR/../../CONTRIBUTING.md"
+    printf '\n=== DESIGN CONTEXT ===\n'
+    cat "$OUT_DIR/design-context.md"
     printf '\n=== DIFF ===\n'
     cat "$OUT_DIR/diff.patch"
   } | pi --print "$prompt" \

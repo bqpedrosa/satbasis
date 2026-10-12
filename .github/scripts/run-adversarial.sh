@@ -9,6 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   cat "$OUT_DIR/agent-output.md"
   printf '\n=== PULL REQUEST DESCRIPTION ===\n'
   cat "$OUT_DIR/pr-description.md"
+  printf '\n=== DESIGN CONTEXT ===\n'
+  cat "$OUT_DIR/design-context.md"
   printf '\n=== DIFF ===\n'
   cat "$OUT_DIR/diff.patch"
 } | pi --print "$(cat "$SCRIPT_DIR/../prompts/adversarial.md")" \

@@ -6,14 +6,18 @@
 
 The skill reviews a diff along two independent axes:
 
-- **Standards** — does the diff follow the standards documented in `CONTRIBUTING.md`, plus the code-smell baseline carried by the skill? Cites a section per finding.
+- **Standards** — does the diff follow the standards documented in `CONTRIBUTING.md`, the specification documents, and the accepted architecture decision records, plus the code-smell baseline carried by the skill? Cites a section, a document path or `ADR-NNNN` per finding. A diff that contradicts a specification, or only partly implements one, is `Hard`; so is an accepted decision record edited in place.
 - **Spec** — does the diff implement what the pull request description asked for? Needs a description, see below.
 
 The axes are deliberately separate: code can pass one and fail the other. Each axis runs as its own `pi` session — both on `deepseek-flash` — so one axis cannot colour the other, and neither is reranked. The skill itself is vendored verbatim at `.agents/skills/code-review/`, so `npx skills update` stays diffable; the harness splits the prompt into a shared file plus one file per axis under `.github/prompts/`.
 
 ## Spec source
 
-The spec is the pull request description. The workflow writes it to `.review/pr-description.md` (title, body and URL) before the review runs.
+Two sources, one per axis.
+
+The Spec axis is judged against the pull request description. The workflow writes it to `.review/pr-description.md` (title, body and URL) before the review runs.
+
+The Standards axis is judged against the design context: the architecture decision records under `docs/design/adr/` and the specification documents under `docs/design/` — the glossary, `strike-csv.md` and the field lists. `.github/scripts/select-design-context.mjs` selects them for the changed paths, most relevant first, inside a prompt budget, and `run-review.sh` supplies them under `DESIGN CONTEXT`. The adversarial pass gets them too, so a finding that quotes one is not retracted as untraceable. Derive the criteria for a change from the same context before writing code; see [test-strategy.md](test-strategy.md) and `CONTRIBUTING.md` §8.5.
 
 When the description states no intent, the Spec axis reports `No spec available.` rather than guessing. Use the pull request template's `Acceptance criteria` and `Out of scope` sections to give it something to check. See [issue-tracker.md](issue-tracker.md) for fetching issues during a local review.
 
@@ -23,25 +27,25 @@ When the description states no intent, the Spec axis reports `No spec available.
 - The check also fails when the Spec axis reports a finding and the pull request description states intent (`specPresent` is `true`). An unmet acceptance criterion blocks; a description with no acceptance criteria does not, because there is nothing to hold it to.
 - `Judgement` smells never fail the check. They are judgement calls, and gating on them would make the check noisy.
 - After the gate runs, the report and the coverage note are written to the job summary and upserted as one pull request comment (find by marker, then update or create), so the findings live on the diff.
-- Removing the `ai-review` label skips the workflow. That is the documented override.
+- A change that touches a protected path cannot skip the review. Only a change that touches none of them and is small is skipped, and the skip is written into the report and the job summary.
 
 ## When it runs
 
-The `ai-review` label is required. A pull request without it is never reviewed.
+The job always runs, so the check always reports a verdict. Whether it spends money is decided by `decide-review.sh`, which reads the changed files and the labels:
 
-| Pull request event | Runs? |
+| Condition | Review runs? |
 | --- | --- |
-| Labeled `ai-review` | Yes, unless a skip condition below applies |
-| Opened, reopened or marked ready for review with the label present | Yes |
-| Synchronized (new push) with the label present | Yes |
-| Unlabeled `ai-review` | No — the run is skipped and the check passes |
+| The change touches a path listed as protected in `.github/CODEOWNERS` | Yes, and cannot be skipped |
+| The pull request carries the `ai-review` label | Yes |
+| The change is over 200 added plus removed lines | Yes |
+| None of the above | No — a passing verdict and a skipped note are written instead |
 
-Skip conditions, all required to be false:
+The label is additive only. It used to be the override: removing it skipped the gate, which anyone able to label a pull request could do, including an agent acting on its own change.
+
+The job is skipped entirely, and the check reports nothing, when:
 
 - The pull request is a draft.
 - The head branch is in a fork.
-
-`ai-review` is the only label. Add it to run the gate on the pull request and every later push; remove it to stop the gate.
 
 ## Cost controls
 
@@ -49,7 +53,8 @@ Skip conditions, all required to be false:
 - Lockfiles, generated files, binaries, images, fonts and source maps never reach the model.
 - A single file over 800 changed lines is skipped and listed under `Coverage`.
 - Over 5,000 changed lines total, the remaining files are skipped and listed under `Coverage`. The review still runs on what fits.
-- Two single-turn calls with no tools, one per axis, run concurrently, no sub-agents, `--thinking medium`. Each is given the description, the commit list, `CONTRIBUTING.md` and the diff. When `ADVERSARIAL=1` and the review found anything, a third single-turn no-tools call on `deepseek-flash` is given the report, the description and the diff, and may only lower the counts; it is skipped when there is nothing to retract, and its failure warns without blocking the gate.
+- Every paid step sits behind the decision step: the API key check, the base-branch fetch, the diff build, the model calls and the `pi` install. A skipped review costs nothing but the runner.
+- Two single-turn calls with no tools, one per axis, run concurrently, no sub-agents, `--thinking medium`. Each is given the description, the commit list, `CONTRIBUTING.md`, the design context and the diff. When `ADVERSARIAL=1` and the review found anything, a third single-turn no-tools call on `deepseek-flash` is given the report, the description and the diff, and may only lower the counts; it is skipped when there is nothing to retract, and its failure warns without blocking the gate.
 - The job summary carries the report and the coverage note, and the same report is upserted as a single pull request comment.
 
 ## Isolation
@@ -60,7 +65,7 @@ Every pass runs pi with every discovery channel disabled and no tools at all:
 --no-tools --no-skills --no-extensions --no-prompt-templates --no-context-files
 ```
 
-- Each axis is a single turn over the supplied description, commit list, `CONTRIBUTING.md` and diff. The model cannot read the checkout, run a shell, write or edit, so there is no path from the diff to the job's environment.
+- Each axis is a single turn over the supplied description, commit list, `CONTRIBUTING.md`, design context and diff. The model cannot read the checkout, run a shell, write or edit, so there is no path from the diff to the job's environment.
 - The adversarial pass is likewise a single turn with no tools, fed the report, the description and the diff.
 - `--no-context-files` matters: `AGENTS.md` is loaded even in an untrusted project, so without it a pull request could add instruction files that steer the reviewer.
 - `--no-extensions` and the absence of `--approve` keep project-supplied code from executing. The skill is loaded with an explicit `--skill` path, which does not require project trust.
@@ -91,7 +96,7 @@ Push to a branch, open a pull request and add the `ai-review` label. The check f
 
 ## Evaluation fixture
 
-`.github/ai-review/eval/` holds two self-contained regression cases used to score the reviewer when the prompt, skill, model or scripts change. Each case commits its own inputs, so the gate needs no live pull request and no fixture branch:
+`.github/ai-review/eval/` holds three self-contained regression cases used to score the reviewer when the prompt, skill, model or scripts change. Each case commits its own inputs, so the gate needs no live pull request and no fixture branch:
 
 - `diff.patch` and `commit-log.txt` — the exact reviewable input, generated once with `build-review-diff.sh` and committed.
 - `pr-description.md` — the spec the Spec axis is judged against.
@@ -102,7 +107,9 @@ The `dirty` case is a deliberately flawed change: five files under `apps/web/src
 
 The `clean` case is a change with nothing wrong, and asserts the opposite: `maxHard`/`maxSpec` are `0`, so a reviewer that invents findings fails. Recall alone is not enough — a gate that blocks merges is as harmful when it over-flags as when it under-flags.
 
-`.github/workflows/ai-review-eval.yml` runs both cases on `workflow_dispatch` and on any pull request that touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. It is a quality gate on the reviewer itself, not a product check. A failure uploads the reports under `.review/cases/`.
+The `adr-merge` case asserts that the Standards axis reads the design context. Its pull request description is deliberately silent on the rule, so only `ADR-0014` can catch the seeded defect, and its `standards` entry requires that citation. It replays the diff that introduced the missing `externalId` guard, so the case stays valid after the defect is fixed: it scores the reviewer, not the code.
+
+`.github/workflows/ai-review-eval.yml` runs every case on `workflow_dispatch` and on any pull request that touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. It is a quality gate on the reviewer itself, not a product check. A failure uploads the reports under `.review/cases/`.
 
 `.github/scripts/eval-review.sh` copies each case's committed `diff.patch` and `commit-log.txt` into `.review/`, runs the same `run-review.sh` production uses, and archives the merged report. `.github/scripts/eval-assert.mjs` asserts against that report and the `verdict.env` written by `parse-verdict.sh`.
 

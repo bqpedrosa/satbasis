@@ -10,6 +10,7 @@ Self-contained regression cases for the AI reviewer. Each subdirectory is one ca
 
 `dirty/` is a deliberately flawed change; it asserts recall through `minHard`/`minSpec`.
 `clean/` is a change with nothing wrong; it asserts precision through `maxHard`/`maxSpec`.
+`adr-merge/` asserts that the Standards axis reads the architecture decision records: the pull request description is silent on the rule, so only `ADR-0014` can catch the defect. Its `standards` entry names the ADR the report has to cite.
 
 Run both locally:
 
