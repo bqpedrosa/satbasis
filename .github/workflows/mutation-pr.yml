@@ -1,0 +1,65 @@
+name: Mutation (changed files)
+
+on:
+  pull_request:
+    paths:
+      - "packages/core/src/**"
+      - "packages/core/stryker.pull-request.config.json"
+      - "packages/core/vitest.stryker.config.mts"
+
+concurrency:
+  group: mutation-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  changed:
+    name: Mutation (changed files)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Select changed core sources
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags origin "$BASE_SHA"
+          files="$(git diff --name-only "$BASE_SHA" HEAD -- packages/core/src |
+            awk '/\.ts$/ && !/\.test\.ts$/ && !/\/index\.ts$/ &&
+              !/^packages\/core\/src\/(contract|fixtures|test)\// {
+              sub(/^packages\/core\//, "");
+              printf (n++ ? "," : "") $0
+            }')"
+          printf 'files=%s\n' "$files" >> "$GITHUB_OUTPUT"
+          printf 'Selected for mutation: %s\n' "${files:-none}"
+
+      - name: Run Stryker on the changed files
+        if: steps.select.outputs.files != ''
+        run: pnpm --filter @zk-sats/core exec stryker run stryker.pull-request.config.json --mutate "${{ steps.select.outputs.files }}"
+
+      - name: Report surviving mutants
+        if: always()
+        run: |
+          {
+            printf '## Mutation on changed files\n\n'
+            if [ -z "${{ steps.select.outputs.files }}" ]; then
+              printf 'No changed core source file to mutate.\n'
+            else
+              node .github/scripts/report-pr-mutants.mjs
+            fi
+            printf '\nA surviving mutant is behaviour no test asserts. This job reports; it does not block. The full mutation score gates nightly on thresholds.break.\n'
+          } >> "$GITHUB_STEP_SUMMARY"

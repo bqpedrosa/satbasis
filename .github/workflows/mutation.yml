@@ -36,6 +36,10 @@ jobs:
       - name: Run Stryker on @zk-sats/core
         run: pnpm --filter @zk-sats/core run test:mutation
 
+      - name: Check mutation controls
+        if: always()
+        run: node .github/scripts/check-mutation-controls.mjs packages/core/reports/mutation/mutation.json
+
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@v7
