@@ -24,7 +24,23 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "style": {
+        "noEnum": "error",
+        "noDefaultExport": "error",
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "options": {
+            "style": "type"
+          }
+        },
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "filenameCases": ["kebab-case"]
+          }
+        }
+      }
     },
     "domains": {
       "next": "recommended",
@@ -38,6 +54,20 @@
         "rules": {
           "suspicious": {
             "noDocumentCookie": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "**/*.config.*",
+        "apps/web/src/app/**/{page,layout,route,error,global-error,loading,not-found,template,default}.{ts,tsx}",
+        "apps/web/src/i18n/request.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
           }
         }
       }
