@@ -1,0 +1,26 @@
+* @bqpedrosa
+
+# Tests the mutation and coverage gates score.
+*.test.ts @bqpedrosa
+*.test.tsx @bqpedrosa
+*.spec.ts @bqpedrosa
+*.spec.tsx @bqpedrosa
+/apps/web/playwright/ @bqpedrosa
+
+# Gate configuration.
+/packages/core/stryker.config.json @bqpedrosa
+/packages/core/stryker.pull-request.config.json @bqpedrosa
+/packages/core/vitest.config.ts @bqpedrosa
+/apps/api/vitest.config.ts @bqpedrosa
+/apps/web/vitest.config.mts @bqpedrosa
+/biome.json @bqpedrosa
+/scripts/ @bqpedrosa
+
+# Review harness: workflows, prompts, scripts and eval fixtures.
+/.github/ @bqpedrosa
+
+# Specification the review judges against.
+/docs/design/adr/ @bqpedrosa
+/CONTRIBUTING.md @bqpedrosa
+/AGENTS.md @bqpedrosa
+/.agents/skills/ @bqpedrosa

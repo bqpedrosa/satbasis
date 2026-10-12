@@ -1,0 +1,112 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { checkMessage, DEPENDENCY_BOT } from "./lib/commit-message.mjs";
+
+const PROBLEM = "::error::";
+
+const arg = process.argv[2];
+
+if (arg === "--stdin") {
+  const { hard, soft } = checkMessage(readFileSync(0, "utf8"));
+  for (const problem of hard) {
+    console.error(`${PROBLEM}commit message: ${problem}`);
+  }
+  for (const problem of soft) {
+    console.warn(`::warning::commit message: ${problem}`);
+  }
+  if (hard.length > 0) {
+    process.exit(1);
+  }
+  console.log("Commit message conforms to CONTRIBUTING.md 2.2.");
+  process.exit(0);
+}
+
+const range = arg ?? "origin/master..HEAD";
+
+let log;
+try {
+  log = execFileSync(
+    "git",
+    ["log", "-z", "--format=%H%x1f%an%x1f%ae%x1f%B", range],
+    { encoding: "utf8" },
+  );
+} catch (error) {
+  console.error(
+    PROBLEM +
+      "cannot read the commits in " +
+      range +
+      ": " +
+      String(error.message).split("\n")[0],
+  );
+  console.error(
+    "A shallow clone needs fetch-depth: 0 to compare against a base commit.",
+  );
+  process.exit(1);
+}
+
+const entries = log.split("\u0000").filter((entry) => entry.trim() !== "");
+
+let checked = 0;
+let skipped = 0;
+let warnings = 0;
+const advisory = [];
+const failures = [];
+
+for (const entry of entries) {
+  const fields = entry.split("\u001f");
+  const hash = fields[0] ?? "";
+  const author = fields[1] ?? "";
+  const email = fields[2] ?? "";
+  const message = fields.slice(3).join("\u001f");
+  const subject = message.split("\n")[0] ?? "";
+
+  const isExempt =
+    subject.startsWith("Merge ") ||
+    subject.startsWith("Revert ") ||
+    DEPENDENCY_BOT.test(`${author} ${email}`);
+
+  if (isExempt) {
+    skipped += 1;
+    continue;
+  }
+
+  checked += 1;
+  const { hard, soft } = checkMessage(message);
+  warnings += soft.length;
+  for (const problem of soft) {
+    advisory.push(`${hash.slice(0, 8)} ${subject}: ${problem}`);
+  }
+  if (hard.length > 0) {
+    failures.push({ hash: hash.slice(0, 8), subject, problems: hard });
+  }
+}
+
+for (const line of advisory) {
+  console.log(line);
+}
+
+for (const failure of failures) {
+  for (const problem of failure.problems) {
+    console.error(`${PROBLEM + failure.hash} ${failure.subject}: ${problem}`);
+  }
+}
+
+if (failures.length > 0) {
+  console.error(
+    failures.length +
+      " of " +
+      checked +
+      " commit(s) do not follow CONTRIBUTING.md 2.2. Amend them, or squash them into conforming ones.",
+  );
+  process.exit(1);
+}
+
+console.log(
+  "Checked " +
+    checked +
+    " commit(s), skipped " +
+    skipped +
+    ", " +
+    warnings +
+    " body-wrap warning(s). No commit breaches CONTRIBUTING.md 2.2.",
+);

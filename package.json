@@ -6,6 +6,8 @@
     "dev": "turbo run dev",
     "lint": "biome check . && pnpm check:boundaries",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:commits": "node scripts/check-commits.mjs",
+    "check:pr": "node scripts/check-pull-request.mjs",
     "typecheck": "turbo run typecheck",
     "test:unit": "turbo run test:unit",
     "test:mutation": "turbo run test:mutation",
