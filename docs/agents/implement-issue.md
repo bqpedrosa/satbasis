@@ -1,6 +1,6 @@
-# Agent implementer
+# Implement issue
 
-`.github/workflows/agent-implement.yml` implements one issue when it is dispatched with that issue's number, reviews its own change with the same harness CI uses, and opens a pull request. The workflow and the scripts under `.github/scripts/` are the source of truth for how it runs; this file records only the setup it needs, the trust boundary it draws, and the dispatch that starts it.
+`.github/workflows/implement-issue.yml` implements one issue when it is dispatched with that issue's number, reviews its own change with the same harness CI uses, and opens a pull request. The workflow and the scripts under `.github/scripts/` are the source of truth for how it runs; this file records only the setup it needs, the trust boundary it draws, and the dispatch that starts it.
 
 ## Setup
 
@@ -33,12 +33,12 @@ Dispatching the workflow is the authorization. Only a maintainer can dispatch it
 
 Start one issue at a time, and only once its blockers are closed. The workflow refuses to start an issue that still has an open blocker.
 
-The agent step runs `pi --print` with tools against `.github/prompts/implement.md`, or `.github/prompts/fix.md` after a failed review. Its environment holds `DEEPSEEK_API_KEY` and configuration only. `AGENT_TOKEN` is read by the credential probe, which passes it to git as an inline header rather than writing it into `.git/config`, and by the publish job, which runs on a runner the agent never touches.
+The agent step runs `pi --print` with tools against `.github/prompts/implement-issue.md`, or `.github/prompts/implement-issue-fix.md` after a failed review. Its environment holds `DEEPSEEK_API_KEY` and configuration only. `AGENT_TOKEN` is read by the credential probe, which passes it to git as an inline header rather than writing it into `.git/config`, and by the publish job, which runs on a runner the agent never touches.
 
 `.github/scripts/check-agent-scope.mjs` fails the run when the agent changes a protected path: anything under `.github/`, `scripts/` or `.agents/`, `AGENTS.md`, `CONTRIBUTING.md`, `biome.json`, any `stryker*.config.json` or `vitest*.config.*`, or anything under `docs/design/adr/`. A finding whose only fix is in one of those paths stops the agent instead: it records the path and the required change in `blocked.txt`, the run goes red, and a maintainer lands the standard or ADR change before dispatching again.
 
 ## Starting a run
 
 ```bash
-gh workflow run agent-implement.yml -f issue=<n>
+gh workflow run implement-issue.yml -f issue=<n>
 ```

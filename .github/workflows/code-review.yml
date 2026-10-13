@@ -1,11 +1,11 @@
-name: AI PR Review
+name: Code review
 
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 concurrency:
-  group: ai-pr-review-${{ github.event.pull_request.number }}
+  group: code-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -87,7 +87,7 @@ jobs:
 
       - name: Install pi
         if: steps.decide.outputs.required == 'true'
-        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/ai-review/pi-version)"
+        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/pi-version)"
 
       - name: Run review
         if: steps.decide.outputs.required == 'true'

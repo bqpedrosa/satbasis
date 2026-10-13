@@ -1,6 +1,6 @@
-# AI pull request review agent
+# Code review
 
-`.github/workflows/ai-pr-review.yml` reviews pull requests with `pi` running one axis at a time against the vendored `code-review` skill. It is an opt-in quality gate: a labelled pull request fails the check when the reviewer finds a `Hard` breach, or a `Spec` finding against a stated spec. The report is written to the job summary and upserted as a single pull request comment.
+`.github/workflows/code-review.yml` reviews pull requests with `pi` running one axis at a time against the vendored `code-review` skill. It is an opt-in quality gate: a labelled pull request fails the check when the reviewer finds a `Hard` breach, or a `Spec` finding against a stated spec. The report is written to the job summary and upserted as a single pull request comment.
 
 ## What it reviews
 
@@ -96,7 +96,7 @@ Push to a branch, open a pull request and add the `ai-review` label. The check f
 
 ## Evaluation fixture
 
-`.github/ai-review/eval/` holds three self-contained regression cases used to score the reviewer when the prompt, skill, model or scripts change. Each case commits its own inputs, so the gate needs no live pull request and no fixture branch:
+`.github/code-review/eval/` holds three self-contained regression cases used to score the reviewer when the prompt, skill, model or scripts change. Each case commits its own inputs, so the gate needs no live pull request and no fixture branch:
 
 - `diff.patch` and `commit-log.txt` — the exact reviewable input, generated once with `build-review-diff.sh` and committed.
 - `pr-description.md` — the spec the Spec axis is judged against.
@@ -109,8 +109,8 @@ The `clean` case is a change with nothing wrong, and asserts the opposite: `maxH
 
 The `adr-merge` case asserts that the Standards axis reads the design context. Its pull request description is deliberately silent on the rule, so only `ADR-0014` can catch the seeded defect, and its `standards` entry requires that citation. It replays the diff that introduced the missing `externalId` guard, so the case stays valid after the defect is fixed: it scores the reviewer, not the code.
 
-`.github/workflows/ai-review-eval.yml` runs every case on `workflow_dispatch` and on any pull request that touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. It is a quality gate on the reviewer itself, not a product check. A failure uploads the reports under `.review/cases/`.
+`.github/workflows/code-review-eval.yml` runs every case on `workflow_dispatch` and on any pull request that touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. It is a quality gate on the reviewer itself, not a product check. A failure uploads the reports under `.review/cases/`.
 
 `.github/scripts/eval-review.sh` copies each case's committed `diff.patch` and `commit-log.txt` into `.review/`, runs the same `run-review.sh` production uses, and archives the merged report. `.github/scripts/eval-assert.mjs` asserts against that report and the `verdict.env` written by `parse-verdict.sh`.
 
-The `dirty` case requires the three seeded breaches the reviewer still decides — `§4.3` (review) and `§5.4`/`§5.5` (Semgrep, which `review-standards.md` does not tell it to skip) — and the four requirement mismatches. Two probes are optional and only warn, because the model reports them inconsistently: `§4.2` (`on` prefix) was missed on one run, and the ignored `feeSats` field on another. A reviewer that stops finding the required three, or drops a requirement, fails the gate; one that reports anything `Hard` on the clean case fails too. See [the fixture README](../../.github/ai-review/eval/README.md).
+The `dirty` case requires the three seeded breaches the reviewer still decides — `§4.3` (review) and `§5.4`/`§5.5` (Semgrep, which `code-review-standards.md` does not tell it to skip) — and the four requirement mismatches. Two probes are optional and only warn, because the model reports them inconsistently: `§4.2` (`on` prefix) was missed on one run, and the ignored `feeSats` field on another. A reviewer that stops finding the required three, or drops a requirement, fails the gate; one that reports anything `Hard` on the clean case fails too. See [the fixture README](../../.github/code-review/eval/README.md).

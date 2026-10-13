@@ -27,7 +27,7 @@ run_axis() {
   local axis_prompt="$3"
   local prompt
 
-  prompt="$(cat "$SCRIPT_DIR/../prompts/review.md" "$SCRIPT_DIR/../prompts/$axis_prompt")"
+  prompt="$(cat "$SCRIPT_DIR/../prompts/code-review.md" "$SCRIPT_DIR/../prompts/$axis_prompt")"
 
   {
     printf '=== PULL REQUEST DESCRIPTION ===\n'
@@ -57,9 +57,9 @@ run_axis() {
   bash "$SCRIPT_DIR/parse-verdict.sh" "$axis"
 }
 
-run_axis standards "${STANDARDS_MODEL:-deepseek-flash}" review-standards.md &
+run_axis standards "${STANDARDS_MODEL:-deepseek-flash}" code-review-standards.md &
 standards_pid=$!
-run_axis spec "${SPEC_MODEL:-deepseek-flash}" review-spec.md &
+run_axis spec "${SPEC_MODEL:-deepseek-flash}" code-review-spec.md &
 spec_pid=$!
 
 standards_status=0

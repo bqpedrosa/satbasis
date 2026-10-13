@@ -1,10 +1,10 @@
-name: Agent implement
+name: Implement issue
 
 # The producer the rest of the harness judges: every other workflow reacts to a
 # pull request, this one creates it. A run starts when a maintainer dispatches
 # this workflow with an issue number:
 #
-#   gh workflow run agent-implement.yml -f issue=<n>
+#   gh workflow run implement-issue.yml -f issue=<n>
 #
 # Dispatching is the authorization: it needs write access, and the issue body is
 # untrusted input to the agent. The agent:ready label is a readiness marker and
@@ -41,7 +41,7 @@ on:
         type: string
 
 concurrency:
-  group: agent-implement-${{ inputs.issue }}
+  group: implement-issue-${{ inputs.issue }}
   cancel-in-progress: false
 
 permissions:
@@ -124,7 +124,7 @@ jobs:
         run: pnpm test:integration:setup
 
       - name: Install pi
-        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/ai-review/pi-version)"
+        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/pi-version)"
 
       - name: Assemble the design context
         run: |

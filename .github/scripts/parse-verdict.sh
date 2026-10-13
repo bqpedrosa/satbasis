@@ -36,7 +36,7 @@ fi
 sentinel="$(grep -m1 -oE '<!-- ai-review-verdict: .* -->' "$OUTPUT_FILE" || true)"
 
 if [ -z "$sentinel" ]; then
-  printf '::error::%s is missing the ai-review-verdict sentinel; see .github/prompts/review-%s.md\n' "$OUTPUT_FILE" "$AXIS" >&2
+  printf '::error::%s is missing the ai-review-verdict sentinel; see .github/prompts/code-review-%s.md\n' "$OUTPUT_FILE" "$AXIS" >&2
   exit 1
 fi
 

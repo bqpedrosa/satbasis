@@ -17,7 +17,7 @@ corresponding label string from this table.
 `agent:ready` is a readiness marker: it records that an issue is fully specified
 and safe for an unattended implementer. It starts nothing.
 
-`.github/workflows/agent-implement.yml` is started by dispatching it with an
+`.github/workflows/implement-issue.yml` is started by dispatching it with an
 issue number, and dispatching is the authorization: only a maintainer can do it,
 and the issue body is untrusted input to the agent. Do not make the label a
 trigger — GitHub fires `issues: labeled` for labels applied at issue creation, so
@@ -26,5 +26,5 @@ when its blockers are closed; the workflow refuses one that still has an open
 blocker.
 
 ```bash
-gh workflow run agent-implement.yml -f issue=<n>
+gh workflow run implement-issue.yml -f issue=<n>
 ```

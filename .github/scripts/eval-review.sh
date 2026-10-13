@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-EVAL_DIR="${EVAL_DIR:-$REPO_ROOT/.github/ai-review/eval}"
+EVAL_DIR="${EVAL_DIR:-$REPO_ROOT/.github/code-review/eval}"
 
 if [ ! -d "$EVAL_DIR" ]; then
   printf '::error::eval directory %s is missing\n' "$EVAL_DIR" >&2

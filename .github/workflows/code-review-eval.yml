@@ -1,4 +1,4 @@
-name: AI Review Eval
+name: Code review eval
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
       - "CONTRIBUTING.md"
 
 concurrency:
-  group: ai-review-eval-${{ github.ref }}
+  group: code-review-eval-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
           node-version: "24"
 
       - name: Install pi
-        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/ai-review/pi-version)"
+        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/pi-version)"
 
       - name: Run eval
         env:
@@ -55,7 +55,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ai-review-eval-report
+          name: code-review-eval-report
           path: |
             .review/cases
           if-no-files-found: ignore

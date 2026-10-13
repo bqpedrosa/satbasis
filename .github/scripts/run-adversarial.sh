@@ -13,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   cat "$OUT_DIR/design-context.md"
   printf '\n=== DIFF ===\n'
   cat "$OUT_DIR/diff.patch"
-} | pi --print "$(cat "$SCRIPT_DIR/../prompts/adversarial.md")" \
+} | pi --print "$(cat "$SCRIPT_DIR/../prompts/code-review-adversarial.md")" \
   --provider deepseek \
   --model "${ADVERSARIAL_MODEL:-deepseek-flash}" \
   --thinking medium \

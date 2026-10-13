@@ -23,5 +23,5 @@ No branch or commit is referenced at run time, so nothing here can be garbage-co
 ```bash
 mkdir -p /tmp/fx
 OUT_DIR=/tmp/fx BASE_SHA=<base> HEAD_SHA=<head> bash .github/scripts/build-review-diff.sh
-cp /tmp/fx/diff.patch /tmp/fx/commit-log.txt .github/ai-review/eval/<case>/
+cp /tmp/fx/diff.patch /tmp/fx/commit-log.txt .github/code-review/eval/<case>/
 ```

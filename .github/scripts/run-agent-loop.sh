@@ -53,9 +53,9 @@ run_agent() {
   local attempt="$1"
   local prompt
   if [ "$attempt" -eq 1 ]; then
-    prompt="$(cat .github/prompts/implement.md)"
+    prompt="$(cat .github/prompts/implement-issue.md)"
   else
-    prompt="$(cat .github/prompts/fix.md)"
+    prompt="$(cat .github/prompts/implement-issue-fix.md)"
   fi
 
   {

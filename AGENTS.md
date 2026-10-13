@@ -11,7 +11,7 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 # Working in this repository
 
-`CONTRIBUTING.md` is authoritative for coding standards. `docs/agents/` holds the workflow: `test-strategy.md` for which oracle is responsible for what, `pr-review-agent.md` for the CI review, `issue-tracker.md` for the spec source.
+`CONTRIBUTING.md` is authoritative for coding standards. `docs/agents/` holds the workflow: `README.md` maps the agents and where each of their parts lives, `test-strategy.md` for which oracle is responsible for what, `code-review.md` for the CI review, `issue-tracker.md` for the spec source.
 
 ## Start with the design context
 
