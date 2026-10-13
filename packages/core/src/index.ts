@@ -83,12 +83,16 @@ export {
 } from "./contract";
 export type {
   DepositRepository,
+  LedgerEventCursor,
+  LedgerEventQuery,
   LedgerMergeOutcome,
   LedgerMergeResult,
   LedgerRepository,
 } from "./ledger";
 export {
   classifyLedgerReceipt,
+  decodeLedgerEventCursor,
+  encodeLedgerEventCursor,
   isTransfer,
   makeLedgerEventId,
   mergeImportedEvent,

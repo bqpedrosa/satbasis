@@ -23,3 +23,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0015](0015-pairing-heuristic-deferred.md) | The transfer-pairing heuristic is deferred to #33 |
 | [0016](0016-repository-port-shape.md) | The repository port carries events and deposits, in domain terms |
 | [0017](0017-demo-data-and-the-mock-boundary.md) | Demo data lives in core fixtures; MSW mocks only surviving network boundaries |
+| [0018](0018-ledger-port-cursor-query.md) | The ledger port gains a cursor query on `(occurredAt, id)` |

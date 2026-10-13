@@ -4,6 +4,11 @@ import type {
   TransferEvent,
 } from "../contract";
 
+export {
+  decodeLedgerEventCursor,
+  encodeLedgerEventCursor,
+  type LedgerEventCursor,
+} from "./cursor";
 export { makeLedgerEventId } from "./id";
 export {
   type LedgerMergeOutcome,
@@ -11,7 +16,11 @@ export {
   mergeImportedEvent,
   mergeImportedEvents,
 } from "./merge";
-export type { DepositRepository, LedgerRepository } from "./repository";
+export type {
+  DepositRepository,
+  LedgerEventQuery,
+  LedgerRepository,
+} from "./repository";
 
 export const isTransfer = (event: LedgerEvent): event is TransferEvent =>
   event.type === "selfTransferOut" || event.type === "selfTransferIn";

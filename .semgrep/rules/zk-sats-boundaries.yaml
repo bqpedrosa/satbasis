@@ -89,3 +89,31 @@ rules:
       confidence: HIGH
       references:
         - CONTRIBUTING.md §5.2
+
+  - id: zk-sats.dexie-only-in-storage-adapter
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      `dexie` is imported outside the storage adapter. CONTRIBUTING §5.1
+      confines the storage library to `apps/web/src/lib/db` so persistence
+      cannot spread into components. Reach the ledger through the repository
+      ports in `@zk-sats/core`.
+    patterns:
+      - pattern-either:
+          - pattern: import { $...SPECIFIERS } from "dexie"
+          - pattern: import { $SPECIFIER } from "dexie"
+          - pattern: import $DEFAULT from "dexie"
+          - pattern: import * as $NS from "dexie"
+          - pattern: import "dexie"
+          - pattern: import("dexie")
+          - pattern: require("dexie")
+    paths:
+      include:
+        - "apps/web/**"
+      exclude:
+        - "apps/web/src/lib/db/**"
+    metadata:
+      category: security
+      confidence: HIGH
+      references:
+        - CONTRIBUTING.md §5.1
