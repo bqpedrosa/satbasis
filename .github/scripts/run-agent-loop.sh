@@ -86,7 +86,14 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
   tail -n 30 "$AGENT_DIR/output-$attempt.md"
 
   if [ -f "$AGENT_DIR/blocked.txt" ]; then
-    printf '::warning::the agent is blocked: %s\n' "$(cat "$AGENT_DIR/blocked.txt")"
+    blocked="$(cat "$AGENT_DIR/blocked.txt")"
+    printf '::error::the agent is blocked: %s\n' "$blocked"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+      {
+        printf '## Agent blocked on attempt %s\n\n' "$attempt"
+        printf '%s\n' "$blocked"
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
     exit 1
   fi
 

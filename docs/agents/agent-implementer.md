@@ -35,7 +35,7 @@ Start one issue at a time, and only once its blockers are closed. The workflow r
 
 The agent step runs `pi --print` with tools against `.github/prompts/implement.md`, or `.github/prompts/fix.md` after a failed review. Its environment holds `DEEPSEEK_API_KEY` and configuration only. `AGENT_TOKEN` is read by the credential probe, which passes it to git as an inline header rather than writing it into `.git/config`, and by the publish job, which runs on a runner the agent never touches.
 
-`.github/scripts/check-agent-scope.mjs` fails the run when the agent changes a protected path: anything under `.github/`, `scripts/` or `.agents/`, `AGENTS.md`, `CONTRIBUTING.md`, `biome.json`, any `stryker*.config.json` or `vitest*.config.*`, or anything under `docs/design/adr/`.
+`.github/scripts/check-agent-scope.mjs` fails the run when the agent changes a protected path: anything under `.github/`, `scripts/` or `.agents/`, `AGENTS.md`, `CONTRIBUTING.md`, `biome.json`, any `stryker*.config.json` or `vitest*.config.*`, or anything under `docs/design/adr/`. A finding whose only fix is in one of those paths stops the agent instead: it records the path and the required change in `blocked.txt`, the run goes red, and a maintainer lands the standard or ADR change before dispatching again.
 
 ## Starting a run
 
