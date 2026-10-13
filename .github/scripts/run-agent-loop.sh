@@ -42,7 +42,7 @@ run_agent() {
       printf '\n=== REVIEW FINDINGS FOR THE PREVIOUS ATTEMPT ===\n'
       cat "$OUT_DIR/agent-output.md"
     fi
-  } | pi --print "$prompt" \
+  } | timeout "${ATTEMPT_TIMEOUT:-45m}" pi --print "$prompt" \
     --provider deepseek \
     --model "$MODEL" \
     --thinking medium \
@@ -52,7 +52,7 @@ run_agent() {
     --no-prompt-templates \
     --no-themes \
     --no-mcp \
-    > "$AGENT_DIR/output-$attempt.md" 2>&1
+    2>&1 | tee "$AGENT_DIR/output-$attempt.md"
 }
 
 for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
