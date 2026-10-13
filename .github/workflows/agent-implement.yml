@@ -1,0 +1,151 @@
+name: Agent implement
+
+# The producer the rest of the harness judges: every other workflow reacts to a
+# pull request, this one creates it. Adding the agent:ready label to an issue
+# starts a run; only a maintainer can add labels, and the issue body is
+# untrusted input to the agent, so adding the label is the authorization.
+#
+# It opens the pull request with the AGENT_TOKEN secret rather than the
+# automatic GITHUB_TOKEN, because a pull request opened with GITHUB_TOKEN
+# triggers no workflows: CI, the conventions checks, the oracle guard and the
+# AI review would never run. Set AGENT_TOKEN up as a repository secret holding
+# a fine-grained PAT for this repository with contents:write and
+# pull_requests:write. Only the push step reads it, so the agent cannot.
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to implement
+        required: true
+        type: string
+
+concurrency:
+  group: agent-implement-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  OUT_DIR: .review
+
+jobs:
+  implement:
+    name: Implement issue
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent:ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Resolve the issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/agent"
+          gh issue view "$ISSUE" --repo "$REPO" \
+            --json number,title,body,url \
+            --jq '"# #" + (.number | tostring) + " " + .title + "\n\n" + (if (.body // "") == "" then "(no body)" else .body end) + "\n\n" + .url' \
+            > "$RUNNER_TEMP/agent/issue.md"
+          printf 'number=%s\n' "$ISSUE" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Install Playwright browsers
+        run: pnpm test:integration:setup
+
+      - name: Install pi
+        run: npm install --global "@earendil-works/pi-coding-agent@$(cat .github/ai-review/pi-version)"
+
+      - name: Assemble the design context
+        run: |
+          node .github/scripts/select-design-context.mjs . \
+            > "$RUNNER_TEMP/agent/design-context.md"
+
+      - name: Implement, review, and iterate
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          IMPLEMENT_MODEL: ${{ vars.IMPLEMENT_MODEL }}
+          MAX_ATTEMPTS: "3"
+          BASE_REF: ${{ github.event.repository.default_branch }}
+          ISSUE: ${{ steps.issue.outputs.number }}
+        run: bash .github/scripts/run-agent-loop.sh
+
+      - name: Check the agent stayed in scope
+        run: node .github/scripts/check-agent-scope.mjs "origin/${{ github.event.repository.default_branch }}"
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.AGENT_TOKEN }}
+          ISSUE: ${{ steps.issue.outputs.number }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GH_TOKEN:-}" ]; then
+            printf '::error::AGENT_TOKEN is not set. Add a fine-grained PAT with contents:write and pull_requests:write as the AGENT_TOKEN repository secret.\n'
+            exit 1
+          fi
+
+          branch="agent/issue-$ISSUE"
+          converged="$(sed -n 's/^CONVERGED=//p' "$RUNNER_TEMP/agent/converged.env" 2>/dev/null || printf 'false')"
+          title="feat: implement #$ISSUE"
+          if [ -s "$RUNNER_TEMP/agent/commit-message.txt" ]; then
+            title="$(head -1 "$RUNNER_TEMP/agent/commit-message.txt")"
+          fi
+
+          git checkout -b "$branch"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          git push --force origin "$branch"
+
+          existing="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+
+          if [ -z "$existing" ]; then
+            args=(
+              --repo "$REPO"
+              --base "$DEFAULT_BRANCH"
+              --head "$branch"
+              --title "$title"
+              --body-file "$RUNNER_TEMP/agent/pr-body.md"
+            )
+            if [ "$converged" != "true" ]; then
+              args+=(--draft)
+              printf 'The review did not pass within the attempt budget; opening a draft for a human.\n'
+            fi
+            gh pr create "${args[@]}"
+            exit 0
+          fi
+
+          gh pr edit "$existing" --repo "$REPO" \
+            --title "$title" \
+            --body-file "$RUNNER_TEMP/agent/pr-body.md"
+
+          is_draft="$(gh pr view "$existing" --repo "$REPO" --json isDraft --jq '.isDraft')"
+          if [ "$converged" = "true" ] && [ "$is_draft" = "true" ]; then
+            gh pr ready "$existing" --repo "$REPO"
+            printf 'Pull request #%s is ready for review.\n' "$existing"
+          elif [ "$converged" != "true" ] && [ "$is_draft" = "false" ]; then
+            pull_request_id="$(gh pr view "$existing" --repo "$REPO" --json id --jq '.id')"
+            gh api graphql \
+              -f query='mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }' \
+              -f id="$pull_request_id" > /dev/null
+            printf 'Pull request #%s is a draft until the review passes.\n' "$existing"
+          else
+            printf 'Updated pull request #%s.\n' "$existing"
+          fi
