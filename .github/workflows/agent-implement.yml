@@ -1,9 +1,17 @@
 name: Agent implement
 
 # The producer the rest of the harness judges: every other workflow reacts to a
-# pull request, this one creates it. Adding the agent:ready label to an issue
-# starts a run; only a maintainer can add labels, and the issue body is
-# untrusted input to the agent, so adding the label is the authorization.
+# pull request, this one creates it. A run starts when a maintainer dispatches
+# this workflow with an issue number:
+#
+#   gh workflow run agent-implement.yml -f issue=<n>
+#
+# Dispatching is the authorization: it needs write access, and the issue body is
+# untrusted input to the agent. The agent:ready label is a readiness marker and
+# starts nothing, because GitHub fires `issues: labeled` for labels applied at
+# issue creation, so a label trigger runs for every issue created ready. A
+# dispatch is refused while the issue still has an open blocker, so blocked
+# tickets cannot be started out of order.
 #
 # It opens the pull request with the AGENT_TOKEN secret rather than the
 # automatic GITHUB_TOKEN, because a pull request opened with GITHUB_TOKEN
@@ -13,8 +21,6 @@ name: Agent implement
 # pull_requests:write. Only the push step reads it, so the agent cannot.
 
 on:
-  issues:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       issue:
@@ -23,7 +29,7 @@ on:
         type: string
 
 concurrency:
-  group: agent-implement-${{ github.event.issue.number || inputs.issue }}
+  group: agent-implement-${{ inputs.issue }}
   cancel-in-progress: false
 
 permissions:
@@ -38,7 +44,6 @@ env:
 jobs:
   implement:
     name: Implement issue
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent:ready'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -46,7 +51,7 @@ jobs:
         id: issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+          ISSUE: ${{ inputs.issue }}
           REPO: ${{ github.repository }}
         run: |
           mkdir -p "$RUNNER_TEMP/agent"
@@ -55,6 +60,18 @@ jobs:
             --jq '"# #" + (.number | tostring) + " " + .title + "\n\n" + (if (.body // "") == "" then "(no body)" else .body end) + "\n\n" + .url' \
             > "$RUNNER_TEMP/agent/issue.md"
           printf 'number=%s\n' "$ISSUE" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse an issue with open blockers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+          REPO: ${{ github.repository }}
+        run: |
+          blockers="$(gh api "repos/$REPO/issues/$ISSUE" --jq '.issue_dependencies_summary.blocked_by // 0')"
+          if [ "$blockers" -gt 0 ]; then
+            printf '::error::#%s has %s open blocker(s); refusing to start.\n' "$ISSUE" "$blockers"
+            exit 1
+          fi
 
       - name: Checkout the default branch
         uses: actions/checkout@v7
