@@ -6,7 +6,26 @@
 
 Add an `AGENT_TOKEN` repository secret holding a fine-grained personal access token scoped to this repository with `contents: write` and `pull_requests: write`.
 
-The workflow opens the pull request with `AGENT_TOKEN` rather than the automatic `GITHUB_TOKEN`, because a pull request opened with `GITHUB_TOKEN` triggers no workflows: CI, the conventions checks, the oracle guard and the AI review would never run on it.
+Before the agent starts, the workflow probes the token with a dry-run push, so a token that cannot write fails the run in seconds rather than after the agent has spent its budget.
+
+The publish job opens the pull request with `AGENT_TOKEN` rather than the automatic `GITHUB_TOKEN`, because a pull request opened with `GITHUB_TOKEN` triggers no workflows: CI, the conventions checks, the oracle guard and the AI review would never run on it.
+
+## The handoff between the jobs
+
+The implement job holds no write credential and runs on a runner that is thrown away, so it uploads everything its run produced as one `agent-issue-<issue>` artifact: the transcripts, the review reports under `review/`, the pull request body and commit message the agent wrote, and the commit itself as `agent.bundle`, carrying the branch `agent/issue-<issue>`. The publish job downloads that artifact onto a fresh runner, fetches the branch out of the bundle, pushes it, and opens or updates the pull request from the same metadata.
+
+A publish that fails therefore costs a re-run of the publish job rather than another agent run, and the agent's work is recoverable from the artifact by hand:
+```bash
+gh run rerun --failed <run-id>
+```
+
+```bash
+gh run download <run-id> -n agent-issue-<issue> -D /tmp/agent
+git fetch /tmp/agent/agent.bundle refs/heads/agent/issue-<issue>:refs/heads/agent/issue-<issue>
+git push origin agent/issue-<issue>
+```
+
+A run whose loop stops early is red and opens no pull request, but it still uploads the bundle: `run-agent-loop.sh` commits what the agent had written before it stopped and bundles that.
 
 ## Trust boundary
 
@@ -14,7 +33,7 @@ Dispatching the workflow is the authorization. Only a maintainer can dispatch it
 
 Start one issue at a time, and only once its blockers are closed. The workflow refuses to start an issue that still has an open blocker.
 
-The agent step runs `pi --print` with tools against `.github/prompts/implement.md`, or `.github/prompts/fix.md` after a failed review. Its environment holds `DEEPSEEK_API_KEY` and configuration only; `AGENT_TOKEN` is confined to the step that pushes and opens the pull request, so the agent cannot read it.
+The agent step runs `pi --print` with tools against `.github/prompts/implement.md`, or `.github/prompts/fix.md` after a failed review. Its environment holds `DEEPSEEK_API_KEY` and configuration only. `AGENT_TOKEN` is read by the credential probe, which passes it to git as an inline header rather than writing it into `.git/config`, and by the publish job, which runs on a runner the agent never touches.
 
 `.github/scripts/check-agent-scope.mjs` fails the run when the agent changes a protected path: anything under `.github/`, `scripts/` or `.agents/`, `AGENTS.md`, `CONTRIBUTING.md`, `biome.json`, any `stryker*.config.json` or `vitest*.config.*`, or anything under `docs/design/adr/`.
 

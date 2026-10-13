@@ -13,12 +13,24 @@ name: Agent implement
 # dispatch is refused while the issue still has an open blocker, so blocked
 # tickets cannot be started out of order.
 #
-# It opens the pull request with the AGENT_TOKEN secret rather than the
-# automatic GITHUB_TOKEN, because a pull request opened with GITHUB_TOKEN
+# It is two jobs. The implement job holds no write credential: it implements,
+# reviews and iterates, then always uploads everything the run produced as one
+# artifact, the commit among it as a git bundle. The publish job downloads that
+# artifact, fetches the commit out of it, pushes it and opens the pull request.
+#
+# The publish job opens the pull request with the AGENT_TOKEN secret rather than
+# the automatic GITHUB_TOKEN, because a pull request opened with GITHUB_TOKEN
 # triggers no workflows: CI, the conventions checks, the oracle guard and the
 # AI review would never run. Set AGENT_TOKEN up as a repository secret holding
 # a fine-grained PAT for this repository with contents:write and
-# pull_requests:write. Only the push step reads it, so the agent cannot.
+# pull_requests:write. Only the credential probe and the publish job read it, so
+# the agent cannot.
+#
+# The split is what makes a failed push cheap. The agent run is the expensive
+# and irreplaceable half, so it hands its commit over as an artifact: a publish
+# that fails costs a re-run of the publish job, or a fetch of the bundle by
+# hand, never another agent run. The probe exercises the push before the agent
+# starts, so a token that cannot write fails in seconds.
 
 on:
   workflow_dispatch:
@@ -80,6 +92,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A dry run never creates the ref, so the probe costs one receive-pack
+      # round trip. The header is inline rather than persisted, so the token
+      # does not land in .git/config where the agent could read it.
+      - name: Check that the publishing credential can push
+        env:
+          GH_TOKEN: ${{ secrets.AGENT_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GH_TOKEN:-}" ]; then
+            printf '::error::AGENT_TOKEN is not set. Add a fine-grained PAT with contents:write and pull_requests:write as the AGENT_TOKEN repository secret.\n'
+            exit 1
+          fi
+
+          probe="refs/heads/agent-probe/issue-$ISSUE-$RUN_ID"
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if ! answer="$(git -c "http.extraheader=$header" push --dry-run --no-verify origin "HEAD:$probe" 2>&1)"; then
+            printf '::error::AGENT_TOKEN cannot push to %s. Give it contents:write for this repository, or replace it.\n%s\n' "$REPO" "$answer"
+            exit 1
+          fi
+          printf 'AGENT_TOKEN can push to %s.\n' "$REPO"
+
       - name: Setup workspace
         uses: ./.github/actions/setup
 
@@ -105,24 +142,55 @@ jobs:
           ISSUE: ${{ steps.issue.outputs.number }}
         run: bash .github/scripts/run-agent-loop.sh
 
-      - name: Upload agent transcripts and review reports
+      - name: Collect the review reports
+        if: always()
+        run: |
+          if [ -d "$GITHUB_WORKSPACE/$OUT_DIR" ]; then
+            mkdir -p "$RUNNER_TEMP/agent/review"
+            cp -R "$GITHUB_WORKSPACE/$OUT_DIR/." "$RUNNER_TEMP/agent/review/"
+          fi
+
+      # One path, so the artifact's root is this directory: the publish job
+      # reads the same relative names the loop wrote, and nothing here is
+      # hidden from the upload.
+      - name: Upload the agent's run
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: agent-issue-${{ steps.issue.outputs.number }}
-          path: |
-            ${{ runner.temp }}/agent
-            ${{ github.workspace }}/.review
+          name: agent-issue-${{ inputs.issue }}
+          path: ${{ runner.temp }}/agent
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
 
       - name: Check the agent stayed in scope
         run: node .github/scripts/check-agent-scope.mjs "origin/${{ github.event.repository.default_branch }}"
 
+  publish:
+    name: Open the pull request
+    needs: implement
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the agent's run
+        uses: actions/download-artifact@v7
+        with:
+          name: agent-issue-${{ inputs.issue }}
+          path: ${{ runner.temp }}/agent
+
       - name: Open the pull request
         env:
           GH_TOKEN: ${{ secrets.AGENT_TOKEN }}
-          ISSUE: ${{ steps.issue.outputs.number }}
+          ISSUE: ${{ inputs.issue }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
@@ -134,13 +202,20 @@ jobs:
           fi
 
           branch="agent/issue-$ISSUE"
+          bundle="$RUNNER_TEMP/agent/agent.bundle"
+
+          if [ ! -s "$bundle" ]; then
+            printf '::error::the run uploaded no commit for #%s; re-run the implement job.\n' "$ISSUE"
+            exit 1
+          fi
+          git fetch --no-tags "$bundle" "refs/heads/$branch:refs/heads/$branch"
+
           converged="$(sed -n 's/^CONVERGED=//p' "$RUNNER_TEMP/agent/converged.env" 2>/dev/null || printf 'false')"
           title="feat: implement #$ISSUE"
           if [ -s "$RUNNER_TEMP/agent/commit-message.txt" ]; then
             title="$(head -1 "$RUNNER_TEMP/agent/commit-message.txt")"
           fi
 
-          git checkout -b "$branch"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
           git push --force origin "$branch"
 

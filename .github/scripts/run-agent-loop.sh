@@ -24,6 +24,31 @@ git config user.email "agent@zk-sats.invalid"
 base_sha="$(git rev-parse HEAD)"
 converged="false"
 
+BRANCH="${BRANCH:-agent/issue-$ISSUE}"
+BUNDLE="$AGENT_DIR/agent.bundle"
+
+# The publish job runs on a fresh runner, so the commit has to leave this one
+# as an artifact. That includes a run that stops early: half-written work is
+# still worth more than none of it.
+record() {
+  git branch -f "$BRANCH" HEAD
+  git bundle create "$BUNDLE" "$BRANCH" > /dev/null
+}
+
+salvage() {
+  local status=$?
+  if [ "$status" -eq 0 ]; then
+    return 0
+  fi
+  printf '\nThe loop stopped early (status %s); keeping the tree it left behind.\n' "$status"
+  git add -A
+  git commit -q -m "chore(ci): salvage the agent's unfinished work for #$ISSUE" 2>/dev/null || true
+  record || printf '::warning::the agent work could not be bundled\n' >&2
+  return "$status"
+}
+
+trap salvage EXIT
+
 run_agent() {
   local attempt="$1"
   local prompt
@@ -92,4 +117,6 @@ else
 fi
 
 printf 'CONVERGED=%s\n' "$converged" > "$AGENT_DIR/converged.env"
-printf '\nSquashed into one commit; converged=%s\n' "$converged"
+record
+printf '\nSquashed into one commit on %s; converged=%s\n' "$BRANCH" "$converged"
+printf 'Wrote %s for the publish job.\n' "$BUNDLE"
