@@ -10,3 +10,4 @@ export {
   queryEvents,
   upsertEvents,
 } from "./ledger-repository";
+export { seedLedgerFixtures } from "./seed";

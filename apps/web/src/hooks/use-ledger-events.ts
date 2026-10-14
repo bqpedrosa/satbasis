@@ -3,7 +3,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { LedgerEventType, LedgerOrder } from "@zk-sats/core";
 import { useState } from "react";
-import { apiClient, QUERY_KEYS, unwrapApi } from "@/lib";
+import { QUERY_KEYS } from "@/lib";
+import { queryEvents } from "@/lib/db";
 
 const PAGE_LIMIT = 20;
 
@@ -12,66 +13,75 @@ type UseLedgerEventsParams = {
   order?: LedgerOrder;
 };
 
+type PagePosition = {
+  cursor: string | null;
+  direction: "forward" | "backward";
+};
+
+const INITIAL_POSITION: PagePosition = {
+  cursor: null,
+  direction: "forward",
+};
+
 export const useLedgerEvents = ({
   type = null,
   order = "desc",
 }: UseLedgerEventsParams = {}) => {
   const filterKey = `${type ?? "all"}:${order}`;
   const [activeFilterKey, setActiveFilterKey] = useState(filterKey);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  const [position, setPosition] = useState<PagePosition>(INITIAL_POSITION);
+  const [pageNumber, setPageNumber] = useState(0);
 
   if (filterKey !== activeFilterKey) {
     setActiveFilterKey(filterKey);
-    setPageIndex(0);
-    setCursors([null]);
+    setPosition(INITIAL_POSITION);
+    setPageNumber(0);
   }
 
-  const cursor = cursors[pageIndex] ?? null;
-
   const query = useQuery({
-    queryKey: QUERY_KEYS.ledger.events({ type, order, cursor }),
+    queryKey: QUERY_KEYS.ledger.events({
+      type,
+      order,
+      cursor: position.cursor,
+      direction: position.direction,
+    }),
     queryFn: () =>
-      unwrapApi(
-        apiClient.api.v1.ledger.events.$get({
-          query: {
-            limit: String(PAGE_LIMIT),
-            order,
-            ...(cursor === null ? {} : { cursor }),
-            ...(type === null ? {} : { type }),
-          },
-        }),
-      ),
+      queryEvents({
+        cursor: position.cursor,
+        direction: position.direction,
+        order,
+        ...(type === null ? {} : { type }),
+        limit: PAGE_LIMIT,
+      }),
     placeholderData: keepPreviousData,
   });
 
-  const hasNextPage = query.data?.pagination.hasNextPage ?? false;
-  const hasPreviousPage = pageIndex > 0;
+  const nextCursor = query.data?.pagination.nextCursor ?? null;
+  const prevCursor = query.data?.pagination.prevCursor ?? null;
 
   const goToNextPage = () => {
-    const nextCursor = query.data?.pagination.nextCursor;
-
-    if (nextCursor === null || nextCursor === undefined) {
+    if (nextCursor === null) {
       return;
     }
 
-    setCursors((previous) => {
-      const next = previous.slice(0, pageIndex + 1);
-      next[pageIndex + 1] = nextCursor;
-      return next;
-    });
-    setPageIndex((index) => index + 1);
+    setPosition({ cursor: nextCursor, direction: "forward" });
+    setPageNumber((number) => number + 1);
   };
 
   const goToPreviousPage = () => {
-    setPageIndex((index) => Math.max(index - 1, 0));
+    if (prevCursor === null) {
+      return;
+    }
+
+    setPosition({ cursor: prevCursor, direction: "backward" });
+    setPageNumber((number) => Math.max(number - 1, 0));
   };
 
   return {
     ...query,
-    pageIndex,
-    hasNextPage,
-    hasPreviousPage,
+    pageNumber,
+    hasNextPage: nextCursor !== null,
+    hasPreviousPage: prevCursor !== null,
     goToNextPage,
     goToPreviousPage,
   };

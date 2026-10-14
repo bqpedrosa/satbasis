@@ -1,17 +1,20 @@
-import { afterAll, afterEach, beforeAll } from "vitest";
+import "fake-indexeddb/auto";
+import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { resetSourcesStore } from "@/lib/sources-store";
 import { resetLedgerStore } from "./ledger-store";
-import "./register-local-data";
 import { server } from "./server";
 
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
 });
 
+beforeEach(async () => {
+  await resetLedgerStore();
+  resetSourcesStore();
+});
+
 afterEach(() => {
   server.resetHandlers();
-  resetLedgerStore();
-  resetSourcesStore();
 });
 
 afterAll(() => {

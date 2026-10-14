@@ -17,15 +17,17 @@ const LEDGER_KEYS = {
     type,
     order,
     cursor,
+    direction,
   }: {
     type: LedgerEventType | null;
     order: LedgerOrder;
     cursor: string | null;
+    direction: "forward" | "backward";
   }) =>
     [
       ...LEDGER_KEYS.all,
       "events",
-      { type: type ?? "all", order, cursor: cursor ?? "start" },
+      { type: type ?? "all", order, cursor: cursor ?? "start", direction },
     ] as const,
 };
 

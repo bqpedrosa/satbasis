@@ -3,22 +3,12 @@ import {
   type LedgerEvent,
   type LedgerEventType,
   type LedgerOrder,
-  paginateByCursor,
   pairLedgerEvents,
   type ReceiptClassification,
   unpairLedgerEvent,
 } from "@zk-sats/core";
 import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
-
-let events: LedgerEvent[] = makeDemoLedgerEvents();
-
-export const resetLedgerStore = (): void => {
-  events = makeDemoLedgerEvents();
-};
-
-export const clearLedgerStore = (): void => {
-  events = [];
-};
+import { ledgerRepository } from "@/lib/db";
 
 type ListStoredLedgerEventsParams = {
   cursor?: string | null;
@@ -28,50 +18,54 @@ type ListStoredLedgerEventsParams = {
   type?: LedgerEventType;
 };
 
-export const listStoredLedgerEvents = ({
-  cursor = null,
-  limit,
-  direction = "forward",
-  order = "desc",
-  type,
-}: ListStoredLedgerEventsParams = {}) => {
-  const filtered =
-    type === undefined ? events : events.filter((event) => event.type === type);
-  const ordered = [...filtered].sort((left, right) =>
-    order === "asc"
-      ? left.occurredAt - right.occurredAt || left.id.localeCompare(right.id)
-      : right.occurredAt - left.occurredAt || left.id.localeCompare(right.id),
-  );
-
-  return paginateByCursor(ordered, { cursor, limit, direction });
+export const resetLedgerStore = async (): Promise<void> => {
+  await ledgerRepository.clear();
+  await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
 };
 
-const findPair = (id: string, counterpartId: string): LedgerEvent[] =>
-  events.filter((event) => event.id === id || event.id === counterpartId);
+export const listStoredLedgerEvents = (
+  params: ListStoredLedgerEventsParams = {},
+) => ledgerRepository.queryEvents(params);
 
-export const findStoredLedgerEvent = (id: string): LedgerEvent | null =>
-  events.find((event) => event.id === id) ?? null;
+const readEvents = (): Promise<readonly LedgerEvent[]> =>
+  ledgerRepository.listEvents();
 
-export const pairStoredLedgerEvents = (
+const selectByIds = (
+  events: readonly LedgerEvent[],
+  ids: readonly string[],
+): LedgerEvent[] => events.filter((event) => ids.includes(event.id));
+
+export const findStoredLedgerEvent = async (
+  id: string,
+): Promise<LedgerEvent | null> =>
+  (await readEvents()).find((event) => event.id === id) ?? null;
+
+export const pairStoredLedgerEvents = async (
   id: string,
   counterpartId: string,
-): LedgerEvent[] | null => {
+): Promise<LedgerEvent[] | null> => {
+  const events = await readEvents();
+
   if (
-    findStoredLedgerEvent(id) === null ||
-    findStoredLedgerEvent(counterpartId) === null
+    !events.some((event) => event.id === id) ||
+    !events.some((event) => event.id === counterpartId)
   ) {
     return null;
   }
 
-  events = pairLedgerEvents(events, id, counterpartId, Date.now());
+  const updated = pairLedgerEvents(events, id, counterpartId, Date.now());
+  await ledgerRepository.upsertEvents(updated);
 
-  return findPair(id, counterpartId);
+  return selectByIds(updated, [id, counterpartId]);
 };
 
-export const unpairStoredLedgerEvents = (id: string): LedgerEvent[] | null => {
-  const target = findStoredLedgerEvent(id);
+export const unpairStoredLedgerEvents = async (
+  id: string,
+): Promise<LedgerEvent[] | null> => {
+  const events = await readEvents();
+  const target = events.find((event) => event.id === id);
 
-  if (target === null) {
+  if (target === undefined) {
     return null;
   }
 
@@ -79,17 +73,21 @@ export const unpairStoredLedgerEvents = (id: string): LedgerEvent[] | null => {
     target.type === "selfTransferOut" || target.type === "selfTransferIn"
       ? target.pairedEventId
       : null;
-  events = unpairLedgerEvent(events, id, Date.now());
+  const updated = unpairLedgerEvent(events, id, Date.now());
+  await ledgerRepository.upsertEvents(updated);
 
-  return counterpartId === null ? [target] : findPair(id, counterpartId);
+  return selectByIds(
+    updated,
+    counterpartId === null ? [id] : [id, counterpartId],
+  );
 };
 
-export const classifyStoredLedgerEvent = (
+export const classifyStoredLedgerEvent = async (
   id: string,
   classification: ReceiptClassification,
   basisMinor: number,
-): LedgerEvent | null => {
-  const target = findStoredLedgerEvent(id);
+): Promise<LedgerEvent | null> => {
+  const target = await findStoredLedgerEvent(id);
 
   if (target === null) {
     return null;
@@ -101,7 +99,7 @@ export const classifyStoredLedgerEvent = (
     basisMinor,
     Date.now(),
   );
-  events = events.map((event) => (event.id === id ? updated : event));
+  await ledgerRepository.upsertEvents([updated]);
 
   return updated;
 };

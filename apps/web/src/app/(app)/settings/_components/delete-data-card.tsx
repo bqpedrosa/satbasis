@@ -32,8 +32,8 @@ export const DeleteDataCard = () => {
   const { setTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
-  const handleConfirm = () => {
-    clearLocalData();
+  const handleConfirm = async () => {
+    await clearLocalData();
     queryClient.clear();
     setTheme("system");
     setOpen(false);
@@ -73,7 +73,9 @@ export const DeleteDataCard = () => {
             <AlertDialogCancel>{t("confirmCancel")}</AlertDialogCancel>
             <AlertDialogAction
               data-testid="settings-delete-confirm"
-              onClick={handleConfirm}
+              onClick={() => {
+                void handleConfirm();
+              }}
             >
               {t("confirmAction")}
             </AlertDialogAction>

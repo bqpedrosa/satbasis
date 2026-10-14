@@ -29,7 +29,7 @@ export const ActivityScreen = () => {
     isPending,
     isError,
     refetch,
-    pageIndex,
+    pageNumber,
     hasNextPage,
     hasPreviousPage,
     goToNextPage,
@@ -104,7 +104,7 @@ export const ActivityScreen = () => {
             data-testid="activity-page"
             className="text-sm text-muted-foreground"
           >
-            {t("pagination.page", { page: pageIndex + 1 })}
+            {t("pagination.page", { page: pageNumber + 1 })}
           </span>
           <Button
             type="button"

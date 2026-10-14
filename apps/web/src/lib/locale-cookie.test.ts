@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import { writeLocaleCookie } from "./locale-cookie";

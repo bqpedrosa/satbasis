@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+import { JSDOM_TESTS } from "./vitest-shared";
 
 export default defineConfig({
   plugins: [react()],
@@ -47,6 +48,7 @@ export default defineConfig({
           name: "unit-node",
           environment: "node",
           include: ["src/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, ...JSDOM_TESTS],
           setupFiles: ["./src/mocks/setup.ts"],
         },
       },
@@ -55,7 +57,7 @@ export default defineConfig({
         test: {
           name: "unit-dom",
           environment: "jsdom",
-          include: ["src/**/*.test.tsx"],
+          include: ["src/**/*.test.tsx", ...JSDOM_TESTS],
           setupFiles: ["./vitest.setup.ts", "./src/mocks/setup.ts"],
         },
       },

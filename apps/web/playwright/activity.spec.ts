@@ -22,6 +22,8 @@ test.describe("activity screen", () => {
     await expect(page.getByTestId("activity-previous-page")).toBeDisabled();
     await expect(page.getByTestId("activity-next-page")).toBeEnabled();
 
+    const firstPage = await page.getByTestId("activity-row").allTextContents();
+
     await page.getByTestId("activity-next-page").click();
 
     await expect(page.getByTestId("activity-page")).toHaveText("Page 2");
@@ -32,6 +34,24 @@ test.describe("activity screen", () => {
 
     await expect(page.getByTestId("activity-page")).toHaveText("Page 1");
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
+    expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
+      firstPage,
+    );
+  });
+
+  test("keeps rendering the local feed when the browser goes offline", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/activity");
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+
+    await context.setOffline(true);
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+
+    await context.setOffline(false);
   });
 
   test("sorts by date ascending", async ({ page }) => {

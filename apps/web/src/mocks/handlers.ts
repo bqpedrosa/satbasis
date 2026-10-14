@@ -135,7 +135,7 @@ export const handlers = [
       data: makePortfolioSnapshot({ currency: getCurrency(request) }),
     });
   }),
-  http.get("*/api/v1/ledger/events", ({ request }) => {
+  http.get("*/api/v1/ledger/events", async ({ request }) => {
     const searchParams = new URL(request.url).searchParams;
     const typeParam = searchParams.get("type");
     const limitParam = searchParams.get("limit");
@@ -163,7 +163,7 @@ export const handlers = [
       return validationErrorResponse("Invalid ledger query");
     }
 
-    const page = listStoredLedgerEvents({
+    const page = await listStoredLedgerEvents({
       cursor: searchParams.get("cursor"),
       limit,
       direction:
@@ -185,15 +185,15 @@ export const handlers = [
       return validationErrorResponse("Invalid pairing payload");
     }
 
-    const events = pairStoredLedgerEvents(id, body.counterpartId);
+    const events = await pairStoredLedgerEvents(id, body.counterpartId);
 
     return events === null
       ? ledgerNotFoundResponse(id)
       : HttpResponse.json({ success: true, data: events });
   }),
-  http.delete("*/api/v1/ledger/events/:id/pair", ({ params }) => {
+  http.delete("*/api/v1/ledger/events/:id/pair", async ({ params }) => {
     const { id } = params as { id: string };
-    const events = unpairStoredLedgerEvents(id);
+    const events = await unpairStoredLedgerEvents(id);
 
     return events === null
       ? ledgerNotFoundResponse(id)
@@ -220,7 +220,7 @@ export const handlers = [
         return validationErrorResponse("Invalid classification payload");
       }
 
-      const event = classifyStoredLedgerEvent(
+      const event = await classifyStoredLedgerEvent(
         id,
         body.classification as ReceiptClassification,
         body.basisMinor,
