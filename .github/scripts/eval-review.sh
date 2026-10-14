@@ -55,6 +55,12 @@ for case_dir in "${CASE_DIRS[@]}"; do
     cp "$case_dir/commit-log.txt" "$OUT_DIR/commit-log.txt"
     cp "$case_dir/pr-description.md" "$OUT_DIR/pr-description.md"
 
+    # A fixture replays a diff whose defect is already fixed in the working
+    # tree, so a reviewer that can read the repository would score a false pass.
+    # The eval scores the isolated posture whatever the caller set.
+    REVIEW_POSTURE=isolated
+    export REVIEW_POSTURE
+
     bash "$SCRIPT_DIR/run-review.sh"
 
     archive="$OUT_DIR/cases/$case_name"

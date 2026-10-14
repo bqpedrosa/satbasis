@@ -46,7 +46,7 @@ fi
 failed=0
 
 if [ "$HARD" -gt 0 ]; then
-  printf '::error::AI review found %s Hard finding(s). Fix them. The gate is not skippable for a change that touches an oracle file.\n' "$HARD"
+  printf '::error::AI review found %s Hard finding(s). Fix them before the verdict is recorded.\n' "$HARD"
   failed=1
 fi
 

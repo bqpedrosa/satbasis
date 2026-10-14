@@ -1,12 +1,11 @@
 name: Code review eval
 
+# The eval is scored by the attended review now: review-pr runs it whenever a
+# diff touches the reviewer's own files, which is what the `paths` trigger used
+# to express one pull request too late. Kept dispatchable.
+# See docs/agents/adr/0001-review-runs-attended-on-a-worker.md
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/**"
-      - ".agents/skills/code-review/**"
-      - "CONTRIBUTING.md"
 
 concurrency:
   group: code-review-eval-${{ github.ref }}

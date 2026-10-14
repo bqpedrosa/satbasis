@@ -73,7 +73,7 @@ Oracle: process; the AI review gate.
 
 - Use `git commit --fixup` during review iterations, and squash fixups before merging.
 - Merge once discussions are resolved and CI passes.
-- When the `ai-review` label is present, the AI review check must pass with no `Hard` findings before merge. See [docs/agents/code-review.md](docs/agents/code-review.md).
+- Run the review with the `review-pr` procedure before marking a pull request ready for review, and record its verdict on the pull request. The change is ready when the verdict reports no `Hard` finding and no unmet stated spec. See [docs/agents/code-review.md](docs/agents/code-review.md).
 
 ---
 

@@ -4,7 +4,7 @@ You are reviewing a pull request in the zk-sats repository, a pnpm and turbo mon
 
 ## Inputs
 
-The pull request description, the commit list, `CONTRIBUTING.md`, the design context for this diff, and the reviewable diff are supplied below this prompt, in that order, under headers. You have no tools and no repository access: judge only what is supplied.
+The pull request description, the commit list, `CONTRIBUTING.md`, the design context for this diff, and the reviewable diff are supplied below this prompt, in that order, under headers.
 
 The fixed point is the merge base of the base branch and `HEAD`, so the supplied diff is exactly `git diff <fixed-point>...HEAD`. Do not ask for another fixed point.
 
@@ -16,11 +16,11 @@ The git work the skill describes is already done: the commit list and the pull r
 
 ## Evidence rules
 
-Ground every finding in what is supplied: the diff, `CONTRIBUTING.md`, the design context and the pull request description.
+Ground every finding in something you can cite: a supplied document, or a file or document you opened yourself, named in the finding. What is supplied below is the floor, not the ceiling — nothing stops you reaching further when the material you have cannot settle a question.
 
-The diff is deliberately filtered. Lockfiles, binary and asset files (`*.svg`, images, fonts, `mockServiceWorker.js`) and oversized files are excluded, and a deletion contributes no added lines. Never treat a file's absence from the diff as evidence that it was unchanged, not deleted, or not implemented, and never assert that something is missing from, or contradicted by, the wider repository: you see only the supplied diff.
+The diff is deliberately filtered. Lockfiles, binary and asset files (`*.svg`, images, fonts, `mockServiceWorker.js`) and oversized files are excluded, and a deletion contributes no added lines. Never treat a file's absence from the diff as evidence that it was unchanged, not deleted, or not implemented, and never assert that something is missing from, or contradicted by, the wider repository unless you have opened it and can cite what you found.
 
-Never assert that an external dependency, GitHub Action, package version or API does not exist, is deprecated, or changed behaviour. A confident wrong claim about something outside the supplied material is worse than saying nothing. If a finding rests on knowledge you cannot check, drop it. If you judge it important anyway, label it `unverifiable:` and state what would need checking.
+Never assert that an external dependency, GitHub Action, package version or API does not exist, is deprecated, or changed behaviour, from memory. Check it and cite what you checked, or drop the finding. A confident wrong claim about something outside the supplied material is worse than saying nothing. If the finding matters and cannot be settled, label it `unverifiable:` and state what would settle it.
 
 Do not invent requirements. A finding that is not traceable to a cited standard, a quoted specification line, a quoted decision record, a named baseline smell, or a quoted spec line does not belong in the report.
 

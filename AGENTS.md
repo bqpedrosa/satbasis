@@ -25,6 +25,6 @@ Before opening a pull request: `pnpm lint && pnpm typecheck && pnpm test:unit`, 
 
 ## Reviewing
 
-The CI review runs automatically when a change touches a protected path or exceeds 200 lines; add the `ai-review` label to force it. Running the `code-review` skill locally instead, assemble the design context with the command above and paste it into the Standards sub-agent brief — the sub-agents have no tool access and cannot read it themselves.
+Run the `review-pr` procedure before marking a pull request ready for review, and record its verdict on the pull request — `CONTRIBUTING.md` §3.3. The same harness has a CI execution, inert since [ADR 0001](docs/agents/adr/0001-review-runs-attended-on-a-worker.md): restoring its trigger restores the pipeline.
 
 The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.

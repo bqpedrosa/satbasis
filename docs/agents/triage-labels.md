@@ -15,7 +15,7 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the
 corresponding label string from this table.
 
 `agent:ready` is a readiness marker: it records that an issue is fully specified
-and safe for an unattended implementer. It starts nothing.
+and safe for the implementer's unattended execution. It starts nothing.
 
 `.github/workflows/implement-issue.yml` is started by dispatching it with an
 issue number, and dispatching is the authorization: only a maintainer can do it,

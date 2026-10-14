@@ -6,6 +6,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 mkdir -p "$OUT_DIR"
 
+resolve_posture
+
+# One explicit skill, no extensions, in either posture: the review loads the
+# vendored procedure and must not be steered by project code.
+AXIS_FLAGS=(
+  --no-session
+  --skill .agents/skills/code-review
+  --no-skills
+  --no-extensions
+  --no-prompt-templates
+  --no-themes
+)
+
+printf 'Review posture: %s\n' "$POSTURE"
+
 if [ ! -s "$OUT_DIR/diff.patch" ]; then
   printf 'No reviewable changes after filtering.\n' > "$OUT_DIR/agent-output.md"
   {
@@ -27,7 +42,7 @@ run_axis() {
   local axis_prompt="$3"
   local prompt
 
-  prompt="$(cat "$SCRIPT_DIR/../prompts/code-review.md" "$SCRIPT_DIR/../prompts/$axis_prompt")"
+  prompt="$(cat "$SCRIPT_DIR/../prompts/code-review.md" "$POSTURE_PROMPT" "$SCRIPT_DIR/../prompts/$axis_prompt")"
 
   {
     printf '=== PULL REQUEST DESCRIPTION ===\n'
@@ -43,15 +58,9 @@ run_axis() {
   } | pi --print "$prompt" \
     --provider deepseek \
     --model "$model" \
-    --thinking "${REVIEW_THINKING:-medium}" \
-    --no-session \
-    --no-tools \
-    --skill .agents/skills/code-review \
-    --no-skills \
-    --no-extensions \
-    --no-prompt-templates \
-    --no-context-files \
-    --no-themes \
+    --thinking "${REVIEW_THINKING:-$POSTURE_THINKING}" \
+    ${POSTURE_FLAGS[@]+"${POSTURE_FLAGS[@]}"} \
+    "${AXIS_FLAGS[@]}" \
     > "$OUT_DIR/agent-output-$axis.md"
 
   bash "$SCRIPT_DIR/parse-verdict.sh" "$axis"

@@ -7,8 +7,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_REF="${BASE_REF:-}"
 BASE_SHA_OVERRIDE="${BASE_SHA:-}"
 BASE_SHA_HINT="${BASE_SHA_HINT:-}"
-PER_FILE_LINES="${PER_FILE_LINES:-800}"
-TOTAL_CHANGED_LINES="${TOTAL_CHANGED_LINES:-5000}"
+# No size budget unless the caller sets one. The caps exist to bound a paid
+# runner, so the CI execution names its own; a review over your own checkout
+# reviews every file the noise filters let through, however large. The filters
+# above are not budgets and always apply.
+PER_FILE_LINES="${PER_FILE_LINES:-}"
+TOTAL_CHANGED_LINES="${TOTAL_CHANGED_LINES:-}"
 
 mkdir -p "$OUT_DIR"
 
@@ -93,12 +97,12 @@ while IFS=$'\t' read -r added removed file; do
 
   total=$((added + removed))
 
-  if [ "$total" -gt "$PER_FILE_LINES" ]; then
+  if [ -n "$PER_FILE_LINES" ] && [ "$total" -gt "$PER_FILE_LINES" ]; then
     skip_file "$file" "$total changed lines, over the per-file limit of $PER_FILE_LINES"
     continue
   fi
 
-  if [ "$((CHANGED_BUDGET + total))" -gt "$TOTAL_CHANGED_LINES" ]; then
+  if [ -n "$TOTAL_CHANGED_LINES" ] && [ "$((CHANGED_BUDGET + total))" -gt "$TOTAL_CHANGED_LINES" ]; then
     skip_file "$file" "$total changed lines, over the total budget of $TOTAL_CHANGED_LINES"
     continue
   fi

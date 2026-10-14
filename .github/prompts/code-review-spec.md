@@ -16,6 +16,6 @@ Line 2 must be exactly one verdict sentinel:
 
 Then exactly this section:
 
-`## Spec` — the report, under 400 words. If there is no spec, write `No spec available.` under the heading.
+`## Spec` — the report. If there is no spec, write `No spec available.` under the heading.
 
 Quote description lines where they matter. Do not restate the diff.

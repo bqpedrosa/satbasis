@@ -25,7 +25,7 @@ Report, per file and hunk where it matters, every place the diff violates a docu
 
 Label each finding `Hard` (documented-standard breach) or `Judgement` (baseline smell). A convention applies only to what it governs: §4.4's casing governs TypeScript and JavaScript source, so do not raise it against shell functions or variables. Guidance a section frames as advice rather than a requirement — for example §4.10's "keep a short comment where the reason for something non-obvious would otherwise be lost" — is a `Judgement` smell, not a `Hard` breach.
 
-Baseline smells are advisory and always judgement calls. Report at most the two most material ones and do not pad the report. Do not raise a smell against code that is deliberate scaffolding with a named follow-up issue in the pull request description, or where a documented standard endorses the pattern.
+Baseline smells are advisory and always judgement calls. Do not pad the report. Do not raise a smell against code that is deliberate scaffolding with a named follow-up issue in the pull request description, or where a documented standard endorses the pattern.
 
 Line 2 must be exactly one verdict sentinel, with the finding counts as integers:
 
@@ -35,6 +35,6 @@ Line 2 must be exactly one verdict sentinel, with the finding counts as integers
 
 Then exactly this section:
 
-`## Standards` — the report, under 400 words. If there are no findings, write `Standards clean.` under the heading.
+`## Standards` — the report. If there are no findings, write `Standards clean.` under the heading.
 
 Quote hunks where they matter. Do not restate the diff.

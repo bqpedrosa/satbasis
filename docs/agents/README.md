@@ -37,7 +37,7 @@ An unattended execution holds the trigger and the credentials; an attended one h
 | Agent | Record | Procedures | Executions |
 | --- | --- | --- | --- |
 | Implementer | [`implement-issue.md`](implement-issue.md) | `implement-issue`, `code-review` | `implement-issue.yml` (unattended, runner, dispatch-only) · the `implement-issue` skill (attended, worker) |
-| Reviewer | [`code-review.md`](code-review.md) | `code-review` | `code-review.yml` (unattended, runner, dispatch-only) · the local dry run (attended, worker) |
+| Reviewer | [`code-review.md`](code-review.md) | `code-review`, `review-pr` | `code-review.yml` (unattended, runner, inert) · the `review-pr` skill (attended, worker) |
 | Epic decomposition | [`decompose-epic.md`](decompose-epic.md) | `grilling`, `domain-modeling`, `to-spec`, `to-tickets` | the `decompose-epic` skill (attended, worker) — deliberately no runner |
 
 ## Supporting documents

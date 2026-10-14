@@ -8,7 +8,7 @@ Add an `AGENT_TOKEN` repository secret holding a fine-grained personal access to
 
 Before the agent starts, the workflow probes the token with a dry-run push, so a token that cannot write fails the run in seconds rather than after the agent has spent its budget.
 
-The publish job opens the pull request with `AGENT_TOKEN` rather than the automatic `GITHUB_TOKEN`, because a pull request opened with `GITHUB_TOKEN` triggers no workflows: CI, the conventions checks, the oracle guard and the AI review would never run on it.
+The publish job opens the pull request with `AGENT_TOKEN` rather than the automatic `GITHUB_TOKEN`, because a pull request opened with `GITHUB_TOKEN` triggers no workflows: CI, the conventions checks and the oracle guard would never run on it.
 
 ## The handoff between the jobs
 

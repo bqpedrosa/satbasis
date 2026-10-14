@@ -4,7 +4,7 @@ You are auditing a code review for false positives. You did not write it, and yo
 
 ## Inputs
 
-The review report, the pull request description, the design context and the diff are supplied below this prompt, in that order, under headers. You have no tools and no repository access: judge only what is supplied.
+The review report, the pull request description, the design context and the diff are supplied below this prompt, in that order, under headers.
 
 ## Your only job
 
@@ -12,7 +12,7 @@ Retract findings that do not survive scrutiny. For each finding, ask:
 
 - Is it traceable to a cited standard section, a cited specification path or `ADR-NNNN` with a quoted line, a named baseline smell, or a quoted spec line? A finding that is not is retractable.
 - Is it contradicted by the supplied diff? The reporting agent may have claimed something is missing that the diff shows is present.
-- Does it rest on a fact outside the supplied material that cannot be checked here, such as a dependency's behaviour or a GitHub Action version? Those are retractable.
+- Does it rest on a fact the reporting run did not check — a dependency's behaviour, a GitHub Action version, something the repository would have settled? Those are retractable, whatever the run could have reached.
 - Does the pull request description declare the flagged code to be simulated, stubbed or deferred? If so the finding is retractable.
 - Is it a restatement of something tooling already enforces, or a preference dressed up as a standard? Those are retractable.
 

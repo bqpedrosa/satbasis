@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib.sh"
 
+resolve_posture
+
 {
   printf '=== REVIEW REPORT ===\n'
   cat "$OUT_DIR/agent-output.md"
@@ -13,16 +15,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   cat "$OUT_DIR/design-context.md"
   printf '\n=== DIFF ===\n'
   cat "$OUT_DIR/diff.patch"
-} | pi --print "$(cat "$SCRIPT_DIR/../prompts/code-review-adversarial.md")" \
+} | pi --print "$(cat "$POSTURE_PROMPT" "$SCRIPT_DIR/../prompts/code-review-adversarial.md")" \
   --provider deepseek \
   --model "${ADVERSARIAL_MODEL:-deepseek-flash}" \
   --thinking medium \
   --no-session \
-  --no-tools \
+  ${POSTURE_FLAGS[@]+"${POSTURE_FLAGS[@]}"} \
   --no-skills \
   --no-extensions \
   --no-prompt-templates \
-  --no-context-files \
   --no-themes \
   > "$OUT_DIR/agent-output-adversarial.md"
 
@@ -45,14 +46,15 @@ final_hard="$(clamp "$ADV_HARD" "$HARD")"
 final_judgement="$(clamp "$ADV_JUDGEMENT" "$JUDGEMENT")"
 final_spec="$(clamp "$ADV_SPEC" "$SPEC")"
 
-SUMMARY_LINE='s/^<!-- summary: \(.*\) -->$/\1/p'
-standards_summary="$(sed -n "$SUMMARY_LINE" "$OUT_DIR/agent-output-standards.md" | head -1)"
-spec_summary="$(sed -n "$SUMMARY_LINE" "$OUT_DIR/agent-output-spec.md" | head -1)"
+# merge-review.sh already wrote the summary line and the merged sections. This
+# pass only lowers the counts and appends the re-check, so the shape of the
+# merged report stays in one place.
+summary="$(sed -n '1p' "$OUT_DIR/agent-output.md")"
 report="$(sed -n '/^## /,$p' "$OUT_DIR/agent-output.md")"
 recheck="$(sed -n '/^## /,$p' "$OUT_DIR/agent-output-adversarial.md")"
 
 {
-  printf '<!-- summary: %s · %s -->\n' "$standards_summary" "$spec_summary"
+  printf '%s\n' "$summary"
   printf '<!-- ai-review-verdict: {"hard":%s,"judgement":%s,"spec":%s,"specPresent":%s} -->\n' \
     "$final_hard" "$final_judgement" "$final_spec" "$SPEC_PRESENT"
   printf '\n%s\n\n%s\n' "$report" "$recheck"
