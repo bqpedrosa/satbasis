@@ -94,7 +94,7 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 | Candidate select | candidates rendered as `date · sourceLabel · signed BTC` | derived |
 | Candidate placeholder / aria label | `Activity.link.placeholder`, `.select` | static copy |
 | Confirm button | `Activity.link.confirm`; disabled until a candidate is chosen or while pending | static copy + internal |
-| Effect | `POST /api/v1/ledger/events/:id/pair` with `{ counterpartId }` | user input |
+| Effect | writes the reciprocal `pairedEventId` and `pairingStatus: "paired"` to the local ledger through `pairStoredLedgerEvents` | user input |
 
 ### Classification panel (shown only for `unknownBasisAcquisition`)
 
@@ -104,14 +104,14 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 | Reason select | `RECEIPT_CLASSIFICATIONS`; label `Activity.classify.reasonLabel`, placeholder `.reasonPlaceholder` | user input |
 | Basis input | decimal string, converted with `toMinorUnits(value, 2)`; label `.basisLabel`, placeholder `.basisPlaceholder` | user input |
 | Confirm button | `Activity.classify.confirm`; disabled until reason and a finite non-negative basis are entered | static copy + derived |
-| Effect | `PATCH /api/v1/ledger/events/:id/classification` with `{ classification, basisMinor }` | user input |
+| Effect | writes `classification` and the basis as `amountMinor` to the local ledger through `classifyStoredLedgerEvent` | user input |
 
 ### Unlink
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Button | `Activity.unlink`, shown when `pairedEventId !== null` | derived |
-| Effect | `DELETE /api/v1/ledger/events/:id/pair` | user input |
+| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents` | user input |
 
 ## Contract additions this screen forced
 
@@ -122,6 +122,13 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 | `DELETE /ledger/events/:id/pair` | Unpairing is the other half of an overridable link. | Design decision. |
 | `PATCH /ledger/events/:id/classification` with `ClassifyLedgerEventRequestBody` | An unknown-basis acquisition needs a user-supplied reason and basis (#30, #39). | Design decision. |
 | `LedgerEvent.pairedEventId`, `.classification`, `.basisProvenance`, `.counterparty`, `.note`, `.feeSats`, `.externalId` | Every detail row and the pairing/classification panels read one or more of these. | Field presence is #30; whether each belongs on **every** variant is the open question below. |
+
+Since #93 the screen writes pairing, unpairing and classification to the
+local store through the core repository port, not to the three mutation
+endpoints above. Those rows record what the screen forced while it ran
+against MSW; the routes are removed with the rest of the temporary ledger
+API in T4. The Activity field list below is the current specification for
+the screen.
 
 ## Conflict with the union decision (ADR-0005, ADR-0011)
 
@@ -171,4 +178,4 @@ drive #30's variant field sets.
 - `LedgerEvent.sourceId` — the source column uses `sourceLabel`.
 - `CursorPaginatedResponse.pagination.prevCursor` — the hook ignores it.
 - `LedgerEventsQuery.direction` — never sent by the client.
-- `activityMutations` are covered by their endpoints; no other field is unread.
+- `activityMutations` are covered by their local-ledger writes; no other field is unread.

@@ -79,10 +79,13 @@ test.describe("activity screen", () => {
     await expect(page.getByText("Not provided").first()).toBeVisible();
   });
 
-  test("links an unpaired transfer", async ({ page }) => {
+  test("links an unpaired transfer and folds the pair into one movement", async ({
+    page,
+  }) => {
     await page.goto("/activity");
 
-    await expect(page.getByText("Unpaired")).toHaveCount(2);
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(2);
 
     await page
       .getByTestId("activity-row")
@@ -95,20 +98,68 @@ test.describe("activity screen", () => {
     await page.getByRole("option").first().click();
     await page.getByTestId("activity-link-confirm").click();
 
-    await expect(page.getByText("Unpaired")).toHaveCount(0);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(2);
+    await expect(page.getByTestId("activity-row")).toHaveCount(18);
+
+    await page.reload();
+
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(2);
+    await expect(page.getByTestId("activity-row")).toHaveCount(18);
   });
 
-  test("classifies an unclassified receipt", async ({ page }) => {
-    await page.goto("/activity?type=unknownBasisAcquisition");
+  test("unlinks a paired transfer and the unpaired badge survives a reload", async ({
+    page,
+  }) => {
+    await page.goto("/activity");
 
-    await expect(page.getByTestId("activity-row")).toHaveCount(1);
-    await page.getByTestId("activity-row-open").click();
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(1);
+
+    await page
+      .getByTestId("activity-row")
+      .filter({ has: page.getByText("Paired", { exact: true }) })
+      .getByTestId("activity-row-open")
+      .click();
+    await page.getByTestId("activity-unlink").click();
+
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
+
+    await page.reload();
+
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
+  });
+
+  test("classifies an unclassified receipt and persists it across a reload", async ({
+    page,
+  }) => {
+    await page.goto("/activity");
+
+    await page
+      .getByTestId("activity-row")
+      .filter({ hasText: "Received on-chain" })
+      .getByTestId("activity-row-open")
+      .click();
 
     await page.getByTestId("activity-classify-reason").click();
     await page.getByRole("option", { name: "Mining reward" }).click();
     await page.getByTestId("activity-classify-basis").fill("123.45");
     await page.getByTestId("activity-classify-confirm").click();
+    await expect(page.getByTestId("activity-classify-confirm")).toHaveCount(0, {
+      timeout: 15_000,
+    });
 
-    await expect(page.getByTestId("activity-empty")).toBeVisible();
+    await page.reload();
+
+    await page
+      .getByTestId("activity-row")
+      .filter({ hasText: "Received on-chain" })
+      .getByTestId("activity-row-open")
+      .click();
+
+    await expect(page.getByRole("dialog")).toContainText("Mining reward");
+    await expect(page.getByRole("dialog")).toContainText("123.45");
   });
 });

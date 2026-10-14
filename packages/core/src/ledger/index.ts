@@ -42,7 +42,9 @@ export const pairLedgerEvents = (
     target === undefined ||
     counterpart === undefined ||
     !isTransfer(target) ||
-    !isTransfer(counterpart)
+    !isTransfer(counterpart) ||
+    target.pairedEventId !== null ||
+    counterpart.pairedEventId !== null
   ) {
     return [...events];
   }

@@ -4,6 +4,11 @@ export {
   upsertDeposits,
 } from "./deposit-repository";
 export {
+  classifyStoredLedgerEvent,
+  pairStoredLedgerEvents,
+  unpairStoredLedgerEvents,
+} from "./ledger-mutations";
+export {
   clear,
   ledgerRepository,
   listEvents,

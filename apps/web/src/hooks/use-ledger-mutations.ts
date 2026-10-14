@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReceiptClassification } from "@zk-sats/core";
-import { apiClient, QUERY_KEYS, unwrapApi } from "@/lib";
+import { QUERY_KEYS } from "@/lib";
+import {
+  classifyStoredLedgerEvent,
+  pairStoredLedgerEvents,
+  unpairStoredLedgerEvents,
+} from "@/lib/db";
 
 const useInvalidateLedger = () => {
   const queryClient = useQueryClient();
@@ -19,13 +24,7 @@ export const usePairLedgerEvents = () => {
     }: {
       id: string;
       counterpartId: string;
-    }) =>
-      unwrapApi(
-        apiClient.api.v1.ledger.events[":id"].pair.$post({
-          param: { id },
-          json: { counterpartId },
-        }),
-      ),
+    }) => pairStoredLedgerEvents(id, counterpartId),
     onSuccess: invalidate,
   });
 };
@@ -34,12 +33,7 @@ export const useUnpairLedgerEvent = () => {
   const invalidate = useInvalidateLedger();
 
   return useMutation({
-    mutationFn: ({ id }: { id: string }) =>
-      unwrapApi(
-        apiClient.api.v1.ledger.events[":id"].pair.$delete({
-          param: { id },
-        }),
-      ),
+    mutationFn: ({ id }: { id: string }) => unpairStoredLedgerEvents(id),
     onSuccess: invalidate,
   });
 };
@@ -56,13 +50,7 @@ export const useClassifyLedgerEvent = () => {
       id: string;
       classification: ReceiptClassification;
       basisMinor: number;
-    }) =>
-      unwrapApi(
-        apiClient.api.v1.ledger.events[":id"].classification.$patch({
-          param: { id },
-          json: { classification, basisMinor },
-        }),
-      ),
+    }) => classifyStoredLedgerEvent(id, classification, basisMinor),
     onSuccess: invalidate,
   });
 };

@@ -1,10 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import {
-  isTransfer,
-  type LedgerEvent,
-  type TransferEvent,
-} from "@zk-sats/core";
-import { describe, expect, it } from "vitest";
+import type { LedgerEvent } from "@zk-sats/core";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { transferAt } from "../test/ledger-helpers";
 import { createQueryWrapper } from "../test/query-wrapper";
 import {
   useClassifyLedgerEvent,
@@ -12,14 +11,10 @@ import {
   useUnpairLedgerEvent,
 } from "./use-ledger-mutations";
 
-const transferAt = (
-  events: LedgerEvent[] | undefined,
-  id: string,
-): TransferEvent | null => {
-  const event = events?.find((candidate) => candidate.id === id);
-
-  return event !== undefined && isTransfer(event) ? event : null;
-};
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("usePairLedgerEvents", () => {
   it("links two unpaired transfers", async () => {
@@ -27,7 +22,7 @@ describe("usePairLedgerEvents", () => {
       wrapper: createQueryWrapper(),
     });
 
-    let events: LedgerEvent[] | undefined;
+    let events: LedgerEvent[] | null | undefined;
 
     await act(async () => {
       events = await result.current.mutateAsync({
@@ -48,7 +43,7 @@ describe("useUnpairLedgerEvent", () => {
       wrapper: createQueryWrapper(),
     });
 
-    let events: LedgerEvent[] | undefined;
+    let events: LedgerEvent[] | null | undefined;
 
     await act(async () => {
       events = await result.current.mutateAsync({
@@ -68,7 +63,7 @@ describe("useClassifyLedgerEvent", () => {
       wrapper: createQueryWrapper(),
     });
 
-    let event: LedgerEvent | undefined;
+    let event: LedgerEvent | null | undefined;
 
     await act(async () => {
       event = await result.current.mutateAsync({
@@ -84,5 +79,59 @@ describe("useClassifyLedgerEvent", () => {
     );
     expect(event?.type === "acquisition" && event.basisProvenance).toBe("user");
     expect(event?.type === "acquisition" && event.amountMinor).toBe(12_345);
+  });
+});
+
+describe("ledger mutations", () => {
+  it("invalidates the ledger feed after a mutation", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => usePairLedgerEvents(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        id: "evt_transfer_out_unpaired",
+        counterpartId: "evt_transfer_in_unpaired",
+      });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["ledger"] });
+  });
+
+  it("write to the local store without an HTTP request", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const pair = renderHook(() => usePairLedgerEvents(), {
+      wrapper: createQueryWrapper(),
+    });
+    const unpair = renderHook(() => useUnpairLedgerEvent(), {
+      wrapper: createQueryWrapper(),
+    });
+    const classify = renderHook(() => useClassifyLedgerEvent(), {
+      wrapper: createQueryWrapper(),
+    });
+
+    await act(async () => {
+      await pair.result.current.mutateAsync({
+        id: "evt_transfer_out_unpaired",
+        counterpartId: "evt_transfer_in_unpaired",
+      });
+      await unpair.result.current.mutateAsync({
+        id: "evt_transfer_out_paired",
+      });
+      await classify.result.current.mutateAsync({
+        id: "evt_receipt_unknown",
+        classification: "mining",
+        basisMinor: 12_345,
+      });
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

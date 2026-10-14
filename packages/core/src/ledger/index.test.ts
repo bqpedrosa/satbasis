@@ -75,6 +75,14 @@ const makeReceipt = (
   ...overrides,
 });
 
+describe("isTransfer", () => {
+  it("accepts the transfer variants and rejects the rest", () => {
+    expect(isTransfer(makeTransferOut())).toBe(true);
+    expect(isTransfer(makeTransferIn())).toBe(true);
+    expect(isTransfer(makeReceipt())).toBe(false);
+  });
+});
+
 describe("pairLedgerEvents", () => {
   it("links both events and stamps updatedAt", () => {
     const events = [
@@ -107,6 +115,75 @@ describe("pairLedgerEvents", () => {
 
     expect(transferAt(paired, "out")?.pairedEventId).toBeNull();
     expect(paired[1]?.updatedAt).toBe(0);
+  });
+
+  it("leaves the events untouched when an id does not resolve", () => {
+    const events = [
+      makeTransferOut({ id: "out" }),
+      makeTransferIn({ id: "in" }),
+    ];
+
+    expect(pairLedgerEvents(events, "out", "missing", 42)).toEqual(events);
+    expect(pairLedgerEvents(events, "missing", "in", 42)).toEqual(events);
+  });
+
+  it("leaves a transfer outside the pair untouched", () => {
+    const events = [
+      makeTransferOut({ id: "out" }),
+      makeTransferIn({ id: "in" }),
+      makeTransferIn({ id: "other" }),
+    ];
+
+    const paired = pairLedgerEvents(events, "out", "in", 42);
+
+    expect(transferAt(paired, "other")?.pairedEventId).toBeNull();
+    expect(transferAt(paired, "other")?.updatedAt).toBe(0);
+  });
+
+  it("refuses to overwrite the link of an already paired target", () => {
+    const events = [
+      makeTransferOut({
+        id: "out",
+        pairedEventId: "in",
+        pairingStatus: "paired",
+      }),
+      makeTransferIn({
+        id: "in",
+        pairedEventId: "out",
+        pairingStatus: "paired",
+      }),
+      makeTransferIn({ id: "other" }),
+    ];
+
+    const paired = pairLedgerEvents(events, "out", "other", 42);
+
+    expect(transferAt(paired, "out")?.pairedEventId).toBe("in");
+    expect(transferAt(paired, "in")?.pairedEventId).toBe("out");
+    expect(transferAt(paired, "other")?.pairedEventId).toBeNull();
+    expect(paired.every((event) => event.updatedAt === 0)).toBe(true);
+  });
+
+  it("refuses to link to an already paired counterpart", () => {
+    const events = [
+      makeTransferOut({ id: "out" }),
+      makeTransferIn({
+        id: "in",
+        pairedEventId: "peer",
+        pairingStatus: "paired",
+      }),
+      makeTransferOut({
+        id: "peer",
+        pairedEventId: "in",
+        pairingStatus: "paired",
+      }),
+    ];
+
+    const paired = pairLedgerEvents(events, "out", "in", 42);
+
+    expect(transferAt(paired, "out")?.pairedEventId).toBeNull();
+    expect(transferAt(paired, "in")?.pairedEventId).toBe("peer");
+    expect(transferAt(paired, "peer")?.pairedEventId).toBe("in");
+    expect(paired.every((event) => event.updatedAt === 0)).toBe(true);
   });
 });
 
@@ -146,6 +223,44 @@ describe("unpairLedgerEvent", () => {
     const unpaired = unpairLedgerEvent(events, "out", 42);
 
     expect(unpaired[0]?.updatedAt).toBe(0);
+  });
+
+  it("leaves a transfer outside the pair untouched", () => {
+    const events = [
+      makeTransferOut({
+        id: "out",
+        pairedEventId: "in",
+        pairingStatus: "paired",
+      }),
+      makeTransferIn({
+        id: "in",
+        pairedEventId: "out",
+        pairingStatus: "paired",
+      }),
+      makeTransferIn({ id: "other" }),
+    ];
+
+    const unpaired = unpairLedgerEvent(events, "out", 42);
+
+    expect(transferAt(unpaired, "other")?.pairingStatus).toBe("pending");
+    expect(transferAt(unpaired, "other")?.updatedAt).toBe(0);
+  });
+
+  it("leaves the events untouched when the event does not resolve", () => {
+    const events = [
+      makeTransferOut({
+        id: "out",
+        pairedEventId: "in",
+        pairingStatus: "paired",
+      }),
+      makeTransferIn({
+        id: "in",
+        pairedEventId: "out",
+        pairingStatus: "paired",
+      }),
+    ];
+
+    expect(unpairLedgerEvent(events, "missing", 42)).toEqual(events);
   });
 });
 
