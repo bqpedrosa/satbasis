@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+#
+# The local half of what CI checks on a pull request. It runs `pnpm verify`
+# against the commit that is about to be pushed, which is the state both the
+# review and CI judge.
+#
+# This is a pre-push hook and not a pre-commit one on purpose: CONTRIBUTING.md
+# 3.3 asks for `git commit --fixup` during review iterations and for draft
+# commits while work is in progress, and a hook that refuses to commit a
+# failing tree would block exactly that.
+#
+# Install once per clone:  pnpm hooks:install
+# Bypass deliberately:     git push --no-verify
+set -eu
+
+if ! command -v pnpm > /dev/null 2>&1; then
+  printf 'pre-push: pnpm is not on PATH, so pnpm verify was not run.\n' >&2
+  exit 0
+fi
+
+printf 'pre-push: running pnpm verify. Use `git push --no-verify` to skip.\n'
+pnpm verify

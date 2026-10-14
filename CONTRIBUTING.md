@@ -30,7 +30,7 @@ Oracle: process.
 
 ### 2.2 Commit Messages
 
-Oracle: `node scripts/check-commits.mjs <base>..<head>`, run by the `Commit messages` check and locally as `pnpm check:commits`.
+Oracle: `node scripts/check-commits.mjs <base>..<head>`, run as `pnpm check:commits` before opening a pull request.
 
 All commit messages follow the Conventional Commits specification:
 
@@ -55,7 +55,7 @@ All commit messages follow the Conventional Commits specification:
 
 ### 3.1 Title Convention
 
-Oracle: `node scripts/check-pull-request.mjs`, run by the `Pull request description` check and locally as `pnpm check:pr`.
+Oracle: `node scripts/check-pull-request.mjs`, run as `pnpm check:pr` before opening a pull request.
 
 Pull request titles match `<type>[optional scope]: <description>` (§2.2). Example: `feat(api): add hmac signing for exchange order gateway`.
 
@@ -65,7 +65,9 @@ The same check requires acceptance criteria in the description whenever the chan
 
 Oracle: process.
 
-Open a draft pull request while a change is in progress, and mark it ready for review once local tests and type checks pass.
+- Open a draft pull request while a change is in progress, and mark it ready for review once `pnpm verify` passes on the commit. Run it against the commit, not the working tree: the review reads `merge-base...HEAD`, so an uncommitted change is not part of what anyone judges.
+- Install the pre-push hook once per clone: `pnpm hooks:install`. It runs `pnpm verify` on the commit being pushed, which is the same check earlier rather than a second one. `git push --no-verify` bypasses it deliberately.
+- CI runs `pnpm verify` and the build on the pull request. The mutation and security workflows run weekly on the default branch instead: their per-change equivalents (`stryker.pull-request.config.json`, gitleaks) are local commands.
 
 ### 3.3 Code Reviews and Merging
 

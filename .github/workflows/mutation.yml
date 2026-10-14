@@ -1,13 +1,12 @@
 name: Mutation
 
+# Weekly, plus dispatch. This is the full-package run; mutation-pr covers the
+# files a pull request changed, which is the signal worth paying for per
+# change, and `stryker.pull-request.config.json` is the local equivalent.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 3 * * *"
-  pull_request:
-    paths:
-      - "packages/core/**"
-      - "pnpm-lock.yaml"
+    - cron: "0 3 * * 1"
 
 concurrency:
   group: mutation-${{ github.workflow }}-${{ github.ref }}
@@ -51,7 +50,6 @@ jobs:
 
   extended:
     name: Mutation (${{ matrix.slug }})
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:

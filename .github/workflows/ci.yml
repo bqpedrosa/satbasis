@@ -1,9 +1,10 @@
 name: CI
 
+# Pull requests only. A squash merge makes master the tree the pull request
+# already verified, so `push: [master]` was a second full run of the same
+# content. The weekly security and mutation workflows cover master.
 on:
   pull_request:
-  push:
-    branches: [master]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -17,10 +18,10 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  lint:
-    name: Lint
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -30,60 +31,19 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup
 
-      - name: Run Biome
-        run: pnpm lint
-
-  typecheck:
-    name: Typecheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup
-
-      - name: Run TypeScript
-        run: pnpm typecheck
-
-  unit:
-    name: Unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup
-
-      - name: Run Vitest
-        run: pnpm test:unit
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup
+      # One job, one setup. As four jobs this paid for checkout, Node, the
+      # Turbo cache restore and `pnpm install` four times over, so that four
+      # sub-minute tasks could each run once. The command is the same one a
+      # contributor runs locally, so the two cannot drift.
+      - name: Verify
+        run: pnpm verify
 
       - name: Build
         run: pnpm build
 
   integration:
     name: Integration tests
-    needs: [build]
+    needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

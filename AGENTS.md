@@ -21,7 +21,7 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 `CONTRIBUTING.md` §8.5 governs: one criterion per field for any data structure the change touches, traceable to a document, and a floor rather than a ceiling. The criteria belong in the pull request description under `Acceptance criteria` — that, not the issue, is what the review's Spec axis reads.
 
-Before opening a pull request: `pnpm lint && pnpm typecheck && pnpm test:unit`, and for core changes `pnpm --filter @zk-sats/core exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`. A surviving mutant is behaviour nothing asserts.
+Before opening a pull request: `pnpm verify`, `pnpm check:commits` and `pnpm check:pr`, and for core changes `pnpm --filter @zk-sats/core exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`. A surviving mutant is behaviour nothing asserts. Run `pnpm verify` against the commit: the review reads `merge-base...HEAD`, so an uncommitted change is invisible to it. Install the pre-push hook once per clone with `pnpm hooks:install`.
 
 ## Reviewing
 

@@ -1,9 +1,13 @@
 name: Security
 
+# Weekly, on the default branch, plus dispatch. Every job here is
+# sub-minute, so a pull request paid a whole orchestration round trip to
+# catch the same finding one merge earlier. A gitleaks run before the push
+# is the local equivalent; see CONTRIBUTING.md 3.2.
 on:
-  pull_request:
-  push:
-    branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
 
 concurrency:
   group: security-${{ github.workflow }}-${{ github.ref }}
