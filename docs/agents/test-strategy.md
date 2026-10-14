@@ -33,5 +33,5 @@ Mutation testing is bounded by the code's own structure: it mutates what exists.
 - The criteria list is a floor. Behaviour found while implementing is added to it.
 - Do not chase 100%. Equivalent mutants are unkillable, and failing on them teaches people to distrust the gate.
 - Do not add assertion-free tests to lift coverage.
-- `packages/core/stryker.config.json` carries `thresholds.break`. Raise it when the score improves; never lower it to land a change. `apps/api` and `apps/web` gate on mutation coverage (a changed line no test executes fails) rather than on a score; give each a `break` once its suite can hold a floor.
+- All three packages carry `thresholds.break`. A break is a floor the suite already holds, so it trails the measurement rather than leading it: core at 76 against a measured 76.7, api at 14 against 15.0, web at 10 against 10.7. Raise one when its score improves; never lower one to land a change.
 - If the mutation score collapses, suspect the runner before the tests. `.github/scripts/check-mutation-controls.mjs` exists because a vitest major bump once made every runtime mutant report `Survived` while the suite still killed them.

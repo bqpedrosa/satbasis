@@ -1,8 +1,8 @@
 name: Mutation
 
-# Weekly, plus dispatch. This is the full-package run; mutation-pr covers the
-# files a pull request changed, which is the signal worth paying for per
-# change, and `stryker.pull-request.config.json` is the local equivalent.
+# Weekly, plus dispatch. This is the full-package run; mutation-pr-<package>
+# covers the files a pull request changed, which is the signal worth paying for
+# per change, and `stryker.pull-request.config.json` is the local equivalent.
 on:
   workflow_dispatch:
   schedule:

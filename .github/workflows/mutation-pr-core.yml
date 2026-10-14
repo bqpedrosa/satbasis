@@ -1,0 +1,30 @@
+name: Mutation (core)
+
+# The trigger and the package data. The steps and the gate live in
+# mutation-pr-run.yml, so the three packages cannot drift apart. This file
+# exists only so that `paths` can select the package before a runner is
+# allocated; see mutation-pr-run.yml.
+on:
+  pull_request:
+    paths:
+      - "packages/core/src/**"
+      - "packages/core/stryker.pull-request.config.json"
+      - "packages/core/vitest.stryker.config.mts"
+
+concurrency:
+  group: mutation-pr-core-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    uses: ./.github/workflows/mutation-pr-run.yml
+    with:
+      package: "@zk-sats/core"
+      dir: packages/core
+      slug: core
+      timeout: 30
+      includePattern: "^packages/core/src/.*\\.ts$"
+      excludePattern: "^packages/core/src/(contract|fixtures|test)/"
