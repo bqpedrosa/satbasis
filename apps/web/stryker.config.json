@@ -25,10 +25,11 @@
   "concurrency": 2,
   "timeoutMS": 30000,
   "inPlace": true,
+  "ignoreStatic": true,
   "thresholds": {
     "high": 80,
     "low": 60,
-    "break": 10
+    "break": 80
   },
   "tempDirName": ".stryker-tmp",
   "cleanTempDir": true
