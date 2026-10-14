@@ -65,9 +65,9 @@ The same check requires acceptance criteria in the description whenever the chan
 
 Oracle: process.
 
-- Open a draft pull request while a change is in progress, and mark it ready for review once `pnpm verify` passes on the commit. Run it against the commit, not the working tree: the review reads `merge-base...HEAD`, so an uncommitted change is not part of what anyone judges.
-- Install the pre-push hook once per clone: `pnpm hooks:install`. It runs `pnpm verify` on the commit being pushed, which is the same check earlier rather than a second one. `git push --no-verify` bypasses it deliberately.
-- CI runs `pnpm verify` and the build on the pull request. The mutation and security workflows run weekly on the default branch instead: their per-change equivalents (`stryker.pull-request.config.json`, gitleaks) are local commands.
+- Open a draft pull request while a change is in progress, and mark it ready for review once `pnpm verify` passes on the commit. `pnpm verify` reads the files on disk, not a git object, so it is evidence about the commit only when the tree is clean and `HEAD` is the ref you are pushing. The review reads `merge-base...HEAD`, so an uncommitted change is part of what nobody judges.
+- Install the pre-push hook once per clone: `pnpm hooks:install`. It runs `pnpm verify` against `HEAD`, and skips with a message when the tree is dirty or the ref being pushed is not `HEAD`, because in either case the result would not be about the commit. `git push --no-verify` bypasses it deliberately.
+- CI runs `pnpm verify`, the build and the integration tests on the pull request, and `mutation-pr` when the change touches `packages/core`. The full mutation and security passes run weekly on the default branch. Their local equivalents are the Stryker run `AGENTS.md` names and a gitleaks scan, `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact`; no hook runs either of them for you.
 
 ### 3.3 Code Reviews and Merging
 
@@ -431,7 +431,7 @@ Oracle: review, with the barrel rule enforced by `scripts/check-boundaries.mjs`.
 Tests are code and are held to the same naming (§4.4), formatting (§9.1) and type-checking (§9.2) standards as application code. Four rules differ.
 
 - **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. A test does not import a sibling module's internals when a barrel already exposes them: take every symbol you can from the barrel and keep an internal path only for one it withholds, such as `resetSourcesStore`.
-- **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string fails the build for every later pull request, not only the one that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
+- **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string keeps the weekly scan red until it is out of the history, not only on the change that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
 - **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
 

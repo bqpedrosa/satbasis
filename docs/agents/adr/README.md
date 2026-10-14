@@ -1,0 +1,20 @@
+# Agent decision records
+
+Short, dated, append-only records of decisions about how work is produced and
+judged in this repository. The rule is the same as the design records in
+[`../../design/adr/`](../../design/adr/README.md): a record is not edited after
+it is accepted, and a later decision supersedes it with a new record that names
+it. A stale sentence inside an accepted record is not a reason to edit it —
+that is what the superseding record is for.
+
+These records are **not** part of the reviewer's design context.
+`.github/scripts/select-design-context.mjs` supplies `docs/design/adr/` and the
+specification documents only, so nothing here is a standards source for the
+Standards axis, and the rule above is a judgement call in review rather than a
+`Hard` finding.
+
+| ADR | Decision |
+| --- | --- |
+| [0001](0001-review-runs-attended-on-a-worker.md) | The review runs attended, on a worker |
+| [0002](0002-agent-is-a-role.md) | Agent is a role, not an execution |
+| [0003](0003-consolidated-pull-request-checks.md) | Pull-request checks are consolidated, and the heavy passes run weekly |

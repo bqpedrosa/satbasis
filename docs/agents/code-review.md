@@ -71,7 +71,7 @@ The label retires with the trigger. `ai-review-verdict` and the workflow job nam
 ```bash
 OUT_DIR=.review BASE_REF=master bash .github/scripts/build-review-diff.sh
 GH_TOKEN="$(gh auth token)" gh pr view <n> --repo bqpedrosa/zk-sats --json title,body,url > .review/pr-description.md
-OUT_DIR=.review REVIEW_POSTURE=worker bash .github/scripts/run-review.sh
+OUT_DIR=.review REVIEW_POSTURE=worker ADVERSARIAL=1 bash .github/scripts/run-review.sh
 OUT_DIR=.review bash .github/scripts/check-verdict.sh
 OUT_DIR=.review REPO=bqpedrosa/zk-sats PR_NUMBER=<n> bash .github/scripts/post-review.sh
 ```

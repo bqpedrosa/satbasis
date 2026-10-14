@@ -20,8 +20,8 @@ name: Implement issue
 #
 # The publish job opens the pull request with the AGENT_TOKEN secret rather than
 # the automatic GITHUB_TOKEN, because a pull request opened with GITHUB_TOKEN
-# triggers no workflows: CI, the conventions checks and the oracle guard would
-# never run. Set AGENT_TOKEN up as a repository secret holding
+# triggers no workflows, so CI would never run on it. Set AGENT_TOKEN up as a
+# repository secret holding
 # a fine-grained PAT for this repository with contents:write and
 # pull_requests:write. Only the credential probe and the publish job read it, so
 # the agent cannot.
