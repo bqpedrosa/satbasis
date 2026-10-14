@@ -99,7 +99,7 @@ The `clean` case is a change with nothing wrong, and asserts the opposite: `maxH
 
 The `adr-merge` case asserts that the Standards axis reads the design context. Its pull request description is deliberately silent on the rule, so only `ADR-0014` can catch the seeded defect, and its `standards` entry requires that citation. It replays the diff that introduced the missing `externalId` guard, so the case stays valid after the defect is fixed: it scores the reviewer, not the code.
 
-That replay is also why `eval-review.sh` pins `REVIEW_POSTURE=isolated` whatever the caller set. A reviewer that can read the repository would find the guard already in place and score a false pass, so the fixtures are scored with no repository access.
+That replay is also why `eval-review.sh` pins `REVIEW_POSTURE=isolated` whatever the caller set. The fixtures describe an era the working tree no longer is, so a reviewer with repository access can reasonably prefer the diff or the tree: on `adr-merge` it finds the guard already in place and fails a case whose defect was fixed, and on `clean` it can report a pre-existing problem the diff did not introduce and break `maxHard: 0`. Repository access makes those fixtures nondeterministic, so they are scored without it.
 
 The attended review runs the eval whenever a diff touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. That is what `.github/workflows/code-review-eval.yml`'s `paths` trigger used to do, one pull request too late; the workflow itself is kept and stays dispatchable.
 

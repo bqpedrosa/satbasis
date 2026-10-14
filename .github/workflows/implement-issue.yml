@@ -58,6 +58,14 @@ jobs:
     name: Implement issue
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      # The review this loop runs is unattended, and its prompt carries the
+      # agent's pull request body, which can echo an untrusted issue. So this
+      # execution names the narrow posture and its own size budget rather than
+      # inheriting the defaults an attended run wants.
+      REVIEW_POSTURE: isolated
+      PER_FILE_LINES: "800"
+      TOTAL_CHANGED_LINES: "5000"
     steps:
       - name: Resolve the issue
         id: issue
