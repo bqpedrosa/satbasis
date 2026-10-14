@@ -1,9 +1,9 @@
 "use client";
 
 import { setupWorker } from "msw/browser";
-import { handlers } from "./handlers";
+import { HANDLERS } from "./handlers";
 
-export const worker = setupWorker(...handlers);
+export const worker = setupWorker(...HANDLERS);
 
 let startPromise: Promise<unknown> | null = null;
 

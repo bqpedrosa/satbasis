@@ -138,12 +138,12 @@ type CursorPaginatedResponse<T> = {
 
 ### 4.4 Naming Conventions
 
-Oracle: Biome `style/useFilenamingConvention` for filenames; review for the rest.
+Oracle: Biome `style/useFilenamingConvention` for filenames and `scripts/check-constants.mjs`, run by `pnpm lint`, for module-scope constant declarations; review for the rest.
 
 - **Files & Directories:** `kebab-case` (e.g., `exchange-client.ts`, `order-table/`).
 - **React Components:** `PascalCase` (e.g., `OrderTable`).
 - **Functions & Variables:** `camelCase` (e.g., `signPayload`, `activeBalance`).
-- **Constants & Environment Variables:** `SCREAMING_SNAKE_CASE` (e.g., `MAX_RETRY_LIMIT`, `MOCK_HEALTH`). This covers static data and configuration values, including frozen objects and tuples. Functions, Zod schemas, clients and app/router instances stay `camelCase` even when declared with `const`.
+- **Constants & Environment Variables:** `SCREAMING_SNAKE_CASE` (e.g., `MAX_RETRY_LIMIT`, `MOCK_HEALTH`). `scripts/check-constants.mjs` decides which module-scope `const` declarations this reaches, and `scripts/check-constants.test.mjs` pins the shapes it accepts and rejects. Its verdict is the finding: a review does not restate it or extend it. It treats an array, `as const`, `Object.freeze` or a primitive literal as a constant, and a computed or otherwise non-literal initializer, a multi-line annotation, a function, a Zod schema, a client and an app/router instance as `camelCase`.
 
 ### 4.5 Enums vs String Unions and Objects with `as const`
 
@@ -457,7 +457,7 @@ A test is derived from the design, never from the implementation. A test written
 
 Oracle: `pnpm lint`.
 
-`pnpm lint` runs Biome (`biome check .`) and then `scripts/check-boundaries.mjs`. Format with `pnpm biome check --write .`.
+`pnpm lint` runs Biome (`biome check .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`. Format with `pnpm biome check --write .`.
 
 `check-boundaries.mjs` mechanically enforces the import-shape rules, so a violation fails before review:
 
@@ -466,7 +466,7 @@ Oracle: `pnpm lint`.
 - production code must not import `@/mocks` (§8.3.2);
 - a test must take a barrel-exposed symbol from the barrel (§8.4).
 
-`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, and `.semgrep/rules/` enforces §5.2, §5.4 and §5.5. Run the boundary check on its own with `pnpm check:boundaries`.
+`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, and `.semgrep/rules/` enforces §5.2, §5.4 and §5.5. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
 
 ### 9.2 Type Checking
 

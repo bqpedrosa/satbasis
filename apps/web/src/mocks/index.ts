@@ -6,7 +6,7 @@ export {
   makePricePoint,
   makePriceSeries,
 } from "./fixtures";
-export { handlers, MOCK_HEALTH } from "./handlers";
+export { HANDLERS, MOCK_HEALTH } from "./handlers";
 export {
   classifyStoredLedgerEvent,
   findStoredLedgerEvent,

@@ -94,7 +94,7 @@ const getCurrency = (request: Request): Currency => {
   );
 };
 
-export const handlers = [
+export const HANDLERS = [
   http.get("*/api/v1/health", () => {
     return HttpResponse.json({
       success: true,

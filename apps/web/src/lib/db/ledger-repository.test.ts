@@ -54,13 +54,13 @@ const makeDisposal = (id: string, occurredAt: number): DisposalEvent => ({
   basisProvenance: "recorded",
 });
 
-const acquisitions = Array.from({ length: 7 }, (_, index) =>
+const ACQUISITIONS = Array.from({ length: 7 }, (_, index) =>
   makeAcquisition(`evt_a${index}`, 100 + index),
 );
-const disposals = Array.from({ length: 5 }, (_, index) =>
+const DISPOSALS = Array.from({ length: 5 }, (_, index) =>
   makeDisposal(`evt_d${index}`, 200 + index),
 );
-const seeded = [...acquisitions, ...disposals];
+const SEEDED = [...ACQUISITIONS, ...DISPOSALS];
 
 const ids = (events: readonly LedgerEvent[]): string[] =>
   events.map((event) => event.id);
@@ -70,7 +70,7 @@ const expectedIds = (
   order: "asc" | "desc",
 ): string[] => {
   const scope =
-    type === undefined ? seeded : seeded.filter((event) => event.type === type);
+    type === undefined ? SEEDED : SEEDED.filter((event) => event.type === type);
   const sorted = [...scope].sort((left, right) =>
     order === "asc"
       ? left.occurredAt - right.occurredAt || left.id.localeCompare(right.id)
@@ -87,7 +87,7 @@ const walkForward = async (
   const collected: string[] = [];
   let cursor: string | null = null;
 
-  for (let page = 0; page < seeded.length + 1; page += 1) {
+  for (let page = 0; page < SEEDED.length + 1; page += 1) {
     const result = await queryEvents({
       ...query,
       cursor,
@@ -113,7 +113,7 @@ const walkBackward = async (
   const collected: string[] = [];
   let cursor: string | null = null;
 
-  for (let page = 0; page < seeded.length + 1; page += 1) {
+  for (let page = 0; page < SEEDED.length + 1; page += 1) {
     const result = await queryEvents({
       ...query,
       cursor,
@@ -154,13 +154,13 @@ describe("upsertEvents", () => {
 
 describe("listEvents and clear", () => {
   it("returns every stored event", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
-    expect(await listEvents()).toHaveLength(seeded.length);
+    expect(await listEvents()).toHaveLength(SEEDED.length);
   });
 
   it("empties the store and survives closing and reopening the database", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     await clear();
     expect(await listEvents()).toEqual([]);
@@ -172,18 +172,18 @@ describe("listEvents and clear", () => {
   });
 
   it("keeps stored events across closing and reopening the database", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     db.close();
     await db.open();
 
-    expect(ids(await listEvents()).sort()).toEqual(ids(seeded).sort());
+    expect(ids(await listEvents()).sort()).toEqual(ids(SEEDED).sort());
   });
 });
 
 describe("queryEvents", () => {
   it("filters by type, orders by occurredAt, and limits the page", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     const result = await queryEvents({
       type: "acquisition",
@@ -220,7 +220,7 @@ describe("queryEvents", () => {
   });
 
   it("shapes the page as the cursor envelope", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     const result = await queryEvents({ order: "asc", limit: 3 });
 
@@ -235,7 +235,7 @@ describe("queryEvents", () => {
   });
 
   it("encodes the occurredAt and id of the page edge in the cursor, not a page index", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     const result = await queryEvents({ order: "asc", limit: 3 });
     const last = result.data[result.data.length - 1];
@@ -246,7 +246,7 @@ describe("queryEvents", () => {
   });
 
   it("rejects a cursor that does not encode an occurredAt and id", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     await expect(
       queryEvents({ cursor: btoa(JSON.stringify(["not", "valid"])) }),
@@ -256,7 +256,7 @@ describe("queryEvents", () => {
   for (const order of ["asc", "desc"] as const) {
     for (const type of [undefined, "acquisition"] as const) {
       it(`pages forward and back over every event in ${order} order (${type ?? "all"} types)`, async () => {
-        await upsertEvents(seeded);
+        await upsertEvents(SEEDED);
 
         const query = { order, type };
         const forward = await walkForward(query, 3);
@@ -271,7 +271,7 @@ describe("queryEvents", () => {
   }
 
   it("round-trips a page through the previous cursor", async () => {
-    await upsertEvents(seeded);
+    await upsertEvents(SEEDED);
 
     const first = await queryEvents({ order: "desc", limit: 3 });
     const second = await queryEvents({

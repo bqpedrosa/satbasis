@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { paginateByCursor } from "./index";
 
-const items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const ITEMS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 describe("paginateByCursor", () => {
   it("returns the first page forward with no cursor", () => {
-    const page = paginateByCursor(items, { limit: 3 });
+    const page = paginateByCursor(ITEMS, { limit: 3 });
 
     expect(page.data).toEqual([0, 1, 2]);
     expect(page.pagination).toEqual({
@@ -16,7 +16,7 @@ describe("paginateByCursor", () => {
   });
 
   it("continues forward from a cursor", () => {
-    const page = paginateByCursor(items, { cursor: "2", limit: 3 });
+    const page = paginateByCursor(ITEMS, { cursor: "2", limit: 3 });
 
     expect(page.data).toEqual([3, 4, 5]);
     expect(page.pagination.nextCursor).toBe("5");
@@ -24,7 +24,7 @@ describe("paginateByCursor", () => {
   });
 
   it("marks the last forward page", () => {
-    const page = paginateByCursor(items, { cursor: "6", limit: 3 });
+    const page = paginateByCursor(ITEMS, { cursor: "6", limit: 3 });
 
     expect(page.data).toEqual([7, 8, 9]);
     expect(page.pagination.hasNextPage).toBe(false);
@@ -32,7 +32,7 @@ describe("paginateByCursor", () => {
   });
 
   it("pages backward from the end by default", () => {
-    const page = paginateByCursor(items, { limit: 3, direction: "backward" });
+    const page = paginateByCursor(ITEMS, { limit: 3, direction: "backward" });
 
     expect(page.data).toEqual([7, 8, 9]);
     expect(page.pagination.nextCursor).toBeNull();
@@ -40,7 +40,7 @@ describe("paginateByCursor", () => {
   });
 
   it("pages backward before a cursor", () => {
-    const page = paginateByCursor(items, {
+    const page = paginateByCursor(ITEMS, {
       cursor: "7",
       limit: 3,
       direction: "backward",
@@ -52,12 +52,12 @@ describe("paginateByCursor", () => {
   });
 
   it("returns to the same page when a backward page is paged forward", () => {
-    const backward = paginateByCursor(items, {
+    const backward = paginateByCursor(ITEMS, {
       cursor: "7",
       limit: 3,
       direction: "backward",
     });
-    const forward = paginateByCursor(items, {
+    const forward = paginateByCursor(ITEMS, {
       cursor: backward.pagination.nextCursor,
       limit: 3,
     });
@@ -67,6 +67,6 @@ describe("paginateByCursor", () => {
   });
 
   it("clamps the limit to the maximum", () => {
-    expect(paginateByCursor(items, { limit: 1000 }).data).toHaveLength(10);
+    expect(paginateByCursor(ITEMS, { limit: 1000 }).data).toHaveLength(10);
   });
 });
