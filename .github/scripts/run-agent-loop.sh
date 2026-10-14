@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 #
-# Implement an issue, review the change with the same harness CI uses, and fix
-# the findings, until the review passes or the attempt budget runs out. The
-# workflow opens the pull request from the single squashed commit this leaves
-# behind.
+# Implement an issue unattended: run the Implementer's workbook, review the
+# change with the same harness the attended review uses, and fix the findings,
+# until the review passes or the attempt budget runs out. It leaves one squashed
+# commit on a branch and nothing else; a worker runs it when an unattended
+# execution is wanted, and it is dormant otherwise.
+#
+# Expects `ISSUE=<n>`, and optionally `AGENT_DIR` (default `$OUT_DIR/agent`),
+# `BASE_REF`, `MAX_ATTEMPTS`, `ATTEMPT_TIMEOUT` and `IMPLEMENT_MODEL`. It needs
+# `DEEPSEEK_API_KEY`, and `gh` for the issue when `$AGENT_DIR/issue.md` is
+# absent.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=.github/scripts/lib.sh
 . "$SCRIPT_DIR/lib.sh"
 
-AGENT_DIR="${RUNNER_TEMP:?RUNNER_TEMP is not set}/agent"
+AGENT_DIR="${AGENT_DIR:-$OUT_DIR/agent}"
+export AGENT_DIR
 MAX_ATTEMPTS="${MAX_ATTEMPTS:-3}"
 MODEL="${IMPLEMENT_MODEL:-deepseek-flash}"
 BASE_REF="${BASE_REF:-master}"
@@ -23,18 +31,21 @@ git config user.email "agent@zk-sats.invalid"
 
 base_sha="$(git rev-parse HEAD)"
 converged="false"
-
 BRANCH="${BRANCH:-agent/issue-$ISSUE}"
-BUNDLE="$AGENT_DIR/agent.bundle"
 
-# The publish job runs on a fresh runner, so the commit has to leave this one
-# as an artifact. That includes a run that stops early: half-written work is
-# still worth more than none of it.
-record() {
-  git branch -f "$BRANCH" HEAD
-  git bundle create "$BUNDLE" "$BRANCH" > /dev/null
-}
+if [ ! -f "$AGENT_DIR/issue.md" ]; then
+  gh issue view "$ISSUE" \
+    --json number,title,body,url \
+    --jq '"# #" + (.number | tostring) + " " + .title + "\n\n" + (if (.body // "") == "" then "(no body)" else .body end) + "\n\n" + .url' \
+    > "$AGENT_DIR/issue.md"
+fi
 
+if [ ! -f "$AGENT_DIR/design-context.md" ]; then
+  node "$SCRIPT_DIR/select-design-context.mjs" "$ROOT_DIR" > "$AGENT_DIR/design-context.md"
+fi
+
+# Half-written work is worth more than none of it, so a run that stops early
+# still leaves its tree on a branch.
 salvage() {
   local status=$?
   if [ "$status" -eq 0 ]; then
@@ -42,8 +53,8 @@ salvage() {
   fi
   printf '\nThe loop stopped early (status %s); keeping the tree it left behind.\n' "$status"
   git add -A
-  git commit -q -m "chore(ci): salvage the agent's unfinished work for #$ISSUE" 2>/dev/null || true
-  record || printf '::warning::the agent work could not be bundled\n' >&2
+  git commit -q -m "chore(agents): salvage the implementer's unfinished work for #$ISSUE" 2>/dev/null || true
+  git branch -f "$BRANCH" HEAD
   return "$status"
 }
 
@@ -52,11 +63,7 @@ trap salvage EXIT
 run_agent() {
   local attempt="$1"
   local prompt
-  if [ "$attempt" -eq 1 ]; then
-    prompt="$(cat .github/prompts/implement-issue.md)"
-  else
-    prompt="$(cat .github/prompts/implement-issue-fix.md)"
-  fi
+  prompt="$(cat "$SCRIPT_DIR/../prompts/implement-issue-unattended.md")"
 
   {
     printf '=== ISSUE ===\n'
@@ -72,6 +79,7 @@ run_agent() {
     --model "$MODEL" \
     --thinking medium \
     --no-session \
+    --skill "$ROOT_DIR/.agents/skills/implement-issue" \
     --no-skills \
     --no-extensions \
     --no-prompt-templates \
@@ -86,20 +94,13 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
   tail -n 30 "$AGENT_DIR/output-$attempt.md"
 
   if [ -f "$AGENT_DIR/blocked.txt" ]; then
-    blocked="$(cat "$AGENT_DIR/blocked.txt")"
-    printf '::error::the agent is blocked: %s\n' "$blocked"
-    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-      {
-        printf '## Agent blocked on attempt %s\n\n' "$attempt"
-        printf '%s\n' "$blocked"
-      } >> "$GITHUB_STEP_SUMMARY"
-    fi
+    printf '::error::the implementer is blocked: %s\n' "$(cat "$AGENT_DIR/blocked.txt")"
     exit 1
   fi
 
   git add -A
   if git diff --cached --quiet; then
-    printf '::error::the agent produced no change on attempt %s.\n' "$attempt"
+    printf '::error::the implementer produced no change on attempt %s.\n' "$attempt"
     exit 1
   fi
   git commit -q -m "wip: implement #$ISSUE (attempt $attempt)"
@@ -124,6 +125,5 @@ else
 fi
 
 printf 'CONVERGED=%s\n' "$converged" > "$AGENT_DIR/converged.env"
-record
+git branch -f "$BRANCH" HEAD
 printf '\nSquashed into one commit on %s; converged=%s\n' "$BRANCH" "$converged"
-printf 'Wrote %s for the publish job.\n' "$BUNDLE"

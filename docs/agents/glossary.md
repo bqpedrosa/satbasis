@@ -5,12 +5,16 @@ The machinery that produces and judges work in this repository. The product's ow
 ## Language
 
 **Agent**:
-A role with a mandate — the thing a person or a trigger invokes. An agent composes skills; it is not a procedure itself.
+A role with a mandate — the thing a person or a trigger invokes. An agent runs a workbook; it is not a procedure itself.
 _Avoid_: agent (for the program that runs it — say *provider*, or name it: pi), persona, bot
 
 **Skill**:
-One procedure, followed by a person mid-flow or by an agent. It holds no trigger and no credentials.
-_Avoid_: agent, playbook, prompt
+One procedure, followed by a person mid-flow or by an agent. It holds no trigger and no credentials. A skill may compose other skills; a workbook is the kind that does.
+_Avoid_: agent, prompt
+
+**Workbook**:
+The skill that opens an agent's mandate: it sequences the skills the job composes and decides when each runs. It is a skill, not a fourth layer.
+_Avoid_: playbook, workflow, runbook
 
 **Execution**:
 One way an agent is run. Where it runs and who is reachable are independent of each other.

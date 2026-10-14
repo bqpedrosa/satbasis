@@ -18,3 +18,5 @@ Standards axis, and the rule above is a judgement call in review rather than a
 | [0001](0001-review-runs-attended-on-a-worker.md) | The review runs attended, on a worker |
 | [0002](0002-agent-is-a-role.md) | Agent is a role, not an execution |
 | [0003](0003-consolidated-pull-request-checks.md) | Pull-request checks are consolidated, and the heavy passes run weekly |
+| [0004](0004-agent-executions-run-locally.md) | The agent executions are removed from CI |
+| [0005](0005-a-workbook-sequences-skills.md) | A job's skill is a workbook that sequences other skills |

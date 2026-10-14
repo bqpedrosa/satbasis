@@ -23,7 +23,7 @@ Where an execution runs and who is reachable are independent of each other, and 
 | **Attended** — a person can answer | a worker started from a phone; it asks in its terminal | a `workflow_dispatch` someone is watching |
 | **Unattended** — nobody answers | a scripted or scheduled worker | the default for the workflows here |
 
-An unattended execution holds the trigger and the credentials; an attended one holds neither. That is the property the isolation rules in [code-review.md](code-review.md) and `check-agent-scope.mjs` rest on. Untrusted input is a third, separate property: a pull request's diff can carry instructions that steer a reviewer, so the CI reviewer runs with no tools and no context files, and the same harness on a worker over your own checkout does not need to.
+An unattended execution holds the trigger and the credentials; an attended one holds neither. That is the property the isolation rules in [reviewer.md](reviewer.md) rest on. Untrusted input is a third, separate property: a pull request's diff can carry instructions that steer a reviewer, so the `isolated` posture supplies no tools and no context files, and the same harness on a worker over your own checkout does not need it.
 
 ## Agent or skill?
 
@@ -36,9 +36,9 @@ An unattended execution holds the trigger and the credentials; an attended one h
 
 | Agent | Record | Procedures | Executions |
 | --- | --- | --- | --- |
-| Implementer | [`implement-issue.md`](implement-issue.md) | `implement-issue`, `code-review` | `implement-issue.yml` (unattended, runner, dispatch-only) · the `implement-issue` skill (attended, worker) |
-| Reviewer | [`code-review.md`](code-review.md) | `code-review`, `review-pr` | `code-review.yml` (unattended, runner, inert) · the `review-pr` skill (attended, worker) |
-| Epic decomposition | [`decompose-epic.md`](decompose-epic.md) | `grilling`, `domain-modeling`, `to-spec`, `to-tickets` | the `decompose-epic` skill (attended, worker) — deliberately no runner |
+| Implementer | [`implementer.md`](implementer.md) | `implement-issue`, `code-review` | the `implement-issue` skill (attended, worker) · `run-agent-loop.sh` (unattended, dormant until a worker calls it) |
+| Reviewer | [`reviewer.md`](reviewer.md) | `code-review`, `review-pr` | the `review-pr` skill (attended, worker) |
+| Epic decomposition | [`epic-decomposition.md`](epic-decomposition.md) | `grilling`, `domain-modeling`, `to-spec`, `to-tickets` | the `decompose-epic` skill (attended, worker) — deliberately no runner |
 
 ## Supporting documents
 
@@ -49,5 +49,5 @@ An unattended execution holds the trigger and the credentials; an attended one h
 ## Rules
 
 - **One fact, one home.** A skill carries the procedure; its record carries only setup, trust boundary and dispatch. If a record restates steps, cut them.
-- **One name per agent.** Use the same name for the workflow, its prompt, its skill and its record. Two names are deliberately *not* renamed, because they are interfaces: the `ai-review-verdict` sentinel and the workflow job names that CI keys on. The `ai-review` label was the third; it retires with the trigger, see [adr/0001](adr/0001-review-runs-attended-on-a-worker.md).
+- **A record is named for its agent.** `implementer.md` holds the Implementer, `reviewer.md` the Reviewer; a skill is named for the procedure it runs, which differs (`implement-issue`). One name is deliberately *not* renamed, because it is an interface: the `ai-review-verdict` sentinel. The `ai-review` label retires with the CI trigger, see [adr/0001](adr/0001-review-runs-attended-on-a-worker.md).
 - **Never edit a vendored skill.** `.agents/skills/*` synced from `mattpocock/skills` (`skills-lock.json` records each hash). Edit a skill authored in this repo, or remove a vendored one and write its replacement. A vendored skill written for another harness may name a tool this one does not have; point the invocation at it from here rather than patching it.

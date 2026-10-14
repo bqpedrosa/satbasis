@@ -11,11 +11,11 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 # Working in this repository
 
-`CONTRIBUTING.md` is authoritative for coding standards. `docs/agents/` holds the workflow: `README.md` maps the agents and where each of their parts lives, `test-strategy.md` for which oracle is responsible for what, `code-review.md` for the CI review, `issue-tracker.md` for the spec source.
+`CONTRIBUTING.md` is authoritative for coding standards. `docs/agents/` holds the workflow: `README.md` maps the agents and where each of their parts lives, `test-strategy.md` for which oracle is responsible for what, `reviewer.md` for the review, `issue-tracker.md` for the spec source.
 
 ## Start with the design context
 
-`node .github/scripts/select-design-context.mjs .` prints the architecture decision records and the specification documents for the area, most relevant first. Pipe the paths you expect to touch into it on stdin to rank them. It is the same context the CI review is judged against, so a decision or a specification line means the same thing in both places. Treat both kinds of document as standards sources alongside `CONTRIBUTING.md`.
+`node .github/scripts/select-design-context.mjs .` prints the architecture decision records and the specification documents for the area, most relevant first. Pipe the paths you expect to touch into it on stdin to rank them. It is the same context the review is judged against, so a decision or a specification line means the same thing in both places. Treat both kinds of document as standards sources alongside `CONTRIBUTING.md`.
 
 ## Tests
 
@@ -25,6 +25,6 @@ Before opening a pull request: `pnpm verify`, `pnpm check:commits` and `pnpm che
 
 ## Reviewing
 
-Run the `review-pr` procedure before marking a pull request ready for review, and record its verdict on the pull request — `CONTRIBUTING.md` §3.3. The same harness has a CI execution, inert since [ADR 0001](docs/agents/adr/0001-review-runs-attended-on-a-worker.md): restoring its trigger restores the pipeline.
+Run the `review-pr` procedure before marking a pull request ready for review, and record its verdict on the pull request — `CONTRIBUTING.md` §3.3. The review runs attended, on a worker; [ADR 0001](docs/agents/adr/0001-review-runs-attended-on-a-worker.md) records why.
 
 The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.

@@ -2,12 +2,12 @@
 
 The reviewer agent judges a change along two independent axes — Standards and Spec — and reports one machine-readable verdict. It runs the vendored `code-review` procedure, [`.agents/skills/code-review/SKILL.md`](../../.agents/skills/code-review/SKILL.md), with `.github/scripts/run-review.sh` as the harness.
 
-Two executions, one harness:
+One execution, one harness:
 
 | Execution | Posture | Started by |
 | --- | --- | --- |
 | Attended, on a worker | `worker` | the [`review-pr`](../../.agents/skills/review-pr/SKILL.md) procedure, or `/skill:review-pr` |
-| Unattended, on a runner | `isolated` | `.github/workflows/code-review.yml`, inert since [ADR-0001](adr/0001-review-runs-attended-on-a-worker.md) |
+| The reviewer's own regression eval | `isolated` | [`eval-review.sh`](../../.github/scripts/eval-review.sh), which pins the posture for itself |
 
 `CONTRIBUTING.md` §3.3 carries the rule: run the review before marking a pull request ready for review, and record its verdict on the pull request. The report goes up as one comment, found by its marker, so the findings live on the diff.
 
@@ -35,7 +35,7 @@ When the description states no intent, the Spec axis reports `No spec available.
 - The gate fails on one or more `Hard` findings. `Hard` is a documented-standard breach, so it blocks.
 - The gate also fails when the Spec axis reports a finding and the pull request description states intent (`specPresent` is `true`). An unmet acceptance criterion blocks; a description with no acceptance criteria does not, because there is nothing to hold it to.
 - `Judgement` smells never fail the gate. They are judgement calls, and gating on them would make the review noisy.
-- `check-verdict.sh` applies all of this and exits non-zero on failure, whether the run happened on a worker or on a runner. The report and the coverage note are written to the job summary when `GITHUB_STEP_SUMMARY` is set, and to stdout otherwise.
+- `check-verdict.sh` applies all of this and exits non-zero on failure. The report and the coverage note are written to the job summary when `GITHUB_STEP_SUMMARY` is set, and to stdout otherwise.
 - A change that touches a protected path cannot be skipped, because there is nothing left to skip it: the attended execution runs when a person decides it should.
 
 ## The two postures
@@ -52,7 +52,7 @@ The harness is identical either way. `REVIEW_POSTURE` selects one prompt file an
 | Diff size budget | `PER_FILE_LINES` 800, `TOTAL_CHANGED_LINES` 5000 | none |
 | Trusted because | the input is untrusted | the checkout is yours |
 
-The default is `worker`, because the common case is an attended review over your own checkout. The narrow posture belongs to the execution that needs it: `.github/workflows/code-review.yml` names `REVIEW_POSTURE: isolated`, `PER_FILE_LINES` and `TOTAL_CHANGED_LINES` in its own environment, so no human inherits a constraint they did not ask for. `REVIEW_THINKING`, `STANDARDS_MODEL` and `SPEC_MODEL` override per run.
+The default is `worker`, because the common case is an attended review over your own checkout. The narrow posture belongs to the reviewer's own regression eval, which pins it so a fixture is scored without repository access; a hand run does not inherit a constraint it did not ask for. `REVIEW_THINKING`, `STANDARDS_MODEL` and `SPEC_MODEL` override per run.
 
 A posture changes only what the reviewer may rely on, never the arithmetic: `parse-verdict.sh` writes `verdict.env`, `merge-review.sh` joins the axes, `run-adversarial.sh` may only lower the counts, and `check-verdict.sh` decides. Both scripts resolve the posture through `resolve_posture` in `.github/scripts/lib.sh`, so the two cannot drift.
 
@@ -60,9 +60,9 @@ An unknown `REVIEW_POSTURE` is an error rather than a silent fallback, because f
 
 ## When it runs
 
-Before `ready_for_review`, and again after any change that could move a finding. There is no threshold, no label and no decision step: the attended execution runs when a person decides it should, which is why CI's `ai-review` label and its 200-line rule have no equivalent here.
+Before `ready_for_review`, and again after any change that could move a finding. There is no threshold, no label and no decision step: the attended execution runs when a person decides it should.
 
-The label retires with the trigger. `ai-review-verdict` and the workflow job names stay, because they are interfaces.
+The `ai-review` label and its 200-line rule are gone with the CI trigger; `ai-review-verdict` stays, because it is an interface.
 
 ## Running it
 
@@ -76,13 +76,13 @@ OUT_DIR=.review bash .github/scripts/check-verdict.sh
 OUT_DIR=.review REPO=bqpedrosa/zk-sats PR_NUMBER=<n> bash .github/scripts/post-review.sh
 ```
 
-`run-review.sh` holds the flags for both postures and `check-verdict.sh` holds the gate, so a hand run, the skill and the dormant CI execution cannot drift apart.
+`run-review.sh` holds the flags for both postures and `check-verdict.sh` holds the gate, so a hand run and the skill cannot drift apart.
 
 ## Cost
 
-No runner minutes. The tokens are the same account either way, and a `worker` run spends more of them than an `isolated` run did, by design: it explores to verify rather than judging from a pre-baked context, and it thinks harder. Budget with `REVIEW_THINKING`, `STANDARDS_MODEL` and `SPEC_MODEL` when a run should be cheaper.
+No runner minutes. The tokens are the same account either way, and a `worker` run spends more of them than an `isolated` run, by design: it explores to verify rather than judging from a pre-baked context, and it thinks harder. Budget with `REVIEW_THINKING`, `STANDARDS_MODEL` and `SPEC_MODEL` when a run should be cheaper.
 
-What still applies from CI's cost controls: the diff filters in `build-review-diff.sh` keep lockfiles, binaries, assets and source maps away from the model in both postures. The size budgets do not apply locally — `PER_FILE_LINES` and `TOTAL_CHANGED_LINES` are unset unless the caller sets them, so a review over your own checkout gets every file the filters let through, and only the CI execution declares a budget. The adversarial pass still runs only when there is something to retract.
+The diff filters in `build-review-diff.sh` keep lockfiles, binaries, assets and source maps away from the model in both postures. The size budgets do not apply — `PER_FILE_LINES` and `TOTAL_CHANGED_LINES` are unset unless the caller sets them, so a review over your own checkout gets every file the filters let through. The adversarial pass still runs only when there is something to retract.
 
 ## Scoring the reviewer
 
@@ -101,20 +101,16 @@ The `adr-merge` case asserts that the Standards axis reads the design context. I
 
 That replay is also why `eval-review.sh` pins `REVIEW_POSTURE=isolated` whatever the caller set. The fixtures describe an era the working tree no longer is, so a reviewer with repository access can reasonably prefer the diff or the tree: on `adr-merge` it finds the guard already in place and fails a case whose defect was fixed, and on `clean` it can report a pre-existing problem the diff did not introduce and break `maxHard: 0`. Repository access makes those fixtures nondeterministic, so they are scored without it.
 
-The attended review runs the eval whenever a diff touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. That is what `.github/workflows/code-review-eval.yml`'s `paths` trigger used to do, one pull request too late; the workflow itself is kept and stays dispatchable.
+The attended review runs the eval whenever a diff touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. The attended review is the only path that runs it: there is no workflow that scores the reviewer.
 
 `.github/scripts/eval-review.sh` copies each case's committed `diff.patch` and `commit-log.txt` into `.review/`, runs the same `run-review.sh` production uses, and archives the merged report. `.github/scripts/eval-assert.mjs` asserts against that report and the `verdict.env` written by `parse-verdict.sh`.
 
 The `dirty` case requires the three seeded breaches the reviewer still decides — `§4.3` (review) and `§5.4`/`§5.5` (Semgrep, which `code-review-standards.md` does not tell it to skip) — and the four requirement mismatches. Two probes are optional and only warn, because the model reports them inconsistently: `§4.2` (`on` prefix) was missed on one run, and the ignored `feeSats` field on another. A reviewer that stops finding the required three, or drops a requirement, fails the gate; one that reports anything `Hard` on the clean case fails too. See [the fixture README](../../.github/code-review/eval/README.md).
 
-## Isolation, for when the trigger comes back
+## The isolated posture
 
-None of this is live on a pull request today: the unattended execution is inert, and the attended one runs on a checkout you own. It is recorded because the workflow is kept, and restoring its trigger must not quietly drop these properties.
+The `isolated` posture is what the reviewer's regression eval runs under, so a fixture is scored without repository access. It is also what any future execution over untrusted input must use.
 
-Every pass runs `pi` with discovery disabled and, under `isolated`, with no tools at all. Each axis is a single turn over the supplied description, commit list, `CONTRIBUTING.md`, design context and diff, so there is no path from the diff to the job's environment. `--no-context-files` is the load-bearing flag: `AGENTS.md` is loaded even in an untrusted project, so without it a pull request could add instruction files that steer the reviewer. `--no-extensions` and the absence of `--approve` keep project-supplied code from executing, and the skill is loaded by explicit `--skill` path, which does not require project trust. `persist-credentials: false` on checkout keeps the GitHub token out of the checkout's git config, so PR-supplied scripts under `.github/scripts/` cannot read it. The review step's environment holds only `DEEPSEEK_API_KEY`.
-
-### Residual risk
-
-For `pull_request` events GitHub runs the workflow file from the **head** branch. Anyone able to push a branch in this repository can therefore edit the workflow itself and run arbitrary code with the job's secrets. The head-repo guard blocks forks, so this reduces to trusting branch authors, which for this repository is the intent. If that changes, move the review to `pull_request_target` with a workflow file that never checks out and executes head-branch code.
+Every pass runs `pi` with discovery disabled and, under `isolated`, with no tools at all. Each axis is a single turn over the supplied description, commit list, `CONTRIBUTING.md`, design context and diff, so there is no path from the diff to the environment. `--no-context-files` is the load-bearing flag: `AGENTS.md` is loaded even in an untrusted project, so without it a diff could add instruction files that steer the reviewer. `--no-extensions` and the absence of `--approve` keep repository-supplied code from executing, and the skill is loaded by explicit `--skill` path, which does not require project trust. The review step's environment holds only `DEEPSEEK_API_KEY`.
 
 The pull request diff remains untrusted input and can contain prompt injection.
