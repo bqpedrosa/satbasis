@@ -14,6 +14,10 @@
 #
 # Mutation is deliberately not here. A changed-files run costs minutes and
 # verify runs on every loop-back, so the pull-request mutation workflows own it.
+#
+# Scenario tests are here: a criterion labelled (scenario) is verified by the
+# Playwright suite, so verify runs it. The browsers must be installed once with
+# `pnpm test:integration:setup`.
 set -uo pipefail
 
 failed=0
@@ -45,5 +49,51 @@ if ! pnpm test:unit >"$log" 2>&1; then
   failed=1
 fi
 rm -f "$log"
+
+# Scenario tests name each failure. The JSON reporter gives the spec file and
+# title, so a signature carries no line number. A dedicated port keeps the run
+# off any dev server already on 3000, so it never reuses a stale build.
+log="$(mktemp)"
+err="$(mktemp)"
+if ! PLAYWRIGHT_PORT=3111 pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
+  signatures="$(
+    node -e '
+      let input = "";
+      process.stdin.on("data", (chunk) => (input += chunk));
+      process.stdin.on("end", () => {
+        let report;
+        try {
+          report = JSON.parse(input);
+        } catch {
+          return;
+        }
+        const failures = [];
+        const walk = (suite) => {
+          for (const spec of suite.specs ?? []) {
+            const failed = (spec.tests ?? []).some(
+              (test) => test.status !== "expected" && test.status !== "skipped",
+            );
+            if (failed) {
+              failures.push(`apps/web/playwright/${spec.file}::${spec.title}`);
+            }
+          }
+          for (const child of suite.suites ?? []) walk(child);
+        };
+        for (const suite of report.suites ?? []) walk(suite);
+        for (const failure of failures) {
+          process.stdout.write(`FAIL ${failure}\n`);
+        }
+      });
+    ' <"$log"
+  )"
+  if [ -z "$signatures" ]; then
+    cat "$err"
+    printf 'FAIL integration\n'
+  else
+    printf '%s\n' "$signatures"
+  fi
+  failed=1
+fi
+rm -f "$log" "$err"
 
 exit "$failed"
