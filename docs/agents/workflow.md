@@ -13,7 +13,7 @@ flowchart TD
   IMPL --> LOAD["1 · load the change<br/>issue-tracker.md, or a written description"]
   LOAD --> CTX["2 · design context<br/>select-design-context.mjs"]
   CTX --> CRIT["3 · acceptance criteria<br/>from the design, before code"]
-  CRIT --> PLAN["4 · plan-change<br/>seam · slices · non-goals · risk"]
+  CRIT --> PLAN["4 · plan<br/>seam · slices · non-goals · risk"]
   PLAN --> CODE["5 · implement<br/>one criterion, one test, at a time"]
   CODE --> ORACLE["6 · oracles<br/>verify · mutation · browser · Playwright"]
   ORACLE --> PR["7 · commit + draft pull request<br/>check:commits · check:pr"]
@@ -31,7 +31,7 @@ flowchart TD
 | 1 | Load the change — a ticket or a description | Implementer | `docs/agents/issue-tracker.md` for a ticket; `ASK:` when it is ambiguous |
 | 2 | Assemble the design context | Implementer | `node .github/scripts/select-design-context.mjs .` |
 | 3 | Write the acceptance criteria | Implementer | `CONTRIBUTING.md` §8.5 |
-| 4 | Plan the change | Implementer | `plan-change` (`codebase-design`, `prototype`) |
+| 4 | Plan the change | Implementer | the factory's `plan` stage (`codebase-design`, `prototype`) |
 | 5 | Implement in slices | Implementer | — |
 | 6 | Verify | Implementer | `pnpm verify`; `stryker run stryker.pull-request.config.json --mutate "<changed files>"`; Chrome DevTools MCP for `apps/web`; `pnpm test:integration` |
 | 7 | Commit and open a draft | Implementer | `pnpm check:commits`, `pnpm check:pr` |

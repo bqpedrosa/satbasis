@@ -7,7 +7,7 @@ A change is a ticket or a description with no issue.
 | Part | Where |
 | --- | --- |
 | Workbook | [`.agents/skills/implement-change/SKILL.md`](../../.agents/skills/implement-change/SKILL.md) |
-| Plan | [`.agents/skills/plan-change/SKILL.md`](../../.agents/skills/plan-change/SKILL.md) |
+| Plan | the factory's `plan` stage (the seam, the slices, the non-goals, the riskiest unknown) |
 | Review, before the pull request is marked ready | [`.agents/skills/review-pr/SKILL.md`](../../.agents/skills/review-pr/SKILL.md) |
 | Issue source | [issue-tracker.md](issue-tracker.md) |
 | Which oracle owns what | [test-strategy.md](test-strategy.md) |

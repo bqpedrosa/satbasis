@@ -2,7 +2,7 @@
 
 Short rules that shape a decision. When one applies, the agent names it and the choice it changed — the same habit the Standards axis has of citing a section or an `ADR-NNNN` per finding. An ADR records a decision made once; a principle is a rule reused every time it applies.
 
-They are **cited, not enforced**. The review does not gate on them. Each carries a **Trigger** (when it applies) and the choice it changes. A principle not cited across several delivered changes is deleted — this is a working set, not a standard. The list is seeded and grown by the `session-retro` procedure.
+They are **cited, not enforced**. The review does not gate on them. Each carries a **Trigger** (when it applies) and the choice it changes. A principle not cited across several delivered changes is deleted — this is a working set, not a standard. The list is seeded and grown by the factory's retro stage.
 
 ## Validate a web change in a browser, not only in tests
 

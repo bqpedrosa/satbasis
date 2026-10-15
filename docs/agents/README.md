@@ -36,7 +36,7 @@ An unattended execution holds the trigger and the credentials; an attended one h
 
 | Agent | Record | Procedures | Executions |
 | --- | --- | --- | --- |
-| Implementer | [`implementer.md`](implementer.md) | `implement-change`, `plan-change`, `code-review` | the `implement-change` skill (attended, worker) · `run-agent-loop.sh` (unattended, dormant until a worker calls it) |
+| Implementer | [`implementer.md`](implementer.md) | `implement-change`, `code-review`; the factory's `plan` stage | the `implement-change` skill (attended, worker) · `run-agent-loop.sh` (unattended, dormant until a worker calls it) |
 | Reviewer | [`reviewer.md`](reviewer.md) | `code-review`, `review-pr` | the `review-pr` skill (attended, worker) |
 | Epic decomposition | [`epic-decomposition.md`](epic-decomposition.md) | `grilling`, `domain-modeling`, `to-spec`, `to-tickets` | the `decompose-epic` skill (attended, worker) — deliberately no runner |
 
