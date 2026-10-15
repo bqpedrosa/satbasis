@@ -30,6 +30,16 @@ validate = "pnpm check:commits && pnpm check:pr"
 [agent]
 command = "pi"
 provider = "deepseek"
+# A stage runs with extension discovery off, so a resource reaches it only
+# when it is named here. `builtin:mcp` connects the codebase-memory server and
+# `builtin:codemode` exposes its graph tools; pi-rtk filters tool output before
+# it reaches the model. The token cost is one codemode tool and one server
+# summary, not a schema per graph tool.
+extensions = [
+  "builtin:mcp",
+  "builtin:codemode",
+  "git:github.com/mcowger/pi-rtk",
+]
 
 [attempts]
 human = 3
