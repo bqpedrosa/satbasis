@@ -20,6 +20,11 @@ env:
 jobs:
   checks:
     name: Checks
+    # A draft pull request is work in progress: CONTRIBUTING.md 3.2 makes
+    # `pnpm verify` the gate until the change is ready, so no runner is
+    # allocated for every push to a draft. A skipped job allocates no runner
+    # and bills nothing; the checks run once more when it is marked ready.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -44,6 +49,7 @@ jobs:
   integration:
     name: Integration tests
     needs: [checks]
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
