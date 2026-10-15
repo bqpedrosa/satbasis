@@ -10,6 +10,7 @@
     "test:scripts": "node --test scripts/check-constants.test.mjs",
     "check:commits": "node scripts/check-commits.mjs",
     "check:pr": "node scripts/check-pull-request.mjs",
+    "security": "node scripts/security.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:unit",
     "hooks:install": "git config core.hooksPath .githooks",
     "typecheck": "turbo run typecheck",

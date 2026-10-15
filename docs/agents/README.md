@@ -12,7 +12,7 @@ How agent work is organised in this repository, and where each part lives.
 
 The vocabulary is in [glossary.md](glossary.md), and [adr/0002](adr/0002-agent-is-a-role.md) records why it reads this way.
 
-`docs/agents/` is documentation. Nothing loads it as an agent. A skill authored in this repo (rather than vendored) is a procedure too — see `.agents/skills/decompose-epic/` and `.agents/skills/implement-issue/`.
+`docs/agents/` is documentation. Nothing loads it as an agent. A skill authored in this repo (rather than vendored) is a procedure too — see `.agents/skills/decompose-epic/` and `.agents/skills/implement-change/`.
 
 ## Execution
 
@@ -36,18 +36,20 @@ An unattended execution holds the trigger and the credentials; an attended one h
 
 | Agent | Record | Procedures | Executions |
 | --- | --- | --- | --- |
-| Implementer | [`implementer.md`](implementer.md) | `implement-issue`, `code-review` | the `implement-issue` skill (attended, worker) · `run-agent-loop.sh` (unattended, dormant until a worker calls it) |
+| Implementer | [`implementer.md`](implementer.md) | `implement-change`, `plan-change`, `code-review` | the `implement-change` skill (attended, worker) · `run-agent-loop.sh` (unattended, dormant until a worker calls it) |
 | Reviewer | [`reviewer.md`](reviewer.md) | `code-review`, `review-pr` | the `review-pr` skill (attended, worker) |
 | Epic decomposition | [`epic-decomposition.md`](epic-decomposition.md) | `grilling`, `domain-modeling`, `to-spec`, `to-tickets` | the `decompose-epic` skill (attended, worker) — deliberately no runner |
 
 ## Supporting documents
 
+- [`workflow.md`](workflow.md) — the pipeline end to end, with the scripts each step runs.
 - [`test-strategy.md`](test-strategy.md) — which oracle is responsible for what.
+- [`principles.md`](principles.md) — the short rules the agent cites, and the retro that grows them.
 - [`issue-tracker.md`](issue-tracker.md) — where issues live and how to fetch one.
 - [`triage-labels.md`](triage-labels.md) — the label vocabulary.
 
 ## Rules
 
 - **One fact, one home.** A skill carries the procedure; its record carries only setup, trust boundary and dispatch. If a record restates steps, cut them.
-- **A record is named for its agent.** `implementer.md` holds the Implementer, `reviewer.md` the Reviewer; a skill is named for the procedure it runs, which differs (`implement-issue`). One name is deliberately *not* renamed, because it is an interface: the `ai-review-verdict` sentinel. The `ai-review` label retires with the CI trigger, see [adr/0001](adr/0001-review-runs-attended-on-a-worker.md).
+- **A record is named for its agent.** `implementer.md` holds the Implementer, `reviewer.md` the Reviewer; a skill is named for the procedure it runs, which differs (`implement-change`). One name is deliberately *not* renamed, because it is an interface: the `ai-review-verdict` sentinel. The `ai-review` label retires with the CI trigger, see [adr/0001](adr/0001-review-runs-attended-on-a-worker.md).
 - **Never edit a vendored skill.** `.agents/skills/*` synced from `mattpocock/skills` (`skills-lock.json` records each hash). Edit a skill authored in this repo, or remove a vendored one and write its replacement. A vendored skill written for another harness may name a tool this one does not have; point the invocation at it from here rather than patching it.

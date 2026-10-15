@@ -1,11 +1,13 @@
 # Implementer
 
-The Implementer takes one issue and lands a reviewed change for it. It runs
+The Implementer takes one change and lands a reviewed change for it. It runs
 attended, on a worker: a person invokes the workbook and answers when it asks.
+A change is a ticket or a description with no issue.
 
 | Part | Where |
 | --- | --- |
-| Workbook | [`.agents/skills/implement-issue/SKILL.md`](../../.agents/skills/implement-issue/SKILL.md) |
+| Workbook | [`.agents/skills/implement-change/SKILL.md`](../../.agents/skills/implement-change/SKILL.md) |
+| Plan | [`.agents/skills/plan-change/SKILL.md`](../../.agents/skills/plan-change/SKILL.md) |
 | Review, before the pull request is marked ready | [`.agents/skills/review-pr/SKILL.md`](../../.agents/skills/review-pr/SKILL.md) |
 | Issue source | [issue-tracker.md](issue-tracker.md) |
 | Which oracle owns what | [test-strategy.md](test-strategy.md) |
@@ -15,7 +17,7 @@ attended, on a worker: a person invokes the workbook and answers when it asks.
 Attended, on a worker:
 
 ```text
-/skill:implement-issue <n>
+/skill:implement-change <n or a description>
 ```
 
 Unattended, a worker runs `.github/scripts/run-agent-loop.sh` with `ISSUE=<n>`;

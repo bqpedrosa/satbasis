@@ -9,6 +9,11 @@ rules:
     patterns:
       - pattern: process.env
     paths:
+      # The rule is about an app validating its own environment
+      # (CONTRIBUTING.md 5.5), not a build script reading PATH.
+      include:
+        - "apps/**"
+        - "packages/**"
       exclude:
         - "**/lib/env.ts"
         - "**/*.test.ts"

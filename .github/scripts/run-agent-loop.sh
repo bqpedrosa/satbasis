@@ -63,7 +63,7 @@ trap salvage EXIT
 run_agent() {
   local attempt="$1"
   local prompt
-  prompt="$(cat "$SCRIPT_DIR/../prompts/implement-issue-unattended.md")"
+  prompt="$(cat "$SCRIPT_DIR/../prompts/implement-change-unattended.md")"
 
   {
     printf '=== ISSUE ===\n'
@@ -79,7 +79,7 @@ run_agent() {
     --model "$MODEL" \
     --thinking medium \
     --no-session \
-    --skill "$ROOT_DIR/.agents/skills/implement-issue" \
+    --skill "$ROOT_DIR/.agents/skills/implement-change" \
     --no-skills \
     --no-extensions \
     --no-prompt-templates \

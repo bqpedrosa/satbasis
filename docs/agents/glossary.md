@@ -4,6 +4,14 @@ The machinery that produces and judges work in this repository. The product's ow
 
 ## Language
 
+**Change**:
+The unit of work: a behaviour to add, fix or remove, described by an issue, a ticket or a paragraph. A ticket is the tracker's form of one.
+_Avoid_: task, work item, feature
+
+**Plan**:
+What the implementer intends to do and why — the seam, the slices, the non-goals and the riskiest unknown — written after the criteria and before the code. It is an artifact of the execution, not a committed document.
+_Avoid_: build plan (turbo's `build` is a task), design (that is the design context)
+
 **Agent**:
 A role with a mandate — the thing a person or a trigger invokes. An agent runs a workbook; it is not a procedure itself.
 _Avoid_: agent (for the program that runs it — say *provider*, or name it: pi), persona, bot
@@ -19,6 +27,10 @@ _Avoid_: playbook, workflow, runbook
 **Execution**:
 One way an agent is run. Where it runs and who is reachable are independent of each other.
 _Avoid_: run (Orca's "Run" is its own supervised container)
+
+**Harness**:
+The deterministic half of an execution: it builds the diff, parses the verdict, does the arithmetic and applies the gate. A harness script is judge-owned and scored by fixtures; an execution script only sequences, and may not restate the procedure.
+_Avoid_: script (unqualified), workflow (GitHub's own sense)
 
 **Worker**:
 The machine-side execution: one agent running in one terminal on one checkout, under Orca. The CI-side equivalent is a runner.

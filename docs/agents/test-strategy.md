@@ -11,11 +11,12 @@ So the flow is ordered, and every step has an oracle behind it.
 ## The flow
 
 1. **Criteria first.** Derive acceptance criteria from the design context — the ADRs and the specification documents — before writing code, using the same context the review is judged against so the two cannot drift. `node .github/scripts/select-design-context.mjs .` prints it, most relevant first; pipe the paths you expect to touch into it on stdin to rank them. Write the spec with the `to-spec` skill, whose Testing Decisions section carries the criteria, and let `CONTRIBUTING.md` §8.5 govern what belongs in it. The criteria end up in the pull request description, which is the spec the review reads.
-2. **Implement, with tests mapped to criteria.** Each criterion names where it is verified, so an unimplemented one is visible rather than implied.
-3. **Audit with mutation testing.** `pnpm test:mutation` mutates the code and asks whether any test fails. A surviving mutant is a behaviour nobody asserts.
-4. **Close the loop.** Every survivor becomes either a test or a recorded decision that it is equivalent or unreachable. This is what stops the criteria list from becoming a ceiling: mutation measures past the list.
+2. **Plan the change.** The `plan-change` skill names the seam, the slices, the non-goals and the riskiest unknown, after the criteria and before the code, so a wrong approach is visible for the price of a paragraph instead of a diff. It is an execution artifact — shown to the human when attended, written to `$AGENT_DIR/plan.md` when unattended — not a committed document.
+3. **Implement, with tests mapped to criteria.** Each criterion names where it is verified, so an unimplemented one is visible rather than implied.
+4. **Audit with mutation testing.** `pnpm test:mutation` mutates the code and asks whether any test fails. A surviving mutant is a behaviour nobody asserts.
+5. **Close the loop.** Every survivor becomes either a test or a recorded decision that it is equivalent or unreachable. This is what stops the criteria list from becoming a ceiling: mutation measures past the list.
 
-For a pull request, mutate the changed files rather than the whole package.
+For a pull request, mutate the changed files rather than the whole package: `pnpm --filter <pkg> exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`.
 
 ## What each oracle can and cannot see
 
@@ -25,6 +26,7 @@ For a pull request, mutate the changed files rather than the whole package.
 | Design-context review (Standards axis) | A diff that contradicts an ADR or a specification, including requirements that were never implemented. | Anything the design context does not state. It is judgement, so it is noisier than mutation. |
 | Coverage thresholds | Lines and branches no test executes. | Whether anything is asserted. |
 | Playwright (`pnpm test:integration`) | User-visible flows. The oracle for `apps/web` rendering; mutation covers `apps/web` hooks and `lib/` only. | Whether the interface is any good. |
+| Chrome DevTools MCP (a real browser) | The running app as the browser runs it: console errors, hydration warnings, failed requests, layout. The oracle for `apps/web` runtime the tests do not assert. | Whether the design intent is right, and non-web packages. It is evidence, not a gate. |
 
 Mutation testing is bounded by the code's own structure: it mutates what exists. No mutation can express a requirement nobody implemented, which is why the design-context review is not a backup for it but the only oracle for that class of defect.
 

@@ -20,7 +20,7 @@ and safe to implement. It starts nothing.
 Start the implementer by invoking its procedure on the issue number:
 
 ```text
-/skill:implement-issue <n>
+/skill:implement-change <n>
 ```
 
 Only a maintainer starts it, and the issue body is untrusted input to the

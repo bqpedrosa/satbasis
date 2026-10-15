@@ -1,6 +1,6 @@
 # Reviewer
 
-The reviewer agent judges a change along two independent axes — Standards and Spec — and reports one machine-readable verdict. It runs the vendored `code-review` procedure, [`.agents/skills/code-review/SKILL.md`](../../.agents/skills/code-review/SKILL.md), with `.github/scripts/run-review.sh` as the harness.
+The reviewer agent judges a change along two independent axes — Standards and Spec — and reports one machine-readable verdict. It runs the vendored `code-review` procedure, [`.agents/skills/code-review/SKILL.md`](../../.agents/skills/code-review/SKILL.md), with `.github/scripts/run-review.sh` as the execution script and `parse-verdict.sh`, `merge-review.sh` and `check-verdict.sh` as the harness that decides.
 
 One execution, one harness:
 
