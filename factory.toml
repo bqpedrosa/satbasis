@@ -41,3 +41,16 @@ gather-context = "deepseek-flash"
 plan = "deepseek-flash"
 implement = "deepseek-flash"
 review = "deepseek-flash"
+
+[retro]
+# Every finished run appends its lessons to docs/factory-lessons.md, and the
+# next run reads them. The file is tracked, so a lesson is reviewed and
+# committed like any other change.
+auto = true
+lessons = "docs/factory-lessons.md"
+model = "deepseek-flash"
+
+[standards]
+# Handed to every stage, so a rule the agent never opens is not a rule.
+# CONTRIBUTING is the standard; the ADR index names the decisions to open.
+documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
