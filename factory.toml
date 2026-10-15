@@ -1,0 +1,43 @@
+# The dark factory's mechanical facts for zk-sats.
+#
+# Everything here is something the engine runs or acts on. The standards the
+# work is judged against are not here: they live in CONTRIBUTING.md and
+# docs/design/, and the stage agents read them.
+
+baseBranch = "master"
+gates = ["plan"]
+
+# A change here is a maintainer's decision, not the implementer's. See
+# docs/agents/implementer.md.
+protectedPaths = [
+  ".github/",
+  "scripts/",
+  ".agents/",
+  "AGENTS.md",
+  "CONTRIBUTING.md",
+  "biome.json",
+  "docs/design/adr/",
+]
+
+[commands]
+# {id} is the run's id — the issue number.
+change = "gh issue view {id} --json number,title,body,url"
+# One `FAIL <signature>` line per failure; the engine counts the signatures.
+verify = "bash scripts/factory-verify.sh"
+# Run after the engine opens the draft, where check:pr can read it.
+validate = "pnpm check:commits && pnpm check:pr"
+
+[agent]
+command = "pi"
+provider = "deepseek"
+
+[attempts]
+human = 3
+machine = 3
+review = 2
+
+[models]
+gather-context = "deepseek-flash"
+plan = "deepseek-flash"
+implement = "deepseek-flash"
+review = "deepseek-flash"

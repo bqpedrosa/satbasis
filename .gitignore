@@ -46,6 +46,9 @@ next-env.d.ts
 # ai review artifacts
 .review/
 
+# dark factory run state and artifacts
+.factory/
+
 # stryker mutation testing
 .stryker-tmp/
 packages/core/reports/
