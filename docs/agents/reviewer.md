@@ -66,17 +66,14 @@ The `ai-review` label and its 200-line rule are gone with the CI trigger; `ai-re
 
 ## Running it
 
-[`review-pr`](../../.agents/skills/review-pr/SKILL.md) is the procedure; the steps are there. Driven by hand, in `.review/`:
+[`review-pr`](../../.agents/skills/review-pr/SKILL.md) is the procedure; the steps are there. One entry point, driven by hand:
 
 ```bash
-OUT_DIR=.review BASE_REF=master bash .github/scripts/build-review-diff.sh
-GH_TOKEN="$(gh auth token)" gh pr view <n> --repo bqpedrosa/zk-sats --json title,body,url > .review/pr-description.md
-OUT_DIR=.review REVIEW_POSTURE=worker ADVERSARIAL=1 bash .github/scripts/run-review.sh
-OUT_DIR=.review bash .github/scripts/check-verdict.sh
-OUT_DIR=.review REPO=bqpedrosa/zk-sats PR_NUMBER=<n> bash .github/scripts/post-review.sh
+bash .github/scripts/review-pr.sh <n>          # build, run, gate, score the reviewer
+bash .github/scripts/review-pr.sh <n> --post   # + post the comment and record the verdict
 ```
 
-`run-review.sh` holds the flags for both postures and `check-verdict.sh` holds the gate, so a hand run and the skill cannot drift apart.
+`review-pr.sh` holds the sequence, `run-review.sh` the flags for both postures and `check-verdict.sh` the gate, so a hand run and the skill cannot drift apart. The reviewer's eval runs under `.review/eval/`, never over `.review/`, so a fixture's report cannot become the one a `--post` run sends to the pull request.
 
 ## Cost
 
@@ -103,7 +100,7 @@ That replay is also why `eval-review.sh` pins `REVIEW_POSTURE=isolated` whatever
 
 The attended review runs the eval whenever a diff touches `.github/**`, `.agents/skills/code-review/**` or `CONTRIBUTING.md` — the files that define the reviewer — so a change to the gate is scored before it merges. The attended review is the only path that runs it: there is no workflow that scores the reviewer.
 
-`.github/scripts/eval-review.sh` copies each case's committed `diff.patch` and `commit-log.txt` into `.review/`, runs the same `run-review.sh` production uses, and archives the merged report. `.github/scripts/eval-assert.mjs` asserts against that report and the `verdict.env` written by `parse-verdict.sh`.
+`.github/scripts/eval-review.sh` copies each case's committed `diff.patch` and `commit-log.txt` into its own directory under `.review/eval/`, runs the same `run-review.sh` production uses, and archives the merged report there. `.github/scripts/eval-assert.mjs` asserts against that report and the `verdict.env` written by `parse-verdict.sh`.
 
 The `dirty` case requires the three seeded breaches the reviewer still decides — `§4.3` (review) and `§5.4`/`§5.5` (Semgrep, which `code-review-standards.md` does not tell it to skip) — and the four requirement mismatches. Two probes are optional and only warn, because the model reports them inconsistently: `§4.2` (`on` prefix) was missed on one run, and the ignored `feeSats` field on another. A reviewer that stops finding the required three, or drops a requirement, fails the gate; one that reports anything `Hard` on the clean case fails too. See [the fixture README](../../.github/code-review/eval/README.md).
 

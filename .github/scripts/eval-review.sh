@@ -5,6 +5,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 EVAL_DIR="${EVAL_DIR:-$REPO_ROOT/.github/code-review/eval}"
 
+# The eval replays fixtures through the same harness, so it must not share
+# OUT_DIR with a real review: the last case would leave its report where
+# post-review.sh reads. It runs under its own directory, and each case's
+# archive lives under it.
+OUT_DIR="${EVAL_OUT_DIR:-$REPO_ROOT/.review/eval}"
+
 if [ ! -d "$EVAL_DIR" ]; then
   printf '::error::eval directory %s is missing\n' "$EVAL_DIR" >&2
   exit 1
@@ -41,10 +47,10 @@ for case_dir in "${CASE_DIRS[@]}"; do
       fi
     done
 
-    # The prompts name `.review/<file>` literally, so every case runs from
-    # `.review/` itself. Clear the previous case's run artifacts, keep the
-    # archived reports under `.review/cases/`.
-    OUT_DIR="$REPO_ROOT/.review"
+    # Each case runs through the same harness under its own directory, so
+    # the last case cannot leave its report where a real review's post reads.
+    # Clear the previous case's run artifacts; keep the archives under
+    # `$OUT_DIR/cases/`.
     mkdir -p "$OUT_DIR"
     rm -f "$OUT_DIR"/agent-output*.md "$OUT_DIR"/verdict*.env \
       "$OUT_DIR/diff.patch" "$OUT_DIR/commit-log.txt" \
