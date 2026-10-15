@@ -6,43 +6,41 @@ How agent work is organised in this repository, and where each part lives.
 
 | Layer | Lives in | Is |
 | --- | --- | --- |
-| **Agent** | `docs/agents/<name>.md` | A role with a mandate: what a person or a trigger invokes. It composes skills. |
-| **Skill** | `.agents/skills/<name>/SKILL.md` | One procedure, followed by a person mid-flow or by an agent. It holds no trigger and no credentials. |
-| **Execution** | `.github/workflows/<name>.yml` + `.github/prompts/` + `.github/scripts/`, or a worker on a machine | One way an agent is run. |
+| **Agent** | `docs/agents/<name>.md` | A role with a mandate: what a person or a trigger invokes. |
+| **Procedure** | the factory (`skills/<stage>/SKILL.md`) | One step, followed by a person or by an agent. It holds no trigger and no credentials. |
+| **Execution** | `factory run <id>`, `factory review <pr>` | One way a procedure is run. |
 
 The vocabulary is in [glossary.md](glossary.md), and [adr/0002](adr/0002-agent-is-a-role.md) records why it reads this way.
 
-`docs/agents/` is documentation. Nothing loads it as an agent. A skill authored in this repo (rather than vendored) is a procedure too — see `.agents/skills/decompose-epic/` and `.agents/skills/implement-change/`.
+`docs/agents/` is documentation. Nothing loads it as an agent. A skill authored in this repo (rather than vendored) is a procedure too — see `.agents/skills/decompose-epic/`.
 
-## Execution
+## What this repository owns
 
-Where an execution runs and who is reachable are independent of each other, and so is the trust in its input:
+The factory owns the pipeline and the review procedure. This project supplies:
 
-| | **Worker** — a machine, under Orca | **Runner** — GitHub-hosted CI |
-| --- | --- | --- |
-| **Attended** — a person can answer | a worker started from a phone; it asks in its terminal | a `workflow_dispatch` someone is watching |
-| **Unattended** — nobody answers | a scripted or scheduled worker | the default for the workflows here |
+- **Mechanical facts** in `factory.toml` — the base branch, the protected paths, the tracker and oracle commands, the models and the attempt budgets.
+- **Standards** the work is judged against — `CONTRIBUTING.md`, `docs/design/`, and the oracles under `scripts/`.
+- **Project skills** — procedures only this repository can write, such as `decompose-epic`.
 
-An unattended execution holds the trigger and the credentials; an attended one holds neither. That is the property the isolation rules in [reviewer.md](reviewer.md) rest on. Untrusted input is a third, separate property: a pull request's diff can carry instructions that steer a reviewer, so the `isolated` posture supplies no tools and no context files, and the same harness on a worker over your own checkout does not need it.
+It holds no review procedure and no pipeline code.
 
 ## Agent or skill?
 
-- Is this what gets invoked — a mandate with a name, and possibly several procedures under it → **agent**, with its `docs/agents/<name>.md`.
+- Is this what gets invoked — a mandate with a name → **agent**, with its `docs/agents/<name>.md`.
 - Is this one procedure, run by an agent or by a person mid-flow → **skill**.
-- Does it judge rather than produce → still an agent, plus an eval fixture under `.github/code-review/eval/`.
-- One agent, several executions → define the procedure once and point every execution at it. `run-review.sh` loads `.agents/skills/code-review` rather than restating it.
+- Does it judge rather than produce → still an agent; its regression fixtures live in the factory.
 
 ## The agents
 
-| Agent | Record | Procedures | Executions |
+| Agent | Record | Procedures | Started by |
 | --- | --- | --- | --- |
-| Implementer | [`implementer.md`](implementer.md) | `implement-change`, `code-review`; the factory's `plan` stage | the `implement-change` skill (attended, worker) · `run-agent-loop.sh` (unattended, dormant until a worker calls it) |
-| Reviewer | [`reviewer.md`](reviewer.md) | `code-review`, `review-pr` | the `review-pr` skill (attended, worker) |
+| Implementer | [`implementer.md`](implementer.md) | the factory's `gather-context`, `plan`, `implement`, `verify` and `pr` stages | `factory run <id>` |
+| Reviewer | [`reviewer.md`](reviewer.md) | the factory's `review` stage | `factory review <pr>`, or the `review` stage inside a run |
 | Epic decomposition | [`epic-decomposition.md`](epic-decomposition.md) | `grilling`, `domain-modeling`, `to-spec`, `to-tickets` | the `decompose-epic` skill (attended, worker) — deliberately no runner |
 
 ## Supporting documents
 
-- [`workflow.md`](workflow.md) — the pipeline end to end, with the scripts each step runs.
+- [`workflow.md`](workflow.md) — the pipeline end to end, and the stage that runs each step.
 - [`test-strategy.md`](test-strategy.md) — which oracle is responsible for what.
 - [`principles.md`](principles.md) — the short rules the agent cites, and the retro that grows them.
 - [`issue-tracker.md`](issue-tracker.md) — where issues live and how to fetch one.
@@ -51,5 +49,6 @@ An unattended execution holds the trigger and the credentials; an attended one h
 ## Rules
 
 - **One fact, one home.** A skill carries the procedure; its record carries only setup, trust boundary and dispatch. If a record restates steps, cut them.
-- **A record is named for its agent.** `implementer.md` holds the Implementer, `reviewer.md` the Reviewer; a skill is named for the procedure it runs, which differs (`implement-change`). One name is deliberately *not* renamed, because it is an interface: the `ai-review-verdict` sentinel. The `ai-review` label retires with the CI trigger, see [adr/0001](adr/0001-review-runs-attended-on-a-worker.md).
-- **Never edit a vendored skill.** `.agents/skills/*` synced from `mattpocock/skills` (`skills-lock.json` records each hash). Edit a skill authored in this repo, or remove a vendored one and write its replacement. A vendored skill written for another harness may name a tool this one does not have; point the invocation at it from here rather than patching it.
+- **A procedure lives with the factory.** A step every project shares belongs in the factory's stage skill, not here; a project overrides one by path. What stays here is the config, the standards and the oracles.
+- **A record is named for its agent.** `implementer.md` holds the Implementer, `reviewer.md` the Reviewer. One name is deliberately *not* renamed, because it is an interface: the `ai-review-verdict` sentinel.
+- **Never edit a vendored skill.** `.agents/skills/*` synced from `mattpocock/skills` (`skills-lock.json` records each hash). Edit a skill authored in this repo, or remove a vendored one and write its replacement.

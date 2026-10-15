@@ -29,7 +29,7 @@ One way an agent is run. Where it runs and who is reachable are independent of e
 _Avoid_: run (Orca's "Run" is its own supervised container)
 
 **Harness**:
-The deterministic half of an execution: it builds the diff, parses the verdict, does the arithmetic and applies the gate. A harness script is judge-owned and scored by fixtures; an execution script only sequences, and may not restate the procedure.
+The deterministic half of the review: it builds the diff, parses the verdict, does the arithmetic and applies the gate. The factory owns the harness; a project supplies the standards it judges against.
 _Avoid_: script (unqualified), workflow (GitHub's own sense)
 
 **Worker**:

@@ -13,8 +13,8 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 `CONTRIBUTING.md` is the coding standard, and every rule it states names the oracle that decides it. The agent workflow lives in [docs/agents/README.md](docs/agents/README.md): which agent runs which procedure, where each part lives, and how each execution is dispatched. The vocabulary is in [docs/agents/glossary.md](docs/agents/glossary.md).
 
-Start with the design context: `node .github/scripts/select-design-context.mjs .`, piping in the paths you expect to touch. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context.
+Start with the design context: the factory assembles it in its `gather-context` stage, ranked against the paths the change names. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context.
 
-The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). Run the review with the `review-pr` procedure before marking a pull request ready for review, and record its verdict on the pull request — [docs/agents/reviewer.md](docs/agents/reviewer.md) and `CONTRIBUTING.md` §3.3.
+The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). Run the review with `factory review <pr>` before marking a pull request ready for review, and record its verdict on the pull request — [docs/agents/reviewer.md](docs/agents/reviewer.md) and `CONTRIBUTING.md` §3.3.
 
 The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.

@@ -26,10 +26,10 @@ Issue references appear in, in order of trust:
 git log <merge-base>..HEAD --format=%B
 ```
 
-## CI behaviour
+## What the review fetches
 
-The AI review workflow does not fetch issues. It compares the diff against the pull request description (`.review/pr-description.md`) and `CONTRIBUTING.md`, so the review step never needs an API token. Use this file when running the `code-review` skill locally and you want to pull the originating issue.
+The review does not fetch issues. It judges the Spec axis against the run's criteria (the `review` stage) or the pull request description (`factory review <pr>`), so it never needs an API token. Use this file when you want to pull the originating issue into a run.
 
 ## When there is no issue
 
-In CI the pull request description is the spec. The Spec axis reports `no spec available` when the description states no intent. Do not invent requirements that neither the issue nor the pull request asked for.
+The pull request description is the spec for `factory review <pr>`. The Spec axis reports `No spec available.` when the description states no intent. Do not invent requirements that neither the issue nor the pull request asked for.

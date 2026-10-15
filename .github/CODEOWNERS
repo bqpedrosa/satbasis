@@ -22,7 +22,7 @@
 /biome.json @bqpedrosa
 /scripts/ @bqpedrosa
 
-# Review harness: workflows, prompts, scripts and eval fixtures.
+# The rules, workflows and standards a change is judged against.
 /.github/ @bqpedrosa
 
 # Specification the review judges against.
