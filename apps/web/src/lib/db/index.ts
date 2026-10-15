@@ -15,4 +15,12 @@ export {
   queryEvents,
   upsertEvents,
 } from "./ledger-repository";
-export { seedLedgerFixtures } from "./seed";
+export { seedDemoFixtures } from "./seed";
+export {
+  clearSources,
+  listSources,
+  removeSource,
+  saveWalletSource,
+  sourceRepository,
+  upsertSources,
+} from "./source-repository";

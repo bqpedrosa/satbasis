@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { listSources, QUERY_KEYS } from "@/lib";
+import { QUERY_KEYS } from "@/lib";
+import { listSources } from "@/lib/sources-store";
 
 export const useSources = () =>
   useQuery({

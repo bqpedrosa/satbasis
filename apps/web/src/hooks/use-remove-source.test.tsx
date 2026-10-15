@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useSources } from "@/hooks";
-import { listSources } from "@/lib";
-import { resetSourcesStore } from "../lib/sources-store";
+import { listSources } from "@/lib/sources-store";
+import { resetSourceStore } from "@/mocks/source-store";
 import { useRemoveSource } from "./use-remove-source";
 
-afterEach(() => {
-  resetSourcesStore();
+afterEach(async () => {
+  await resetSourceStore();
 });
 
 const Harness = () => {
@@ -50,7 +50,7 @@ describe("useRemoveSource", () => {
       expect(screen.getByTestId("sources-count")).toHaveTextContent("3");
     });
 
-    expect(listSources().map((source) => source.id)).not.toContain(
+    expect((await listSources()).map((source) => source.id)).not.toContain(
       "src_strike",
     );
   });

@@ -1,51 +1,40 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  addSource,
-  listSources,
-  removeSource,
-  resetSourcesStore,
-} from "./sources-store";
+import { resetSourceStore } from "@/mocks/source-store";
+import { addSource, listSources, removeSource } from "./sources-store";
+
+beforeEach(async () => {
+  await resetSourceStore();
+});
 
 describe("sources store", () => {
-  beforeEach(() => {
-    resetSourcesStore();
-  });
-
-  it("lists the demo sources", () => {
-    const sources = listSources();
+  it("lists the demo sources", async () => {
+    const sources = await listSources();
 
     expect(sources).toHaveLength(4);
     expect(sources.map((source) => source.id)).toContain("src_cold");
   });
 
-  it("hands out a copy rather than its own array", () => {
-    listSources().pop();
+  it("hands out a copy rather than its own array", async () => {
+    (await listSources()).pop();
 
-    expect(listSources()).toHaveLength(4);
+    expect(await listSources()).toHaveLength(4);
   });
 
-  it("prepends a new source and stamps it", () => {
-    const source = addSource({ kind: "wallet", label: "Ledger" });
+  it("adds a new source and stamps it", async () => {
+    const source = await addSource({ kind: "wallet", label: "Ledger" });
 
     expect(source.kind).toBe("wallet");
     expect(source.label).toBe("Ledger");
     expect(source.status).toBe("active");
     expect(source.createdAt).toBe(source.updatedAt);
-    expect(listSources()[0]?.id).toBe(source.id);
+    expect((await listSources())[0]?.id).toBe(source.id);
   });
 
-  it("removes a source", () => {
-    removeSource("src_strike");
+  it("removes a source", async () => {
+    await removeSource("src_strike");
 
-    expect(listSources().map((source) => source.id)).not.toContain(
+    expect((await listSources()).map((source) => source.id)).not.toContain(
       "src_strike",
     );
-  });
-
-  it("restores the demo sources on reset", () => {
-    removeSource("src_strike");
-    resetSourcesStore();
-
-    expect(listSources().map((source) => source.id)).toContain("src_strike");
   });
 });

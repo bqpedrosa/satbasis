@@ -1,22 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { listSources, removeSource } from "@/lib";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetSourceStore } from "@/mocks/source-store";
 import messages from "../../../../../messages/en.json";
-import { resetSourcesStore } from "../../../../lib/sources-store";
+import { clearSources } from "../../../../lib/sources-store";
 import { SourcesScreen } from "./sources-screen";
 
 const failing = vi.hoisted(() => ({ current: false }));
 
-vi.mock("@/lib", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib")>();
+vi.mock("@/lib/sources-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/sources-store")>();
 
   return {
     ...actual,
     listSources: () => {
       if (failing.current) {
-        throw new Error("SOURCES_UNAVAILABLE");
+        return Promise.reject(new Error("SOURCES_UNAVAILABLE"));
       }
 
       return actual.listSources();
@@ -43,9 +43,9 @@ const waitForRows = (count: number) =>
     expect(screen.getAllByTestId("source-row")).toHaveLength(count);
   });
 
-afterEach(() => {
+beforeEach(async () => {
   failing.current = false;
-  resetSourcesStore();
+  await resetSourceStore();
 });
 
 describe("SourcesScreen", () => {
@@ -74,9 +74,7 @@ describe("SourcesScreen", () => {
   });
 
   it("invites a first source when there are none", async () => {
-    for (const source of listSources()) {
-      removeSource(source.id);
-    }
+    await clearSources();
 
     renderScreen();
 
@@ -101,7 +99,7 @@ describe("SourcesScreen", () => {
     renderScreen();
 
     await waitForRows(4);
-    fireEvent.click(screen.getAllByTestId("source-remove")[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove Strike$/ }));
 
     expect(screen.getByTestId("remove-source-revoke")).toBeInTheDocument();
 

@@ -1,6 +1,7 @@
 import "client-only";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
 import { ledgerRepository } from "./ledger-repository";
+import { sourceRepository } from "./source-repository";
 
 const DEMO_SEEDED_KEY = "zk-sats.demo-seeded";
 
@@ -14,7 +15,7 @@ const markDemoSeeded = (): void => {
   }
 };
 
-export const seedLedgerFixtures = async ({
+export const seedDemoFixtures = async ({
   demo,
 }: {
   demo: boolean;
@@ -22,11 +23,13 @@ export const seedLedgerFixtures = async ({
   if (
     !demo ||
     hasSeededDemo() ||
-    (await ledgerRepository.listEvents()).length > 0
+    ((await ledgerRepository.listEvents()).length > 0 &&
+      (await sourceRepository.listSources()).length > 0)
   ) {
     return;
   }
 
   await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
+  await sourceRepository.upsertSources(makeDemoSources());
   markDemoSeeded();
 };

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
-import { LedgerStoreProvider } from "@/components/ledger-store-provider";
+import { LocalStoreProvider } from "@/components/local-store-provider";
 import { MockProvider } from "@/components/mock-provider";
 import { QueryProvider } from "@/components/query-provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -50,9 +50,9 @@ export default async function RootLayout({
           <NextIntlClientProvider>
             <QueryProvider>
               <MockProvider enabled={apiMockingEnabled}>
-                <LedgerStoreProvider demo={apiMockingEnabled}>
+                <LocalStoreProvider demo={apiMockingEnabled}>
                   {children}
-                </LedgerStoreProvider>
+                </LocalStoreProvider>
               </MockProvider>
             </QueryProvider>
           </NextIntlClientProvider>

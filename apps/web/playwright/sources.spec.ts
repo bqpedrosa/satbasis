@@ -222,7 +222,9 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await page.goto("/sources");
-    await page.getByTestId("source-remove").first().click();
+    await page
+      .getByRole("button", { name: "Remove Strike", exact: true })
+      .click();
 
     await expect(page.getByTestId("remove-source-revoke")).toBeVisible();
 
@@ -230,5 +232,70 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("source-row")).toHaveCount(3);
     await expect(page.getByText("Strike API key")).toBeHidden();
+  });
+
+  test("persists a source of every intake kind across a reload", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+
+    await openAddFlow(page);
+    await page.getByTestId("source-label-input").fill("Strike live");
+    await page
+      .getByTestId("strike-key-input")
+      .fill("fake-strike-key-for-tests");
+    await page.getByTestId("strike-key-submit").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await openAddFlow(page);
+    await chooseKind(page, "Strike CSV export");
+    await page.getByTestId("source-label-input").fill("Strike export");
+    await page.getByTestId("sources-csv-input").setInputFiles([
+      {
+        name: "strike-h1.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("date,amount,btc\n2024-01-01,100,0.001\n"),
+      },
+    ]);
+    await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await page.getByTestId("strike-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await openAddFlow(page);
+    await chooseKind(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await expect(page.getByTestId("source-row")).toHaveCount(7);
+
+    await page.reload();
+
+    await expect(page.getByTestId("source-row")).toHaveCount(7);
+    await expect(page.getByText("Strike live", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Strike export", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Ledger", { exact: true })).toBeVisible();
+  });
+
+  test("persists a removal across a reload", async ({ page }) => {
+    await page.goto("/sources");
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    await page
+      .getByRole("button", { name: "Remove Strike", exact: true })
+      .click();
+    await page.getByTestId("remove-source-confirm").click();
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
+
+    await page.reload();
+
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
+    await expect(page.getByText("Strike", { exact: true })).toHaveCount(0);
   });
 });

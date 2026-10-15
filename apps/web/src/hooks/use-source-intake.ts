@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   AccountType,
   CsvImportReport,
@@ -7,11 +8,13 @@ import type {
 } from "@zk-sats/core";
 import {
   importStrikeCsv,
+  QUERY_KEYS,
   type StrikeKeyValidation,
   scanWalletDescriptor,
   validateStrikeKey,
   validateWalletDescriptor,
 } from "@/lib";
+import { addWalletSource } from "@/lib/sources-store";
 import { useAddSource } from "./use-add-source";
 
 export type StrikeKeySubmission =
@@ -29,6 +32,7 @@ export type WalletDescriptorSubmission =
 
 export const useSourceIntake = () => {
   const addSource = useAddSource();
+  const queryClient = useQueryClient();
 
   const submitStrikeKey = async ({
     apiKey,
@@ -84,7 +88,11 @@ export const useSourceIntake = () => {
     }
 
     const scan = await scanWalletDescriptor(onProgress);
-    const source = await addSource.mutateAsync({ kind: "wallet", label });
+    const source = await addWalletSource({ descriptor, label });
+
+    await queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.sources.all,
+    });
 
     return { ok: true, source, scan };
   };

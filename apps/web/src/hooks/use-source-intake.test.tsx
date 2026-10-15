@@ -1,22 +1,40 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
 } from "@zk-sats/core/fixtures";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { listSources } from "@/lib";
-import { resetSourcesStore } from "../lib/sources-store";
-import { createQueryWrapper } from "../test/query-wrapper";
+import { listSources } from "@/lib/sources-store";
+import { resetSourceStore } from "@/mocks/source-store";
 import { useSourceIntake } from "./use-source-intake";
 
-afterEach(() => {
-  resetSourcesStore();
+afterEach(async () => {
+  await resetSourceStore();
 });
 
-const labels = (): string[] => listSources().map((source) => source.label);
+const labels = async (): Promise<string[]> =>
+  (await listSources()).map((source) => source.label);
 
-const renderIntake = () =>
-  renderHook(() => useSourceIntake(), { wrapper: createQueryWrapper() });
+const makeWrapper = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return {
+    queryClient,
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  };
+};
+
+const renderIntake = () => {
+  const { queryClient, wrapper } = makeWrapper();
+
+  return { queryClient, ...renderHook(() => useSourceIntake(), { wrapper }) };
+};
 
 describe("useSourceIntake", () => {
   it("adds a strike api source once the key is accepted", async () => {
@@ -31,7 +49,7 @@ describe("useSourceIntake", () => {
       expect(submission.ok).toBe(true);
     });
 
-    expect(labels()).toContain("Strike live");
+    expect(await labels()).toContain("Strike live");
   });
 
   it("does not add a source when strike rejects the key", async () => {
@@ -46,7 +64,7 @@ describe("useSourceIntake", () => {
       expect(submission.ok).toBe(false);
     });
 
-    expect(labels()).not.toContain("Bad key");
+    expect(await labels()).not.toContain("Bad key");
   });
 
   it("imports csv exports and adds one source", async () => {
@@ -61,7 +79,7 @@ describe("useSourceIntake", () => {
       expect(submission.reports).toHaveLength(2);
     });
 
-    expect(labels()).toContain("Strike export");
+    expect(await labels()).toContain("Strike export");
   });
 
   it("refuses a descriptor that is not a zpub", async () => {
@@ -84,7 +102,7 @@ describe("useSourceIntake", () => {
       });
     });
 
-    expect(labels()).not.toContain("Ledger cold");
+    expect(await labels()).not.toContain("Ledger cold");
   });
 
   it("adds a wallet from a confirmed xpub", async () => {
@@ -102,7 +120,7 @@ describe("useSourceIntake", () => {
       expect(submission.ok).toBe(true);
     });
 
-    expect(labels()).toContain("Ledger");
+    expect(await labels()).toContain("Ledger");
   });
 
   it("refuses a legacy account rather than deriving from it", async () => {
@@ -124,7 +142,7 @@ describe("useSourceIntake", () => {
       });
     });
 
-    expect(labels()).not.toContain("Old wallet");
+    expect(await labels()).not.toContain("Old wallet");
   });
 
   it("scans a zpub and adds the wallet", async () => {
@@ -143,6 +161,29 @@ describe("useSourceIntake", () => {
       expect(submission.ok === true && submission.scan.status).toBe("complete");
     });
 
-    expect(labels()).toContain("Ledger cold");
+    expect(await labels()).toContain("Ledger cold");
+  });
+
+  it("never puts the wallet descriptor into the query or mutation cache", async () => {
+    const { queryClient, result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission.ok).toBe(true);
+    });
+
+    const caches = JSON.stringify({
+      queries: queryClient.getQueryCache().getAll(),
+      mutations: queryClient.getMutationCache().getAll(),
+    });
+
+    expect(caches).not.toContain(DEMO_WALLET_DESCRIPTOR);
   });
 });

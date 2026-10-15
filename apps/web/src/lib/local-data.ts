@@ -1,6 +1,5 @@
 import { writeLocaleCookie } from "./locale-cookie";
 import { resetPreferences } from "./preferences-store";
-import { clearSources } from "./sources-store";
 
 type LocalDataClearer = () => void | Promise<void>;
 
@@ -17,7 +16,6 @@ export const registerLocalDataClearer = (
 };
 
 export const clearLocalData = async (): Promise<void> => {
-  clearSources();
   resetPreferences();
   writeLocaleCookie(null);
 

@@ -1,32 +1,34 @@
 import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
-import {
-  addSource,
-  getPreferences,
-  listSources,
-  resetPreferences,
-  writeLocaleCookie,
-} from "@/lib";
-import { ledgerRepository, listEvents } from "@/lib/db";
+import { getPreferences, resetPreferences, writeLocaleCookie } from "@/lib";
+import { ledgerRepository, listEvents, sourceRepository } from "@/lib/db";
 import { db } from "@/lib/db/client";
+import { resetSourceStore } from "@/mocks/source-store";
 import { clearLocalData, registerLocalDataClearer } from "./local-data";
-import { resetSourcesStore } from "./sources-store";
+import { addSource, listSources } from "./sources-store";
+
+let unregisterSourceClearer: () => void = () => {};
+
+beforeEach(async () => {
+  await resetSourceStore();
+  resetPreferences();
+  writeLocaleCookie(null);
+  unregisterSourceClearer = registerLocalDataClearer(sourceRepository.clear);
+});
+
+afterEach(() => {
+  unregisterSourceClearer();
+});
 
 describe("clearLocalData", () => {
-  beforeEach(() => {
-    resetSourcesStore();
-    resetPreferences();
-    writeLocaleCookie(null);
-  });
-
   it("removes every source and resets the preferences", async () => {
-    addSource({ kind: "wallet", label: "Ledger" });
+    await addSource({ kind: "wallet", label: "Ledger" });
     writeLocaleCookie("en");
 
     await clearLocalData();
 
-    expect(listSources()).toEqual([]);
+    expect(await listSources()).toEqual([]);
     expect(getPreferences()).toEqual({ currency: "USD", lastBackupAt: null });
     expect(document.cookie).not.toContain(`${LOCALE_COOKIE}=`);
   });
@@ -59,5 +61,18 @@ describe("clearLocalData", () => {
     expect(await listEvents()).toEqual([]);
 
     unregister();
+  });
+
+  it("empties the sources store and the deletion survives a reopen", async () => {
+    await addSource({ kind: "wallet", label: "Ledger" });
+
+    await clearLocalData();
+
+    expect(await listSources()).toEqual([]);
+
+    db.close();
+    await db.open();
+
+    expect(await listSources()).toEqual([]);
   });
 });

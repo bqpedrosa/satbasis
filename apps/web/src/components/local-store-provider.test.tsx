@@ -1,46 +1,50 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearLocalData } from "@/lib";
-import { ledgerRepository } from "@/lib/db";
-import { LedgerStoreProvider } from "./ledger-store-provider";
+import { ledgerRepository, sourceRepository } from "@/lib/db";
+import { LocalStoreProvider } from "./local-store-provider";
 
 beforeEach(async () => {
   window.localStorage.clear();
   await ledgerRepository.clear();
+  await sourceRepository.clear();
 });
 
-describe("LedgerStoreProvider", () => {
+describe("LocalStoreProvider", () => {
   it("seeds the demo fixtures before rendering children", async () => {
     render(
-      <LedgerStoreProvider demo>
+      <LocalStoreProvider demo>
         <p>ready</p>
-      </LedgerStoreProvider>,
+      </LocalStoreProvider>,
     );
 
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(await screen.findByText("ready")).toBeInTheDocument();
     expect(await ledgerRepository.listEvents()).toHaveLength(30);
+    expect(await sourceRepository.listSources()).toHaveLength(4);
   });
 
   it("renders children immediately outside demo mode without seeding", async () => {
     render(
-      <LedgerStoreProvider demo={false}>
+      <LocalStoreProvider demo={false}>
         <p>ready</p>
-      </LedgerStoreProvider>,
+      </LocalStoreProvider>,
     );
 
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(await ledgerRepository.listEvents()).toEqual([]);
+    expect(await sourceRepository.listSources()).toEqual([]);
   });
 
-  it("clears the ledger store when local data is deleted", async () => {
+  it("clears every local store when local data is deleted", async () => {
     await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
+    await sourceRepository.upsertSources(makeDemoSources());
 
     render(
-      <LedgerStoreProvider demo={false}>
+      <LocalStoreProvider demo={false}>
         <p>ready</p>
-      </LedgerStoreProvider>,
+      </LocalStoreProvider>,
     );
 
     await waitFor(() => {
@@ -50,5 +54,6 @@ describe("LedgerStoreProvider", () => {
     await clearLocalData();
 
     expect(await ledgerRepository.listEvents()).toEqual([]);
+    expect(await sourceRepository.listSources()).toEqual([]);
   });
 });

@@ -1,27 +1,26 @@
+"use client";
+
 import type { Source, SourceKind } from "@zk-sats/core";
-import { makeDemoSources } from "@zk-sats/core/fixtures";
+import { sourceRepository } from "./db";
 
 export type NewSource = {
   kind: SourceKind;
   label: string;
 };
 
-let sources: Source[] = makeDemoSources();
-let sequence = 0;
+const makeId = (): string => {
+  const random = globalThis.crypto?.randomUUID?.();
 
-export const resetSourcesStore = (): void => {
-  sources = makeDemoSources();
-  sequence = 0;
+  return random === undefined
+    ? `src_${Date.now()}_${Math.random().toString(36).slice(2)}`
+    : `src_${random}`;
 };
 
-export const listSources = (): Source[] => [...sources];
-
-export const addSource = ({ kind, label }: NewSource): Source => {
-  sequence += 1;
-
+const buildSource = ({ kind, label }: NewSource): Source => {
   const now = Date.now();
-  const source: Source = {
-    id: `src_added_${sequence}`,
+
+  return {
+    id: makeId(),
     kind,
     label,
     status: "active",
@@ -30,20 +29,38 @@ export const addSource = ({ kind, label }: NewSource): Source => {
     createdAt: now,
     updatedAt: now,
   };
+};
 
-  sources = [source, ...sources];
+export const listSources = async (): Promise<Source[]> => [
+  ...(await sourceRepository.listSources()),
+];
+
+export const addSource = async (input: NewSource): Promise<Source> => {
+  const source = buildSource(input);
+
+  await sourceRepository.upsertSources([source]);
 
   return source;
 };
 
-export const removeSource = (id: string): Source[] => {
-  sources = sources.filter((source) => source.id !== id);
+export const addWalletSource = async ({
+  label,
+  descriptor,
+}: {
+  label: string;
+  descriptor: string;
+}): Promise<Source> => {
+  const source = buildSource({ kind: "wallet", label });
 
-  return [...sources];
+  await sourceRepository.saveWalletSource({ source, descriptor });
+
+  return source;
 };
 
-export const clearSources = (): Source[] => {
-  sources = [];
+export const removeSource = async (id: string): Promise<void> => {
+  await sourceRepository.removeSource(id);
+};
 
-  return [];
+export const clearSources = async (): Promise<void> => {
+  await sourceRepository.clear();
 };

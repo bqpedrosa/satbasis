@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
-import { resetSourcesStore } from "@/lib/sources-store";
 import { resetLedgerStore } from "./ledger-store";
 import { server } from "./server";
+import { resetSourceStore } from "./source-store";
 
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
@@ -10,7 +10,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
   await resetLedgerStore();
-  resetSourcesStore();
+  await resetSourceStore();
 });
 
 afterEach(() => {

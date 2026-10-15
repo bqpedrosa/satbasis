@@ -2,14 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider } from "next-themes";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  addSource,
   getPreferences,
-  listSources,
+  registerLocalDataClearer,
   resetPreferences,
 } from "@/lib";
-import { resetSourcesStore } from "@/lib/sources-store";
+import { sourceRepository } from "@/lib/db";
+import { addSource, listSources } from "@/lib/sources-store";
+import { resetSourceStore } from "@/mocks/source-store";
 import messages from "../../../../../messages/en.json";
 import { SettingsScreen } from "./settings-screen";
 
@@ -35,8 +36,15 @@ const renderScreen = () => {
   return queryClient;
 };
 
-afterEach(() => {
-  resetSourcesStore();
+let unregisterSourceClearer: () => void = () => {};
+
+beforeEach(() => {
+  unregisterSourceClearer = registerLocalDataClearer(sourceRepository.clear);
+});
+
+afterEach(async () => {
+  unregisterSourceClearer();
+  await resetSourceStore();
   resetPreferences();
 });
 
@@ -81,25 +89,25 @@ describe("SettingsScreen", () => {
     );
   });
 
-  it("keeps the data until the delete is confirmed", () => {
-    addSource({ kind: "wallet", label: "Ledger" });
+  it("keeps the data until the delete is confirmed", async () => {
+    await addSource({ kind: "wallet", label: "Ledger" });
     renderScreen();
 
     fireEvent.click(screen.getByTestId("settings-delete-open"));
 
     expect(screen.getByTestId("settings-delete-dialog")).toBeInTheDocument();
-    expect(listSources()).toHaveLength(5);
+    expect(await listSources()).toHaveLength(5);
   });
 
   it("deletes every local record once confirmed", async () => {
-    addSource({ kind: "wallet", label: "Ledger" });
+    await addSource({ kind: "wallet", label: "Ledger" });
     renderScreen();
 
     fireEvent.click(screen.getByTestId("settings-delete-open"));
     fireEvent.click(screen.getByTestId("settings-delete-confirm"));
 
-    await waitFor(() => {
-      expect(listSources()).toEqual([]);
+    await waitFor(async () => {
+      expect(await listSources()).toEqual([]);
     });
     expect(getPreferences()).toEqual({ currency: "USD", lastBackupAt: null });
   });

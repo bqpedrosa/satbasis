@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addSource, type NewSource, QUERY_KEYS } from "@/lib";
+import { QUERY_KEYS } from "@/lib";
+import { addSource, type NewSource } from "@/lib/sources-store";
 
 export const useAddSource = () => {
   const queryClient = useQueryClient();

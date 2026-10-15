@@ -1,19 +1,19 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetSourcesStore } from "../lib/sources-store";
+import { resetSourceStore } from "@/mocks/source-store";
 import { createQueryWrapper } from "../test/query-wrapper";
 import { useSources } from "./use-sources";
 
 const failing = vi.hoisted(() => ({ current: false }));
 
-vi.mock("@/lib", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib")>();
+vi.mock("@/lib/sources-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/sources-store")>();
 
   return {
     ...actual,
     listSources: () => {
       if (failing.current) {
-        throw new Error("SOURCES_UNAVAILABLE");
+        return Promise.reject(new Error("SOURCES_UNAVAILABLE"));
       }
 
       return actual.listSources();
@@ -21,9 +21,9 @@ vi.mock("@/lib", async (importOriginal) => {
   };
 });
 
-afterEach(() => {
+afterEach(async () => {
   failing.current = false;
-  resetSourcesStore();
+  await resetSourceStore();
 });
 
 describe("useSources", () => {

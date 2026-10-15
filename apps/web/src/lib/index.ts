@@ -33,11 +33,4 @@ export {
   validateStrikeKey,
   validateWalletDescriptor,
 } from "./source-intake";
-export {
-  addSource,
-  clearSources,
-  listSources,
-  type NewSource,
-  removeSource,
-} from "./sources-store";
 export { cn } from "./utils";

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { QUERY_KEYS, removeSource } from "@/lib";
+import { QUERY_KEYS } from "@/lib";
+import { removeSource } from "@/lib/sources-store";
 
 export const useRemoveSource = () => {
   const queryClient = useQueryClient();
