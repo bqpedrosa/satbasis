@@ -23,4 +23,8 @@ The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.gi
 
 A defect in the dark factory is fixed in [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory), not worked around here. When a lesson, a review or a run names behaviour the engine owns — how it commits, pushes, routes or prompts — the remedy lands in that repository, and this one keeps only the operational lesson.
 
-A gap this project deliberately defers is recorded as an ADR under `docs/design/adr/` or a GitHub issue, never left as an observation. Deferring the work is a decision; losing the gap is not.
+A gap a change finds is fixed in that change, and the decision the fix took is recorded in `docs/design/adr/` alongside it. The ADR travels with the change; a decision already taken is not deferred work.
+
+A gap the change defers is a GitHub issue carrying the acceptance criteria, the out-of-scope section and the readiness marker [docs/agents/triage-labels.md](docs/agents/triage-labels.md) names — an issue without one is a gap nothing picks up. Deferring the work is a decision; losing the gap is not.
+
+`protectedPaths` in `factory.toml` is checked against the change's own diff: a change that must write an ADR under `docs/design/adr/` ends as a blocker naming the path, and a person writes it. A deferral touches no file, so nothing blocks it — it is a named non-goal the review reports, and letting a run carry the ADR to the pull request instead is a change in [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory). A change that contradicts an accepted ADR awaits the decision itself: the log is append-only, so it supersedes in a new ADR naming the one it replaces.
