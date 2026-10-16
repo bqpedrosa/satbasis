@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
 
 const ZPUB =
   "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
@@ -190,32 +191,74 @@ test.describe("sources screen", () => {
     await page.getByTestId("source-label-input").fill("Strike export");
     await page.getByTestId("sources-csv-input").setInputFiles([
       {
-        name: "strike-h1.csv",
+        name: "statement.csv",
         mimeType: "text/csv",
-        buffer: Buffer.from("date,amount,btc\n2024-01-01,100,0.001\n"),
-      },
-      {
-        name: "strike-h2.csv",
-        mimeType: "text/csv",
-        buffer: Buffer.from("date,amount,btc\n2024-02-01,200,0.002\n"),
+        buffer: Buffer.from(STRIKE_CSV_STATEMENT),
       },
     ]);
 
     await expect(page.getByTestId("sources-csv-count")).toContainText(
-      "2 files ready",
+      "1 file ready",
     );
     await page.getByTestId("strike-csv-submit").click();
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expect(page.getByTestId("report-counts").first()).toContainText(
-      "412 imported",
+    const counts = page.getByTestId("report-counts").first();
+
+    await expect(page.getByTestId("report-counts")).toHaveCount(1);
+    await expect(counts).toContainText("5 imported");
+    await expect(counts).toContainText("0 updated");
+    await expect(counts).toContainText("2 skipped");
+    await expect(counts).toContainText("0 duplicate");
+
+    const unrecognised = page.getByTestId("report-unrecognised-row");
+
+    await expect(unrecognised).toHaveCount(5);
+    await expect(unrecognised.first()).toContainText("Line 9");
+    await expect(unrecognised.first()).toContainText(
+      "unrecognised transaction type",
     );
-    await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(2);
+    await expect(unrecognised.first()).toContainText(
+      "77777777-7777-4777-8777-777777777777",
+    );
 
     await page.getByTestId("strike-csv-done").click();
 
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
     await expect(page.getByTestId("source-row")).toHaveCount(5);
+  });
+
+  test("keeps an imported strike statement across a reload", async ({
+    page,
+  }) => {
+    const statement = {
+      name: "statement.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(STRIKE_CSV_STATEMENT),
+    };
+
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Strike CSV export");
+    await page.getByTestId("source-label-input").fill("Strike export");
+    await page.getByTestId("sources-csv-input").setInputFiles([statement]);
+    await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("report-counts")).toContainText("5 imported");
+    await page.getByTestId("strike-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await page.reload();
+
+    await openAddFlow(page);
+    await chooseKind(page, "Strike CSV export");
+    await page.getByTestId("source-label-input").fill("Strike export again");
+    await page.getByTestId("sources-csv-input").setInputFiles([statement]);
+    await page.getByTestId("strike-csv-submit").click();
+
+    await expect(page.getByTestId("report-counts")).toContainText("0 imported");
+    await expect(page.getByTestId("report-counts")).toContainText(
+      "5 duplicates",
+    );
   });
 
   test("removes a source and reminds the user to revoke the key", async ({

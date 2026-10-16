@@ -27,7 +27,6 @@ export {
 } from "./preferences-store";
 export { QUERY_KEYS } from "./query-keys";
 export {
-  importStrikeCsv,
   type StrikeKeyValidation,
   scanWalletDescriptor,
   validateStrikeKey,

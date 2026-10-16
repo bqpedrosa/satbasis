@@ -18,16 +18,18 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
   const t = useTranslations("Sources");
   const labelId = useId();
   const [label, setLabel] = useState("");
-  const [fileNames, setFileNames] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const [labelError, setLabelError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [reports, setReports] = useState<CsvImportReport[] | null>(null);
   const { submitStrikeCsv } = useSourceIntake();
 
-  const handleAddFiles = (added: string[]) => {
-    setFileNames((current) => [
+  const handleAddFiles = (added: File[]) => {
+    setFiles((current) => [
       ...current,
-      ...added.filter((name) => !current.includes(name)),
+      ...added.filter(
+        (file) => !current.some((existing) => existing.name === file.name),
+      ),
     ]);
   };
 
@@ -42,7 +44,7 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
     setIsPending(true);
     setLabelError(null);
     const submission = await submitStrikeCsv({
-      fileNames,
+      files,
       label: label.trim(),
     });
     setReports(submission.reports);
@@ -71,17 +73,19 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
         onChange={setLabel}
       />
       <CsvDropzone
-        fileNames={fileNames}
+        files={files}
         onAddFiles={handleAddFiles}
-        onRemoveFile={(fileName) =>
-          setFileNames((current) => current.filter((name) => name !== fileName))
+        onRemoveFile={(file) =>
+          setFiles((current) =>
+            current.filter((existing) => existing.name !== file.name),
+          )
         }
       />
       <DialogFooter>
         <Button
           type="submit"
           data-testid="strike-csv-submit"
-          disabled={isPending || fileNames.length === 0}
+          disabled={isPending || files.length === 0}
         >
           {isPending ? t("strikeCsv.importing") : t("strikeCsv.import")}
         </Button>

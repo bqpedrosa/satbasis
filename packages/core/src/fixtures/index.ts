@@ -1,3 +1,7 @@
+export {
+  STRIKE_CSV_QUOTED_BOM_CRLF,
+  STRIKE_CSV_STATEMENT,
+} from "../test/strike-csv";
 export { makeDemoLedgerEvents } from "./ledger";
 export {
   DEMO_CORRUPTED_DESCRIPTOR,

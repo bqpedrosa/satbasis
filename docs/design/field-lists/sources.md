@@ -16,8 +16,10 @@ consequences worth carrying into #43:
   `CONTRIBUTING.md` §5.4) and a Strike key only ever travels to Strike (#33).
   The contract below is therefore the shape of the **repository port** (#30) and
   of local UI state, not of a relay route.
-- **All network and derivation work is simulated.** The Strike key check, the
-  CSV parse and the address scan are fixtures in `apps/web/src/lib/source-intake.ts`.
+- **All network work is simulated, and the CSV parse is real.** The Strike key
+  check and the address scan are fixtures in
+  `apps/web/src/lib/source-intake.ts`. The Strike CSV import reads, parses,
+  merges and persists the chosen files against the local ledger (#97).
   Descriptor validation is real — prefix, network, base58check integrity and
   account depth — because it is pure, cheap and is itself an acceptance
   criterion.
@@ -66,7 +68,7 @@ Shared, across all three flows:
 | Field description | `Sources.strikeCsv.description` | static copy |
 | Dropzone label, choose-files button | `Sources.strikeCsv.dropzone`, `.chooseFiles` | static copy |
 | File input | real `<input type="file" multiple accept=".csv,text/csv">`, keyboard reachable | browser |
-| Chosen file names | file names only — #40 never reads file contents | user input |
+| Chosen files | name and UTF-8 contents — the contents are parsed into events and deposits | user input |
 | File count | derived from the chosen names | derived |
 | Import report: per file name | `CsvImportReport.fileName` | parser output |
 | Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts | parser output |

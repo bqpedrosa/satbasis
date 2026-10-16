@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
+  STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -72,11 +73,14 @@ describe("useSourceIntake", () => {
 
     await act(async () => {
       const submission = await result.current.submitStrikeCsv({
-        fileNames: ["a.csv", "b.csv"],
+        files: [
+          new File([STRIKE_CSV_STATEMENT], "a.csv", { type: "text/csv" }),
+        ],
         label: "Strike export",
       });
 
-      expect(submission.reports).toHaveLength(2);
+      expect(submission.reports).toHaveLength(1);
+      expect(submission.reports[0]?.imported).toBe(5);
     });
 
     expect(await labels()).toContain("Strike export");

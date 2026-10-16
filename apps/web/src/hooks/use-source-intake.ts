@@ -7,13 +7,13 @@ import type {
   WalletScan,
 } from "@zk-sats/core";
 import {
-  importStrikeCsv,
   QUERY_KEYS,
   type StrikeKeyValidation,
   scanWalletDescriptor,
   validateStrikeKey,
   validateWalletDescriptor,
 } from "@/lib";
+import { importStrikeCsv, readCsvFile } from "@/lib/db";
 import { addWalletSource } from "@/lib/sources-store";
 import { useAddSource } from "./use-add-source";
 
@@ -53,14 +53,22 @@ export const useSourceIntake = () => {
   };
 
   const submitStrikeCsv = async ({
-    fileNames,
+    files,
     label,
   }: {
-    fileNames: readonly string[];
+    files: readonly File[];
     label: string;
   }): Promise<StrikeCsvSubmission> => {
-    const reports = await importStrikeCsv(fileNames);
     const source = await addSource.mutateAsync({ kind: "strike-csv", label });
+    const importFiles = await Promise.all(files.map(readCsvFile));
+    const reports = await importStrikeCsv(importFiles, {
+      sourceId: source.id,
+      sourceLabel: source.label,
+    });
+
+    await queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
 
     return { source, reports };
   };

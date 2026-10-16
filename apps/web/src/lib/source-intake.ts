@@ -1,17 +1,12 @@
 import {
-  type CsvImportReport,
   type DescriptorIntake,
   type DescriptorValidation,
   validateDescriptor,
   type WalletScan,
 } from "@zk-sats/core";
-import {
-  makeDemoCsvImportReport,
-  makeDemoWalletScan,
-} from "@zk-sats/core/fixtures";
+import { makeDemoWalletScan } from "@zk-sats/core/fixtures";
 
 const KEY_VERIFICATION_MS = 300;
-const CSV_IMPORT_MS = 400;
 const SCAN_STEP_MS = 150;
 
 const MIN_API_KEY_LENGTH = 16;
@@ -33,27 +28,6 @@ export const validateStrikeKey = async (
   return apiKey.trim().length >= MIN_API_KEY_LENGTH
     ? { valid: true }
     : { valid: false, reason: "rejected" };
-};
-
-export const importStrikeCsv = async (
-  fileNames: readonly string[],
-): Promise<CsvImportReport[]> => {
-  await delay(CSV_IMPORT_MS);
-
-  return fileNames.map((fileName, index) => {
-    const report = makeDemoCsvImportReport({ fileName });
-
-    return index === 0
-      ? report
-      : {
-          ...report,
-          imported: report.imported - index * 31,
-          updated: 0,
-          skipped: 0,
-          duplicated: 0,
-          unrecognisedRows: [],
-        };
-  });
 };
 
 export const validateWalletDescriptor = (

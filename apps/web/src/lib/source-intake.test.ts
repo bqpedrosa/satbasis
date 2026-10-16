@@ -5,7 +5,6 @@ import {
 } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
-  importStrikeCsv,
   scanWalletDescriptor,
   validateStrikeKey,
   validateWalletDescriptor,
@@ -34,36 +33,6 @@ describe("validateStrikeKey", () => {
     await expect(
       validateStrikeKey("  fake-strike-key-for-tests  "),
     ).resolves.toEqual({ valid: true });
-  });
-});
-
-describe("importStrikeCsv", () => {
-  it("reports every file in the batch, in order", async () => {
-    const reports = await importStrikeCsv(["a.csv", "b.csv", "c.csv"]);
-
-    expect(reports.map((report) => report.fileName)).toEqual([
-      "a.csv",
-      "b.csv",
-      "c.csv",
-    ]);
-  });
-
-  it("carries unrecognised rows and every count for the first file", async () => {
-    const [first] = await importStrikeCsv(["a.csv"]);
-
-    expect(first?.imported).toBeGreaterThan(0);
-    expect(first?.updated).toBeGreaterThan(0);
-    expect(first?.skipped).toBeGreaterThan(0);
-    expect(first?.duplicated).toBeGreaterThan(0);
-    expect(first?.unrecognisedRows.length).toBeGreaterThan(0);
-  });
-
-  it("reports a clean file after the first", async () => {
-    const [, second] = await importStrikeCsv(["a.csv", "b.csv"]);
-
-    expect(second?.unrecognisedRows).toEqual([]);
-    expect(second?.updated).toBe(0);
-    expect(second?.duplicated).toBe(0);
   });
 });
 

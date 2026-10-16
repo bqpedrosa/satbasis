@@ -175,6 +175,69 @@ describe("mergeImportedEvent", () => {
     expect(outcome.event.description).toBe("From Banking Circle");
   });
 
+  it("does not clear a stored external id, fee or txid with an incoming null", () => {
+    const stored = makeAcquisition({
+      externalId: "tx_a",
+      feeSats: 250,
+      txid: "hash_a",
+    });
+    const incoming = makeAcquisition({
+      externalId: null,
+      feeSats: null,
+      txid: null,
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event.externalId).toBe("tx_a");
+    expect(outcome.event.feeSats).toBe(250);
+    expect(outcome.event.txid).toBe("hash_a");
+  });
+
+  it("takes an incoming nullable source-owned value when it carries one", () => {
+    const stored = makeAcquisition({
+      externalId: "tx_a",
+      feeSats: null,
+      description: null,
+      txid: null,
+    });
+    const incoming = makeAcquisition({
+      externalId: "tx_b",
+      feeSats: 300,
+      description: "From Banking Circle",
+      txid: "hash_b",
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(true);
+    expect(outcome.event.externalId).toBe("tx_b");
+    expect(outcome.event.feeSats).toBe(300);
+    expect(outcome.event.description).toBe("From Banking Circle");
+    expect(outcome.event.txid).toBe("hash_b");
+    expect(outcome.event.updatedAt).toBe(42);
+  });
+
+  it("never reads a local-owned note or basis from the incoming event", () => {
+    const stored = makeAcquisition({
+      note: "bought at the top",
+      basisProvenance: "user",
+    });
+    const incoming = makeAcquisition({
+      note: "from the statement",
+      basisProvenance: "recorded",
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event.note).toBe("bought at the top");
+    expect(
+      outcome.event.type === "acquisition" && outcome.event.basisProvenance,
+    ).toBe("user");
+  });
+
   it("leaves the stored event when the incoming type differs", () => {
     const stored = makeTransferOut();
     const incoming = makeAcquisition({ id: "evt_out" });

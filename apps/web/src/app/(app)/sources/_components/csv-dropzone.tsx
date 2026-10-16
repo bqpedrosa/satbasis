@@ -8,16 +8,16 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib";
 
 type CsvDropzoneProps = {
-  fileNames: string[];
-  onAddFiles: (fileNames: string[]) => void;
-  onRemoveFile: (fileName: string) => void;
+  files: File[];
+  onAddFiles: (files: File[]) => void;
+  onRemoveFile: (file: File) => void;
 };
 
-const readFileNames = (files: FileList | null): string[] =>
-  files === null ? [] : Array.from(files, (file) => file.name);
+const readFiles = (files: FileList | null): File[] =>
+  files === null ? [] : Array.from(files);
 
 export const CsvDropzone = ({
-  fileNames,
+  files,
   onAddFiles,
   onRemoveFile,
 }: Readonly<CsvDropzoneProps>) => {
@@ -29,7 +29,7 @@ export const CsvDropzone = ({
   const handleDrop = (event: DragEvent<HTMLFieldSetElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    onAddFiles(readFileNames(event.dataTransfer.files));
+    onAddFiles(readFiles(event.dataTransfer.files));
   };
 
   return (
@@ -59,7 +59,7 @@ export const CsvDropzone = ({
           data-testid="sources-csv-input"
           className="sr-only"
           onChange={(event) => {
-            onAddFiles(readFileNames(event.target.files));
+            onAddFiles(readFiles(event.target.files));
             event.target.value = "";
           }}
         />
@@ -79,24 +79,24 @@ export const CsvDropzone = ({
           {t("strikeCsv.chooseFiles")}
         </Button>
       </fieldset>
-      {fileNames.length === 0 ? null : (
+      {files.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <p data-testid="sources-csv-count" className="text-sm">
-            {t("strikeCsv.fileCount", { count: fileNames.length })}
+            {t("strikeCsv.fileCount", { count: files.length })}
           </p>
           <ul className="flex flex-col gap-1">
-            {fileNames.map((fileName) => (
+            {files.map((file) => (
               <li
-                key={fileName}
+                key={file.name}
                 className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm"
               >
-                <span className="truncate">{fileName}</span>
+                <span className="truncate">{file.name}</span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={t("strikeCsv.removeFile", { name: fileName })}
-                  onClick={() => onRemoveFile(fileName)}
+                  aria-label={t("strikeCsv.removeFile", { name: file.name })}
+                  onClick={() => onRemoveFile(file)}
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
                 </Button>

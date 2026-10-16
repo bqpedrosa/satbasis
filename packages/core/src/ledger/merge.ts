@@ -26,7 +26,7 @@ const mergeBaseFields = (stored: LedgerEvent, incoming: LedgerEvent) => {
     sats: incoming.sats,
     feeSats: incoming.feeSats ?? stored.feeSats,
     description: incoming.description ?? stored.description,
-    externalId: incoming.externalId,
+    externalId: incoming.externalId ?? stored.externalId,
     txid: incoming.txid ?? stored.txid,
   };
 

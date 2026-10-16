@@ -5,14 +5,14 @@ import messages from "../../../../../messages/en.json";
 import { CsvDropzone } from "./csv-dropzone";
 
 const renderDropzone = (
-  fileNames: string[] = [],
+  files: File[] = [],
   onAddFiles = vi.fn(),
   onRemoveFile = vi.fn(),
 ) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <CsvDropzone
-        fileNames={fileNames}
+        files={files}
         onAddFiles={onAddFiles}
         onRemoveFile={onRemoveFile}
       />
@@ -62,16 +62,18 @@ describe("CsvDropzone", () => {
 
   it("reports every chosen file", () => {
     const { onAddFiles } = renderDropzone();
+    const files = [csvFile("a.csv"), csvFile("b.csv")];
 
     fireEvent.change(screen.getByTestId("sources-csv-input"), {
-      target: { files: [csvFile("a.csv"), csvFile("b.csv")] },
+      target: { files },
     });
 
-    expect(onAddFiles).toHaveBeenCalledWith(["a.csv", "b.csv"]);
+    expect(onAddFiles).toHaveBeenCalledWith(files);
   });
 
   it("lists the chosen files and removes them by name", () => {
-    const { onRemoveFile } = renderDropzone(["a.csv", "b.csv"]);
+    const first = csvFile("a.csv");
+    const { onRemoveFile } = renderDropzone([first, csvFile("b.csv")]);
 
     expect(screen.getByTestId("sources-csv-count")).toHaveTextContent(
       "2 files ready",
@@ -79,6 +81,6 @@ describe("CsvDropzone", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove a.csv" }));
 
-    expect(onRemoveFile).toHaveBeenCalledWith("a.csv");
+    expect(onRemoveFile).toHaveBeenCalledWith(first);
   });
 });
