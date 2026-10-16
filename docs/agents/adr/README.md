@@ -7,11 +7,10 @@ it is accepted, and a later decision supersedes it with a new record that names
 it. A stale sentence inside an accepted record is not a reason to edit it —
 that is what the superseding record is for.
 
-These records are **not** part of the reviewer's design context.
-`.github/scripts/select-design-context.mjs` supplies `docs/design/adr/` and the
-specification documents only, so nothing here is a standards source for the
-Standards axis, and the rule above is a judgement call in review rather than a
-`Hard` finding.
+These records are **not** part of the reviewer's design context
+([dark-factory ADR-0004](https://github.com/bqpedrosa/dark-factory/blob/master/docs/adr/0004-the-engine-assembles-the-design-context.md)),
+so nothing here is a standards source for the Standards axis, and the rule above
+is a judgement call in review rather than a `Hard` finding.
 
 | ADR | Decision |
 | --- | --- |
@@ -22,3 +21,4 @@ Standards axis, and the rule above is a judgement call in review rather than a
 | [0005](0005-a-workbook-sequences-skills.md) | A job's skill is a workbook that sequences other skills |
 | [0006](0006-a-harness-is-deterministic-and-an-execution-script-only-sequences.md) | A harness is deterministic; an execution script may only sequence |
 | [0007](0007-a-procedure-states-decisions-and-emits-asks.md) | A procedure states decisions and emits asks |
+| [0008](0008-the-machinery-moved-to-the-factory.md) | The agent machinery moved to the factory |

@@ -7,8 +7,8 @@
 baseBranch = "master"
 gates = ["plan"]
 
-# A change here is a maintainer's decision, not the implementer's. See
-# docs/agents/implementer.md.
+# A change here is a maintainer's decision, not the implementer's: the engine
+# pauses it at a gate no policy waives (dark-factory ADR-0009).
 protectedPaths = [
   ".github/",
   "scripts/",

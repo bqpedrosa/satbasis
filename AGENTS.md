@@ -11,11 +11,11 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 # Working in this repository
 
-`CONTRIBUTING.md` is the coding standard, and every rule it states names the oracle that decides it. The agent workflow lives in [docs/agents/README.md](docs/agents/README.md): which agent runs which procedure, where each part lives, and how each execution is dispatched. The vocabulary is in [docs/agents/glossary.md](docs/agents/glossary.md).
+`CONTRIBUTING.md` is the coding standard, and every rule it states names the oracle that decides it. The machinery that produces and judges work — the pipeline, the stage procedures, the review and the agent roles — is the factory's: [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory). This repository supplies its configuration, standards and oracles; [docs/agents/README.md](docs/agents/README.md) says what stays here.
 
 Start with the design context: the factory assembles it in its `gather-context` stage, ranked against the paths the change names. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context.
 
-The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). Run the review with `factory review <pr>` before marking a pull request ready for review, and record its verdict on the pull request — [docs/agents/reviewer.md](docs/agents/reviewer.md) and `CONTRIBUTING.md` §3.3.
+The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). Run the review with `factory review <pr>` before marking a pull request ready for review, and record its verdict on the pull request — `CONTRIBUTING.md` §3.3.
 
 The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.
 
@@ -27,4 +27,4 @@ A gap a change finds is fixed in that change, and the decision the fix took is r
 
 A gap the change defers is a GitHub issue carrying the acceptance criteria, the out-of-scope section and the readiness marker [docs/agents/triage-labels.md](docs/agents/triage-labels.md) names — an issue without one is a gap nothing picks up. Deferring the work is a decision; losing the gap is not.
 
-`protectedPaths` in `factory.toml` is checked against the change's own diff: a change that must write an ADR under `docs/design/adr/` ends as a blocker naming the path, and a person writes it. A deferral touches no file, so nothing blocks it — it is a named non-goal the review reports, and letting a run carry the ADR to the pull request instead is a change in [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory). A change that contradicts an accepted ADR awaits the decision itself: the log is append-only, so it supersedes in a new ADR naming the one it replaces.
+`docs/design/adr/` is in `factory.toml`'s `protectedPaths`, so a change that writes one is approved by a maintainer on the diff rather than on a description of it ([dark-factory ADR-0009](https://github.com/bqpedrosa/dark-factory/blob/master/docs/adr/0009-a-protected-path-pauses-the-run.md)). A deferral touches no file and blocks nothing, so it is a named non-goal the review reports. A change that contradicts an accepted ADR awaits the decision itself: the log is append-only, so it supersedes in a new ADR naming the one it replaces.
