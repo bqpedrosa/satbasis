@@ -69,6 +69,15 @@
       "confirmCancel": "Keep my data",
       "confirmAction": "Delete everything"
     },
+    "strikeKey": {
+      "title": "Strike API key",
+      "description": "A read-only Strike key kept on this device, so you do not paste it again after a reload.",
+      "action": "Forget stored key",
+      "confirmTitle": "Forget the stored key?",
+      "confirmDescription": "The key is removed from this device. Your Strike source stays, and you can add the key again whenever you like. Revoke it on Strike's side to invalidate it there.",
+      "confirmCancel": "Keep the key",
+      "confirmAction": "Forget key"
+    },
     "trust": {
       "title": "What each mode can see",
       "description": "zk-sats is local-first. These are the only network calls the app makes.",
@@ -219,7 +228,9 @@
     "strikeKey": {
       "description": "Paste a read-only Strike API key.",
       "field": "API key",
-      "privacy": "Read-only. It stays in this browser, is never sent to our server, never logged and never cached. It is not kept after this session.",
+      "optIn": "Keep this key on this device",
+      "privacy": "Read-only. It is never sent to our server, never logged and never cached. It is not kept after this session.",
+      "privacyStored": "Read-only. It is stored on this device and never leaves it. It is never sent to our server, never logged and never cached.",
       "rejected": "Strike rejected that key. Check that you copied the whole key.",
       "submit": "Validate and add"
     },

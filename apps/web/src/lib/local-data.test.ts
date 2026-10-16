@@ -2,7 +2,14 @@ import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import { getPreferences, resetPreferences, writeLocaleCookie } from "@/lib";
-import { ledgerRepository, listEvents, sourceRepository } from "@/lib/db";
+import {
+  ledgerRepository,
+  listEvents,
+  readStrikeKey,
+  saveStrikeKey,
+  sourceRepository,
+  strikeKeyRepository,
+} from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
 import { clearLocalData, registerLocalDataClearer } from "./local-data";
@@ -74,5 +81,21 @@ describe("clearLocalData", () => {
     await db.open();
 
     expect(await listSources()).toEqual([]);
+  });
+
+  it("empties the strike key store and the deletion survives a reopen", async () => {
+    const unregister = registerLocalDataClearer(strikeKeyRepository.clear);
+    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
+
+    await clearLocalData();
+
+    expect(await readStrikeKey("src_strike")).toBeNull();
+
+    db.close();
+    await db.open();
+
+    expect(await readStrikeKey("src_strike")).toBeNull();
+
+    unregister();
   });
 });

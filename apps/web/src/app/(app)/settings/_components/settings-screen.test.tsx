@@ -8,7 +8,7 @@ import {
   registerLocalDataClearer,
   resetPreferences,
 } from "@/lib";
-import { sourceRepository } from "@/lib/db";
+import { readStrikeKey, saveStrikeKey, sourceRepository } from "@/lib/db";
 import { addSource, listSources } from "@/lib/sources-store";
 import { resetSourceStore } from "@/mocks/source-store";
 import messages from "../../../../../messages/en.json";
@@ -110,5 +110,20 @@ describe("SettingsScreen", () => {
       expect(await listSources()).toEqual([]);
     });
     expect(getPreferences()).toEqual({ currency: "USD", lastBackupAt: null });
+  });
+
+  it("forgets the stored key from settings without removing the source", async () => {
+    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId("settings-strike-key-forget"));
+    fireEvent.click(screen.getByTestId("settings-strike-key-confirm"));
+
+    await waitFor(async () => {
+      expect(await readStrikeKey("src_strike")).toBeNull();
+    });
+    expect((await listSources()).map((source) => source.id)).toContain(
+      "src_strike",
+    );
   });
 });

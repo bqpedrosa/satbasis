@@ -125,6 +125,6 @@ export {
   RANGE_PARAM,
   type RangeValue,
 } from "./range";
-export type { SourceRepository } from "./sources";
+export type { SourceRepository, StrikeKeyRepository } from "./sources";
 export { type ParseStrikeCsvOptions, parseStrikeCsv } from "./strike-csv";
 export { validateDescriptor } from "./wallet";

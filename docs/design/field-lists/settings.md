@@ -23,13 +23,15 @@ repository. Four consequences worth carrying into #43:
   nothing is written or read yet. The real format and encryption belong to the
   persistence epic (#31). Backup age is a local `lastBackupAt` that is `null`
   until that epic lands, so the card reads "Never".
-- **Delete-all is destructive only in the mock.** It clears the in-memory
-  sources store, resets the preferences, clears the locale cookie and clears the
-  TanStack Query cache. The MSW ledger store is cleared too, but the screen has
-  no mock knowledge: the mock composition root registers a clearer through
+- **Delete-all reaches every durable store and the mock.** It clears the
+  sources store and the stored exchange keys (#95, #96), resets the
+  preferences, clears the locale cookie and clears the TanStack Query cache.
+  The MSW ledger store is cleared too, but the screen has no mock knowledge:
+  the mock composition root registers a clearer through
   `registerLocalDataClearer` (`mocks/register-local-data.ts`), so §8.3.2 is kept
-  and the ledger seam is in one place. Because the sources store is in-memory,
-  the deletion does not survive a full page reload today (see Unknowns).
+  and the ledger seam is in one place. The sources and key deletions survive a
+  full page reload; the MSW ledger store stays mock-only until the ledger port
+  lands (#31).
 
 ## Screen
 
@@ -66,6 +68,20 @@ reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
 | Export, restore buttons | `Settings.backup.export`, `.restore` | static copy |
 | Not-wired dialog | `Settings.backup.exportTitle` / `.restoreTitle`, `.notWiredBody`, `.notWiredClose` | static copy |
 
+### Stored exchange key
+
+The read-only Strike key is durable only when the user opted in on the
+add-source flow (#96). This control forgets it without touching the source.
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Section title, description | `Settings.strikeKey.title`, `.description` | static copy |
+| Forget button | `Settings.strikeKey.action` | static copy |
+| Visibility | rendered only when a `strike-api` source exists | derived (`useSources()`) |
+| Forgetting | deletes the `strike-keys` row for each `strike-api` source without reading any credential | derived |
+| Confirm title, description | `Settings.strikeKey.confirmTitle`, `.confirmDescription` | static copy |
+| Confirm, cancel | `Settings.strikeKey.confirmAction`, `.confirmCancel` | static copy |
+
 ### Delete all local data
 
 | Element | Value | Source |
@@ -74,7 +90,7 @@ reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
 | Action button | `Settings.danger.action` | static copy |
 | Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
-| Deletion | clears sources, resets preferences (currency, backup age and theme), clears the locale cookie, clears the query cache and the MSW ledger store | derived |
+| Deletion | clears sources and the stored exchange keys, resets preferences (currency, backup age and theme), clears the locale cookie, clears the query cache and the MSW ledger store | derived |
 
 ### Trust statement
 
@@ -111,10 +127,10 @@ both.
 - **What is the backup format, and what does a backup contain?** #31 owns this.
   Whether preferences, sources and the ledger all travel together, and whether
   `lastBackupAt` is part of the backup itself, is unspecified.
-- **Does the deletion survive a reload?** Not today. The sources store is
-  in-memory (#40's adapter), so a full page load restores the demo fixtures.
-  Real persistence (#31) makes deletion durable; the screen is destructive in
-  the mock only.
+- **Resolved — the deletion is durable.** Sources (#95) and the stored exchange
+  key (#96) are persisted, so `clearLocalData` empties both through their
+  registered clearers and the deletion survives a reload. The MSW ledger store
+  is still mock-only until the ledger repository port lands (#31).
 - **Is a one-option language selector worth showing?** It is honest about the
   preference existing and grows automatically, but it cannot do anything until a
   second message file ships.

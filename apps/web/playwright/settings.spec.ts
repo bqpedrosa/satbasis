@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { addStrikeKey, readStoredKey } from "./strike-key-helpers";
 
 const chooseCurrency = async (page: Page, name: string) => {
   await page.getByTestId("settings-currency").click();
@@ -81,6 +82,35 @@ test.describe("settings screen", () => {
 
     await page.getByRole("link", { name: "Sources" }).click();
     await expect(page.getByTestId("sources-empty")).toBeVisible();
+  });
+
+  test("forgets the stored strike key without removing the source", async ({
+    page,
+  }) => {
+    const apiKey = "fake-strike-key-for-tests";
+
+    await page.goto("/sources");
+    const sourceId = await addStrikeKey(page, {
+      label: "Strike stored",
+      apiKey,
+      optIn: true,
+    });
+    expect(await readStoredKey(page, sourceId)).toBe(apiKey);
+
+    await page.reload();
+    expect(await readStoredKey(page, sourceId)).toBe(apiKey);
+
+    await page.goto("/settings");
+    await page.getByTestId("settings-strike-key-forget").click();
+    await page.getByTestId("settings-strike-key-confirm").click();
+
+    await expect.poll(() => readStoredKey(page, sourceId)).toBeNull();
+
+    await page.reload();
+    expect(await readStoredKey(page, sourceId)).toBeNull();
+
+    await page.goto("/sources");
+    await expect(page.getByText("Strike stored")).toBeVisible();
   });
 
   test("does not scroll the page sideways", async ({ page }) => {

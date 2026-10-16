@@ -1,7 +1,7 @@
 "use client";
 
 import type { Source, SourceKind } from "@zk-sats/core";
-import { sourceRepository } from "./db";
+import { forgetStrikeKey, sourceRepository } from "./db";
 
 export type NewSource = {
   kind: SourceKind;
@@ -58,6 +58,7 @@ export const addWalletSource = async ({
 };
 
 export const removeSource = async (id: string): Promise<void> => {
+  await forgetStrikeKey(id);
   await sourceRepository.removeSource(id);
 };
 

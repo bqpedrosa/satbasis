@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
+import { findSourceId, readStoredKey } from "./strike-key-helpers";
 
 const ZPUB =
   "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
@@ -69,6 +70,53 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("source-row")).toHaveCount(5);
     await expect(page.getByText("Strike live")).toBeVisible();
     expect(await page.content()).not.toContain(apiKey);
+  });
+
+  test("stores a strike key on this device only after opting in", async ({
+    page,
+  }) => {
+    const apiKey = "fake-strike-key-for-tests";
+
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await page.getByTestId("source-label-input").fill("Strike no opt-in");
+    await page.getByTestId("strike-key-input").fill(apiKey);
+    await page.getByTestId("strike-key-submit").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const defaultId = await findSourceId(page, "Strike no opt-in");
+
+    if (defaultId === null) {
+      throw new Error("the source was not persisted");
+    }
+
+    expect(await readStoredKey(page, defaultId)).toBeNull();
+
+    await page.reload();
+
+    expect(await readStoredKey(page, defaultId)).toBeNull();
+
+    await openAddFlow(page);
+    await page.getByTestId("source-label-input").fill("Strike stored");
+    await page.getByTestId("strike-key-input").fill(apiKey);
+    await page.getByTestId("strike-key-opt-in").click();
+    await expect(
+      page.getByText(/stored on this device and never leaves it/i),
+    ).toBeVisible();
+    await page.getByTestId("strike-key-submit").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const storedId = await findSourceId(page, "Strike stored");
+
+    if (storedId === null) {
+      throw new Error("the source was not persisted");
+    }
+
+    expect(await readStoredKey(page, storedId)).toBe(apiKey);
+
+    await page.reload();
+
+    expect(await readStoredKey(page, storedId)).toBe(apiKey);
   });
 
   test("derives a zpub and reports the gap limit", async ({ page }) => {

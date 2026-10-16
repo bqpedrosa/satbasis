@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { Alert, AlertDescription, Button, Input } from "@/components/ui";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useSourceIntake } from "@/hooks";
@@ -16,8 +17,10 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   const t = useTranslations("Sources");
   const apiKeyId = useId();
   const labelId = useId();
+  const optInId = useId();
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [optIn, setOptIn] = useState(false);
   const [errors, setErrors] = useState<{
     label: string | null;
     key: string | null;
@@ -35,7 +38,11 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
 
     setIsPending(true);
     setErrors({ label: null, key: null });
-    const result = await submitStrikeKey({ apiKey, label: label.trim() });
+    const result = await submitStrikeKey({
+      apiKey,
+      label: label.trim(),
+      optIn,
+    });
     setIsPending(false);
 
     if (!result.ok) {
@@ -77,8 +84,21 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
           </p>
         )}
       </div>
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={optInId}
+          checked={optIn}
+          data-testid="strike-key-opt-in"
+          onCheckedChange={(checked) => setOptIn(checked)}
+        />
+        <Label htmlFor={optInId} className="text-sm font-normal">
+          {t("strikeKey.optIn")}
+        </Label>
+      </div>
       <Alert>
-        <AlertDescription>{t("strikeKey.privacy")}</AlertDescription>
+        <AlertDescription>
+          {optIn ? t("strikeKey.privacyStored") : t("strikeKey.privacy")}
+        </AlertDescription>
       </Alert>
       <DialogFooter>
         <Button

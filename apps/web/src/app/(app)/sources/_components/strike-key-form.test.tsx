@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { listSources, readStrikeKey } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { StrikeKeyForm } from "./strike-key-form";
 
@@ -39,13 +40,17 @@ const dumpCaches = (queryClient: QueryClient): string =>
       })),
   });
 
-const fillAndSubmit = (label: string, apiKey: string) => {
+const fillAndSubmit = (label: string, apiKey: string, optIn = false) => {
   fireEvent.change(screen.getByTestId("source-label-input"), {
     target: { value: label },
   });
   fireEvent.change(screen.getByTestId("strike-key-input"), {
     target: { value: apiKey },
   });
+
+  if (optIn) {
+    fireEvent.click(screen.getByTestId("strike-key-opt-in"));
+  }
 
   const form = screen.getByTestId("strike-key-submit").closest("form");
 
@@ -54,6 +59,12 @@ const fillAndSubmit = (label: string, apiKey: string) => {
   }
 
   fireEvent.submit(form);
+};
+
+const storedKeyFor = async (label: string): Promise<string | null> => {
+  const source = (await listSources()).find((row) => row.label === label);
+
+  return source === undefined ? null : readStrikeKey(source.id);
 };
 
 afterEach(() => {
@@ -132,5 +143,83 @@ describe("StrikeKeyForm", () => {
 
     expect(screen.getByText("Give this source a label.")).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("keeps the opt-in off by default and states the key is not kept", () => {
+    renderForm();
+
+    expect(screen.getByTestId("strike-key-opt-in")).not.toBeChecked();
+    expect(
+      screen.getByText(/not kept after this session/i),
+    ).toBeInTheDocument();
+  });
+
+  it("states the key is stored on this device once the opt-in is chosen", () => {
+    renderForm();
+
+    fireEvent.click(screen.getByTestId("strike-key-opt-in"));
+
+    expect(screen.getByTestId("strike-key-opt-in")).toBeChecked();
+    expect(
+      screen.getByText(/stored on this device and never leaves it/i),
+    ).toBeInTheDocument();
+  });
+
+  it("stores nothing unless the opt-in is chosen", async () => {
+    const { onDone } = renderForm();
+
+    fillAndSubmit("Strike live", SECRET);
+
+    await waitFor(
+      () => {
+        expect(onDone).toHaveBeenCalledOnce();
+      },
+      { timeout: 3000 },
+    );
+
+    expect(await storedKeyFor("Strike live")).toBeNull();
+  });
+
+  it("stores the key on this device when the opt-in is chosen", async () => {
+    const { onDone } = renderForm();
+
+    fillAndSubmit("Strike live", SECRET, true);
+
+    await waitFor(
+      () => {
+        expect(onDone).toHaveBeenCalledOnce();
+      },
+      { timeout: 3000 },
+    );
+
+    expect(await storedKeyFor("Strike live")).toBe(SECRET);
+  });
+
+  it("keeps the stored key out of the DOM, the caches and every log sink", async () => {
+    const spies = [
+      vi.spyOn(console, "log"),
+      vi.spyOn(console, "info"),
+      vi.spyOn(console, "warn"),
+      vi.spyOn(console, "error"),
+      vi.spyOn(console, "debug"),
+    ];
+    const { onDone, queryClient } = renderForm();
+
+    fillAndSubmit("Strike live", SECRET, true);
+
+    await waitFor(
+      () => {
+        expect(onDone).toHaveBeenCalledOnce();
+      },
+      { timeout: 3000 },
+    );
+
+    expect(await storedKeyFor("Strike live")).toBe(SECRET);
+    expect(document.body.textContent).not.toContain(SECRET);
+    expect(dumpCaches(queryClient)).not.toContain(SECRET);
+
+    for (const spy of spies) {
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
+    }
   });
 });

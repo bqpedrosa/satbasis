@@ -4,6 +4,7 @@ import { BackupCard } from "./backup-card";
 import { DeleteDataCard } from "./delete-data-card";
 import { DeploymentCard } from "./deployment-card";
 import { PreferencesCard } from "./preferences-card";
+import { StrikeKeyCard } from "./strike-key-card";
 import { TrustStatement } from "./trust-statement";
 
 export const SettingsScreen = () => (
@@ -14,6 +15,7 @@ export const SettingsScreen = () => (
       <BackupCard />
     </div>
     <TrustStatement />
+    <StrikeKeyCard />
     <DeleteDataCard />
   </div>
 );

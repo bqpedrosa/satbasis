@@ -30,3 +30,10 @@ export {
   sourceRepository,
   upsertSources,
 } from "./source-repository";
+export {
+  clearStrikeKeys,
+  forgetStrikeKey,
+  readStrikeKey,
+  saveStrikeKey,
+  strikeKeyRepository,
+} from "./strike-key-repository";

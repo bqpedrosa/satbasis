@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { readStrikeKey, saveStrikeKey } from "@/lib/db";
 import { resetSourceStore } from "@/mocks/source-store";
 import { addSource, listSources, removeSource } from "./sources-store";
 
@@ -36,5 +37,15 @@ describe("sources store", () => {
     expect((await listSources()).map((source) => source.id)).not.toContain(
       "src_strike",
     );
+  });
+
+  it("forgets the removed source's key without touching another source's key", async () => {
+    await saveStrikeKey("src_strike", "fake-strike-key-for-strike");
+    await saveStrikeKey("src_cold", "fake-strike-key-for-cold");
+
+    await removeSource("src_strike");
+
+    expect(await readStrikeKey("src_strike")).toBeNull();
+    expect(await readStrikeKey("src_cold")).toBe("fake-strike-key-for-cold");
   });
 });

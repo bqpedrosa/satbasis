@@ -57,9 +57,15 @@ Shared, across all three flows:
 | Element | Value | Source |
 | --- | --- | --- |
 | Field description | `Sources.strikeKey.description` | static copy |
-| Key field | never read again after submit | user input, **never persisted, rendered, logged or cached** |
-| Privacy statement | `Sources.strikeKey.privacy` | static copy |
+| Key field | never rendered, logged or cached; read only at its call site | user input |
+| Keep-on-this-device opt-in | `Sources.strikeKey.optIn`, off by default | user input |
+| Privacy statement | `Sources.strikeKey.privacy` when the opt-in is off, `Sources.strikeKey.privacyStored` when it is on | static copy |
 | Rejection message | `Sources.strikeKey.rejected` | derived from the key check |
+
+With the opt-in off nothing durable is written, matching the original "never
+persisted" contract. With it on, the key is written to the dedicated
+`strike-keys` store keyed by the source id and read only through
+`readStrikeKey` (#96, #90); no list read returns it.
 
 ### Strike CSV export
 
@@ -172,9 +178,12 @@ Three follow-ups this creates:
 
 ## Unknowns
 
-- **Does the Strike key persist at all?** #40 never persists it, and the UI says
-  so. Whether it can ever persist, and under what protection, is #31's open
-  decision.
+- **Resolved — the Strike key persists only on opt-in, in its own table.** #96
+  stores it on this device at the user's choice, in the `strike-keys` store
+  keyed by the source id, read only at the call site and never through a list
+  (#90). It is plaintext in IndexedDB; only the exported `.zksats` backup is
+  encrypted (#31). The opt-in is reversible from Settings and delete-all clears
+  it.
 - **Should the import report survive navigation?** It is component state today,
   so it is discarded when the dialog closes. Nothing in #30 requires it to be
   stored.
@@ -225,10 +234,12 @@ Three follow-ups this creates:
 
 Summarised here because #43 and #31 both need it:
 
-- The Strike key lives in component state for the duration of the add flow, is
-  cleared on success, and is never a query key, a query payload or a mutation
-  variable — so it cannot reach the TanStack caches, which outlive the form and
-  are readable by unrelated code.
+- The Strike key lives in component state for the duration of the add flow and
+  is never a query key, a query payload or a mutation variable — so it cannot
+  reach the TanStack caches, which outlive the form and are readable by
+  unrelated code. When the user opts in it is also written to the `strike-keys`
+  store, keyed by the source id and read only through `readStrikeKey`; when the
+  opt-in is off the component drops it on success and nothing is persisted.
 - The descriptor follows the same rule and is additionally never read back out
   of the port.
 - Add-flow functions are returned from a hook and take the credential as an

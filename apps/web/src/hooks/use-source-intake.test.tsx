@@ -6,12 +6,14 @@ import {
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readStrikeKey } from "@/lib/db";
 import { listSources } from "@/lib/sources-store";
 import { resetSourceStore } from "@/mocks/source-store";
 import { useSourceIntake } from "./use-source-intake";
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await resetSourceStore();
 });
 
@@ -37,20 +39,95 @@ const renderIntake = () => {
   return { queryClient, ...renderHook(() => useSourceIntake(), { wrapper }) };
 };
 
+const KEY = "fake-strike-key-for-tests";
+
 describe("useSourceIntake", () => {
   it("adds a strike api source once the key is accepted", async () => {
     const { result } = renderIntake();
 
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
-        apiKey: "fake-strike-key-for-tests",
+        apiKey: KEY,
         label: "Strike live",
+        optIn: false,
       });
 
       expect(submission.ok).toBe(true);
     });
 
     expect(await labels()).toContain("Strike live");
+  });
+
+  it("stores the key only when the user opts in", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      expect(submission.ok).toBe(true);
+      expect(submission.ok && (await readStrikeKey(submission.source.id))).toBe(
+        KEY,
+      );
+    });
+  });
+
+  it("stores nothing when the user does not opt in", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        label: "Strike live",
+        optIn: false,
+      });
+
+      expect(submission.ok).toBe(true);
+      expect(
+        submission.ok && (await readStrikeKey(submission.source.id)),
+      ).toBeNull();
+    });
+  });
+
+  it("keeps the stored key out of the query and mutation cache", async () => {
+    const { queryClient, result } = renderIntake();
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        label: "Strike live",
+        optIn: true,
+      });
+    });
+
+    const caches = JSON.stringify({
+      queries: queryClient.getQueryCache().getAll(),
+      mutations: queryClient.getMutationCache().getAll(),
+    });
+
+    expect(caches).not.toContain(KEY);
+  });
+
+  it("issues no network request when the key is stored or read", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      if (submission.ok) {
+        await readStrikeKey(submission.source.id);
+      }
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("does not add a source when strike rejects the key", async () => {
@@ -60,6 +137,7 @@ describe("useSourceIntake", () => {
       const submission = await result.current.submitStrikeKey({
         apiKey: "nope",
         label: "Bad key",
+        optIn: false,
       });
 
       expect(submission.ok).toBe(false);

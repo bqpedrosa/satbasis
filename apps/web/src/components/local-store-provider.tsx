@@ -2,7 +2,12 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { registerLocalDataClearer } from "@/lib";
-import { ledgerRepository, seedDemoFixtures, sourceRepository } from "@/lib/db";
+import {
+  ledgerRepository,
+  seedDemoFixtures,
+  sourceRepository,
+  strikeKeyRepository,
+} from "@/lib/db";
 
 type LocalStoreProviderProps = {
   children: ReactNode;
@@ -18,10 +23,14 @@ export const LocalStoreProvider = ({
   useEffect(() => {
     const unregisterLedger = registerLocalDataClearer(ledgerRepository.clear);
     const unregisterSources = registerLocalDataClearer(sourceRepository.clear);
+    const unregisterStrikeKeys = registerLocalDataClearer(
+      strikeKeyRepository.clear,
+    );
 
     return () => {
       unregisterLedger();
       unregisterSources();
+      unregisterStrikeKeys();
     };
   }, []);
 

@@ -13,7 +13,7 @@ import {
   validateStrikeKey,
   validateWalletDescriptor,
 } from "@/lib";
-import { importStrikeCsv, readCsvFile } from "@/lib/db";
+import { importStrikeCsv, readCsvFile, saveStrikeKey } from "@/lib/db";
 import { addWalletSource } from "@/lib/sources-store";
 import { useAddSource } from "./use-add-source";
 
@@ -37,9 +37,11 @@ export const useSourceIntake = () => {
   const submitStrikeKey = async ({
     apiKey,
     label,
+    optIn,
   }: {
     apiKey: string;
     label: string;
+    optIn: boolean;
   }): Promise<StrikeKeySubmission> => {
     const validation = await validateStrikeKey(apiKey);
 
@@ -48,6 +50,10 @@ export const useSourceIntake = () => {
     }
 
     const source = await addSource.mutateAsync({ kind: "strike-api", label });
+
+    if (optIn) {
+      await saveStrikeKey(source.id, apiKey);
+    }
 
     return { ok: true, source };
   };
