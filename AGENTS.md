@@ -18,3 +18,9 @@ Start with the design context: the factory assembles it in its `gather-context` 
 The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). Run the review with `factory review <pr>` before marking a pull request ready for review, and record its verdict on the pull request — [docs/agents/reviewer.md](docs/agents/reviewer.md) and `CONTRIBUTING.md` §3.3.
 
 The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.
+
+## Where a fix goes
+
+A defect in the dark factory is fixed in [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory), not worked around here. When a lesson, a review or a run names behaviour the engine owns — how it commits, pushes, routes or prompts — the remedy lands in that repository, and this one keeps only the operational lesson.
+
+A gap this project deliberately defers is recorded as an ADR under `docs/design/adr/` or a GitHub issue, never left as an observation. Deferring the work is a decision; losing the gap is not.
