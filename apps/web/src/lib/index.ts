@@ -23,6 +23,7 @@ export {
   resetPreferences,
   setCurrency,
   setLastBackupAt,
+  setPreferences,
   subscribe,
 } from "./preferences-store";
 export { QUERY_KEYS } from "./query-keys";

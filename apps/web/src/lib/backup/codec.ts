@@ -25,6 +25,8 @@ const backupHeaderSchema = z.object({
   exportedAt: z.number().int(),
 });
 
+const backupVersionSchema = z.object({ version: z.number().int() });
+
 type BackupHeader = z.infer<typeof backupHeaderSchema>;
 
 type EncryptBackupOptions = {
@@ -111,6 +113,19 @@ const deriveKey = async (
     false,
     ["encrypt", "decrypt"],
   );
+};
+
+export const readBackupVersion = (bytes: Uint8Array): number => {
+  const headerBytes = readHeaderBytes(bytes);
+  const parsed = backupVersionSchema.safeParse(
+    JSON.parse(decoder.decode(headerBytes)),
+  );
+
+  if (!parsed.success) {
+    throw new Error("backup header carries no format version");
+  }
+
+  return parsed.data.version;
 };
 
 export const readBackupHeader = (bytes: Uint8Array): BackupHeader => {

@@ -76,7 +76,7 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("backup-last")).toHaveTextContent("Never");
   });
 
-  it("wires the export flow and keeps restore as not wired", () => {
+  it("wires the export flow and opens the restore dialog", () => {
     renderScreen();
 
     fireEvent.click(screen.getByTestId("backup-export"));
@@ -84,7 +84,9 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("backup-export-dialog")).toHaveTextContent(
       "Export backup",
     );
-    expect(screen.queryByTestId("backup-not-wired")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("backup-restore-dialog"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/pin/i)).toBeNull();
 
     fireEvent.change(screen.getByTestId("backup-passphrase"), {
@@ -102,8 +104,21 @@ describe("SettingsScreen", () => {
     fireEvent.click(screen.getByTestId("backup-export-cancel"));
     fireEvent.click(screen.getByTestId("backup-restore"));
 
-    expect(screen.getByTestId("backup-not-wired")).toHaveTextContent(
+    expect(screen.getByTestId("backup-restore-dialog")).toHaveTextContent(
       "Restore from backup",
+    );
+  });
+
+  it("no longer defers the backup format in its copy", () => {
+    renderScreen();
+
+    expect(
+      Object.keys(messages.Settings.backup).filter((key) =>
+        key.startsWith("notWired"),
+      ),
+    ).toEqual([]);
+    expect(messages.Settings.backup.restoreDescription).toContain(
+      "replaces everything saved in this browser",
     );
   });
 

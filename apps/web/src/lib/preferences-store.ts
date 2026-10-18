@@ -55,12 +55,12 @@ const emit = (): void => {
   }
 };
 
-const persist = (): void => {
+const persist = (value: Preferences): void => {
   if (typeof window === "undefined") {
     return;
   }
 
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
 };
 
 export const subscribe = (listener: () => void): (() => void) => {
@@ -75,20 +75,24 @@ export const getPreferences = (): Preferences => preferences;
 
 export const getServerPreferences = (): Preferences => DEFAULT_PREFERENCES;
 
+export const setPreferences = (next: Partial<Preferences>): void => {
+  const updated = { ...preferences, ...next };
+
+  persist(updated);
+  preferences = updated;
+  emit();
+};
+
 export const setCurrency = (currency: Currency): void => {
   if (preferences.currency === currency) {
     return;
   }
 
-  preferences = { ...preferences, currency };
-  persist();
-  emit();
+  setPreferences({ currency });
 };
 
 export const setLastBackupAt = (lastBackupAt: number): void => {
-  preferences = { ...preferences, lastBackupAt };
-  persist();
-  emit();
+  setPreferences({ lastBackupAt });
 };
 
 export const resetPreferences = (): void => {

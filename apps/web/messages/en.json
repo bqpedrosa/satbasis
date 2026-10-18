@@ -65,8 +65,14 @@
       "cancel": "Cancel",
       "exportConfirm": "Export",
       "error": "The backup could not be written, so nothing was saved.",
-      "notWiredBody": "The real backup format and encryption belong to the persistence work, so this flow does not write or read anything yet.",
-      "notWiredClose": "Close"
+      "restoreDescription": "Restoring replaces everything saved in this browser — sources, ledger and preferences — with the contents of the file. Enter the passphrase the file was exported with. Your current data is exported to a new file first.",
+      "restoreFileLabel": "Backup file",
+      "restoreConfirm": "Restore",
+      "restoreSafety": "The new file is encrypted with the passphrase you entered, so the same passphrase opens both files. If you forget it, both are lost.",
+      "restoreErrorCorrupt": "That file is not a valid zk-sats backup, or it is damaged. Nothing was changed.",
+      "restoreErrorVersion": "That file was written by a newer version of zk-sats, so it cannot be restored here. Nothing was changed.",
+      "restoreErrorUnreadable": "That passphrase did not open the file, or the file has been changed since it was exported. Nothing was changed.",
+      "restoreErrorFailed": "The backup could not be restored. Nothing was changed."
     },
     "danger": {
       "title": "Delete all local data",

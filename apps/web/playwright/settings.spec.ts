@@ -75,13 +75,161 @@ test.describe("settings screen", () => {
     await expect(page.getByTestId("backup-last")).toHaveText("Today");
   });
 
-  test("keeps restore as not wired", async ({ page }) => {
+  test("restores a backup over a deleted database", async ({ page }) => {
+    const passphrase = "correct horse battery staple";
+    const consoleMessages: string[] = [];
+
+    page.on("console", (message) => {
+      consoleMessages.push(message.text());
+    });
+
     await page.goto("/settings");
+    await chooseCurrency(page, "Euro (EUR)");
+
+    await page.getByTestId("backup-export").click();
+    await page.getByTestId("backup-passphrase").fill(passphrase);
+    await page.getByTestId("backup-passphrase-confirm").fill(passphrase);
+
+    const exportDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-export-submit").click();
+
+    const backup = await exportDownload;
+    const backupPath = await backup.path();
+
+    expect(backup.suggestedFilename()).toMatch(/^zk-sats-backup-.+\.zksats$/);
+    expect(backupPath).not.toBeNull();
+
+    await page.getByTestId("settings-delete-open").click();
+    await page.getByTestId("settings-delete-confirm").click();
+    await expect(page.getByTestId("backup-last")).toHaveText("Never");
+    await expect(page.getByTestId("settings-currency")).toContainText(
+      "US dollar (USD)",
+    );
+
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("sources-empty")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId("sources-empty")).toBeVisible();
+
+    await page.goto("/settings");
+    await page.getByTestId("backup-restore").click();
+    await expect(page.getByTestId("backup-restore-dialog")).toContainText(
+      "replaces everything saved in this browser",
+    );
+    await page.getByLabel("Backup file").setInputFiles(backupPath as string);
+    await page.getByTestId("backup-restore-passphrase").fill(passphrase);
+    await expect(page.getByTestId("backup-restore-dialog")).not.toContainText(
+      passphrase,
+    );
+
+    const safetyDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-restore-submit").click();
+
+    const safety = await safetyDownload;
+
+    expect(safety.suggestedFilename()).toMatch(
+      /^zk-sats-backup-\d{4}-\d{2}-\d{2}\.zksats$/,
+    );
+    await expect(page.getByTestId("backup-restore-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("settings-currency")).toContainText(
+      "Euro (EUR)",
+    );
+    await expect(page.getByTestId("backup-last")).toHaveText("Today");
+
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+
+    await expect(page.locator("body")).not.toContainText(passphrase);
+    expect(
+      consoleMessages.filter((message) => message.includes(passphrase)),
+    ).toEqual([]);
+  });
+
+  test("refuses a corrupt backup file and leaves the data alone", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    await page.goto("/settings");
+    await page.getByTestId("backup-restore").click();
+    await page.getByLabel("Backup file").setInputFiles({
+      name: "broken.zksats",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from([0, 0, 0, 10, 1, 2]),
+    });
+    await page.getByTestId("backup-restore-passphrase").fill("any passphrase");
+
+    let downloads = 0;
+
+    page.on("download", () => {
+      downloads += 1;
+    });
+
+    await page.getByTestId("backup-restore-submit").click();
+
+    await expect(page.getByTestId("backup-restore-error")).toContainText(
+      "not a valid zk-sats backup",
+    );
+    await expect(page.getByTestId("backup-restore-dialog")).toBeVisible();
+    expect(downloads).toBe(0);
+
+    await page.getByTestId("backup-restore-cancel").click();
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+  });
+
+  test("refuses the wrong passphrase and leaves the data alone", async ({
+    page,
+  }) => {
+    const passphrase = "correct horse battery staple";
+
+    await page.goto("/settings");
+    await page.getByTestId("backup-export").click();
+    await page.getByTestId("backup-passphrase").fill(passphrase);
+    await page.getByTestId("backup-passphrase-confirm").fill(passphrase);
+
+    const exportDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-export-submit").click();
+
+    const backupPath = await (await exportDownload).path();
 
     await page.getByTestId("backup-restore").click();
-    await expect(page.getByTestId("backup-not-wired")).toContainText(
-      "Restore from backup",
+    await page.getByLabel("Backup file").setInputFiles(backupPath as string);
+    await page
+      .getByTestId("backup-restore-passphrase")
+      .fill("wrong passphrase");
+
+    let downloads = 0;
+
+    page.on("download", () => {
+      downloads += 1;
+    });
+
+    await page.getByTestId("backup-restore-submit").click();
+
+    await expect(page.getByTestId("backup-restore-error")).toContainText(
+      "did not open the file",
     );
+    await expect(page.getByTestId("backup-restore-dialog")).toBeVisible();
+    expect(downloads).toBe(0);
+
+    await page.getByTestId("backup-restore-cancel").click();
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
   });
 
   test("deletes all local data only after confirmation", async ({ page }) => {

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  frameHeader,
+  headerLength,
   makeBackupPayload,
   makeLedgerEvents,
+  tamperExportedAt,
+  tamperVersion,
 } from "../../test/backup-fixtures";
 import {
   BACKUP_FORMAT_VERSION,
@@ -10,15 +14,10 @@ import {
   decryptBackup,
   encryptBackup,
   readBackupHeader,
+  readBackupVersion,
 } from "./codec";
 
 const PASSPHRASE = "correct horse battery staple";
-
-const headerLength = (bytes: Uint8Array): number =>
-  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
-    0,
-    false,
-  );
 
 const containsBytes = (haystack: Uint8Array, needle: string): boolean => {
   const pattern = new TextEncoder().encode(needle);
@@ -26,30 +25,6 @@ const containsBytes = (haystack: Uint8Array, needle: string): boolean => {
   return haystack.some((_, index) =>
     pattern.every((byte, offset) => haystack[index + offset] === byte),
   );
-};
-
-const tamperExportedAt = (bytes: Uint8Array): Uint8Array => {
-  const length = headerLength(bytes);
-  const header = new TextDecoder().decode(bytes.slice(4, 4 + length));
-  const tamperedHeader = header.replace(
-    /"exportedAt":(\d+)/,
-    (_match, value) => {
-      const flipped = value.slice(0, -1) + (value.endsWith("0") ? "1" : "0");
-
-      return `"exportedAt":${flipped}`;
-    },
-  );
-  const tampered = new TextEncoder().encode(tamperedHeader);
-
-  expect(tampered.length).toBe(length);
-
-  const out = new Uint8Array(bytes.length);
-
-  out.set(bytes.slice(0, 4), 0);
-  out.set(tampered, 4);
-  out.set(bytes.slice(4 + length), 4 + length);
-
-  return out;
 };
 
 describe("encryptBackup header", () => {
@@ -110,6 +85,44 @@ describe("encryptBackup header", () => {
     await expect(
       decryptBackup(tamperExportedAt(bytes), PASSPHRASE),
     ).rejects.toThrow();
+  });
+});
+
+describe("readBackupVersion", () => {
+  it("reports the version of a v1 file without decrypting it", async () => {
+    const bytes = await encryptBackup(
+      makeBackupPayload(),
+      "another passphrase",
+      {
+        iterations: 1_000,
+      },
+    );
+
+    expect(readBackupVersion(bytes)).toBe(BACKUP_FORMAT_VERSION);
+  });
+
+  it("reports a version this reader cannot decrypt", async () => {
+    const bytes = tamperVersion(
+      await encryptBackup(makeBackupPayload(), PASSPHRASE, {
+        iterations: 1_000,
+      }),
+    );
+
+    expect(readBackupVersion(bytes)).toBe(2);
+    await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toThrow();
+  });
+
+  it("rejects bytes that carry no framed header", () => {
+    expect(() => readBackupVersion(new Uint8Array())).toThrow();
+    expect(() =>
+      readBackupVersion(new Uint8Array([0, 0, 0, 9, 1, 2])),
+    ).toThrow();
+  });
+
+  it("rejects a header that carries no version", () => {
+    expect(() => readBackupVersion(frameHeader("not json"))).toThrow();
+    expect(() => readBackupVersion(frameHeader("{}"))).toThrow();
+    expect(() => readBackupVersion(frameHeader('{"version":"1"}'))).toThrow();
   });
 });
 

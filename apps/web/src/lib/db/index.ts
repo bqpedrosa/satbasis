@@ -21,6 +21,10 @@ export {
   queryEvents,
   upsertEvents,
 } from "./ledger-repository";
+export {
+  type ReplaceStoresInput,
+  replaceStores,
+} from "./replace";
 export { seedDemoFixtures } from "./seed";
 export {
   clearSources,

@@ -95,6 +95,13 @@ self-describing and the KDF cannot be downgraded (ADR-0020).
 PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
 forgotten one cannot be recovered (ADR-0020).
 
+**Restore** — replacing the four local database stores (`events`, `deposits`,
+`sources`, `strike-keys`) from a `.zksats` file in one transaction, after
+exporting the current data encrypted under the passphrase that opened the file,
+and then applying the file's currency and export time as the preferences. A
+restore replaces rather than merges, and the reported backup age is the file
+header's export time (ADR-0021).
+
 **Price cache** — market prices fetched for valuation and held transiently. It
 is excluded from a backup and recomputed after a restore.
 

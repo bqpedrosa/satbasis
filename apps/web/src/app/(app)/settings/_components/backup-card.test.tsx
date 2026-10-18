@@ -1,0 +1,185 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetPreferences } from "@/lib";
+
+const { restoreSeam } = vi.hoisted(() => ({ restoreSeam: vi.fn() }));
+
+vi.mock("@/lib/backup", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/backup")>();
+
+  return { ...actual, restoreBackup: restoreSeam };
+});
+
+import { RestoreError } from "@/lib/backup";
+import messages from "../../../../../messages/en.json";
+import { createQueryClient } from "../../../../test/query-wrapper";
+import { BackupCard } from "./backup-card";
+
+const PASSPHRASE = "correct horse battery staple";
+
+const renderCard = () => {
+  const queryClient = createQueryClient();
+
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <QueryClientProvider client={queryClient}>
+        <BackupCard />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+};
+
+const openRestore = () => {
+  fireEvent.click(screen.getByTestId("backup-restore"));
+};
+
+const chooseFile = () => {
+  const file = new File([new Uint8Array([1, 2, 3])], "backup.zksats");
+
+  fireEvent.change(screen.getByLabelText("Backup file"), {
+    target: { files: [file] },
+  });
+
+  return file;
+};
+
+const fillPassphrase = () => {
+  fireEvent.change(screen.getByTestId("backup-restore-passphrase"), {
+    target: { value: PASSPHRASE },
+  });
+};
+
+beforeEach(() => {
+  resetPreferences();
+  restoreSeam.mockReset();
+});
+
+describe("BackupCard restore", () => {
+  it("opens a dialog with a labelled file field and a passphrase field", () => {
+    renderCard();
+    openRestore();
+
+    const dialog = screen.getByTestId("backup-restore-dialog");
+    const file = screen.getByLabelText("Backup file");
+
+    expect(dialog).toBeVisible();
+    expect(file).toHaveAttribute("type", "file");
+    expect(file).toHaveAttribute("accept", ".zksats");
+    expect(file).toBeEnabled();
+
+    file.focus();
+    expect(file).toHaveFocus();
+
+    expect(screen.getByTestId("backup-restore-passphrase")).toHaveAttribute(
+      "type",
+      "password",
+    );
+  });
+
+  it("states what a restore replaces, which passphrase it needs and the safety export", () => {
+    renderCard();
+    openRestore();
+
+    expect(screen.getByTestId("backup-restore-dialog")).toHaveTextContent(
+      "replaces everything saved in this browser",
+    );
+    expect(screen.getByTestId("backup-restore-dialog")).toHaveTextContent(
+      "the passphrase the file was exported with",
+    );
+    expect(screen.getByTestId("backup-restore-dialog")).toHaveTextContent(
+      "Your current data is exported to a new file first",
+    );
+    expect(screen.getByTestId("backup-restore-notice")).toHaveTextContent(
+      "same passphrase opens both files",
+    );
+  });
+
+  it("keeps submit disabled until a file and a passphrase are chosen", () => {
+    renderCard();
+    openRestore();
+
+    expect(screen.getByTestId("backup-restore-submit")).toBeDisabled();
+
+    chooseFile();
+    expect(screen.getByTestId("backup-restore-submit")).toBeDisabled();
+
+    fillPassphrase();
+    expect(screen.getByTestId("backup-restore-submit")).toBeEnabled();
+  });
+
+  it("restores the chosen file and closes the dialog", async () => {
+    restoreSeam.mockResolvedValue(undefined);
+    renderCard();
+    openRestore();
+
+    chooseFile();
+
+    fillPassphrase();
+    fireEvent.click(screen.getByTestId("backup-restore-submit"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("backup-restore-dialog")).toBeNull();
+    });
+    expect(restoreSeam).toHaveBeenCalledWith(
+      new Uint8Array([1, 2, 3]),
+      PASSPHRASE,
+    );
+    expect(document.body.textContent).not.toContain(PASSPHRASE);
+  });
+
+  it("keeps the dialog open and names a corrupt file", async () => {
+    restoreSeam.mockRejectedValue(new RestoreError("corrupt"));
+    renderCard();
+    openRestore();
+
+    chooseFile();
+    fillPassphrase();
+    fireEvent.click(screen.getByTestId("backup-restore-submit"));
+
+    const alert = await screen.findByTestId("backup-restore-error");
+
+    expect(alert).toHaveTextContent("not a valid zk-sats backup");
+    expect(screen.getByTestId("backup-restore-dialog")).toBeVisible();
+    expect(document.body.textContent).not.toContain(PASSPHRASE);
+  });
+
+  it("names an unreadable file rather than a corrupt one", async () => {
+    restoreSeam.mockRejectedValue(new RestoreError("unreadable"));
+    renderCard();
+    openRestore();
+
+    chooseFile();
+    fillPassphrase();
+    fireEvent.click(screen.getByTestId("backup-restore-submit"));
+
+    expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(
+      "did not open the file",
+    );
+  });
+
+  it("names a newer format version separately", async () => {
+    restoreSeam.mockRejectedValue(new RestoreError("unsupported-version"));
+    renderCard();
+    openRestore();
+
+    chooseFile();
+    fillPassphrase();
+    fireEvent.click(screen.getByTestId("backup-restore-submit"));
+
+    expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(
+      "newer version of zk-sats",
+    );
+  });
+
+  it("closes without restoring when cancelled", () => {
+    renderCard();
+    openRestore();
+
+    fireEvent.click(screen.getByTestId("backup-restore-cancel"));
+
+    expect(screen.queryByTestId("backup-restore-dialog")).toBeNull();
+    expect(restoreSeam).not.toHaveBeenCalled();
+  });
+});

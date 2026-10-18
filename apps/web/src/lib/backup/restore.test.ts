@@ -1,0 +1,766 @@
+import type { LedgerEvent, Source } from "@zk-sats/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCALE_COOKIE } from "@/i18n";
+import {
+  getPreferences,
+  resetPreferences,
+  setCurrency,
+  setLastBackupAt,
+  writeLocaleCookie,
+} from "@/lib";
+import {
+  type BackupPayload,
+  createBackup,
+  decryptBackup,
+  readBackupHeader,
+} from "@/lib/backup";
+import {
+  depositRepository,
+  ledgerRepository,
+  readStrikeKey,
+  sourceRepository,
+  strikeKeyRepository,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
+import {
+  frameHeader,
+  makeAcquisitionEvent,
+  makeBackupPayload,
+  makeDeposit,
+  makeLedgerEvents,
+  makeSource,
+  replaceHeaderText,
+  tamperExportedAt,
+  tamperHeaderValue,
+  tamperIterations,
+  tamperVersion,
+} from "../../test/backup-fixtures";
+import { encryptBackup } from "./codec";
+import {
+  type RestoreDeps,
+  RestoreError,
+  type RestoreFailure,
+  restoreBackup,
+} from "./restore";
+
+const PASSPHRASE = "correct horse battery staple";
+const ITERATIONS = 1_000;
+const PRE_RESTORE_BACKUP_AT = 1_600_000_000_000;
+const FILE_EXPORTED_AT = 1_700_000_000_000;
+const FILE_NAME = "zk-sats-backup-2023-11-14.zksats";
+const LOCALE_VALUE = "en";
+const THEME_KEY = "theme";
+const THEME_VALUE = "dark";
+
+const byId = <T extends { id: string }>(left: T, right: T): number =>
+  left.id.localeCompare(right.id);
+
+const sortById = <T extends { id: string }>(records: readonly T[]): T[] =>
+  [...records].sort(byId);
+
+const sortEvents = (events: readonly LedgerEvent[]): LedgerEvent[] =>
+  sortById(events);
+
+const sortSources = (sources: readonly Source[]): Source[] => sortById(sources);
+
+const normalize = (payload: BackupPayload): BackupPayload => ({
+  events: sortEvents(payload.events),
+  deposits: [...payload.deposits].sort((left, right) =>
+    left.transactionId.localeCompare(right.transactionId),
+  ),
+  sources: sortSources(payload.sources),
+  strikeKeys: [...payload.strikeKeys].sort((left, right) =>
+    left.sourceId.localeCompare(right.sourceId),
+  ),
+  preferences: payload.preferences,
+});
+
+const failureOf = async (
+  restore: Promise<unknown>,
+): Promise<RestoreFailure> => {
+  try {
+    await restore;
+  } catch (error) {
+    if (error instanceof RestoreError) {
+      return error.reason;
+    }
+
+    throw error;
+  }
+
+  throw new Error("the restore did not fail");
+};
+
+const wipe = async (): Promise<void> => {
+  await ledgerRepository.clear();
+  await db.deposits.clear();
+  await sourceRepository.clear();
+  await strikeKeyRepository.clear();
+  resetPreferences();
+};
+
+const state = async () => ({
+  events: sortEvents(await ledgerRepository.listEvents()),
+  deposits: await depositRepository.listDeposits(),
+  sources: sortSources(await sourceRepository.listSources()),
+  descriptors: await sourceRepository.listWalletDescriptors(),
+  strikeKey: await readStrikeKey("src_strike"),
+  preferences: getPreferences(),
+});
+
+const seedStores = async (): Promise<void> => {
+  await ledgerRepository.upsertEvents(makeLedgerEvents());
+  await depositRepository.upsertDeposits([makeDeposit()]);
+  await sourceRepository.saveWalletSource({
+    source: makeSource(),
+    descriptor: "zpub-test-descriptor",
+  });
+  await sourceRepository.upsertSources([
+    makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+  ]);
+  await strikeKeyRepository.saveStrikeKey("src_strike", "strike-key-secret");
+  setCurrency("EUR");
+  setLastBackupAt(PRE_RESTORE_BACKUP_AT);
+};
+
+const exportSeeded = async (): Promise<Uint8Array> => {
+  const { bytes } = await createBackup(PASSPHRASE, {
+    iterations: ITERATIONS,
+    now: FILE_EXPORTED_AT,
+  });
+
+  return bytes;
+};
+
+const encryptPayload = (payload: BackupPayload): Promise<Uint8Array> =>
+  encryptBackup(payload, PASSPHRASE, {
+    iterations: ITERATIONS,
+    now: FILE_EXPORTED_AT,
+  });
+
+const restoreFile = (
+  bytes: Uint8Array,
+  overrides: Partial<RestoreDeps> = {},
+): Promise<void> =>
+  restoreBackup(bytes, PASSPHRASE, { download: vi.fn(), ...overrides });
+
+const randomBytes = (): Uint8Array =>
+  Uint8Array.from({ length: 48 }, (_, index) => (index * 37 + 11) % 256);
+
+beforeEach(wipe);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("restoreBackup away from the UI", () => {
+  it("restores the whole payload a valid backup carries", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    await wipe();
+
+    await restoreFile(bytes);
+
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(makeLedgerEvents()),
+    );
+    expect(await depositRepository.listDeposits()).toEqual([makeDeposit()]);
+    expect(sortSources(await sourceRepository.listSources())).toEqual(
+      sortSources([
+        makeSource(),
+        makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+      ]),
+    );
+    expect(await sourceRepository.listWalletDescriptors()).toEqual([
+      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+    ]);
+    expect(await readStrikeKey("src_strike")).toBe("strike-key-secret");
+    expect(await readStrikeKey("src_wallet")).toBeNull();
+    expect(getPreferences()).toEqual({
+      currency: "EUR",
+      lastBackupAt: FILE_EXPORTED_AT,
+    });
+  });
+
+  it("derives with the iteration count the header records", async () => {
+    await seedStores();
+    const { bytes } = await createBackup(PASSPHRASE, {
+      iterations: 4_000,
+      now: FILE_EXPORTED_AT,
+    });
+    await wipe();
+
+    expect(readBackupHeader(bytes).kdf.iterations).toBe(4_000);
+    await restoreFile(bytes);
+
+    expect(await depositRepository.listDeposits()).toEqual([makeDeposit()]);
+  });
+});
+
+describe("restoreBackup file validation", () => {
+  const corruptFiles = async (): Promise<
+    [string, Uint8Array, RestoreFailure][]
+  > => {
+    const bytes = await exportSeeded();
+
+    return [
+      ["zero bytes", new Uint8Array(), "corrupt"],
+      ["two bytes", bytes.slice(0, 2), "corrupt"],
+      [
+        "a length prefix larger than the file",
+        Uint8Array.from([0, 0, 0, 10, 1, 2]),
+        "corrupt",
+      ],
+      ["a header that is not JSON", frameHeader("not json"), "corrupt"],
+      ["bytes that are not a backup", randomBytes(), "corrupt"],
+      [
+        "a ciphertext truncated by one byte",
+        bytes.slice(0, bytes.length - 1),
+        "unreadable",
+      ],
+    ];
+  };
+
+  it("refuses a corrupt or truncated file and changes nothing", async () => {
+    await seedStores();
+    const before = await state();
+
+    for (const [label, bytes, reason] of await corruptFiles()) {
+      const download = vi.fn();
+
+      expect([
+        label,
+        await failureOf(restoreFile(bytes, { download })),
+      ]).toEqual([label, reason]);
+      expect(download).not.toHaveBeenCalled();
+      expect(await state()).toEqual(before);
+    }
+  });
+
+  it("refuses a file whose header was tampered with and changes nothing", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const { bytes: loweredBytes } = await createBackup(PASSPHRASE, {
+      iterations: 9_000,
+      now: FILE_EXPORTED_AT,
+    });
+    const before = await state();
+    const tampered: [string, Uint8Array, RestoreFailure][] = [
+      [
+        "kdf iterations",
+        tamperIterations(bytes, ITERATIONS, 9_000),
+        "unreadable",
+      ],
+      [
+        "a lowered kdf iteration count",
+        tamperIterations(loweredBytes, 9_000, 1_000),
+        "unreadable",
+      ],
+      [
+        "kdf identifier",
+        replaceHeaderText(bytes, (header) =>
+          header.replace("PBKDF2-HMAC-SHA256", "PBKDF2-HMAC-SHA512"),
+        ),
+        "corrupt",
+      ],
+      ["exportedAt", tamperExportedAt(bytes), "unreadable"],
+      ["salt", tamperHeaderValue(bytes, "salt"), "unreadable"],
+      ["iv", tamperHeaderValue(bytes, "iv"), "unreadable"],
+    ];
+
+    for (const [label, file, reason] of tampered) {
+      const download = vi.fn();
+
+      expect([label, await failureOf(restoreFile(file, { download }))]).toEqual(
+        [label, reason],
+      );
+      expect(download).not.toHaveBeenCalled();
+      expect(await state()).toEqual(before);
+    }
+  });
+
+  it("refuses a format version it does not understand in its own words", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+
+    const version = await failureOf(restoreFile(tamperVersion(bytes)));
+    const corrupt = await failureOf(restoreFile(frameHeader("not json")));
+
+    expect(version).toBe("unsupported-version");
+    expect(corrupt).toBe("corrupt");
+    expect(version).not.toBe(corrupt);
+    expect(await state()).toEqual(before);
+  });
+
+  it("refuses a wrong passphrase without a safety export", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+    const download = vi.fn();
+
+    expect(
+      await failureOf(
+        restoreBackup(bytes, "the wrong passphrase", { download }),
+      ),
+    ).toBe("unreadable");
+    expect(download).not.toHaveBeenCalled();
+    expect(await state()).toEqual(before);
+  });
+
+  it("refuses a payload that decrypts but does not match the schemas", async () => {
+    await seedStores();
+    const before = await state();
+    const invalid = [
+      makeBackupPayload({
+        events: [
+          {
+            ...makeAcquisitionEvent(),
+            type: "bogus",
+          } as unknown as LedgerEvent,
+        ],
+      }),
+      makeBackupPayload({
+        sources: [{ ...makeSource(), kind: "exchange" } as unknown as Source],
+      }),
+      {
+        ...makeBackupPayload(),
+        deposits: [{ transactionId: "txn_incomplete" }],
+      } as unknown as BackupPayload,
+    ];
+
+    for (const payload of invalid) {
+      const download = vi.fn();
+
+      expect(
+        await failureOf(
+          restoreFile(await encryptPayload(payload), { download }),
+        ),
+      ).toBe("corrupt");
+      expect(download).not.toHaveBeenCalled();
+      expect(await state()).toEqual(before);
+    }
+  });
+});
+
+describe("restoreBackup side effects", () => {
+  it("downloads an encrypted copy of the current data before the swap", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const download = vi.fn();
+
+    await restoreFile(bytes, {
+      download,
+      now: () => FILE_EXPORTED_AT,
+      replaceStores: vi.fn(async () => {}),
+    });
+
+    expect(download).toHaveBeenCalledTimes(1);
+
+    const [fileName, safetyBytes] = download.mock.calls[0] as [
+      string,
+      Uint8Array,
+    ];
+    const safetyCopy = await decryptBackup(safetyBytes, PASSPHRASE);
+
+    expect(fileName).toBe(FILE_NAME);
+    expect(normalize(safetyCopy)).toEqual(
+      normalize({
+        events: makeLedgerEvents(),
+        deposits: [makeDeposit()],
+        sources: [
+          { ...makeSource(), descriptor: "zpub-test-descriptor" },
+          makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+        ],
+        strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
+        preferences: {
+          currency: "EUR",
+          lastBackupAt: PRE_RESTORE_BACKUP_AT,
+        },
+      }),
+    );
+  });
+
+  it("exports, swaps, then applies the preferences, in that order", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const calls: string[] = [];
+    const download = vi.fn(() => {
+      calls.push("download");
+    });
+    const replaceStores = vi.fn(async () => {
+      calls.push("replaceStores");
+    });
+    const setPreferences = vi.fn(() => {
+      calls.push("setPreferences");
+    });
+
+    await restoreFile(bytes, {
+      download,
+      now: () => FILE_EXPORTED_AT,
+      replaceStores,
+      setPreferences,
+    });
+
+    expect(calls).toEqual(["download", "replaceStores", "setPreferences"]);
+    expect(setPreferences).toHaveBeenCalledWith({
+      currency: "EUR",
+      lastBackupAt: FILE_EXPORTED_AT,
+    });
+  });
+
+  it("reports a failed swap and leaves the preferences alone", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+    const setPreferences = vi.fn();
+
+    expect(
+      await failureOf(
+        restoreFile(bytes, {
+          replaceStores: vi.fn(async () => {
+            throw new Error("quota exceeded");
+          }),
+          setPreferences,
+        }),
+      ),
+    ).toBe("failed");
+    expect(setPreferences).not.toHaveBeenCalled();
+    expect(await state()).toEqual(before);
+  });
+
+  it("stops before the swap when the safety export cannot be written", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+    const download = vi.fn();
+    const replaceStores = vi.fn(async () => {});
+
+    expect(
+      await failureOf(
+        restoreFile(bytes, {
+          backupDeps: {
+            ledger: {
+              upsertEvents: async () => {},
+              listEvents: async () => {
+                throw new Error("storage unavailable");
+              },
+              queryEvents: async () => ({
+                data: [],
+                pagination: {
+                  nextCursor: null,
+                  prevCursor: null,
+                  hasNextPage: false,
+                },
+              }),
+              clear: async () => {},
+            },
+          },
+          download,
+          replaceStores,
+        }),
+      ),
+    ).toBe("failed");
+    expect(download).not.toHaveBeenCalled();
+    expect(replaceStores).not.toHaveBeenCalled();
+    expect(await state()).toEqual(before);
+  });
+
+  it("stops before the swap when the safety copy cannot be downloaded", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+    const replaceStores = vi.fn(async () => {});
+
+    expect(
+      await failureOf(
+        restoreFile(bytes, {
+          download: () => {
+            throw new Error("the browser refused the download");
+          },
+          replaceStores,
+        }),
+      ),
+    ).toBe("failed");
+    expect(replaceStores).not.toHaveBeenCalled();
+    expect(await state()).toEqual(before);
+  });
+
+  it("keeps a committed swap and the previous preferences when they cannot be written", async () => {
+    await seedStores();
+    const file = {
+      events: [makeAcquisitionEvent({ id: "evt_file", note: "restored" })],
+      deposits: [makeDeposit({ transactionId: "txn_file" })],
+      sources: [
+        {
+          ...makeSource({ id: "src_file", label: "Restored wallet" }),
+          descriptor: "zpub-file-descriptor",
+        },
+        makeSource({
+          id: "src_file_strike",
+          kind: "strike-api",
+          label: "Restored Strike",
+        }),
+      ],
+      strikeKeys: [{ sourceId: "src_file_strike", key: "file-strike-key" }],
+      preferences: { currency: "USD", lastBackupAt: null },
+    } satisfies BackupPayload;
+    const bytes = await encryptPayload(file);
+
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("localStorage is full");
+    });
+
+    await expect(restoreFile(bytes)).resolves.toBeUndefined();
+
+    expect(await ledgerRepository.listEvents()).toEqual(file.events);
+    expect(await depositRepository.listDeposits()).toEqual(file.deposits);
+    expect(sortSources(await sourceRepository.listSources())).toEqual(
+      sortSources([
+        makeSource({ id: "src_file", label: "Restored wallet" }),
+        makeSource({
+          id: "src_file_strike",
+          kind: "strike-api",
+          label: "Restored Strike",
+        }),
+      ]),
+    );
+    expect(await sourceRepository.listWalletDescriptors()).toEqual([
+      { sourceId: "src_file", descriptor: "zpub-file-descriptor" },
+    ]);
+    expect(await readStrikeKey("src_file_strike")).toBe("file-strike-key");
+    expect(await readStrikeKey("src_strike")).toBeNull();
+    expect(getPreferences()).toEqual({
+      currency: "EUR",
+      lastBackupAt: PRE_RESTORE_BACKUP_AT,
+    });
+  });
+
+  it("takes the backup age from the header and the currency from the payload", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+    await wipe();
+
+    await restoreFile(bytes);
+
+    expect(payload.preferences.lastBackupAt).toBe(PRE_RESTORE_BACKUP_AT);
+    expect(readBackupHeader(bytes).exportedAt).toBe(FILE_EXPORTED_AT);
+    expect(Object.keys(payload.preferences).sort()).toEqual([
+      "currency",
+      "lastBackupAt",
+    ]);
+    expect(getPreferences()).toEqual({
+      currency: "EUR",
+      lastBackupAt: FILE_EXPORTED_AT,
+    });
+  });
+
+  it("leaves the locale cookie and the theme untouched", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+
+    writeLocaleCookie(LOCALE_VALUE);
+    window.localStorage.setItem(THEME_KEY, THEME_VALUE);
+
+    const cookie = document.cookie;
+
+    expect(cookie).toContain(`${LOCALE_COOKIE}=${LOCALE_VALUE}`);
+
+    await restoreFile(bytes);
+
+    expect(document.cookie).toBe(cookie);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe(THEME_VALUE);
+  });
+
+  it("takes no schema version and keeps no price store", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+    const verno = db.verno;
+
+    await restoreFile(bytes);
+
+    expect(db.verno).toBe(verno);
+    expect(db.tables.map((table) => table.name)).not.toContain("prices");
+    expect(Object.hasOwn(payload, "prices")).toBe(false);
+  });
+});
+
+describe("restoreBackup payload fields", () => {
+  it("restores every field of every event variant", async () => {
+    const payload = makeBackupPayload();
+
+    await restoreFile(await encryptPayload(payload));
+
+    const events = sortEvents(await ledgerRepository.listEvents());
+
+    expect(events).toEqual(sortEvents(payload.events));
+
+    const acquisition = events.find((event) => event.id === "evt_acquisition");
+    const disposal = events.find((event) => event.id === "evt_disposal");
+    const transferIn = events.find(
+      (event) => event.id === "evt_self_transfer_in",
+    );
+    const unknown = events.find((event) => event.id === "evt_unknown");
+
+    expect(acquisition).toMatchObject({
+      type: "acquisition",
+      amountMinor: 3_500,
+      basisProvenance: "recorded",
+      classification: "salary",
+      externalId: "strike_purchase_1",
+      feeSats: 240,
+    });
+    expect(disposal).toMatchObject({
+      type: "disposal",
+      amountMinor: 2_000,
+      basisProvenance: "estimated",
+      settlementCurrency: "USD",
+    });
+    expect(Object.hasOwn(disposal as object, "pairedEventId")).toBe(false);
+    expect(transferIn).toMatchObject({
+      type: "selfTransferIn",
+      pairingStatus: "paired",
+      pairedEventId: "evt_self_transfer_out",
+      txid: "f".repeat(64),
+    });
+    expect(unknown).toMatchObject({
+      type: "unknownBasisAcquisition",
+      amountMinor: null,
+      basisProvenance: "unknown",
+      classification: null,
+    });
+    expect(Object.hasOwn(unknown as object, "amountMinor")).toBe(true);
+  });
+
+  it("restores every field of every deposit", async () => {
+    await restoreFile(await encryptPayload(makeBackupPayload()));
+
+    const deposits = await depositRepository.listDeposits();
+
+    expect(deposits).toEqual([makeDeposit()]);
+    expect(deposits[0]).toMatchObject({
+      transactionId: "txn_deposit_1",
+      occurredAt: 1_700_000_200_000,
+      settlementCurrency: "USD",
+      amountMinor: 1_000,
+    });
+  });
+
+  it("restores every source field and keeps the descriptor off the list read", async () => {
+    const wallet = makeSource();
+    const strike = makeSource({
+      id: "src_strike",
+      kind: "strike-api",
+      label: "Strike",
+    });
+
+    await restoreFile(
+      await encryptPayload(
+        makeBackupPayload({
+          sources: [{ ...wallet, descriptor: "zpub-test-descriptor" }, strike],
+          strikeKeys: [],
+        }),
+      ),
+    );
+
+    const sources = sortSources(await sourceRepository.listSources());
+
+    expect(sources).toEqual(sortSources([wallet, strike]));
+    expect(sources.find((source) => source.id === "src_wallet")).toEqual(
+      wallet,
+    );
+    expect(sources.some((source) => Object.hasOwn(source, "descriptor"))).toBe(
+      false,
+    );
+    expect(await sourceRepository.listWalletDescriptors()).toEqual([
+      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+    ]);
+  });
+
+  it("leaves a source without the descriptor the file omits", async () => {
+    await sourceRepository.saveWalletSource({
+      source: makeSource(),
+      descriptor: "zpub-stored",
+    });
+
+    await restoreFile(
+      await encryptPayload(makeBackupPayload({ sources: [makeSource()] })),
+    );
+
+    expect(await sourceRepository.listWalletDescriptors()).toEqual([]);
+    expect(await sourceRepository.listSources()).toEqual([makeSource()]);
+  });
+
+  it("restores only the strike keys the file names", async () => {
+    const sources = [
+      makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+      makeSource({ id: "src_other", kind: "strike-api", label: "Other" }),
+    ];
+
+    await sourceRepository.upsertSources(sources);
+    await strikeKeyRepository.saveStrikeKey("src_strike", "stored-key");
+    await strikeKeyRepository.saveStrikeKey("src_other", "other-stored-key");
+
+    await restoreFile(
+      await encryptPayload(
+        makeBackupPayload({
+          sources,
+          strikeKeys: [{ sourceId: "src_strike", key: "file-key" }],
+        }),
+      ),
+    );
+
+    expect(await readStrikeKey("src_strike")).toBe("file-key");
+    expect(await readStrikeKey("src_other")).toBeNull();
+    expect(JSON.stringify(await sourceRepository.listSources())).not.toContain(
+      "file-key",
+    );
+  });
+
+  it("replaces stored records instead of merging them", async () => {
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({
+        note: "local note",
+        classification: "gift",
+        updatedAt: 1_500_000_000_000,
+      }),
+    ]);
+    await depositRepository.upsertDeposits([
+      makeDeposit({ transactionId: "txn_local" }),
+    ]);
+    await sourceRepository.upsertSources([makeSource({ id: "src_local" })]);
+    await strikeKeyRepository.saveStrikeKey("src_strike", "local-key");
+
+    const fileEvent = makeAcquisitionEvent({
+      note: "file note",
+      classification: "salary",
+      updatedAt: 1_800_000_000_000,
+    });
+    const fileSource = makeSource({
+      id: "src_strike",
+      kind: "strike-api",
+      label: "Strike",
+    });
+
+    await restoreFile(
+      await encryptPayload(
+        makeBackupPayload({
+          events: [fileEvent],
+          deposits: [makeDeposit({ transactionId: "txn_file" })],
+          sources: [fileSource],
+          strikeKeys: [{ sourceId: "src_strike", key: "file-key" }],
+        }),
+      ),
+    );
+
+    expect(await ledgerRepository.listEvents()).toEqual([fileEvent]);
+    expect(await depositRepository.listDeposits()).toEqual([
+      makeDeposit({ transactionId: "txn_file" }),
+    ]);
+    expect(await sourceRepository.listSources()).toEqual([fileSource]);
+    expect(await readStrikeKey("src_strike")).toBe("file-key");
+    expect(await readStrikeKey("src_local")).toBeNull();
+  });
+});

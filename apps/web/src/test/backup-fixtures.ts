@@ -10,6 +10,86 @@ import type {
 } from "@zk-sats/core";
 import type { BackupDeps, BackupPayload } from "@/lib/backup";
 
+const HEADER_LENGTH_BYTES = 4;
+
+export const headerLength = (bytes: Uint8Array): number =>
+  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
+    0,
+    false,
+  );
+
+export const headerText = (bytes: Uint8Array): string =>
+  new TextDecoder().decode(
+    bytes.slice(HEADER_LENGTH_BYTES, HEADER_LENGTH_BYTES + headerLength(bytes)),
+  );
+
+export const frameHeader = (header: string): Uint8Array => {
+  const headerBytes = new TextEncoder().encode(header);
+  const bytes = new Uint8Array(HEADER_LENGTH_BYTES + headerBytes.length);
+
+  new DataView(bytes.buffer).setUint32(0, headerBytes.length, false);
+  bytes.set(headerBytes, HEADER_LENGTH_BYTES);
+
+  return bytes;
+};
+
+export const replaceHeaderText = (
+  bytes: Uint8Array,
+  replace: (header: string) => string,
+): Uint8Array => {
+  const length = headerLength(bytes);
+  const replacement = new TextEncoder().encode(replace(headerText(bytes)));
+
+  if (replacement.length !== length) {
+    throw new Error("the replacement header must keep its byte length");
+  }
+
+  const out = new Uint8Array(bytes.length);
+
+  out.set(bytes.slice(0, HEADER_LENGTH_BYTES), 0);
+  out.set(replacement, HEADER_LENGTH_BYTES);
+  out.set(
+    bytes.slice(HEADER_LENGTH_BYTES + length),
+    HEADER_LENGTH_BYTES + length,
+  );
+
+  return out;
+};
+
+export const tamperExportedAt = (bytes: Uint8Array): Uint8Array =>
+  replaceHeaderText(bytes, (header) =>
+    header.replace(/"exportedAt":(\d+)/, (_match, value: string) => {
+      const flipped = value.slice(0, -1) + (value.endsWith("0") ? "1" : "0");
+
+      return `"exportedAt":${flipped}`;
+    }),
+  );
+
+export const tamperVersion = (bytes: Uint8Array): Uint8Array =>
+  replaceHeaderText(bytes, (header) =>
+    header.replace('"version":1', '"version":2'),
+  );
+
+export const tamperIterations = (
+  bytes: Uint8Array,
+  from: number,
+  to: number,
+): Uint8Array =>
+  replaceHeaderText(bytes, (header) =>
+    header.replace(`"iterations":${from}`, `"iterations":${to}`),
+  );
+
+export const tamperHeaderValue = (
+  bytes: Uint8Array,
+  field: "salt" | "iv",
+): Uint8Array =>
+  replaceHeaderText(bytes, (header) =>
+    header.replace(
+      new RegExp(`("${field}":")(.)`),
+      (_match, prefix, first) => `${prefix}${first === "A" ? "B" : "A"}`,
+    ),
+  );
+
 const baseEvent = {
   occurredAt: 1_700_000_000_000,
   updatedAt: 1_700_000_100_000,
