@@ -278,6 +278,8 @@ export const STRIKE_CSV_TRANSACTION_TYPES = [
   "purchase",
   "deposit",
   "send",
+  "receive",
+  "credit",
 ] as const;
 
 export type StrikeCsvTransactionType =

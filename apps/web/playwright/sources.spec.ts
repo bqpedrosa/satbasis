@@ -1,5 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
+import {
+  STRIKE_CSV_INFLOWS,
+  STRIKE_CSV_STATEMENT,
+} from "@zk-sats/core/fixtures";
 import { findSourceId, readStoredKey } from "./strike-key-helpers";
 
 const ZPUB =
@@ -274,6 +277,79 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
     await expect(page.getByTestId("source-row")).toHaveCount(5);
+  });
+
+  test("imports inbound rows and pairs one with the statement's send", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseKind(page, "Strike CSV export");
+    await page.getByTestId("source-label-input").fill("Strike export");
+    await page.getByTestId("sources-csv-input").setInputFiles([
+      {
+        name: "2026-09 Account Statement.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(STRIKE_CSV_STATEMENT),
+      },
+      {
+        name: "2026-inflows.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(STRIKE_CSV_INFLOWS),
+      },
+    ]);
+    await page.getByTestId("strike-csv-submit").click();
+
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+
+    const counts = page.getByTestId("report-counts");
+
+    await expect(counts).toHaveCount(2);
+    await expect(counts.nth(0)).toContainText("5 imported");
+    await expect(counts.nth(0)).toContainText("2 skipped");
+    await expect(counts.nth(1)).toContainText("3 imported");
+    await expect(counts.nth(1)).toContainText("0 skipped");
+    await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(5);
+
+    await page.getByTestId("strike-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await page.goto("/activity");
+    await expect(page.getByTestId("activity-table")).toBeVisible();
+
+    for (const amount of ["+₿0.00012345", "+₿0.00000042", "+₿0.00067890"]) {
+      const row = page.getByTestId("activity-row").filter({ hasText: amount });
+
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText("Transfer in");
+      await expect(row).toContainText("Unpaired");
+      await expect(row).toContainText("Strike export");
+    }
+
+    await page
+      .getByTestId("activity-row")
+      .filter({ hasText: "-₿0.01487199" })
+      .getByTestId("activity-row-open")
+      .click();
+    await page.getByTestId("activity-link-candidate").click();
+    await page.getByRole("option").filter({ hasText: "+₿0.00067890" }).click();
+    await page.getByTestId("activity-link-confirm").click();
+
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "-₿0.01487199" }),
+    ).toContainText("Paired");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "+₿0.00067890" }),
+    ).toHaveCount(0);
+
+    await page.reload();
+
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "-₿0.01487199" }),
+    ).toContainText("Paired");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "+₿0.00067890" }),
+    ).toHaveCount(0);
   });
 
   test("keeps an imported strike statement across a reload", async ({

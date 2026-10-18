@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { makeLedgerEventId } from "../ledger";
+import { LEDGER_EVENT_TYPES, ledgerEventSchema } from "../contract";
 import {
-  STRIKE_CSV_MISSING_COLUMNS,
+  STRIKE_CSV_INFLOWS,
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
-} from "../test/strike-csv";
+} from "../fixtures";
+import { makeLedgerEventId } from "../ledger";
+import { STRIKE_CSV_MISSING_COLUMNS } from "../test/strike-csv";
 import { parseStrikeCsv } from "./parse-strike-csv";
 
 const NOW = Date.UTC(2026, 9, 1);
@@ -14,6 +16,55 @@ const OPTIONS = {
   sourceLabel: "Strike CSV export",
   now: NOW,
 } as const;
+
+const JANUARY_RECEIVE_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const FEBRUARY_CREDIT_ID = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+const MAY_RECEIVE_ID = "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f";
+const JANUARY_RECEIVE_HASH =
+  "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a";
+const MAY_RECEIVE_HASH =
+  "8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b";
+
+const INFLOW_HEADER = STRIKE_CSV_INFLOWS.split("\n")[0] as string;
+
+type InflowRow = {
+  transactionId?: string;
+  time?: string;
+  status?: string;
+  type?: string;
+  amountBtc?: string;
+  feeBtc?: string;
+  hash?: string;
+};
+
+const inflowCsv = (overrides: InflowRow = {}): string => {
+  const {
+    transactionId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    time = "Jan 15 2025 10:20:30",
+    status = "Completed",
+    type = "Receive",
+    amountBtc = "0.00012345",
+    feeBtc = "",
+    hash = "",
+  } = overrides;
+
+  return [
+    INFLOW_HEADER,
+    [
+      transactionId,
+      time,
+      status,
+      type,
+      "",
+      "",
+      amountBtc,
+      feeBtc,
+      "",
+      "",
+      hash,
+    ].join(","),
+  ].join("\n");
+};
 
 describe("parseStrikeCsv", () => {
   it("detects the settlement currency from the amount column", () => {
@@ -55,7 +106,7 @@ describe("parseStrikeCsv", () => {
     expect(withFee?.feeSats).toBe(1_000);
   });
 
-  it("maps a completed send to an unpaired self transfer carrying the txid", () => {
+  it("maps a completed send to a pending self transfer carrying the txid", () => {
     const { events } = parseStrikeCsv(STRIKE_CSV_STATEMENT, OPTIONS);
     const send = events.find((event) => event.type === "selfTransferOut");
 
@@ -159,5 +210,248 @@ describe("parseStrikeCsv", () => {
     expect(first.events.map((event) => event.id)).toEqual(
       second.events.map((event) => event.id),
     );
+  });
+
+  it("recognises receive and credit rows and still rejects an unknown type", () => {
+    const inflows = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+
+    expect(inflows.report.unrecognisedRows).toHaveLength(0);
+    expect(inflows.report.imported).toBe(3);
+
+    const mixedCase = parseStrikeCsv(
+      inflowCsv({ type: "  RECEIVE  " }),
+      OPTIONS,
+    );
+
+    expect(mixedCase.report.unrecognisedRows).toHaveLength(0);
+    expect(mixedCase.events).toHaveLength(1);
+
+    const statement = parseStrikeCsv(STRIKE_CSV_STATEMENT, OPTIONS);
+
+    expect(statement.report.unrecognisedRows).toContainEqual(
+      expect.objectContaining({ line: 9, reason: "unrecognisedType" }),
+    );
+  });
+
+  it("turns each receive row into one inflow worth its absolute BTC amount", () => {
+    const { events, deposits, report } = parseStrikeCsv(
+      STRIKE_CSV_INFLOWS,
+      OPTIONS,
+    );
+    const receiveSats = events
+      .filter((event) => event.type === "selfTransferIn" && event.txid !== null)
+      .map((event) => event.sats)
+      .sort((left, right) => left - right);
+
+    expect(events).toHaveLength(3);
+    expect(receiveSats).toEqual([12_345, 67_890]);
+    expect(deposits).toEqual([]);
+    expect(report.imported).toBe(3);
+  });
+
+  it("maps a receive row to a pending self transfer with no acquisition fields", () => {
+    const { events, report } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+    const receive = events.find(
+      (event) => event.externalId === JANUARY_RECEIVE_ID,
+    );
+
+    expect(receive).toMatchObject({
+      type: "selfTransferIn",
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+    expect(receive).not.toHaveProperty("amountMinor");
+    expect(receive).not.toHaveProperty("basisProvenance");
+    expect(receive).not.toHaveProperty("classification");
+    expect(report.skipped).toBe(0);
+    expect(events.some((event) => event.type === "selfTransferOut")).toBe(
+      false,
+    );
+  });
+
+  it("reads the transaction hash into txid and leaves a blank hash null", () => {
+    const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+
+    expect(
+      events.find((event) => event.externalId === JANUARY_RECEIVE_ID)?.txid,
+    ).toBe(JANUARY_RECEIVE_HASH);
+    expect(
+      events.find((event) => event.externalId === MAY_RECEIVE_ID)?.txid,
+    ).toBe(MAY_RECEIVE_HASH);
+    expect(
+      events.find((event) => event.externalId === FEBRUARY_CREDIT_ID)?.txid,
+    ).toBeNull();
+
+    const padded = parseStrikeCsv(
+      inflowCsv({ hash: `  ${JANUARY_RECEIVE_HASH}  ` }),
+      OPTIONS,
+    );
+
+    expect(padded.events[0]?.txid).toBe(JANUARY_RECEIVE_HASH);
+  });
+
+  it("keeps a blank bitcoin fee null and rejects a non-numeric one", () => {
+    const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+
+    expect(events.every((event) => event.feeSats === null)).toBe(true);
+
+    const withFee = parseStrikeCsv(
+      inflowCsv({ feeBtc: "0.00001000" }),
+      OPTIONS,
+    );
+
+    expect(withFee.events[0]?.feeSats).toBe(1_000);
+
+    const invalid = parseStrikeCsv(
+      inflowCsv({ feeBtc: "not-a-number" }),
+      OPTIONS,
+    );
+
+    expect(invalid.events).toHaveLength(0);
+    expect(invalid.report.unrecognisedRows).toEqual([
+      expect.objectContaining({ line: 2, reason: "invalidAmount" }),
+    ]);
+  });
+
+  it("maps the rest of an inflow row as the shared event base", () => {
+    const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+    const receive = events.find(
+      (event) => event.externalId === JANUARY_RECEIVE_ID,
+    );
+
+    expect(receive).toMatchObject({
+      occurredAt: Date.UTC(2025, 0, 15, 10, 20, 30),
+      settlementCurrency: "EUR",
+      description: null,
+      externalId: JANUARY_RECEIVE_ID,
+      updatedAt: NOW,
+      note: null,
+      counterparty: null,
+      sourceId: "src_strike_csv",
+      sourceLabel: "Strike CSV export",
+    });
+    expect(receive?.id).toBe(makeLedgerEventId("strike-csv", JANUARY_RECEIVE_ID));
+  });
+
+  it("skips an inflow row whose status is not completed", () => {
+    const pendingReceive = parseStrikeCsv(
+      inflowCsv({ type: "Receive", status: "Pending" }),
+      OPTIONS,
+    );
+    const failedCredit = parseStrikeCsv(
+      inflowCsv({ type: "Credit", status: "Failed" }),
+      OPTIONS,
+    );
+
+    expect(pendingReceive.events).toHaveLength(0);
+    expect(pendingReceive.report.skipped).toBe(1);
+    expect(pendingReceive.report.unrecognisedRows).toHaveLength(0);
+    expect(failedCredit.events).toHaveLength(0);
+    expect(failedCredit.report.skipped).toBe(1);
+    expect(failedCredit.report.unrecognisedRows).toHaveLength(0);
+  });
+
+  it("keeps the same reason codes for an unreadable inflow row", () => {
+    const missingId = parseStrikeCsv(inflowCsv({ transactionId: "" }), OPTIONS);
+    const missingAmount = parseStrikeCsv(inflowCsv({ amountBtc: "" }), OPTIONS);
+    const invalidDate = parseStrikeCsv(
+      inflowCsv({ time: "NotADate" }),
+      OPTIONS,
+    );
+
+    expect(missingId.report.unrecognisedRows).toEqual([
+      expect.objectContaining({ reason: "missingTransactionId" }),
+    ]);
+    expect(missingAmount.report.unrecognisedRows).toEqual([
+      expect.objectContaining({ reason: "missingAmount" }),
+    ]);
+    expect(invalidDate.report.unrecognisedRows).toEqual([
+      expect.objectContaining({ reason: "invalidDate" }),
+    ]);
+  });
+
+  it("counts every inflow as imported and reports none unrecognised", () => {
+    const { report } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+
+    expect(report).toMatchObject({
+      imported: 3,
+      skipped: 0,
+      updated: 0,
+      duplicated: 0,
+    });
+    expect(report.unrecognisedRows).toEqual([]);
+  });
+
+  it("reproduces the three synthetic inflow rows in their own fixture", () => {
+    const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+
+    expect(events.reduce((total, event) => total + event.sats, 0)).toBe(
+      80_277,
+    );
+    expect(events.map((event) => event.externalId)).toEqual([
+      JANUARY_RECEIVE_ID,
+      FEBRUARY_CREDIT_ID,
+      MAY_RECEIVE_ID,
+    ]);
+    expect(events.map((event) => event.occurredAt)).toEqual([
+      Date.UTC(2025, 0, 15, 10, 20, 30),
+      Date.UTC(2025, 1, 18, 14, 45, 0),
+      Date.UTC(2025, 4, 12, 8, 30, 45),
+    ]);
+    expect(events.map((event) => event.txid)).toEqual([
+      JANUARY_RECEIVE_HASH,
+      null,
+      MAY_RECEIVE_HASH,
+    ]);
+  });
+
+  it("maps the credit row without a hash to the same pending inflow", () => {
+    const { events, deposits, report } = parseStrikeCsv(
+      STRIKE_CSV_INFLOWS,
+      OPTIONS,
+    );
+    const credit = events.find((event) => event.externalId === FEBRUARY_CREDIT_ID);
+
+    expect(credit).toMatchObject({
+      type: "selfTransferIn",
+      sats: 42,
+      txid: null,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+    expect(deposits).toEqual([]);
+    expect(report.skipped).toBe(0);
+  });
+
+  it("produces only pending transfers and never an unpaired one", () => {
+    const inflows = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+    const statement = parseStrikeCsv(STRIKE_CSV_STATEMENT, OPTIONS);
+    const transfers = [...inflows.events, ...statement.events].filter(
+      (event) =>
+        event.type === "selfTransferIn" || event.type === "selfTransferOut",
+    );
+
+    expect(transfers).not.toHaveLength(0);
+    expect(transfers.every((event) => event.pairingStatus === "pending")).toBe(
+      true,
+    );
+  });
+
+  it("dispatches a receive row to the inbound mapper, not the send mapper", () => {
+    const receive = parseStrikeCsv(inflowCsv({ type: "Receive" }), OPTIONS);
+    const credit = parseStrikeCsv(inflowCsv({ type: "Credit" }), OPTIONS);
+
+    expect(receive.events[0]?.type).toBe("selfTransferIn");
+    expect(credit.events[0]?.type).toBe("selfTransferIn");
+  });
+
+  it("keeps the five-variant union and accepts a parsed inflow", () => {
+    const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
+
+    expect(LEDGER_EVENT_TYPES).toHaveLength(5);
+
+    for (const event of events) {
+      expect(ledgerEventSchema.safeParse(event).success).toBe(true);
+    }
   });
 });

@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import type { CsvImportReport, SelfTransferInEvent } from "@zk-sats/core";
 import { parseStrikeCsv } from "@zk-sats/core";
 import {
+  STRIKE_CSV_INFLOWS,
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
@@ -28,6 +29,11 @@ const statement = (
 ): CsvImportFile => ({
   fileName,
   text: STRIKE_CSV_STATEMENT,
+});
+
+const inflowFile = (): CsvImportFile => ({
+  fileName: "inflows.csv",
+  text: STRIKE_CSV_INFLOWS,
 });
 
 const importStatement = (
@@ -215,5 +221,49 @@ describe("importStrikeCsv", () => {
     expect(reports[1]).toMatchObject({ imported: 0, duplicated: 5 });
     expect(await listEvents()).toHaveLength(4);
     expect(await listDeposits()).toHaveLength(1);
+  });
+
+  it("imports the inflow rows and counts a re-import as duplicated", async () => {
+    const first = await importStatement([inflowFile()]);
+    const second = await importStatement([inflowFile()], NOW + 1);
+
+    expect(first[0]).toMatchObject({ imported: 3, skipped: 0 });
+    expect(first[0]?.unrecognisedRows).toEqual([]);
+    expect(second[0]).toMatchObject({
+      imported: 0,
+      updated: 0,
+      duplicated: 3,
+    });
+    expect(await listEvents()).toHaveLength(3);
+  });
+
+  it("does not re-decide a stored inflow pairing when the file is re-imported", async () => {
+    await importStatement([inflowFile()]);
+
+    const stored = (await listEvents()).find(
+      (event) => event.type === "selfTransferIn" && event.txid !== null,
+    );
+
+    if (stored?.type !== "selfTransferIn") {
+      throw new Error("the inflow fixture should parse a receive row");
+    }
+
+    const paired = {
+      ...stored,
+      note: "from another exchange",
+      counterparty: "Kraken",
+      pairingStatus: "paired" as const,
+      pairedEventId: "evt_other_exchange",
+      updatedAt: 1,
+    };
+
+    await upsertEvents([paired]);
+
+    const reports = await importStatement([inflowFile()], NOW + 1);
+    const after = (await listEvents()).find((event) => event.id === stored.id);
+
+    expect(after).toEqual(paired);
+    expect(reports[0]?.updated).toBe(0);
+    expect(reports[0]?.duplicated).toBe(3);
   });
 });

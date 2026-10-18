@@ -27,3 +27,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0019](0019-append-only-schema-versions.md) | Dexie schema versions are append-only; the register is [`docs/design/schema-versions.md`](../schema-versions.md) |
 | [0020](0020-zksats-v1-backup-format.md) | The `.zksats` v1 backup format: a versioned, AAD-bound header and an AES-256-GCM payload |
 | [0021](0021-restore-replaces-local-state.md) | Restore replaces the local stores in one transaction, after an encrypted export of the current data |
+| [0022](0022-an-inbound-strike-row-is-a-pending-self-transfer.md) | An inbound Strike row is a `selfTransferIn` left `pending`, never realised |

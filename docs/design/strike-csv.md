@@ -40,14 +40,14 @@ escaping. Eleven columns, in this order:
 | `Transaction ID` | Stable source id (UUID). The dedup key. |
 | `Time (UTC)` | `MMM DD YYYY HH:mm:ss`, UTC — e.g. `Sep 01 2026 09:15:20`. |
 | `Status` | `Completed`, `Pending`, `Failed`, … |
-| `Transaction Type` | `Purchase`, `Deposit`, `Send`. |
+| `Transaction Type` | `Purchase`, `Deposit`, `Send`, `Receive`, `Credit`. |
 | `Amount EUR` | Settlement-currency amount. The currency in the header is detected, not hardcoded. |
 | `Fee EUR` | Settlement-currency fee. Blank in the sample. |
 | `Amount BTC` | Bitcoin amount. Negative for an outflow. |
 | `Fee BTC` | Bitcoin fee. Blank in the sample. |
 | `Description` | Source's own text. May contain a comma and be quoted. |
 | `Exchange Rate` | BTC price in the settlement currency at the time. |
-| `Transaction Hash` | On-chain transaction id for a `Send`. Blank otherwise. |
+| `Transaction Hash` | On-chain transaction id for a `Send` and a `Receive`. Blank for `Purchase`, `Deposit` and `Credit`. |
 
 The fiat column is named `Amount <CUR>`; `<CUR>` is read from the header, so a
 `USD` or `GBP` statement parses with no code change.
@@ -55,7 +55,8 @@ The fiat column is named `Amount <CUR>`; `<CUR>` is read from the header, so a
 ## Parsing rules
 
 - **Signs.** Purchase: negative fiat, positive BTC. Send: negative BTC, blank
-  fiat. Deposit: positive fiat.
+  fiat. Receive: positive BTC, blank fiat. Credit: positive BTC, with blank
+  fiat and blank hash. Deposit: positive fiat.
 - **Amounts** are parsed as decimal strings to integer minor units (fiat to 2
   decimals, BTC to 8 sats) — no binary floating point.
 - **Time** is parsed as UTC. `Date.parse` is not used because it would read the
@@ -84,11 +85,19 @@ other than Strike does this yet, so decoding is unhandled.
 
 ## Mapping to `LedgerEvent`
 
-| CSV type | `LedgerEvent.type` | `amountMinor` | `sats` | `basisProvenance` | `txid` |
-| --- | --- | --- | --- | --- | --- |
-| `Purchase` | `acquisition` | `abs(Amount <CUR>)` | `abs(Amount BTC)` | `recorded` | `null` |
-| `Send` | `selfTransferOut` | `0` | `abs(Amount BTC)` | `unknown` | `Transaction Hash` |
-| `Deposit` | — not a ledger event — | | | | |
+| CSV type | `LedgerEvent.type` | `amountMinor` | `sats` | `basisProvenance` | `pairingStatus` | `txid` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Purchase` | `acquisition` | `abs(Amount <CUR>)` | `abs(Amount BTC)` | `recorded` | — | `null` |
+| `Send` | `selfTransferOut` | — | `abs(Amount BTC)` | — | `pending` | `Transaction Hash` |
+| `Receive` | `selfTransferIn` | — | `abs(Amount BTC)` | — | `pending` | `Transaction Hash` |
+| `Credit` | `selfTransferIn` | — | `abs(Amount BTC)` | — | `pending` | `null` (blank cell) |
+| `Deposit` | — not a ledger event — | | | | | |
+
+A transfer variant carries no `amountMinor` or `basisProvenance` (ADR-0012),
+and its `pairingStatus` starts `pending` because the statement does not say who
+the other side is (ADR-0007). An incoming row is the mirror of a `Send`: any
+inbound BTC the statement reports is an inbound transfer, unresolved until it is
+paired or valued (ADR-0022).
 
 A `Deposit` becomes a `StrikeCsvDeposit` (a reconciliation record), not an
 event: funding an account with fiat is not a Bitcoin acquisition, and only the
@@ -123,6 +132,9 @@ first 32 hex chars of `sha256("strike-csv:<transactionId>")`.
 - **`Send` → `selfTransferOut`.** Resolved by ADR-0007: the parser keeps the
   type and adds an explicit `pairingStatus`. A `Send` whose counterparty search
   completes with no match becomes a disposal. (#30, #32, #33)
+- **`Receive` and `Credit` → `selfTransferIn` left `pending`.** Resolved by
+  ADR-0022: an inbound row is the mirror of a `Send`, so it stays provisional
+  until the user pairs it or #32 values it. (#32, #33)
 - **`Deposit` is not a ledger event.** Resolved by ADR-0003. Only the `Purchase`
   has cost basis. (#30)
 

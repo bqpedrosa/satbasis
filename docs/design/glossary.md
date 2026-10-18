@@ -22,7 +22,9 @@ loss and consumes lots. A source-reported sale is a disposal; an unpaired
 
 **Self-transfer** — bitcoin moving between locations the same user controls. It
 never realises and never consumes a lot; basis moves with the sats. Split into
-`selfTransferOut` (leaving a location) and `selfTransferIn` (arriving).
+`selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A Strike
+`Receive` or `Credit` row becomes a `selfTransferIn` left `pending`, because the
+statement proves sats arrived but not where from (ADR-0022).
 
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
@@ -33,7 +35,11 @@ sats fee is accounted as a disposal of that amount (#30, ADR-0010).
 
 **Unknown-basis acquisition** — bitcoin received without a known reason or cost:
 a gift, a reward, a P2P purchase with no record. Held explicitly rather than
-valued at zero. Its reason may later be classified by the user.
+valued at zero. Its reason may later be classified by the user. An unpaired
+`selfTransferIn` is an unknown-basis acquisition in accounting terms — its basis
+is unknown and it never realises — while its event `type` stays
+`selfTransferIn` (ADR-0022); #32 values it from the user's price or from
+fair-market value on receipt.
 
 ## Money and amounts
 
@@ -125,7 +131,9 @@ it. Persisted, not inferred at read time, so a later import cannot re-pair a
 movement the user corrected (#30, ADR-0007).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
-`unpaired` (searched, no match). See ADR-0007.
+`unpaired` (searched, no match). An import writes `pending` only, because it
+runs no counterparty search; `unpaired` is written when a completed search
+finds no match. See ADR-0007 and ADR-0022.
 
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a

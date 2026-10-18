@@ -6,6 +6,8 @@ import type {
   SelfTransferOutEvent,
   UnknownBasisAcquisitionEvent,
 } from "../contract";
+import { STRIKE_CSV_INFLOWS } from "../fixtures";
+import { parseStrikeCsv } from "../strike-csv";
 import { mergeImportedEvent, mergeImportedEvents } from "./merge";
 
 const makeAcquisition = (
@@ -419,5 +421,52 @@ describe("mergeImportedEvents", () => {
       result.events[0]?.type === "selfTransferOut" &&
         result.events[0].pairingStatus,
     ).toBe("paired");
+  });
+});
+
+const INFLOW_NOW = Date.UTC(2026, 9, 1);
+const INFLOW_OPTIONS = {
+  fileName: "inflows.csv",
+  sourceId: "src_strike_csv",
+  sourceLabel: "Strike CSV export",
+  now: INFLOW_NOW,
+} as const;
+
+describe("mergeImportedEvents over the synthetic inflow rows", () => {
+  it("counts a second parse of the same inflow rows as duplicates", () => {
+    const parsed = parseStrikeCsv(STRIKE_CSV_INFLOWS, INFLOW_OPTIONS);
+    const first = mergeImportedEvents([], parsed.events, INFLOW_NOW);
+    const second = mergeImportedEvents(
+      first.events,
+      parsed.events,
+      INFLOW_NOW + 1,
+    );
+
+    expect(first.imported).toBe(3);
+    expect(second).toEqual({
+      events: first.events,
+      imported: 0,
+      updated: 0,
+      duplicated: 3,
+    });
+  });
+
+  it("keeps every local-owned field when the file re-sends an inflow", () => {
+    const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, INFLOW_OPTIONS);
+    const stored = events.map((event, index) => ({
+      ...event,
+      note: `priced later ${index}`,
+      counterparty: "Other exchange",
+      pairingStatus: "paired" as const,
+      pairedEventId: "evt_other_exchange",
+      updatedAt: 1,
+    }));
+
+    const result = mergeImportedEvents(stored, events, INFLOW_NOW + 1);
+
+    expect(result.imported).toBe(0);
+    expect(result.updated).toBe(0);
+    expect(result.duplicated).toBe(3);
+    expect(result.events).toEqual(stored);
   });
 });

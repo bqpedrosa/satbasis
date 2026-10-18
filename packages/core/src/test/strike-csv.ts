@@ -19,6 +19,13 @@ export const STRIKE_CSV_STATEMENT = [
   ",Sep 21 2026 09:15:20,Completed,Purchase,-65.00,,0.00088846,,,73160.30,",
 ].join("\n");
 
+export const STRIKE_CSV_INFLOWS = [
+  HEADER,
+  "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d,Jan 15 2025 10:20:30,Completed,Receive,,,0.00012345,,,,9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+  "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e,Feb 18 2025 14:45:00,Completed,Credit,,,0.00000042,,,,",
+  "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f,May 12 2025 08:30:45,Completed,Receive,,,0.00067890,,,,8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b",
+].join("\n");
+
 export const STRIKE_CSV_QUOTED_BOM_CRLF = `\uFEFF${[
   HEADER,
   '11111111-1111-4111-8111-111111111111,Sep 01 2026 09:15:20,Completed,Purchase,-42.50,,0.00063331,,"Bought, via an on-chain transaction",67107.74,',

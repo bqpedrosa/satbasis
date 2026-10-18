@@ -358,26 +358,49 @@ const mapPurchase = (
   };
 };
 
-const mapSend = (
+type RowMapper = (
   row: CsvRow,
   context: RowContext,
   facts: RowFacts,
-): RowOutcome => {
-  const sats = readSats(row, context.columns);
+) => RowOutcome;
 
-  if (!sats.ok) {
-    return { kind: "unrecognised", reason: sats.reason };
-  }
+const TRANSFER_VARIANTS = {
+  selfTransferOut: {
+    type: "selfTransferOut",
+    pairingStatus: "pending",
+    pairedEventId: null,
+  },
+  selfTransferIn: {
+    type: "selfTransferIn",
+    pairingStatus: "pending",
+    pairedEventId: null,
+  },
+} as const;
 
-  return {
-    kind: "event",
-    event: {
-      ...buildEventBase(row, context, facts, sats),
-      type: "selfTransferOut",
-      pairingStatus: "pending",
-      pairedEventId: null,
-    },
+const mapTransfer =
+  (type: keyof typeof TRANSFER_VARIANTS): RowMapper =>
+  (row, context, facts) => {
+    const sats = readSats(row, context.columns);
+
+    if (!sats.ok) {
+      return { kind: "unrecognised", reason: sats.reason };
+    }
+
+    return {
+      kind: "event",
+      event: {
+        ...buildEventBase(row, context, facts, sats),
+        ...TRANSFER_VARIANTS[type],
+      },
+    };
   };
+
+const ROW_MAPPERS: Record<StrikeCsvTransactionType, RowMapper> = {
+  deposit: mapDeposit,
+  purchase: mapPurchase,
+  send: mapTransfer("selfTransferOut"),
+  receive: mapTransfer("selfTransferIn"),
+  credit: mapTransfer("selfTransferIn"),
 };
 
 const mapRow = (row: CsvRow, context: RowContext): RowOutcome => {
@@ -406,15 +429,7 @@ const mapRow = (row: CsvRow, context: RowContext): RowOutcome => {
 
   const facts: RowFacts = { transactionId, occurredAt };
 
-  if (type === "deposit") {
-    return mapDeposit(row, context, facts);
-  }
-
-  if (type === "purchase") {
-    return mapPurchase(row, context, facts);
-  }
-
-  return mapSend(row, context, facts);
+  return ROW_MAPPERS[type](row, context, facts);
 };
 
 export const parseStrikeCsv = (
