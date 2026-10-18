@@ -25,6 +25,7 @@ export { seedDemoFixtures } from "./seed";
 export {
   clearSources,
   listSources,
+  listWalletDescriptors,
   removeSource,
   saveWalletSource,
   sourceRepository,

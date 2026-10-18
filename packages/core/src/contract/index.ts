@@ -283,12 +283,14 @@ export const STRIKE_CSV_TRANSACTION_TYPES = [
 export type StrikeCsvTransactionType =
   (typeof STRIKE_CSV_TRANSACTION_TYPES)[number];
 
-export type StrikeCsvDeposit = {
-  transactionId: string;
-  occurredAt: number;
-  settlementCurrency: string;
-  amountMinor: number;
-};
+export const strikeCsvDepositSchema = z.object({
+  transactionId: z.string().min(1),
+  occurredAt: z.number().int(),
+  settlementCurrency: z.string().min(1),
+  amountMinor: z.number().int().nonnegative(),
+});
+
+export type StrikeCsvDeposit = z.infer<typeof strikeCsvDepositSchema>;
 
 export type StrikeCsvParseResult = {
   settlementCurrency: string | null;

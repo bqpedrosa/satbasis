@@ -1,7 +1,13 @@
 import type { Source } from "../contract";
 
+export type WalletDescriptorRecord = {
+  sourceId: string;
+  descriptor: string;
+};
+
 export type SourceRepository = {
   listSources: () => Promise<readonly Source[]>;
+  listWalletDescriptors: () => Promise<readonly WalletDescriptorRecord[]>;
   upsertSources: (sources: readonly Source[]) => Promise<void>;
   saveWalletSource: (input: {
     source: Source;

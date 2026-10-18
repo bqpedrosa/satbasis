@@ -87,7 +87,7 @@ persisted" contract. With it on, the key is written to the dedicated
 | --- | --- | --- |
 | Field description | `Sources.wallet.description` | static copy |
 | Account type selector | `ACCOUNT_TYPES` — native segwit, nested segwit, legacy, taproot | user input (the declaration) |
-| Descriptor field | written once, never read back | user input, **never rendered, logged or cached** |
+| Descriptor field | written once; read back only by the backup export through `listWalletDescriptors`, never rendered, logged or cached | user input |
 | Security statement | `Sources.wallet.security` | static copy |
 | Malformed error | `Sources.wallet.malformed` | derived from core validation |
 | Checksum error | `Sources.wallet.checksumMismatch` | derived |
@@ -124,7 +124,7 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |
 | `ChainScan.usedAddresses`, `ChainScan.gapLimitReached` | Without them the screen cannot report gap-limit results or warn about a reached gap limit. | **Guess.** #33 owns derivation and must confirm the field set. |
 | `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Guess**, as above. |
-| `Wallet.descriptor` treated as write-only | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is never read back out. | Design decision, not a guess. |
+| `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back only by `listWalletDescriptors`, which the encrypted backup export uses. | Design decision, not a guess. |
 
 ## Decision changed by a design finding
 
@@ -226,7 +226,7 @@ Three follow-ups this creates:
   shows them. The activity screen does not either.
 - `Wallet.scriptType` — only `p2wpkh` is derivable, so no element needs it. It
   becomes renderable only if support widens.
-- `Wallet.descriptor` — write-only by design, and never rendered.
+- `Wallet.descriptor` — never rendered; read only by the backup export.
 - `DescriptorValidation`'s valid branch (`prefix`, `accountType`, `scriptType`) —
   carried into `Wallet`, not shown.
 
@@ -240,8 +240,9 @@ Summarised here because #43 and #31 both need it:
   unrelated code. When the user opts in it is also written to the `strike-keys`
   store, keyed by the source id and read only through `readStrikeKey`; when the
   opt-in is off the component drops it on success and nothing is persisted.
-- The descriptor follows the same rule and is additionally never read back out
-  of the port.
+- The descriptor follows the same rule. No list read returns it; the one read
+  that does is `SourceRepository.listWalletDescriptors`, which the encrypted
+  backup export uses to include it in the file (ADR-0020).
 - Add-flow functions are returned from a hook and take the credential as an
   argument, so no credential is ever a cache entry.
 - Both flows are covered by assertions that the value is absent from the DOM,

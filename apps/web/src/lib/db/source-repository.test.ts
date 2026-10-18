@@ -5,6 +5,7 @@ import { db } from "./client";
 import {
   clearSources,
   listSources,
+  listWalletDescriptors,
   removeSource,
   saveWalletSource,
   sourceRepository,
@@ -106,6 +107,37 @@ describe("saveWalletSource", () => {
     const [row] = await listSources();
     expect(Object.hasOwn(row as object, "descriptor")).toBe(false);
     expect(row).toEqual(source);
+  });
+});
+
+describe("listWalletDescriptors", () => {
+  it("returns one record per source that carries a descriptor", async () => {
+    await saveWalletSource({
+      source: makeSource({ id: "src_wallet" }),
+      descriptor: "zpub-descriptor",
+    });
+    await upsertSources([makeSource({ id: "src_plain", kind: "strike-csv" })]);
+
+    expect(await listWalletDescriptors()).toEqual([
+      { sourceId: "src_wallet", descriptor: "zpub-descriptor" },
+    ]);
+  });
+
+  it("returns nothing when no source has a descriptor", async () => {
+    await upsertSources([makeSource({ id: "src_plain", kind: "manual" })]);
+
+    expect(await listWalletDescriptors()).toEqual([]);
+  });
+
+  it("keeps the descriptor out of the list read", async () => {
+    await saveWalletSource({
+      source: makeSource({ id: "src_wallet" }),
+      descriptor: "zpub-descriptor",
+    });
+
+    const [row] = await listSources();
+
+    expect(Object.hasOwn(row as object, "descriptor")).toBe(false);
   });
 });
 

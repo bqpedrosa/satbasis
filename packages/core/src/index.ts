@@ -75,6 +75,7 @@ export {
   selfTransferInEventSchema,
   selfTransferOutEventSchema,
   sourceSchema,
+  strikeCsvDepositSchema,
   unknownBasisAcquisitionEventSchema,
   utxoSchema,
   WALLET_SCAN_STATUSES,
@@ -125,6 +126,10 @@ export {
   RANGE_PARAM,
   type RangeValue,
 } from "./range";
-export type { SourceRepository, StrikeKeyRepository } from "./sources";
+export type {
+  SourceRepository,
+  StrikeKeyRepository,
+  WalletDescriptorRecord,
+} from "./sources";
 export { type ParseStrikeCsvOptions, parseStrikeCsv } from "./strike-csv";
 export { validateDescriptor } from "./wallet";

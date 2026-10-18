@@ -73,7 +73,7 @@ the main rewrite the union forces.
 | `Source.lastSyncedAt` | last synced column | rendered |
 | `Source.lastError` | last error | rendered, but free prose; unknown |
 | `Source.createdAt`, `.updatedAt` | nothing | remove |
-| `Wallet.descriptor` | write-only by design | domain |
+| `Wallet.descriptor` | never rendered; read only by the backup export | domain |
 | `Wallet.scriptType` | nothing | remove |
 | `Wallet.scan` | scan progress | rendered |
 | `ChainScan.gapLimit`, `usedAddresses`, `gapLimitReached` | progress and gap warning | rendered |

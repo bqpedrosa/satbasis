@@ -76,16 +76,34 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("backup-last")).toHaveTextContent("Never");
   });
 
-  it("marks the export and restore flows as not wired", () => {
+  it("wires the export flow and keeps restore as not wired", () => {
     renderScreen();
 
     fireEvent.click(screen.getByTestId("backup-export"));
 
-    expect(screen.getByTestId("backup-not-wired")).toHaveTextContent(
+    expect(screen.getByTestId("backup-export-dialog")).toHaveTextContent(
       "Export backup",
     );
+    expect(screen.queryByTestId("backup-not-wired")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/pin/i)).toBeNull();
+
+    fireEvent.change(screen.getByTestId("backup-passphrase"), {
+      target: { value: "first" },
+    });
+    fireEvent.change(screen.getByTestId("backup-passphrase-confirm"), {
+      target: { value: "second" },
+    });
+
+    expect(screen.getByTestId("backup-mismatch")).toHaveTextContent(
+      "The passphrases do not match.",
+    );
+    expect(screen.getByTestId("backup-export-submit")).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("backup-export-cancel"));
+    fireEvent.click(screen.getByTestId("backup-restore"));
+
     expect(screen.getByTestId("backup-not-wired")).toHaveTextContent(
-      "does not write or read anything yet",
+      "Restore from backup",
     );
   });
 

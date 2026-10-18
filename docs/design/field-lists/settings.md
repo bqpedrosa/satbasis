@@ -19,10 +19,12 @@ repository. Four consequences worth carrying into #43:
 - **The list of locales is shipped code, not data.** `LOCALES` holds `["en"]`.
   Adding a language stays a file change: drop `messages/<locale>.json`, add the
   code to `LOCALES`, and the selector grows by one option.
-- **Backup is a placeholder flow.** Export and restore open a dialog that says
-  nothing is written or read yet. The real format and encryption belong to the
-  persistence epic (#31). Backup age is a local `lastBackupAt` that is `null`
-  until that epic lands, so the card reads "Never".
+- **Export is wired; restore is a placeholder flow.** Export asks for a
+  passphrase, encrypts the local stores into a `.zksats` v1 file and downloads
+  it, and a successful export sets `lastBackupAt`, so the card reports an honest
+  age. The real format is
+  [ADR-0020](../adr/0020-zksats-v1-backup-format.md). Restore still opens a
+  dialog that says nothing is read yet; #99 owns it.
 - **Delete-all reaches every durable store and the mock.** It clears the
   sources store and the stored exchange keys (#95, #96), resets the
   preferences, clears the locale cookie and clears the TanStack Query cache.
@@ -66,7 +68,13 @@ reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
 | Last backup age | `lastBackupAt`; `null` renders `Settings.backup.never`, otherwise `Settings.backup.age` with the day count | user input / derived |
 | Last backup date | `lastBackupAt` formatted with the active locale | derived |
 | Export, restore buttons | `Settings.backup.export`, `.restore` | static copy |
-| Not-wired dialog | `Settings.backup.exportTitle` / `.restoreTitle`, `.notWiredBody`, `.notWiredClose` | static copy |
+| Export dialog: title, description | `Settings.backup.exportTitle`, `.exportDescription` | static copy |
+| Passphrase, confirmation fields | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
+| Mismatch message | `Settings.backup.mismatch`, shown when the confirmation differs | derived |
+| Failure message | `Settings.backup.error` | derived |
+| Not-recoverable note | `Settings.backup.notRecoverable` | static copy |
+| Cancel, export | `Settings.backup.cancel`, `.exportConfirm` | static copy |
+| Restore not-wired dialog | `Settings.backup.restoreTitle`, `.notWiredBody`, `.notWiredClose` | static copy |
 
 ### Stored exchange key
 
@@ -124,9 +132,12 @@ both.
 - **How is the deployment mode detected?** The screen describes both modes and
   does not claim which one is active. A hosted/self-hosted flag does not exist
   yet.
-- **What is the backup format, and what does a backup contain?** #31 owns this.
-  Whether preferences, sources and the ledger all travel together, and whether
-  `lastBackupAt` is part of the backup itself, is unspecified.
+- **Resolved — the backup format and membership are fixed.** Export writes a
+  `.zksats` v1 file ([ADR-0020](../adr/0020-zksats-v1-backup-format.md)):
+  events, deposits, sources with their wallet descriptors, the opt-in Strike
+  keys and the preferences, never the price cache. The payload carries the
+  stored `lastBackupAt`, while the header's export timestamp is authoritative
+  for the reported age.
 - **Resolved — the deletion is durable.** Sources (#95) and the stored exchange
   key (#96) are persisted, so `clearLocalData` empties both through their
   registered clearers and the deletion survives a reload. The MSW ledger store
@@ -139,6 +150,6 @@ both.
 
 ## Removal candidates — fields no element renders
 
-- `lastBackupAt` — always `null` until the backup flow is wired, so the card
-  renders `Settings.backup.never`. It stays because the age display is an
-  acceptance criterion.
+- `lastBackupAt` — `null` until the first successful export, then set by the
+  export; the card renders `Settings.backup.never` until then. It stays because
+  the age display is an acceptance criterion.

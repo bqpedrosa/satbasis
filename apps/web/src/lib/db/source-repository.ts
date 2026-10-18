@@ -1,4 +1,8 @@
-import type { Source, SourceRepository } from "@zk-sats/core";
+import type {
+  Source,
+  SourceRepository,
+  WalletDescriptorRecord,
+} from "@zk-sats/core";
 import { db, type StoredSource } from "./client";
 
 const project = (stored: StoredSource): Source => ({
@@ -19,6 +23,18 @@ export const listSources = async (): Promise<Source[]> => {
   const stored = await db.sources.toArray();
 
   return stored.map(project).sort(byNewest);
+};
+
+export const listWalletDescriptors = async (): Promise<
+  WalletDescriptorRecord[]
+> => {
+  const stored = await db.sources.toArray();
+
+  return stored.flatMap((source) =>
+    typeof source.descriptor === "string"
+      ? [{ sourceId: source.id, descriptor: source.descriptor }]
+      : [],
+  );
 };
 
 export const upsertSources = async (
@@ -47,6 +63,7 @@ export const clearSources = async (): Promise<void> => {
 
 export const sourceRepository: SourceRepository = {
   listSources,
+  listWalletDescriptors,
   upsertSources,
   saveWalletSource,
   removeSource,

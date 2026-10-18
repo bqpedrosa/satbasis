@@ -25,3 +25,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0017](0017-demo-data-and-the-mock-boundary.md) | Demo data lives in core fixtures; MSW mocks only surviving network boundaries |
 | [0018](0018-ledger-port-cursor-query.md) | The ledger port gains a cursor query on `(occurredAt, id)` |
 | [0019](0019-append-only-schema-versions.md) | Dexie schema versions are append-only; the register is [`docs/design/schema-versions.md`](../schema-versions.md) |
+| [0020](0020-zksats-v1-backup-format.md) | The `.zksats` v1 backup format: a versioned, AAD-bound header and an AES-256-GCM payload |

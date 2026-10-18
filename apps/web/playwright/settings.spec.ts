@@ -42,17 +42,41 @@ test.describe("settings screen", () => {
     );
   });
 
-  test("marks the backup flows as not wired", async ({ page }) => {
+  test("exports an encrypted backup file", async ({ page }) => {
     await page.goto("/settings");
 
     await expect(page.getByTestId("backup-last")).toHaveText("Never");
 
     await page.getByTestId("backup-export").click();
-    await expect(page.getByTestId("backup-not-wired")).toContainText(
-      "Export backup",
-    );
-    await page.getByTestId("backup-not-wired-close").click();
-    await expect(page.getByTestId("backup-not-wired")).toHaveCount(0);
+    await expect(page.getByTestId("backup-export-dialog")).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toHaveCount(2);
+
+    await page
+      .getByTestId("backup-passphrase")
+      .fill("correct horse battery staple");
+    await page
+      .getByTestId("backup-passphrase-confirm")
+      .fill("a different passphrase");
+    await expect(page.getByTestId("backup-mismatch")).toBeVisible();
+
+    await page
+      .getByTestId("backup-passphrase-confirm")
+      .fill("correct horse battery staple");
+    await expect(page.getByTestId("backup-mismatch")).toHaveCount(0);
+
+    const downloadPromise = page.waitForEvent("download");
+
+    await page.getByTestId("backup-export-submit").click();
+
+    const download = await downloadPromise;
+
+    expect(download.suggestedFilename()).toMatch(/\.zksats$/);
+    await expect(page.getByTestId("backup-export-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("backup-last")).toHaveText("Today");
+  });
+
+  test("keeps restore as not wired", async ({ page }) => {
+    await page.goto("/settings");
 
     await page.getByTestId("backup-restore").click();
     await expect(page.getByTestId("backup-not-wired")).toContainText(

@@ -83,6 +83,21 @@ transfer pair (#33).
 **Gap limit** — the number of consecutive unused addresses that ends a scan
 (BIP44, 20). Without it, used addresses are silently missed.
 
+## Backup
+
+**Backup file** — an encrypted `.zksats` v1 file holding the local ledger,
+deposits, sources (with their wallet descriptors), the opt-in exchange keys and
+the preferences, and never the price cache. The format version, KDF parameters
+and export timestamp live in an authenticated header, so the file is
+self-describing and the KDF cannot be downgraded (ADR-0020).
+
+**Passphrase** — the user-chosen secret the backup key is derived from with
+PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
+forgotten one cannot be recovered (ADR-0020).
+
+**Price cache** — market prices fetched for valuation and held transiently. It
+is excluded from a backup and recomputed after a restore.
+
 ## Ingestion
 
 **Exchange statement** — the monthly CSV a Strike account can export. For Strike

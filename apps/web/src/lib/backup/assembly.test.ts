@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  clear,
+  clearSources,
+  clearStrikeKeys,
+  listDeposits,
+  listEvents,
+  upsertDeposits,
+  upsertEvents,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
+import {
+  makeBackupDeps,
+  makeDeposit,
+  makeLedgerEvents,
+  makeSource,
+} from "../../test/backup-fixtures";
+import { readBackupPayload } from "./assembly";
+
+beforeEach(async () => {
+  await clear();
+  await clearSources();
+  await clearStrikeKeys();
+  await db.deposits.clear();
+});
+
+describe("readBackupPayload over the repositories", () => {
+  it("carries the stored events and deposits", async () => {
+    await upsertEvents(makeLedgerEvents());
+    await upsertDeposits([makeDeposit()]);
+
+    const payload = await readBackupPayload();
+
+    const byId = (left: { id: string }, right: { id: string }): number =>
+      left.id.localeCompare(right.id);
+
+    expect([...payload.events].sort(byId)).toEqual(
+      [...makeLedgerEvents()].sort(byId),
+    );
+    expect(payload.deposits).toEqual([makeDeposit()]);
+  });
+
+  it("does not mutate the stores while reading", async () => {
+    await upsertEvents(makeLedgerEvents());
+    await upsertDeposits([makeDeposit()]);
+    const beforeEvents = await listEvents();
+    const beforeDeposits = await listDeposits();
+
+    await readBackupPayload();
+
+    expect(await listEvents()).toEqual(beforeEvents);
+    expect(await listDeposits()).toEqual(beforeDeposits);
+  });
+});
+
+describe("readBackupPayload source membership", () => {
+  it("carries the wallet descriptor and withholds it from other sources", async () => {
+    const wallet = makeSource({ id: "src_wallet", kind: "wallet" });
+    const strike = makeSource({
+      id: "src_strike",
+      kind: "strike-api",
+      label: "Strike",
+    });
+    const deps = makeBackupDeps();
+    const payload = await readBackupPayload({
+      ...deps,
+      sources: {
+        ...deps.sources,
+        listSources: async () => [wallet, strike],
+        listWalletDescriptors: async () => [
+          { sourceId: "src_wallet", descriptor: "zpub-live" },
+        ],
+      },
+    });
+
+    expect(payload.sources[0]).toEqual({ ...wallet, descriptor: "zpub-live" });
+    expect(payload.sources[1]).toEqual(strike);
+    expect(Object.hasOwn(payload.sources[1] as object, "descriptor")).toBe(
+      false,
+    );
+  });
+
+  it("carries a key only for the sources that opted in", async () => {
+    const optedIn = makeSource({
+      id: "src_in",
+      kind: "strike-api",
+      label: "In",
+    });
+    const optedOut = makeSource({
+      id: "src_out",
+      kind: "strike-api",
+      label: "Out",
+    });
+    const deps = makeBackupDeps();
+    const payload = await readBackupPayload({
+      ...deps,
+      sources: {
+        ...deps.sources,
+        listSources: async () => [optedIn, optedOut],
+      },
+      strikeKeys: {
+        ...deps.strikeKeys,
+        readStrikeKey: async (sourceId) =>
+          sourceId === "src_in" ? "strike-key" : null,
+      },
+    });
+
+    expect(payload.strikeKeys).toEqual([
+      { sourceId: "src_in", key: "strike-key" },
+    ]);
+  });
+
+  it("carries no key at all when no source opted in", async () => {
+    const deps = makeBackupDeps();
+    const payload = await readBackupPayload({
+      ...deps,
+      sources: {
+        ...deps.sources,
+        listSources: async () => [
+          makeSource({ id: "src_out", kind: "strike-api" }),
+        ],
+      },
+    });
+
+    expect(payload.strikeKeys).toEqual([]);
+  });
+
+  it("carries the preferences as stored", async () => {
+    const deps = makeBackupDeps({
+      getPreferences: () => ({
+        currency: "EUR",
+        lastBackupAt: 1_600_000_000_000,
+      }),
+    });
+
+    const payload = await readBackupPayload(deps);
+
+    expect(payload.preferences).toEqual({
+      currency: "EUR",
+      lastBackupAt: 1_600_000_000_000,
+    });
+  });
+});

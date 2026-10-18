@@ -1,4 +1,5 @@
 export { useAddSource } from "./use-add-source";
+export { useBackupExport } from "./use-backup-export";
 export { useHealth } from "./use-health";
 export {
   useClassifyLedgerEvent,

@@ -1,0 +1,33 @@
+import {
+  ledgerEventSchema,
+  SUPPORTED_CURRENCIES,
+  sourceSchema,
+  strikeCsvDepositSchema,
+} from "@zk-sats/core";
+import { z } from "zod";
+
+const backupSourceSchema = sourceSchema.extend({
+  descriptor: z.string().optional(),
+});
+
+const backupStrikeKeySchema = z.object({
+  sourceId: z.string().min(1),
+  key: z.string().min(1),
+});
+
+const backupPreferencesSchema = z.object({
+  currency: z.enum(SUPPORTED_CURRENCIES),
+  lastBackupAt: z.number().int().nullable(),
+});
+
+export const backupPayloadSchema = z.object({
+  events: z.array(ledgerEventSchema),
+  deposits: z.array(strikeCsvDepositSchema),
+  sources: z.array(backupSourceSchema),
+  strikeKeys: z.array(backupStrikeKeySchema),
+  preferences: backupPreferencesSchema,
+});
+
+export type BackupStrikeKey = z.infer<typeof backupStrikeKeySchema>;
+
+export type BackupPayload = z.infer<typeof backupPayloadSchema>;
