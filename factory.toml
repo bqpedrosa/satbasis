@@ -53,11 +53,13 @@ implement = "deepseek-flash"
 review = "deepseek-flash"
 
 [retro]
-# Every finished run appends its lessons to docs/factory-lessons.md, and the
-# next run reads them. The file is tracked, so a lesson is reviewed and
-# committed like any other change.
+# A finished run records its lessons in the ledger, and the runs that repeat one
+# earn a rule (dark-factory ADR-0013). Stages are handed no lessons file, so a
+# lesson reaches an agent through a check or through [standards] below.
+# `owner` is the repository that owns the engine: a promoted lesson the engine
+# caused is filed there as an issue, instead of by hand from here.
 auto = true
-lessons = "docs/factory-lessons.md"
+owner = "bqpedrosa/dark-factory"
 model = "deepseek-flash"
 
 [standards]
