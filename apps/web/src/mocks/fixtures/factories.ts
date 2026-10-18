@@ -103,7 +103,7 @@ const PORTFOLIO_FIXTURE_ACQUISITIONS: readonly PortfolioFixtureAcquisition[] = [
     costMinor: 70_000,
     sourceId: "src_strike",
     label: "Strike",
-    kind: "strike-api",
+    kind: "strike",
   },
   {
     at: 150,
@@ -127,7 +127,7 @@ const PORTFOLIO_FIXTURE_ACQUISITIONS: readonly PortfolioFixtureAcquisition[] = [
     costMinor: 27_000,
     sourceId: "src_strike",
     label: "Strike",
-    kind: "strike-api",
+    kind: "strike",
   },
   {
     at: 395,

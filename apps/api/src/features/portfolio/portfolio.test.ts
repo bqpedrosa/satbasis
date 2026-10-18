@@ -61,7 +61,7 @@ describe("GET /api/v1/portfolio", () => {
 
     const data = await expectSuccess<PortfolioSnapshotResponse>(res);
     expect(data.breakdown.map((entry) => entry.kind).sort()).toEqual([
-      "strike-api",
+      "strike",
       "unknown",
       "wallet",
     ]);

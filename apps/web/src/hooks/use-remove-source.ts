@@ -7,7 +7,11 @@ export const useRemoveSource = () => {
 
   return useMutation({
     mutationFn: async ({ id }: { id: string }) => removeSource(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.sources.all }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.sources.all });
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.strikeKeys.all,
+      });
+    },
   });
 };

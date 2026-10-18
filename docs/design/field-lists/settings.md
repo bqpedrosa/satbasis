@@ -93,8 +93,8 @@ add-source flow (#96). This control forgets it without touching the source.
 | --- | --- | --- |
 | Section title, description | `Settings.strikeKey.title`, `.description` | static copy |
 | Forget button | `Settings.strikeKey.action` | static copy |
-| Visibility | rendered only when a `strike-api` source exists | derived (`useSources()`) |
-| Forgetting | deletes the `strike-keys` row for each `strike-api` source without reading any credential | derived |
+| Visibility | rendered only when at least one stored Strike key exists — a read of the `strike-keys` ids, never of a source kind | derived (`listStrikeKeySourceIds`) |
+| Forgetting | deletes the `strike-keys` row for each source that holds one, without reading any credential | derived |
 | Confirm title, description | `Settings.strikeKey.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.strikeKey.confirmAction`, `.confirmCancel` | static copy |
 

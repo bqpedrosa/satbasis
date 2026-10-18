@@ -8,7 +8,10 @@ import { ActivityScreen } from "./activity-screen";
 const { queryEvents } = vi.hoisted(() => ({ queryEvents: vi.fn() }));
 const { useOnlineStatus } = vi.hoisted(() => ({ useOnlineStatus: vi.fn() }));
 
-vi.mock("@/lib/db", () => ({ queryEvents }));
+vi.mock("@/lib/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db")>()),
+  queryEvents,
+}));
 vi.mock("@/hooks/use-online-status", () => ({ useOnlineStatus }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/activity",

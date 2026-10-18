@@ -1,0 +1,138 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
+import { NextIntlClientProvider } from "next-intl";
+import { describe, expect, it, vi } from "vitest";
+import { listSources } from "@/lib/db";
+import messages from "../../../../../messages/en.json";
+import { StrikeCsvForm } from "./strike-csv-form";
+
+const renderForm = (onDone = vi.fn()) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <QueryClientProvider client={queryClient}>
+        <StrikeCsvForm onDone={onDone} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+
+  return { onDone, queryClient };
+};
+
+const statement = (name = "statement.csv"): File =>
+  new File([STRIKE_CSV_STATEMENT], name, { type: "text/csv" });
+
+const chooseNewAccount = async (): Promise<void> => {
+  fireEvent.click(await screen.findByTestId("strike-account-select"));
+  const option = await screen.findByRole("option", { name: "New account" });
+
+  fireEvent.pointerDown(option, { pointerType: "mouse", button: 0 });
+  fireEvent.click(option);
+};
+
+const addFile = (file: File = statement()): void => {
+  fireEvent.change(screen.getByTestId("sources-csv-input"), {
+    target: { files: [file] },
+  });
+};
+
+const submit = (): void => {
+  const form = screen.getByTestId("strike-csv-submit").closest("form");
+
+  if (form === null) {
+    throw new Error("the submit button is not inside a form");
+  }
+
+  fireEvent.submit(form);
+};
+
+describe("StrikeCsvForm", () => {
+  it("defaults to the existing account and hides the label field", async () => {
+    renderForm();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("strike-account-select")).toHaveTextContent(
+        "Strike",
+      );
+    });
+
+    expect(screen.queryByTestId("source-label-input")).not.toBeInTheDocument();
+  });
+
+  it("asks for a label when the statement creates an account", async () => {
+    renderForm();
+
+    await chooseNewAccount();
+    addFile();
+    submit();
+
+    expect(screen.getByText("Give this source a label.")).toBeInTheDocument();
+    expect(screen.getByTestId("strike-csv-submit")).toBeEnabled();
+  });
+
+  it("keeps the submit disabled until a file is chosen", async () => {
+    renderForm();
+
+    await screen.findByTestId("strike-account-select");
+
+    expect(screen.getByTestId("strike-csv-submit")).toBeDisabled();
+
+    addFile();
+
+    expect(screen.getByTestId("strike-csv-submit")).toBeEnabled();
+  });
+
+  it("imports into the selected account and reports the rows", async () => {
+    const { onDone } = renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    addFile();
+    submit();
+
+    expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    expect(screen.getByTestId("report-counts")).toHaveTextContent("5 imported");
+
+    fireEvent.click(screen.getByTestId("strike-csv-done"));
+
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(await listSources()).toHaveLength(3);
+  });
+
+  it("adds each file once and removes a chosen file", async () => {
+    renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    addFile(statement("same.csv"));
+    addFile(statement("same.csv"));
+
+    expect(screen.getByTestId("sources-csv-count")).toHaveTextContent(
+      "1 file ready",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove same.csv" }));
+
+    expect(screen.queryByTestId("sources-csv-count")).not.toBeInTheDocument();
+  });
+
+  it("refuses a label another account already uses", async () => {
+    renderForm();
+
+    await chooseNewAccount();
+    fireEvent.change(screen.getByTestId("source-label-input"), {
+      target: { value: "  strike " },
+    });
+    addFile();
+    submit();
+
+    expect(
+      await screen.findByText(
+        "A source labelled Strike already exists. Add to that account or choose another label.",
+      ),
+    ).toBeInTheDocument();
+    expect(await listSources()).toHaveLength(3);
+  });
+});

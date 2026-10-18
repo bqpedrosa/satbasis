@@ -1,7 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { readStrikeKey, saveStrikeKey } from "@/lib/db";
+import {
+  forgetStrikeKey,
+  listSources,
+  readStrikeKey,
+  recordDelivery,
+  saveStrikeKey,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
-import { addSource, listSources, removeSource } from "./sources-store";
+import {
+  addSource,
+  addWalletSource,
+  DuplicateSourceLabelError,
+  listSources as listStoreSources,
+  removeSource,
+} from "./sources-store";
 
 beforeEach(async () => {
   await resetSourceStore();
@@ -9,32 +22,94 @@ beforeEach(async () => {
 
 describe("sources store", () => {
   it("lists the demo sources", async () => {
-    const sources = await listSources();
+    const sources = await listStoreSources();
 
-    expect(sources).toHaveLength(4);
+    expect(sources).toHaveLength(3);
     expect(sources.map((source) => source.id)).toContain("src_cold");
+    expect(sources.map((source) => source.id)).not.toContain("src_strike_csv");
   });
 
   it("hands out a copy rather than its own array", async () => {
-    (await listSources()).pop();
+    (await listStoreSources()).pop();
 
-    expect(await listSources()).toHaveLength(4);
+    expect(await listStoreSources()).toHaveLength(3);
   });
 
-  it("adds a new source and stamps it", async () => {
-    const source = await addSource({ kind: "wallet", label: "Ledger" });
+  it("adds a new source with no sync stamp until data arrives", async () => {
+    const source = await addSource({ kind: "strike", label: "Ledger" });
 
-    expect(source.kind).toBe("wallet");
+    expect(source.kind).toBe("strike");
     expect(source.label).toBe("Ledger");
     expect(source.status).toBe("active");
+    expect(source.lastSyncedAt).toBeNull();
     expect(source.createdAt).toBe(source.updatedAt);
-    expect((await listSources())[0]?.id).toBe(source.id);
+    expect((await listStoreSources())[0]?.id).toBe(source.id);
+  });
+
+  it("stores the label trimmed", async () => {
+    const source = await addSource({
+      kind: "strike",
+      label: "  Strike main  ",
+    });
+
+    expect(source.label).toBe("Strike main");
+  });
+
+  it("uses the scan completion as the wallet's delivery", async () => {
+    const source = await addWalletSource({
+      label: "Ledger",
+      descriptor: "zpub-descriptor",
+      syncedAt: 1_700_000_000_000,
+    });
+
+    expect(source.lastSyncedAt).toBe(1_700_000_000_000);
+    expect(
+      (await listSources()).find((row) => row.id === source.id),
+    ).toMatchObject({ kind: "wallet", lastSyncedAt: 1_700_000_000_000 });
+  });
+
+  it("refuses a label that collides after trimming and case folding", async () => {
+    await addSource({ kind: "strike", label: "Strike main" });
+
+    await expect(
+      addSource({ kind: "wallet", label: "  strike MAIN " }),
+    ).rejects.toThrow(DuplicateSourceLabelError);
+    await expect(
+      addWalletSource({
+        label: "STRIKE MAIN",
+        descriptor: "zpub-descriptor",
+        syncedAt: 1,
+      }),
+    ).rejects.toThrow(DuplicateSourceLabelError);
+
+    expect(
+      (await listStoreSources()).filter(
+        (source) => source.label.toLowerCase() === "strike main",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("counts a legacy-labelled row in the collision check and names it", async () => {
+    await db.sources.put({
+      id: "src_legacy",
+      kind: "strike-api",
+      label: "Old strike",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    await expect(
+      addSource({ kind: "strike", label: "old STRIKE" }),
+    ).rejects.toMatchObject({ label: "Old strike" });
   });
 
   it("removes a source", async () => {
     await removeSource("src_strike");
 
-    expect((await listSources()).map((source) => source.id)).not.toContain(
+    expect((await listStoreSources()).map((source) => source.id)).not.toContain(
       "src_strike",
     );
   });
@@ -47,5 +122,102 @@ describe("sources store", () => {
 
     expect(await readStrikeKey("src_strike")).toBeNull();
     expect(await readStrikeKey("src_cold")).toBe("fake-strike-key-for-cold");
+  });
+});
+
+describe("recordDelivery", () => {
+  it("advances only lastSyncedAt and updatedAt, keeping the stored kind and descriptor", async () => {
+    await db.sources.put({
+      id: "src_legacy",
+      kind: "strike-csv",
+      label: "Old strike",
+      status: "active",
+      lastSyncedAt: 1_000,
+      lastError: null,
+      createdAt: 10,
+      updatedAt: 20,
+      descriptor: "zpub-preserved",
+    });
+
+    await recordDelivery("src_legacy", 2_000);
+
+    const stored = await db.sources.get("src_legacy");
+
+    expect(stored).toMatchObject({
+      id: "src_legacy",
+      kind: "strike-csv",
+      label: "Old strike",
+      status: "active",
+      lastError: null,
+      createdAt: 10,
+      updatedAt: 2_000,
+      lastSyncedAt: 2_000,
+      descriptor: "zpub-preserved",
+    });
+  });
+
+  it("never moves the stamp backwards", async () => {
+    await db.sources.put({
+      id: "src_strike",
+      kind: "strike",
+      label: "Strike",
+      status: "active",
+      lastSyncedAt: 5_000,
+      lastError: null,
+      createdAt: 10,
+      updatedAt: 5_000,
+    });
+
+    await recordDelivery("src_strike", 1_000);
+
+    expect((await db.sources.get("src_strike"))?.lastSyncedAt).toBe(5_000);
+  });
+
+  it("does nothing for a source that no longer exists", async () => {
+    await expect(recordDelivery("src_missing", 1_000)).resolves.toBeUndefined();
+    expect(await db.sources.get("src_missing")).toBeUndefined();
+  });
+
+  it("reads a stored legacy kind as strike without writing it back", async () => {
+    await db.sources.put({
+      id: "src_legacy",
+      kind: "strike-api",
+      label: "Old strike",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    expect(
+      (await listSources()).find((source) => source.id === "src_legacy")?.kind,
+    ).toBe("strike");
+    expect((await db.sources.get("src_legacy"))?.kind).toBe("strike-api");
+  });
+
+  it("rejects a stored kind it does not know", async () => {
+    await db.sources.put({
+      id: "src_broken",
+      kind: "carrier-pigeon",
+      label: "Broken",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 1,
+      updatedAt: 1,
+    } as never);
+
+    await expect(listSources()).rejects.toThrow();
+  });
+
+  it("keeps forgetting a key separate from the source", async () => {
+    await saveStrikeKey("src_strike", "fake-strike-key-for-strike");
+
+    await forgetStrikeKey("src_strike");
+
+    expect((await listStoreSources()).map((source) => source.id)).toContain(
+      "src_strike",
+    );
   });
 });

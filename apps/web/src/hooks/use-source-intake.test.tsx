@@ -3,14 +3,28 @@ import { act, renderHook } from "@testing-library/react";
 import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
+  STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { readStrikeKey } from "@/lib/db";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearSources,
+  clearStrikeKeys,
+  ledgerRepository,
+  readStrikeKey,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
 import { listSources } from "@/lib/sources-store";
 import { resetSourceStore } from "@/mocks/source-store";
 import { useSourceIntake } from "./use-source-intake";
+
+beforeEach(async () => {
+  await ledgerRepository.clear();
+  await db.deposits.clear();
+  await clearSources();
+  await clearStrikeKeys();
+});
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -39,15 +53,19 @@ const renderIntake = () => {
   return { queryClient, ...renderHook(() => useSourceIntake(), { wrapper }) };
 };
 
+const statementFile = (name: string, text: string): File =>
+  new File([text], name, { type: "text/csv" });
+
 const KEY = "fake-strike-key-for-tests";
 
 describe("useSourceIntake", () => {
-  it("adds a strike api source once the key is accepted", async () => {
+  it("adds a strike account once the key is accepted", async () => {
     const { result } = renderIntake();
 
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
         apiKey: KEY,
+        account: null,
         label: "Strike live",
         optIn: false,
       });
@@ -55,7 +73,57 @@ describe("useSourceIntake", () => {
       expect(submission.ok).toBe(true);
     });
 
-    expect(await labels()).toContain("Strike live");
+    const [source] = await listSources();
+
+    expect(source?.kind).toBe("strike");
+    expect(source?.label).toBe("Strike live");
+  });
+
+  it("creates the account without a sync stamp until data arrives", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: false,
+      });
+    });
+
+    expect((await listSources())[0]?.lastSyncedAt).toBeNull();
+  });
+
+  it("adds a key to an existing account without adding a source", async () => {
+    const { result } = renderIntake();
+    let accountId = "";
+
+    await act(async () => {
+      const created = await result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "Strike",
+      });
+
+      expect(created.ok).toBe(true);
+      accountId = created.ok ? created.source.id : "";
+    });
+
+    await act(async () => {
+      const keyed = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account:
+          (await listSources()).find((source) => source.id === accountId) ??
+          null,
+        label: "",
+        optIn: true,
+      });
+
+      expect(keyed.ok).toBe(true);
+    });
+
+    expect(await listSources()).toHaveLength(1);
+    expect(await readStrikeKey(accountId)).toBe(KEY);
   });
 
   it("stores the key only when the user opts in", async () => {
@@ -64,6 +132,7 @@ describe("useSourceIntake", () => {
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
         apiKey: KEY,
+        account: null,
         label: "Strike live",
         optIn: true,
       });
@@ -81,6 +150,7 @@ describe("useSourceIntake", () => {
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
         apiKey: KEY,
+        account: null,
         label: "Strike live",
         optIn: false,
       });
@@ -98,6 +168,7 @@ describe("useSourceIntake", () => {
     await act(async () => {
       await result.current.submitStrikeKey({
         apiKey: KEY,
+        account: null,
         label: "Strike live",
         optIn: true,
       });
@@ -118,6 +189,7 @@ describe("useSourceIntake", () => {
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
         apiKey: KEY,
+        account: null,
         label: "Strike live",
         optIn: true,
       });
@@ -136,32 +208,252 @@ describe("useSourceIntake", () => {
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
         apiKey: "nope",
+        account: null,
         label: "Bad key",
         optIn: false,
       });
 
-      expect(submission.ok).toBe(false);
+      expect(submission).toMatchObject({ ok: false, reason: "validation" });
     });
 
     expect(await labels()).not.toContain("Bad key");
   });
 
-  it("imports csv exports and adds one source", async () => {
+  it("imports csv exports into a new account", async () => {
     const { result } = renderIntake();
 
     await act(async () => {
       const submission = await result.current.submitStrikeCsv({
-        files: [
-          new File([STRIKE_CSV_STATEMENT], "a.csv", { type: "text/csv" }),
-        ],
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
         label: "Strike export",
       });
 
-      expect(submission.reports).toHaveLength(1);
-      expect(submission.reports[0]?.imported).toBe(5);
+      expect(submission.ok && submission.reports).toHaveLength(1);
+      expect(submission.ok && submission.reports[0]?.imported).toBe(5);
     });
 
-    expect(await labels()).toContain("Strike export");
+    const sources = await listSources();
+
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.kind).toBe("strike");
+    expect(sources[0]?.lastSyncedAt).not.toBeNull();
+  });
+
+  it("lands a second statement in the same account and attributes every event to it", async () => {
+    const { result } = renderIntake();
+    let sourceId = "";
+
+    await act(async () => {
+      const first = await result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "Strike",
+      });
+
+      expect(first.ok).toBe(true);
+      sourceId = first.ok ? first.source.id : "";
+    });
+
+    const afterFirst = await listSources();
+    const firstSyncedAt = afterFirst[0]?.lastSyncedAt ?? 0;
+
+    vi.spyOn(Date, "now").mockReturnValue(firstSyncedAt + 60_000);
+
+    await act(async () => {
+      const second = await result.current.submitStrikeCsv({
+        account: (await listSources())[0] ?? null,
+        files: [statementFile("b.csv", STRIKE_CSV_INFLOWS)],
+        label: "",
+      });
+
+      expect(second.ok).toBe(true);
+    });
+
+    const sources = await listSources();
+    const events = await ledgerRepository.listEvents();
+
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.id).toBe(sourceId);
+    expect(sources[0]?.lastSyncedAt).toBeGreaterThan(firstSyncedAt);
+    expect(events).toHaveLength(7);
+    expect(events.every((event) => event.sourceId === sourceId)).toBe(true);
+  });
+
+  it("advances the stamp when every row of a statement is a duplicate", async () => {
+    const { result } = renderIntake();
+    let account: Awaited<ReturnType<typeof listSources>>[number] | null = null;
+
+    await act(async () => {
+      const first = await result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "Strike",
+      });
+
+      account = first.ok ? first.source : null;
+    });
+
+    const firstSyncedAt = (await listSources())[0]?.lastSyncedAt ?? 0;
+
+    vi.spyOn(Date, "now").mockReturnValue(firstSyncedAt + 60_000);
+
+    await act(async () => {
+      const second = await result.current.submitStrikeCsv({
+        account,
+        files: [statementFile("a-again.csv", STRIKE_CSV_STATEMENT)],
+        label: "",
+      });
+
+      expect(second.ok && second.reports[0]?.imported).toBe(0);
+      expect(second.ok && second.reports[0]?.duplicated).toBeGreaterThan(0);
+    });
+
+    expect((await listSources())[0]?.lastSyncedAt).toBe(firstSyncedAt + 60_000);
+  });
+
+  it("counts a statement already held by another account duplicated and keeps it in the first", async () => {
+    const { result } = renderIntake();
+    let firstSourceId = "";
+
+    await act(async () => {
+      const first = await result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "Strike one",
+      });
+
+      firstSourceId = first.ok ? first.source.id : "";
+    });
+
+    let secondSourceId = "";
+
+    await act(async () => {
+      const created = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike two",
+        optIn: false,
+      });
+
+      secondSourceId = created.ok ? created.source.id : "";
+    });
+
+    await act(async () => {
+      const second = await result.current.submitStrikeCsv({
+        account:
+          (await listSources()).find(
+            (source) => source.id === secondSourceId,
+          ) ?? null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "",
+      });
+
+      expect(second.ok && second.reports[0]?.imported).toBe(0);
+      expect(second.ok && second.reports[0]?.duplicated).toBeGreaterThan(0);
+    });
+
+    const events = await ledgerRepository.listEvents();
+
+    expect(events.every((event) => event.sourceId === firstSourceId)).toBe(
+      true,
+    );
+    expect(events.some((event) => event.sourceId === secondSourceId)).toBe(
+      false,
+    );
+  });
+
+  it("refuses a label that already exists, trimmed and case-insensitively", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike main",
+        optIn: false,
+      });
+    });
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "  strike MAIN  ",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Strike main",
+      });
+    });
+
+    expect((await listSources()).map((source) => source.label)).toEqual([
+      "Strike main",
+    ]);
+  });
+
+  it("refuses a duplicate label for a key intake", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike main",
+        optIn: false,
+      });
+    });
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: " strike main ",
+        optIn: true,
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Strike main",
+      });
+    });
+
+    expect(await listSources()).toHaveLength(1);
+    expect(await readStrikeKey((await listSources())[0]?.id ?? "")).toBeNull();
+  });
+
+  it("refuses a duplicate csv account before reading a file", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike main",
+        optIn: false,
+      });
+    });
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "STRIKE MAIN",
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Strike main",
+      });
+    });
+
+    expect(await ledgerRepository.listEvents()).toHaveLength(0);
   });
 
   it("refuses a descriptor that is not a zpub", async () => {
@@ -177,7 +469,11 @@ describe("useSourceIntake", () => {
       });
 
       expect(submission.ok).toBe(false);
-      expect(submission.ok === false && submission.validation).toEqual({
+      expect(
+        submission.ok === false &&
+          submission.reason === "validation" &&
+          submission.validation,
+      ).toEqual({
         valid: false,
         reason: "unconfirmedPrefix",
         detectedPrefix: "xpub",
@@ -217,7 +513,11 @@ describe("useSourceIntake", () => {
         onProgress: () => {},
       });
 
-      expect(submission.ok === false && submission.validation).toEqual({
+      expect(
+        submission.ok === false &&
+          submission.reason === "validation" &&
+          submission.validation,
+      ).toEqual({
         valid: false,
         reason: "unsupportedAccountType",
         detectedPrefix: "xpub",
@@ -227,7 +527,7 @@ describe("useSourceIntake", () => {
     expect(await labels()).not.toContain("Old wallet");
   });
 
-  it("scans a zpub and adds the wallet", async () => {
+  it("scans a zpub and adds the wallet with the scan as its delivery", async () => {
     const { result } = renderIntake();
 
     await act(async () => {
@@ -241,6 +541,9 @@ describe("useSourceIntake", () => {
 
       expect(submission.ok).toBe(true);
       expect(submission.ok === true && submission.scan.status).toBe("complete");
+      expect(
+        submission.ok === true && submission.source.lastSyncedAt,
+      ).not.toBeNull();
     });
 
     expect(await labels()).toContain("Ledger cold");

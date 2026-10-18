@@ -51,8 +51,8 @@ describe("SourceList", () => {
   it("labels each source with its kind and status", () => {
     renderList();
 
-    expect(screen.getByText("Strike API key")).toBeInTheDocument();
-    expect(screen.getAllByText("Wallet descriptor")).toHaveLength(2);
+    expect(screen.getByText("Strike account")).toBeInTheDocument();
+    expect(screen.getAllByText("Wallet")).toHaveLength(2);
     expect(screen.getAllByText("Active")).toHaveLength(2);
     expect(screen.getByText("Error")).toBeInTheDocument();
   });

@@ -6,9 +6,11 @@ import { type FormEvent, useId, useState } from "react";
 import { Button } from "@/components/ui";
 import { DialogFooter } from "@/components/ui/dialog";
 import { useSourceIntake } from "@/hooks";
+import { useStrikeAccountSelection } from "../_lib/use-strike-account-selection";
 import { CsvDropzone } from "./csv-dropzone";
 import { ImportReport } from "./import-report";
 import { SourceLabelField } from "./source-label-field";
+import { StrikeAccountField } from "./strike-account-field";
 
 type StrikeCsvFormProps = {
   onDone: () => void;
@@ -23,6 +25,8 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
   const [isPending, setIsPending] = useState(false);
   const [reports, setReports] = useState<CsvImportReport[] | null>(null);
   const { submitStrikeCsv } = useSourceIntake();
+  const { accounts, selectedId, account, isNewAccount, chooseAccount } =
+    useStrikeAccountSelection();
 
   const handleAddFiles = (added: File[]) => {
     setFiles((current) => [
@@ -36,7 +40,7 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (label.trim() === "") {
+    if (isNewAccount && label.trim() === "") {
       setLabelError(t("labelRequired"));
       return;
     }
@@ -44,11 +48,18 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
     setIsPending(true);
     setLabelError(null);
     const submission = await submitStrikeCsv({
+      account,
       files,
       label: label.trim(),
     });
-    setReports(submission.reports);
     setIsPending(false);
+
+    if (!submission.ok) {
+      setLabelError(t("duplicateLabel", { label: submission.label }));
+      return;
+    }
+
+    setReports(submission.reports);
   };
 
   if (reports !== null) {
@@ -66,12 +77,19 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-      <SourceLabelField
-        id={labelId}
-        value={label}
-        error={labelError}
-        onChange={setLabel}
+      <StrikeAccountField
+        accounts={accounts}
+        selectedId={selectedId}
+        onChange={chooseAccount}
       />
+      {isNewAccount ? (
+        <SourceLabelField
+          id={labelId}
+          value={label}
+          error={labelError}
+          onChange={setLabel}
+        />
+      ) : null}
       <CsvDropzone
         files={files}
         onAddFiles={handleAddFiles}

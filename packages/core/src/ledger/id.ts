@@ -1,14 +1,20 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import type { SourceKind } from "../contract";
 
 const EVENT_ID_LENGTH = 32;
 
+export const LEDGER_EVENT_ID_NAMESPACE = {
+  strikeCsv: "strike-csv",
+} as const;
+
+export type LedgerEventIdNamespace =
+  (typeof LEDGER_EVENT_ID_NAMESPACE)[keyof typeof LEDGER_EVENT_ID_NAMESPACE];
+
 export const makeLedgerEventId = (
-  sourceKind: SourceKind,
+  namespace: LedgerEventIdNamespace,
   externalId: string,
 ): string =>
-  bytesToHex(sha256(utf8ToBytes(`${sourceKind}:${externalId}`))).slice(
+  bytesToHex(sha256(utf8ToBytes(`${namespace}:${externalId}`))).slice(
     0,
     EVENT_ID_LENGTH,
   );

@@ -10,6 +10,7 @@ export {
 export { usePortfolio } from "./use-portfolio";
 export { usePriceSeries } from "./use-price-series";
 export { useRemoveSource } from "./use-remove-source";
+export { useSourceEventCount } from "./use-source-event-count";
 export {
   type StrikeCsvSubmission,
   type StrikeKeySubmission,
@@ -17,3 +18,4 @@ export {
   type WalletDescriptorSubmission,
 } from "./use-source-intake";
 export { useSources } from "./use-sources";
+export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";

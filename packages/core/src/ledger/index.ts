@@ -9,7 +9,11 @@ export {
   encodeLedgerEventCursor,
   type LedgerEventCursor,
 } from "./cursor";
-export { makeLedgerEventId } from "./id";
+export {
+  LEDGER_EVENT_ID_NAMESPACE,
+  type LedgerEventIdNamespace,
+  makeLedgerEventId,
+} from "./id";
 export {
   type LedgerMergeOutcome,
   type LedgerMergeResult,

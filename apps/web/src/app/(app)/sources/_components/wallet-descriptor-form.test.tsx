@@ -8,7 +8,8 @@ import {
   DEMO_XPUB_DESCRIPTOR,
 } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearSources, ledgerRepository } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
@@ -87,6 +88,11 @@ const waitForResults = () =>
     },
     { timeout: 3000 },
   );
+
+beforeEach(async () => {
+  await ledgerRepository.clear();
+  await clearSources();
+});
 
 afterEach(() => {
   emptyScan.current = false;

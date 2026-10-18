@@ -5,7 +5,7 @@ import { ledgerRepository, sourceRepository } from "@/lib/db";
 import { seedDemoFixtures } from "./seed";
 
 const DEMO_EVENT_COUNT = 30;
-const DEMO_SOURCE_COUNT = 4;
+const DEMO_SOURCE_COUNT = 3;
 
 const sortedById = (sources: readonly Source[]): Source[] =>
   [...sources].sort((left, right) => left.id.localeCompare(right.id));

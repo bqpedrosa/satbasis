@@ -1,20 +1,23 @@
-import type {
-  Source,
-  SourceRepository,
-  WalletDescriptorRecord,
+import {
+  type Source,
+  type SourceRepository,
+  sourceSchema,
+  type WalletDescriptorRecord,
 } from "@zk-sats/core";
 import { db, type StoredSource } from "./client";
+import { toSourceKind } from "./source-kind";
 
-const project = (stored: StoredSource): Source => ({
-  id: stored.id,
-  createdAt: stored.createdAt,
-  updatedAt: stored.updatedAt,
-  kind: stored.kind,
-  label: stored.label,
-  status: stored.status,
-  lastSyncedAt: stored.lastSyncedAt,
-  lastError: stored.lastError,
-});
+const project = (stored: StoredSource): Source =>
+  sourceSchema.parse({
+    id: stored.id,
+    createdAt: stored.createdAt,
+    updatedAt: stored.updatedAt,
+    kind: toSourceKind(stored.kind),
+    label: stored.label,
+    status: stored.status,
+    lastSyncedAt: stored.lastSyncedAt,
+    lastError: stored.lastError,
+  });
 
 const byNewest = (left: Source, right: Source): number =>
   right.createdAt - left.createdAt || left.id.localeCompare(right.id);
@@ -53,6 +56,23 @@ export const saveWalletSource = async ({
   await db.sources.put({ ...source, descriptor });
 };
 
+export const recordDelivery = async (
+  sourceId: string,
+  at: number,
+): Promise<void> => {
+  const stored = await db.sources.get(sourceId);
+
+  if (stored === undefined) {
+    return;
+  }
+
+  const lastSyncedAt =
+    stored.lastSyncedAt === null ? at : Math.max(stored.lastSyncedAt, at);
+  const updatedAt = Math.max(stored.updatedAt, at);
+
+  await db.sources.update(sourceId, { lastSyncedAt, updatedAt });
+};
+
 export const removeSource = async (id: string): Promise<void> => {
   await db.sources.delete(id);
 };
@@ -66,6 +86,7 @@ export const sourceRepository: SourceRepository = {
   listWalletDescriptors,
   upsertSources,
   saveWalletSource,
+  recordDelivery,
   removeSource,
   clear: clearSources,
 };

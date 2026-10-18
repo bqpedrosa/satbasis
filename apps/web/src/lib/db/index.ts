@@ -27,9 +27,15 @@ export {
 } from "./replace";
 export { seedDemoFixtures } from "./seed";
 export {
+  STORED_SOURCE_KINDS,
+  type StoredSourceKind,
+  toSourceKind,
+} from "./source-kind";
+export {
   clearSources,
   listSources,
   listWalletDescriptors,
+  recordDelivery,
   removeSource,
   saveWalletSource,
   sourceRepository,
@@ -38,6 +44,7 @@ export {
 export {
   clearStrikeKeys,
   forgetStrikeKey,
+  listStrikeKeySourceIds,
   readStrikeKey,
   saveStrikeKey,
   strikeKeyRepository,

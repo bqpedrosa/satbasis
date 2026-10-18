@@ -85,6 +85,7 @@ export {
 export type {
   DepositRepository,
   LedgerEventCursor,
+  LedgerEventIdNamespace,
   LedgerEventQuery,
   LedgerMergeOutcome,
   LedgerMergeResult,
@@ -95,6 +96,7 @@ export {
   decodeLedgerEventCursor,
   encodeLedgerEventCursor,
   isTransfer,
+  LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   mergeImportedEvent,
   mergeImportedEvents,

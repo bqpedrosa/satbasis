@@ -1,6 +1,7 @@
 import "client-only";
 import type { LedgerEvent, Source, StrikeCsvDeposit } from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
+import type { StoredSourceKind } from "./source-kind";
 
 export type { Collection } from "dexie";
 
@@ -18,7 +19,10 @@ export const DEPOSITS_STORE = "transactionId";
 export const SOURCES_STORE = "id";
 export const STRIKE_KEYS_STORE = "sourceId";
 
-export type StoredSource = Source & { descriptor?: string };
+export type StoredSource = Omit<Source, "kind"> & {
+  kind: StoredSourceKind;
+  descriptor?: string;
+};
 export type StoredStrikeKey = { sourceId: string; key: string };
 
 export class LedgerDatabase extends Dexie {

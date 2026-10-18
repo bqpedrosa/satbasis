@@ -140,7 +140,7 @@ test.describe("settings screen", () => {
     await expect(page.getByTestId("backup-last")).toHaveText("Today");
 
     await page.getByRole("link", { name: "Sources" }).click();
-    await expect(page.getByTestId("source-row")).toHaveCount(4);
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await page.getByRole("link", { name: "Activity" }).click();
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
@@ -155,7 +155,7 @@ test.describe("settings screen", () => {
     page,
   }) => {
     await page.goto("/sources");
-    await expect(page.getByTestId("source-row")).toHaveCount(4);
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await page.goto("/settings");
     await page.getByTestId("backup-restore").click();
@@ -182,7 +182,7 @@ test.describe("settings screen", () => {
 
     await page.getByTestId("backup-restore-cancel").click();
     await page.getByRole("link", { name: "Sources" }).click();
-    await expect(page.getByTestId("source-row")).toHaveCount(4);
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await page.getByRole("link", { name: "Activity" }).click();
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
@@ -226,7 +226,7 @@ test.describe("settings screen", () => {
 
     await page.getByTestId("backup-restore-cancel").click();
     await page.getByRole("link", { name: "Sources" }).click();
-    await expect(page.getByTestId("source-row")).toHaveCount(4);
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await page.getByRole("link", { name: "Activity" }).click();
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
@@ -234,7 +234,7 @@ test.describe("settings screen", () => {
 
   test("deletes all local data only after confirmation", async ({ page }) => {
     await page.goto("/sources");
-    await expect(page.getByTestId("source-row")).toHaveCount(4);
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await page.goto("/settings");
     await page.getByTestId("settings-theme").click();
@@ -266,6 +266,7 @@ test.describe("settings screen", () => {
       label: "Strike stored",
       apiKey,
       optIn: true,
+      newAccount: true,
     });
     expect(await readStoredKey(page, sourceId)).toBe(apiKey);
 
@@ -273,13 +274,16 @@ test.describe("settings screen", () => {
     expect(await readStoredKey(page, sourceId)).toBe(apiKey);
 
     await page.goto("/settings");
+    await expect(page.getByTestId("settings-strike-key")).toBeVisible();
     await page.getByTestId("settings-strike-key-forget").click();
     await page.getByTestId("settings-strike-key-confirm").click();
 
     await expect.poll(() => readStoredKey(page, sourceId)).toBeNull();
+    await expect(page.getByTestId("settings-strike-key")).toHaveCount(0);
 
     await page.reload();
     expect(await readStoredKey(page, sourceId)).toBeNull();
+    await expect(page.getByTestId("settings-strike-key")).toHaveCount(0);
 
     await page.goto("/sources");
     await expect(page.getByText("Strike stored")).toBeVisible();

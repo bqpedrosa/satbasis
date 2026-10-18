@@ -42,7 +42,7 @@ const makeSource = (id: string): Source => ({
   id,
   createdAt: 100,
   updatedAt: 100,
-  kind: "strike-api",
+  kind: "strike",
   label: "Strike",
   status: "active",
   lastSyncedAt: 100,

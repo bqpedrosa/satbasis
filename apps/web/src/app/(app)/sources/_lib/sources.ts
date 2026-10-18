@@ -1,8 +1,25 @@
-import type { SourceStatus, WalletScan } from "@zk-sats/core";
+import type { Source, SourceStatus, WalletScan } from "@zk-sats/core";
 
-export const INTAKE_KINDS = ["strike-api", "strike-csv", "wallet"] as const;
+export const NEW_ACCOUNT_ID = "__new";
+
+export const INTAKE_KINDS = ["strikeKey", "strikeCsv", "wallet"] as const;
 
 export type IntakeKind = (typeof INTAKE_KINDS)[number];
+
+export const strikeAccounts = (sources: readonly Source[]): Source[] =>
+  sources.filter((source) => source.kind === "strike");
+
+export const resolveAccountSelection = (
+  accounts: readonly Source[],
+  chosen: string | null,
+): { selectedId: string; account: Source | null } => {
+  const account =
+    chosen === null
+      ? (accounts[0] ?? null)
+      : (accounts.find((candidate) => candidate.id === chosen) ?? null);
+
+  return { selectedId: account?.id ?? NEW_ACCOUNT_ID, account };
+};
 
 export const STATUS_VARIANTS: Record<
   SourceStatus,

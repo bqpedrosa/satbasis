@@ -1,8 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { listSources, readStrikeKey } from "@/lib/db";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearSources,
+  ledgerRepository,
+  listSources,
+  readStrikeKey,
+} from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { StrikeKeyForm } from "./strike-key-form";
 
@@ -66,6 +71,11 @@ const storedKeyFor = async (label: string): Promise<string | null> => {
 
   return source === undefined ? null : readStrikeKey(source.id);
 };
+
+beforeEach(async () => {
+  await ledgerRepository.clear();
+  await clearSources();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

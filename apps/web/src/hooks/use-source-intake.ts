@@ -13,46 +13,98 @@ import {
   validateStrikeKey,
   validateWalletDescriptor,
 } from "@/lib";
-import { importStrikeCsv, readCsvFile, saveStrikeKey } from "@/lib/db";
-import { addWalletSource } from "@/lib/sources-store";
+import {
+  importStrikeCsv,
+  readCsvFile,
+  recordDelivery,
+  saveStrikeKey,
+} from "@/lib/db";
+import {
+  addWalletSource,
+  DuplicateSourceLabelError,
+} from "@/lib/sources-store";
 import { useAddSource } from "./use-add-source";
+
+type DuplicateLabelRefusal = {
+  ok: false;
+  reason: "duplicateLabel";
+  label: string;
+};
 
 export type StrikeKeySubmission =
   | { ok: true; source: Source }
-  | { ok: false; validation: StrikeKeyValidation };
+  | { ok: false; reason: "validation"; validation: StrikeKeyValidation }
+  | DuplicateLabelRefusal;
 
-export type StrikeCsvSubmission = {
-  source: Source;
-  reports: CsvImportReport[];
-};
+export type StrikeCsvSubmission =
+  | { ok: true; source: Source; reports: CsvImportReport[] }
+  | DuplicateLabelRefusal;
 
 export type WalletDescriptorSubmission =
   | { ok: true; source: Source; scan: WalletScan }
-  | { ok: false; validation: DescriptorValidation };
+  | { ok: false; reason: "validation"; validation: DescriptorValidation }
+  | DuplicateLabelRefusal;
+
+type CreationOutcome = { ok: true; source: Source } | DuplicateLabelRefusal;
+
+const isDuplicateLabel = (error: unknown): error is DuplicateSourceLabelError =>
+  error instanceof DuplicateSourceLabelError;
+
+const createOrRefuse = async (
+  create: () => Promise<Source>,
+): Promise<CreationOutcome> => {
+  try {
+    return { ok: true, source: await create() };
+  } catch (error) {
+    if (isDuplicateLabel(error)) {
+      return { ok: false, reason: "duplicateLabel", label: error.label };
+    }
+
+    throw error;
+  }
+};
 
 export const useSourceIntake = () => {
   const addSource = useAddSource();
   const queryClient = useQueryClient();
 
+  const createAccount = async (label: string): Promise<Source> =>
+    addSource.mutateAsync({ kind: "strike", label });
+
   const submitStrikeKey = async ({
     apiKey,
+    account,
     label,
     optIn,
   }: {
     apiKey: string;
+    account: Source | null;
     label: string;
     optIn: boolean;
   }): Promise<StrikeKeySubmission> => {
     const validation = await validateStrikeKey(apiKey);
 
     if (!validation.valid) {
-      return { ok: false, validation };
+      return { ok: false, reason: "validation", validation };
     }
 
-    const source = await addSource.mutateAsync({ kind: "strike-api", label });
+    let source = account;
+
+    if (source === null) {
+      const creation = await createOrRefuse(() => createAccount(label));
+
+      if (!creation.ok) {
+        return creation;
+      }
+
+      source = creation.source;
+    }
 
     if (optIn) {
       await saveStrikeKey(source.id, apiKey);
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.strikeKeys.all,
+      });
     }
 
     return { ok: true, source };
@@ -60,23 +112,43 @@ export const useSourceIntake = () => {
 
   const submitStrikeCsv = async ({
     files,
+    account,
     label,
   }: {
     files: readonly File[];
+    account: Source | null;
     label: string;
   }): Promise<StrikeCsvSubmission> => {
-    const source = await addSource.mutateAsync({ kind: "strike-csv", label });
+    let source = account;
+
+    if (source === null) {
+      const creation = await createOrRefuse(() => createAccount(label));
+
+      if (!creation.ok) {
+        return creation;
+      }
+
+      source = creation.source;
+    }
+
+    const now = Date.now();
     const importFiles = await Promise.all(files.map(readCsvFile));
     const reports = await importStrikeCsv(importFiles, {
       sourceId: source.id,
       sourceLabel: source.label,
+      now,
     });
+
+    await recordDelivery(source.id, now);
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.ledger.all,
     });
+    await queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.sources.all,
+    });
 
-    return { source, reports };
+    return { ok: true, source, reports };
   };
 
   const submitWalletDescriptor = async ({
@@ -98,11 +170,20 @@ export const useSourceIntake = () => {
     });
 
     if (!validation.valid) {
-      return { ok: false, validation };
+      return { ok: false, reason: "validation", validation };
     }
 
     const scan = await scanWalletDescriptor(onProgress);
-    const source = await addWalletSource({ descriptor, label });
+    const syncedAt = Date.now();
+    const creation = await createOrRefuse(() =>
+      addWalletSource({ descriptor, label, syncedAt }),
+    );
+
+    if (!creation.ok) {
+      return creation;
+    }
+
+    const source = creation.source;
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.sources.all,

@@ -6,6 +6,7 @@ import {
   clearStrikeKeys,
   forgetStrikeKey,
   listSources,
+  listStrikeKeySourceIds,
   readStrikeKey,
   saveStrikeKey,
   strikeKeyRepository,
@@ -16,7 +17,7 @@ const makeSource = (overrides: Partial<Source> = {}): Source => ({
   id: "src_strike",
   createdAt: 100,
   updatedAt: 100,
-  kind: "strike-api",
+  kind: "strike",
   label: "Strike",
   status: "active",
   lastSyncedAt: 100,
@@ -106,6 +107,34 @@ describe("strike key read path", () => {
   });
 });
 
+describe("listStrikeKeySourceIds", () => {
+  it("reports the source ids that hold a key and no key value", async () => {
+    await saveStrikeKey("src_a", KEY_A);
+    await saveStrikeKey("src_b", KEY_B);
+
+    const ids = await listStrikeKeySourceIds();
+
+    expect([...ids].sort()).toEqual(["src_a", "src_b"]);
+    expect(JSON.stringify(ids)).not.toContain(KEY_A);
+    expect(JSON.stringify(ids)).not.toContain(KEY_B);
+  });
+
+  it("stops reporting a source once its key is forgotten", async () => {
+    await saveStrikeKey("src_a", KEY_A);
+    await saveStrikeKey("src_b", KEY_B);
+
+    await forgetStrikeKey("src_a");
+
+    expect(await listStrikeKeySourceIds()).toEqual(["src_b"]);
+  });
+
+  it("reports every stored source id even when it has no source row", async () => {
+    await saveStrikeKey("src_orphan", KEY_A);
+
+    expect(await listStrikeKeySourceIds()).toContain("src_orphan");
+  });
+});
+
 describe("clearStrikeKeys", () => {
   it("empties every key and the deletion survives a reopen", async () => {
     await saveStrikeKey("src_a", KEY_A);
@@ -128,6 +157,10 @@ describe("strikeKeyRepository", () => {
   it("implements the strike key repository port", async () => {
     await strikeKeyRepository.saveStrikeKey("src_strike", KEY_A);
     expect(await strikeKeyRepository.readStrikeKey("src_strike")).toBe(KEY_A);
+
+    expect(await strikeKeyRepository.listStrikeKeySourceIds()).toEqual([
+      "src_strike",
+    ]);
 
     await strikeKeyRepository.forgetStrikeKey("src_strike");
     expect(await strikeKeyRepository.readStrikeKey("src_strike")).toBeNull();

@@ -35,7 +35,7 @@ describe("upsertSources and listSources", () => {
       id: "src_full",
       createdAt: 10,
       updatedAt: 20,
-      kind: "strike-csv",
+      kind: "strike",
       label: "Strike export",
       status: "error",
       lastSyncedAt: 30,
@@ -116,7 +116,7 @@ describe("listWalletDescriptors", () => {
       source: makeSource({ id: "src_wallet" }),
       descriptor: "zpub-descriptor",
     });
-    await upsertSources([makeSource({ id: "src_plain", kind: "strike-csv" })]);
+    await upsertSources([makeSource({ id: "src_plain", kind: "strike" })]);
 
     expect(await listWalletDescriptors()).toEqual([
       { sourceId: "src_wallet", descriptor: "zpub-descriptor" },

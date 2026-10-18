@@ -204,13 +204,32 @@
     "addDescription": "Sources stay on this device. Nothing is uploaded.",
     "close": "Close",
     "cancel": "Cancel",
-    "kindField": "Source type",
+    "intakeField": "What you are adding",
     "kinds": {
-      "strike-api": "Strike API key",
-      "strike-csv": "Strike CSV export",
-      "wallet": "Wallet descriptor",
+      "strike": "Strike account",
+      "wallet": "Wallet",
       "manual": "Entered by hand"
     },
+    "intakes": {
+      "strikeKey": {
+        "label": "Strike API key",
+        "description": "Add a read-only key to a Strike account."
+      },
+      "strikeCsv": {
+        "label": "Strike statements",
+        "description": "Import monthly Strike statements into an account."
+      },
+      "wallet": {
+        "label": "Wallet descriptor",
+        "description": "Watch a wallet through its account descriptor."
+      }
+    },
+    "account": {
+      "field": "Account",
+      "new": "New account",
+      "existingHint": "The data lands in this account. Its label does not change."
+    },
+    "duplicateLabel": "A source labelled {label} already exists. Add to that account or choose another label.",
     "labelField": "Label",
     "labelPlaceholder": "e.g. Strike",
     "labelRequired": "Give this source a label.",
@@ -235,7 +254,8 @@
     "retry": "Retry",
     "remove": "Remove {label}",
     "removeTitle": "Remove {label}?",
-    "removeDescription": "Ledger entries already imported from this source are kept.",
+    "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. The account cannot be removed.",
+    "removeAllowedDescription": "This account holds no ledger entries. Removing it also forgets any Strike key stored on this device.",
     "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
     "removeConfirm": "Remove source",
     "removeCancel": "Keep source",

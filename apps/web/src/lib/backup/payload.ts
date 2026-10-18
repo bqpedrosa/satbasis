@@ -5,10 +5,15 @@ import {
   strikeCsvDepositSchema,
 } from "@zk-sats/core";
 import { z } from "zod";
+import { STORED_SOURCE_KINDS, toSourceKind } from "@/lib/db";
 
-const backupSourceSchema = sourceSchema.extend({
-  descriptor: z.string().optional(),
-});
+const backupSourceSchema = sourceSchema
+  .omit({ kind: true })
+  .extend({
+    kind: z.enum(STORED_SOURCE_KINDS),
+    descriptor: z.string().optional(),
+  })
+  .transform((source) => ({ ...source, kind: toSourceKind(source.kind) }));
 
 const backupStrikeKeySchema = z.object({
   sourceId: z.string().min(1),

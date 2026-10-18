@@ -1,26 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { makeLedgerEventId } from "./id";
+import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "./id";
 
 describe("makeLedgerEventId", () => {
-  it("is deterministic for the same source and external id", () => {
-    expect(makeLedgerEventId("strike-csv", "abc")).toBe(
-      makeLedgerEventId("strike-csv", "abc"),
+  it("is deterministic for the same namespace and external id", () => {
+    expect(makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, "abc")).toBe(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, "abc"),
     );
   });
 
   it("is a 32 character lowercase hex string", () => {
-    expect(makeLedgerEventId("strike-csv", "abc")).toMatch(/^[0-9a-f]{32}$/);
+    expect(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, "abc"),
+    ).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("pins the id of a fixture transaction to today's value", () => {
+    expect(
+      makeLedgerEventId(
+        LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+        "11111111-1111-4111-8111-111111111111",
+      ),
+    ).toBe("0c144a1efda84143d87082bfc4240ae9");
   });
 
   it("changes with the external id", () => {
-    expect(makeLedgerEventId("strike-csv", "abc")).not.toBe(
-      makeLedgerEventId("strike-csv", "abd"),
-    );
+    expect(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, "abc"),
+    ).not.toBe(makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, "abd"));
   });
 
-  it("changes with the source kind", () => {
-    expect(makeLedgerEventId("strike-csv", "abc")).not.toBe(
-      makeLedgerEventId("strike-api", "abc"),
-    );
+  it("keeps the namespace value strike-csv", () => {
+    expect(LEDGER_EVENT_ID_NAMESPACE.strikeCsv).toBe("strike-csv");
   });
 });

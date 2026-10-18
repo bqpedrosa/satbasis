@@ -240,6 +240,59 @@ describe("mergeImportedEvent", () => {
     ).toBe("user");
   });
 
+  it("keeps the stored source pair when the incoming row names another account", () => {
+    const stored = makeAcquisition({
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    });
+    const incoming = makeAcquisition({
+      sourceId: "src_other",
+      sourceLabel: "Other",
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event.sourceId).toBe("src_strike");
+    expect(outcome.event.sourceLabel).toBe("Strike");
+  });
+
+  it("keeps the stored source pair when the incoming row omits it", () => {
+    const stored = makeAcquisition({
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    });
+    const incoming = makeAcquisition({ sourceId: null, sourceLabel: null });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.event.sourceId).toBe("src_strike");
+    expect(outcome.event.sourceLabel).toBe("Strike");
+  });
+
+  it("keeps the stored source pair while a source-owned field updates", () => {
+    const stored = makeAcquisition({
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+      amountMinor: 10_000,
+    });
+    const incoming = makeAcquisition({
+      sourceId: "src_other",
+      sourceLabel: "Other",
+      amountMinor: 10_050,
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(true);
+    expect(
+      outcome.event.type === "acquisition" && outcome.event.amountMinor,
+    ).toBe(10_050);
+    expect(outcome.event.sourceId).toBe("src_strike");
+    expect(outcome.event.sourceLabel).toBe("Strike");
+  });
+
   it("leaves the stored event when the incoming type differs", () => {
     const stored = makeTransferOut();
     const incoming = makeAcquisition({ id: "evt_out" });

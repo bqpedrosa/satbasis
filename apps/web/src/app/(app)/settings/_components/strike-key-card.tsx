@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -22,25 +23,28 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useSources } from "@/hooks";
+import { useStrikeKeySourceIds } from "@/hooks";
+import { QUERY_KEYS } from "@/lib";
 import { forgetStrikeKey } from "@/lib/db";
 
 export const StrikeKeyCard = () => {
   const t = useTranslations("Settings.strikeKey");
-  const sources = useSources();
+  const queryClient = useQueryClient();
+  const keySourceIds = useStrikeKeySourceIds();
   const [open, setOpen] = useState(false);
-  const strikeApiSources = (sources.data ?? []).filter(
-    (source) => source.kind === "strike-api",
-  );
+  const storedSourceIds = keySourceIds.data ?? [];
 
-  if (strikeApiSources.length === 0) {
+  if (storedSourceIds.length === 0) {
     return null;
   }
 
   const handleConfirm = async () => {
     await Promise.all(
-      strikeApiSources.map((source) => forgetStrikeKey(source.id)),
+      storedSourceIds.map((sourceId) => forgetStrikeKey(sourceId)),
     );
+    await queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.strikeKeys.all,
+    });
     setOpen(false);
   };
 

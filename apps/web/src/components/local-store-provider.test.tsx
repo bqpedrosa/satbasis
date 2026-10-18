@@ -22,7 +22,7 @@ describe("LocalStoreProvider", () => {
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(await screen.findByText("ready")).toBeInTheDocument();
     expect(await ledgerRepository.listEvents()).toHaveLength(30);
-    expect(await sourceRepository.listSources()).toHaveLength(4);
+    expect(await sourceRepository.listSources()).toHaveLength(3);
   });
 
   it("renders children immediately outside demo mode without seeding", async () => {

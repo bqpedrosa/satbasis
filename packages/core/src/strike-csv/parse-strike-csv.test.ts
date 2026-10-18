@@ -5,7 +5,7 @@ import {
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
 } from "../fixtures";
-import { makeLedgerEventId } from "../ledger";
+import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
 import { STRIKE_CSV_MISSING_COLUMNS } from "../test/strike-csv";
 import { parseStrikeCsv } from "./parse-strike-csv";
 
@@ -93,7 +93,10 @@ describe("parseStrikeCsv", () => {
       updatedAt: NOW,
     });
     expect(purchase?.id).toBe(
-      makeLedgerEventId("strike-csv", "11111111-1111-4111-8111-111111111111"),
+      makeLedgerEventId(
+        LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+        "11111111-1111-4111-8111-111111111111",
+      ),
     );
   });
 
@@ -330,7 +333,9 @@ describe("parseStrikeCsv", () => {
       sourceId: "src_strike_csv",
       sourceLabel: "Strike CSV export",
     });
-    expect(receive?.id).toBe(makeLedgerEventId("strike-csv", JANUARY_RECEIVE_ID));
+    expect(receive?.id).toBe(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, JANUARY_RECEIVE_ID),
+    );
   });
 
   it("skips an inflow row whose status is not completed", () => {

@@ -72,21 +72,20 @@ export const SourcesScreen = () => {
       </div>
 
       <AddSourceDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
-      <RemoveSourceDialog
-        source={pendingRemoval}
-        onOpenChange={(open) => {
-          if (!open) {
-            setPendingRemoval(null);
-          }
-        }}
-        onConfirm={() => {
-          if (pendingRemoval !== null) {
+      {pendingRemoval === null ? null : (
+        <RemoveSourceDialog
+          source={pendingRemoval}
+          onOpenChange={(open) => {
+            if (!open) {
+              setPendingRemoval(null);
+            }
+          }}
+          onConfirm={() => {
             removeSource.mutate({ id: pendingRemoval.id });
-          }
-
-          setPendingRemoval(null);
-        }}
-      />
+            setPendingRemoval(null);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -64,7 +64,7 @@ const seedSource = (source: SourceSeed): Source => ({
 export const makeDemoSource = (overrides: Partial<Source> = {}): Source =>
   seedSource({
     id: "src_strike",
-    kind: "strike-api",
+    kind: "strike",
     label: "Strike",
     status: "active",
     lastSyncedAt: DEMO_NOW - 3_600_000,
@@ -74,12 +74,6 @@ export const makeDemoSource = (overrides: Partial<Source> = {}): Source =>
 
 export const makeDemoSources = (): Source[] => [
   makeDemoSource(),
-  makeDemoSource({
-    id: "src_strike_csv",
-    kind: "strike-csv",
-    label: "Strike CSV export",
-    lastSyncedAt: DEMO_NOW - 6 * DAY_MS,
-  }),
   makeDemoSource({
     id: "src_cold",
     kind: "wallet",

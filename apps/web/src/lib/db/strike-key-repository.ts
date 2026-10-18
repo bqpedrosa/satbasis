@@ -17,6 +17,9 @@ export const readStrikeKey = async (
   return stored?.key ?? null;
 };
 
+export const listStrikeKeySourceIds = async (): Promise<string[]> =>
+  db["strike-keys"].toCollection().primaryKeys();
+
 export const forgetStrikeKey = async (sourceId: string): Promise<void> => {
   await db["strike-keys"].delete(sourceId);
 };
@@ -28,6 +31,7 @@ export const clearStrikeKeys = async (): Promise<void> => {
 export const strikeKeyRepository: StrikeKeyRepository = {
   saveStrikeKey,
   readStrikeKey,
+  listStrikeKeySourceIds,
   forgetStrikeKey,
   clear: clearStrikeKeys,
 };

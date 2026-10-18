@@ -8,6 +8,16 @@ export type NewSource = {
   label: string;
 };
 
+export class DuplicateSourceLabelError extends Error {
+  readonly label: string;
+
+  constructor(label: string) {
+    super(`a source labelled "${label}" already exists`);
+    this.name = "DuplicateSourceLabelError";
+    this.label = label;
+  }
+}
+
 const makeId = (): string => {
   const random = globalThis.crypto?.randomUUID?.();
 
@@ -24,7 +34,7 @@ const buildSource = ({ kind, label }: NewSource): Source => {
     kind,
     label,
     status: "active",
-    lastSyncedAt: now,
+    lastSyncedAt: null,
     lastError: null,
     createdAt: now,
     updatedAt: now,
@@ -35,8 +45,25 @@ export const listSources = async (): Promise<Source[]> => [
   ...(await sourceRepository.listSources()),
 ];
 
+const normaliseLabel = (label: string): string => label.trim().toLowerCase();
+
+const assertLabelAvailable = async (label: string): Promise<void> => {
+  const wanted = normaliseLabel(label);
+  const existing = (await listSources()).find(
+    (source) => normaliseLabel(source.label) === wanted,
+  );
+
+  if (existing !== undefined) {
+    throw new DuplicateSourceLabelError(existing.label);
+  }
+};
+
 export const addSource = async (input: NewSource): Promise<Source> => {
-  const source = buildSource(input);
+  const label = input.label.trim();
+
+  await assertLabelAvailable(label);
+
+  const source = buildSource({ ...input, label });
 
   await sourceRepository.upsertSources([source]);
 
@@ -46,15 +73,25 @@ export const addSource = async (input: NewSource): Promise<Source> => {
 export const addWalletSource = async ({
   label,
   descriptor,
+  syncedAt,
 }: {
   label: string;
   descriptor: string;
+  syncedAt: number;
 }): Promise<Source> => {
-  const source = buildSource({ kind: "wallet", label });
+  const trimmed = label.trim();
 
-  await sourceRepository.saveWalletSource({ source, descriptor });
+  await assertLabelAvailable(trimmed);
 
-  return source;
+  const source = buildSource({ kind: "wallet", label: trimmed });
+  const delivered = { ...source, lastSyncedAt: syncedAt };
+
+  await sourceRepository.saveWalletSource({
+    source: delivered,
+    descriptor,
+  });
+
+  return delivered;
 };
 
 export const removeSource = async (id: string): Promise<void> => {

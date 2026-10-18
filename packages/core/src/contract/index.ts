@@ -113,12 +113,7 @@ export type TransferEvent = SelfTransferOutEvent | SelfTransferInEvent;
 
 export type LedgerEvent = z.infer<typeof ledgerEventSchema>;
 
-export const SOURCE_KINDS = [
-  "strike-api",
-  "strike-csv",
-  "wallet",
-  "manual",
-] as const;
+export const SOURCE_KINDS = ["strike", "wallet", "manual"] as const;
 
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 

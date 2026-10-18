@@ -35,7 +35,7 @@ import {
   tamperIterations,
   tamperVersion,
 } from "../../test/backup-fixtures";
-import { encryptBackup } from "./codec";
+import { BACKUP_FORMAT_VERSION, encryptBackup } from "./codec";
 import {
   type RestoreDeps,
   RestoreError,
@@ -116,7 +116,7 @@ const seedStores = async (): Promise<void> => {
     descriptor: "zpub-test-descriptor",
   });
   await sourceRepository.upsertSources([
-    makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+    makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
   ]);
   await strikeKeyRepository.saveStrikeKey("src_strike", "strike-key-secret");
   setCurrency("EUR");
@@ -168,7 +168,7 @@ describe("restoreBackup away from the UI", () => {
     expect(sortSources(await sourceRepository.listSources())).toEqual(
       sortSources([
         makeSource(),
-        makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+        makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
       ]),
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
@@ -180,6 +180,101 @@ describe("restoreBackup away from the UI", () => {
       currency: "EUR",
       lastBackupAt: FILE_EXPORTED_AT,
     });
+  });
+
+  it("keeps every event and key attached to a source the payload carries", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+
+    await wipe();
+    await restoreFile(bytes);
+
+    const sources = await sourceRepository.listSources();
+    const sourceIds = new Set(sources.map((source) => source.id));
+    const events = await ledgerRepository.listEvents();
+    const restored = await createBackup(PASSPHRASE, {
+      iterations: ITERATIONS,
+      now: FILE_EXPORTED_AT,
+    });
+    const payload = await decryptBackup(restored.bytes, PASSPHRASE);
+
+    expect(
+      events.filter(
+        (event) => event.sourceId !== null && !sourceIds.has(event.sourceId),
+      ),
+    ).toEqual([]);
+    expect(
+      payload.events.every(
+        (event) =>
+          event.sourceId === null ||
+          payload.sources.some((source) => source.id === event.sourceId),
+      ),
+    ).toBe(true);
+    expect(
+      payload.strikeKeys.every((key) =>
+        payload.sources.some((source) => source.id === key.sourceId),
+      ),
+    ).toBe(true);
+  });
+
+  it("accepts a v1 file whose sources carry the legacy kind strings", async () => {
+    const legacyPayload = {
+      ...makeBackupPayload(),
+      sources: [
+        {
+          ...makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
+          kind: "strike-api",
+        },
+        {
+          ...makeSource({
+            id: "src_csv",
+            kind: "strike",
+            label: "Statements",
+          }),
+          kind: "strike-csv",
+        },
+        { ...makeSource(), descriptor: "zpub-test-descriptor" },
+      ],
+      strikeKeys: [
+        { sourceId: "src_strike", key: "legacy-api-key" },
+        { sourceId: "src_csv", key: "legacy-csv-key" },
+      ],
+    } as unknown as BackupPayload;
+
+    await restoreFile(await encryptPayload(legacyPayload));
+
+    const sources = sortSources(await sourceRepository.listSources());
+
+    expect(sources.map((source) => source.kind)).toEqual([
+      "strike",
+      "strike",
+      "wallet",
+    ]);
+    expect(await readStrikeKey("src_strike")).toBe("legacy-api-key");
+    expect(await readStrikeKey("src_csv")).toBe("legacy-csv-key");
+    expect(await sourceRepository.listWalletDescriptors()).toEqual([
+      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+    ]);
+
+    const reexport = await createBackup(PASSPHRASE, {
+      iterations: ITERATIONS,
+      now: FILE_EXPORTED_AT,
+    });
+    const payload = await decryptBackup(reexport.bytes, PASSPHRASE);
+
+    expect(readBackupHeader(reexport.bytes).version).toBe(1);
+    expect(BACKUP_FORMAT_VERSION).toBe(1);
+    expect(
+      payload.sources.every(
+        (source) => source.kind === "strike" || source.kind === "wallet",
+      ),
+    ).toBe(true);
+    expect(payload.strikeKeys).toEqual(
+      expect.arrayContaining([
+        { sourceId: "src_strike", key: "legacy-api-key" },
+        { sourceId: "src_csv", key: "legacy-csv-key" },
+      ]),
+    );
   });
 
   it("derives with the iteration count the header records", async () => {
@@ -370,7 +465,7 @@ describe("restoreBackup side effects", () => {
         deposits: [makeDeposit()],
         sources: [
           { ...makeSource(), descriptor: "zpub-test-descriptor" },
-          makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
+          makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
         ],
         strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
         preferences: {
@@ -498,7 +593,7 @@ describe("restoreBackup side effects", () => {
         },
         makeSource({
           id: "src_file_strike",
-          kind: "strike-api",
+          kind: "strike",
           label: "Restored Strike",
         }),
       ],
@@ -520,7 +615,7 @@ describe("restoreBackup side effects", () => {
         makeSource({ id: "src_file", label: "Restored wallet" }),
         makeSource({
           id: "src_file_strike",
-          kind: "strike-api",
+          kind: "strike",
           label: "Restored Strike",
         }),
       ]),
@@ -652,7 +747,7 @@ describe("restoreBackup payload fields", () => {
     const wallet = makeSource();
     const strike = makeSource({
       id: "src_strike",
-      kind: "strike-api",
+      kind: "strike",
       label: "Strike",
     });
 
@@ -679,6 +774,29 @@ describe("restoreBackup payload fields", () => {
     ]);
   });
 
+  it("writes a file's colliding labels as they stand", async () => {
+    const stored = makeSource({
+      id: "src_one",
+      kind: "strike",
+      label: "Strike",
+    });
+    const colliding = makeSource({
+      id: "src_two",
+      kind: "strike",
+      label: " strike ",
+    });
+
+    await restoreFile(
+      await encryptPayload(
+        makeBackupPayload({ sources: [stored, colliding], strikeKeys: [] }),
+      ),
+    );
+
+    expect(sortSources(await sourceRepository.listSources())).toEqual(
+      sortSources([stored, colliding]),
+    );
+  });
+
   it("leaves a source without the descriptor the file omits", async () => {
     await sourceRepository.saveWalletSource({
       source: makeSource(),
@@ -695,8 +813,8 @@ describe("restoreBackup payload fields", () => {
 
   it("restores only the strike keys the file names", async () => {
     const sources = [
-      makeSource({ id: "src_strike", kind: "strike-api", label: "Strike" }),
-      makeSource({ id: "src_other", kind: "strike-api", label: "Other" }),
+      makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
+      makeSource({ id: "src_other", kind: "strike", label: "Other" }),
     ];
 
     await sourceRepository.upsertSources(sources);
@@ -740,7 +858,7 @@ describe("restoreBackup payload fields", () => {
     });
     const fileSource = makeSource({
       id: "src_strike",
-      kind: "strike-api",
+      kind: "strike",
       label: "Strike",
     });
 

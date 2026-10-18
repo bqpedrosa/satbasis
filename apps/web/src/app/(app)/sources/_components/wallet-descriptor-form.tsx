@@ -121,6 +121,12 @@ export const WalletDescriptorForm = ({
     setIsPending(false);
 
     if (!submission.ok) {
+      if (submission.reason === "duplicateLabel") {
+        setScan(null);
+        setLabelError(t("duplicateLabel", { label: submission.label }));
+        return;
+      }
+
       setInvalid(submission.validation);
       return;
     }

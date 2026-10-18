@@ -28,7 +28,7 @@ const DEMO_ACQUISITIONS: readonly DemoAcquisition[] = [
     costMinor: 70_000,
     sourceId: "src_strike",
     label: "Strike",
-    kind: "strike-api",
+    kind: "strike",
   },
   {
     daysAgo: 250,
@@ -52,7 +52,7 @@ const DEMO_ACQUISITIONS: readonly DemoAcquisition[] = [
     costMinor: 27_000,
     sourceId: "src_strike",
     label: "Strike",
-    kind: "strike-api",
+    kind: "strike",
   },
   {
     daysAgo: 7,

@@ -1,10 +1,13 @@
-import { makeDemoWalletScan } from "@zk-sats/core/fixtures";
+import { makeDemoSource, makeDemoWalletScan } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
   getScanProgress,
   hasNoUsedAddresses,
   INTAKE_KINDS,
+  NEW_ACCOUNT_ID,
+  resolveAccountSelection,
   STATUS_VARIANTS,
+  strikeAccounts,
 } from "./sources";
 
 describe("getScanProgress", () => {
@@ -101,8 +104,8 @@ describe("hasNoUsedAddresses", () => {
 });
 
 describe("source screen constants", () => {
-  it("offers a flow for every source kind except a hand-entered one", () => {
-    expect(INTAKE_KINDS).toEqual(["strike-api", "strike-csv", "wallet"]);
+  it("offers one intake per feed, not one per storage kind", () => {
+    expect(INTAKE_KINDS).toEqual(["strikeKey", "strikeCsv", "wallet"]);
   });
 
   it("has a badge variant for every status", () => {
@@ -111,6 +114,46 @@ describe("source screen constants", () => {
       syncing: "outline",
       error: "destructive",
       disconnected: "outline",
+    });
+  });
+});
+
+describe("strike account selection", () => {
+  const newest = makeDemoSource({ id: "src_new", label: "Newest" });
+  const older = makeDemoSource({ id: "src_old", label: "Older" });
+  const wallet = makeDemoSource({ id: "src_wallet", kind: "wallet" });
+
+  it("offers only strike accounts", () => {
+    expect(
+      strikeAccounts([newest, wallet, older]).map((source) => source.id),
+    ).toEqual(["src_new", "src_old"]);
+  });
+
+  it("defaults to the newest account", () => {
+    expect(resolveAccountSelection([newest, older], null)).toEqual({
+      selectedId: "src_new",
+      account: newest,
+    });
+  });
+
+  it("keeps an explicit choice", () => {
+    expect(resolveAccountSelection([newest, older], "src_old")).toEqual({
+      selectedId: "src_old",
+      account: older,
+    });
+  });
+
+  it("creates a new account when asked to", () => {
+    expect(resolveAccountSelection([newest], NEW_ACCOUNT_ID)).toEqual({
+      selectedId: NEW_ACCOUNT_ID,
+      account: null,
+    });
+  });
+
+  it("creates a new account when none exists", () => {
+    expect(resolveAccountSelection([], null)).toEqual({
+      selectedId: NEW_ACCOUNT_ID,
+      account: null,
     });
   });
 });

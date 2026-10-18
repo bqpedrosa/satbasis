@@ -32,13 +32,13 @@ export const AddSourceDialog = ({
   onOpenChange,
 }: Readonly<AddSourceDialogProps>) => {
   const t = useTranslations("Sources");
-  const kindId = useId();
-  const [kind, setKind] = useState<IntakeKind>("strike-api");
+  const intakeId = useId();
+  const [intake, setIntake] = useState<IntakeKind>("strikeKey");
   const [resetKey, setResetKey] = useState(0);
 
   const items = INTAKE_KINDS.map((value) => ({
     value,
-    label: t(`kinds.${value}`),
+    label: t(`intakes.${value}.label`),
   }));
 
   const handleOpenChange = (next: boolean) => {
@@ -61,13 +61,13 @@ export const AddSourceDialog = ({
           <DialogDescription>{t("addDescription")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={kindId}>{t("kindField")}</Label>
+          <Label htmlFor={intakeId}>{t("intakeField")}</Label>
           <Select
             items={items}
-            value={kind}
-            onValueChange={(next) => setKind(next as IntakeKind)}
+            value={intake}
+            onValueChange={(next) => setIntake(next as IntakeKind)}
           >
-            <SelectTrigger id={kindId} data-testid="add-source-kind">
+            <SelectTrigger id={intakeId} data-testid="add-source-intake">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -78,20 +78,26 @@ export const AddSourceDialog = ({
               ))}
             </SelectContent>
           </Select>
+          <p
+            data-testid="add-source-intake-description"
+            className="text-xs text-muted-foreground"
+          >
+            {t(`intakes.${intake}.description`)}
+          </p>
         </div>
-        {kind === "strike-api" ? (
+        {intake === "strikeKey" ? (
           <StrikeKeyForm
-            key={`strike-api-${resetKey}`}
+            key={`strike-key-${resetKey}`}
             onDone={() => handleOpenChange(false)}
           />
         ) : null}
-        {kind === "strike-csv" ? (
+        {intake === "strikeCsv" ? (
           <StrikeCsvForm
             key={`strike-csv-${resetKey}`}
             onDone={() => handleOpenChange(false)}
           />
         ) : null}
-        {kind === "wallet" ? (
+        {intake === "wallet" ? (
           <WalletDescriptorForm
             key={`wallet-${resetKey}`}
             onDone={() => handleOpenChange(false)}

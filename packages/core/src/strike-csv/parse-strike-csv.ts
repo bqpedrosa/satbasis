@@ -9,7 +9,7 @@ import {
   type StrikeCsvTransactionType,
 } from "../contract";
 import { parseCsv } from "../csv";
-import { makeLedgerEventId } from "../ledger";
+import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
 
 const FIAT_DECIMALS = 2;
 const SATS_DECIMALS = 8;
@@ -283,7 +283,10 @@ const buildEventBase = (
   const description = readCell(row, context.columns.description).trim();
 
   return {
-    id: makeLedgerEventId("strike-csv", facts.transactionId),
+    id: makeLedgerEventId(
+      LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+      facts.transactionId,
+    ),
     updatedAt: context.now,
     occurredAt: facts.occurredAt,
     settlementCurrency: context.settlementCurrency,

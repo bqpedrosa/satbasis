@@ -52,9 +52,11 @@ export const readBackupPayload = async (
 
     return descriptor === undefined ? source : { ...source, descriptor };
   });
+  const keySourceIds = await deps.strikeKeys.listStrikeKeySourceIds();
+  const keyedSourceIds = new Set(keySourceIds);
   const keys = await Promise.all(
     sources
-      .filter((source) => source.kind === "strike-api")
+      .filter((source) => keyedSourceIds.has(source.id))
       .map(async (source): Promise<BackupStrikeKey | null> => {
         const key = await deps.strikeKeys.readStrikeKey(source.id);
 

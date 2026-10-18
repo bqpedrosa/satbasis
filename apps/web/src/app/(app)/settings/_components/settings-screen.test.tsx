@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getPreferences,
+  QUERY_KEYS,
   registerLocalDataClearer,
   resetPreferences,
 } from "@/lib";
@@ -129,7 +130,7 @@ describe("SettingsScreen", () => {
     fireEvent.click(screen.getByTestId("settings-delete-open"));
 
     expect(screen.getByTestId("settings-delete-dialog")).toBeInTheDocument();
-    expect(await listSources()).toHaveLength(5);
+    expect(await listSources()).toHaveLength(4);
   });
 
   it("deletes every local record once confirmed", async () => {
@@ -145,15 +146,37 @@ describe("SettingsScreen", () => {
     expect(getPreferences()).toEqual({ currency: "USD", lastBackupAt: null });
   });
 
+  it("hides the key card when a Strike account holds no key", async () => {
+    const queryClient = renderScreen();
+
+    await waitFor(() => {
+      expect(queryClient.getQueryState(QUERY_KEYS.strikeKeys.all)?.status).toBe(
+        "success",
+      );
+    });
+    expect(
+      (await listSources()).some((source) => source.kind === "strike"),
+    ).toBe(true);
+    expect(screen.queryByTestId("settings-strike-key")).not.toBeInTheDocument();
+  });
+
   it("forgets the stored key from settings without removing the source", async () => {
     await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
     renderScreen();
 
+    expect(
+      await screen.findByTestId("settings-strike-key"),
+    ).toBeInTheDocument();
     fireEvent.click(await screen.findByTestId("settings-strike-key-forget"));
     fireEvent.click(screen.getByTestId("settings-strike-key-confirm"));
 
     await waitFor(async () => {
       expect(await readStrikeKey("src_strike")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("settings-strike-key"),
+      ).not.toBeInTheDocument();
     });
     expect((await listSources()).map((source) => source.id)).toContain(
       "src_strike",

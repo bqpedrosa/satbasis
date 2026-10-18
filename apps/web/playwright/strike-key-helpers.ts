@@ -60,10 +60,26 @@ export const readStoredKey = (
 
 export const addStrikeKey = async (
   page: Page,
-  { label, apiKey, optIn }: { label: string; apiKey: string; optIn: boolean },
+  {
+    label,
+    apiKey,
+    optIn,
+    newAccount = false,
+  }: {
+    label: string;
+    apiKey: string;
+    optIn: boolean;
+    newAccount?: boolean;
+  },
 ): Promise<string> => {
   await page.getByTestId("sources-add").click();
   await expect(page.getByTestId("add-source-dialog")).toBeVisible();
+
+  if (newAccount) {
+    await page.getByTestId("strike-account-select").click();
+    await page.getByRole("option", { name: "New account" }).click();
+  }
+
   await page.getByTestId("source-label-input").fill(label);
   await page.getByTestId("strike-key-input").fill(apiKey);
 

@@ -17,9 +17,15 @@ const Harness = () => {
     <div>
       <button
         type="button"
-        onClick={() => add.mutate({ kind: "strike-api", label: "Strike main" })}
+        onClick={() => add.mutate({ kind: "strike", label: "Strike main" })}
       >
         act
+      </button>
+      <button
+        type="button"
+        onClick={() => add.mutate({ kind: "strike", label: " strike MAIN " })}
+      >
+        duplicate
       </button>
       <span data-testid="sources-count">{sources.data?.length ?? -1}</span>
       <span data-testid="sources-labels">
@@ -46,17 +52,37 @@ describe("useAddSource", () => {
     renderHarness();
 
     await waitFor(() => {
-      expect(screen.getByTestId("sources-count")).toHaveTextContent("4");
+      expect(screen.getByTestId("sources-count")).toHaveTextContent("3");
     });
 
     fireEvent.click(screen.getByRole("button", { name: "act" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("sources-count")).toHaveTextContent("5");
+      expect(screen.getByTestId("sources-count")).toHaveTextContent("4");
     });
 
     expect(screen.getByTestId("sources-labels")).toHaveTextContent(
       "Strike main",
     );
+  });
+
+  it("refuses a label that differs only in case and padding", async () => {
+    renderHarness();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sources-count")).toHaveTextContent("3");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "act" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sources-count")).toHaveTextContent("4");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sources-count")).toHaveTextContent("4");
+    });
   });
 });

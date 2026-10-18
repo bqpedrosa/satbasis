@@ -13,6 +13,8 @@ const PORTFOLIO_KEYS = {
 
 const LEDGER_KEYS = {
   all: ["ledger"] as const,
+  sourceEventCount: (sourceId: string) =>
+    [...LEDGER_KEYS.all, "source-event-count", sourceId] as const,
   events: ({
     type,
     order,
@@ -40,5 +42,8 @@ export const QUERY_KEYS = {
   ledger: LEDGER_KEYS,
   sources: {
     all: ["sources"] as const,
+  },
+  strikeKeys: {
+    all: ["strike-keys"] as const,
   },
 };

@@ -72,8 +72,15 @@ consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
 
 ## Sources and custody
 
-**Source** — where data comes from. A discriminated union on `kind`:
-`strike-api`, `strike-csv`, `wallet`, `manual` (#30).
+**Source** — the account data comes from: one object with a `kind` of `strike`,
+`wallet` or `manual` (#30, ADR-0023). A Strike account may hold an API key,
+statements, or both; those are feeds, not kinds. A `Source` is not a
+discriminated union — the `kind` is a field.
+
+**Feed** — one intake through which data reaches a source: an API key, an
+exchange statement, or a wallet descriptor. A feed is a property of what a
+source received, not a kind. Any `strike` account may hold an API key and/or
+statements (ADR-0023).
 
 **Wallet** — a `Source` of kind `wallet`, described by a public descriptor
 (`zpub`). Watch-only: no spending secret is ever held.
@@ -113,8 +120,9 @@ is excluded from a backup and recomputed after a restore.
 
 ## Ingestion
 
-**Exchange statement** — the monthly CSV a Strike account can export. For Strike
-it is the ledger of record (ADR-0002).
+**Exchange statement** — the monthly CSV a Strike account can export, and a
+delivery into that account's source. For Strike it is the ledger of record
+(ADR-0002); importing a later statement adds no source (ADR-0023).
 
 **Import report** — the result of parsing a statement: counts of imported,
 skipped, updated and duplicated rows, plus every row that could not be read. The
@@ -151,4 +159,5 @@ source, so a re-import overwrites it with the incoming value: `occurredAt`,
 **Local-owned field** — a `LedgerEvent` field whose truth belongs to the user or
 the engine, so a re-import never overwrites it: `type`, `classification`,
 `basisProvenance`, `note`, `counterparty`, `pairingStatus`, `pairedEventId` and
-`updatedAt` (ADR-0014).
+`updatedAt` (ADR-0014), plus `sourceId` and `sourceLabel`, which move together
+and are set by the first import (ADR-0023).

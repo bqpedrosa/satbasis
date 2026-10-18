@@ -15,9 +15,10 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useSourceEventCount, useStrikeKeySourceIds } from "@/hooks";
 
 type RemoveSourceDialogProps = {
-  source: Source | null;
+  source: Source;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 };
@@ -28,22 +29,30 @@ export const RemoveSourceDialog = ({
   onConfirm,
 }: Readonly<RemoveSourceDialogProps>) => {
   const t = useTranslations("Sources");
+  const { count } = useSourceEventCount(source.id);
+  const keySourceIds = useStrikeKeySourceIds();
+  const isRefused = count !== undefined && count > 0;
+  const hasStoredKey = (keySourceIds.data ?? []).includes(source.id);
 
   return (
-    <AlertDialog open={source !== null} onOpenChange={onOpenChange}>
+    <AlertDialog open onOpenChange={onOpenChange}>
       <AlertDialogContent data-testid="remove-source-dialog">
         <AlertDialogHeader>
           <AlertDialogMedia className="bg-destructive/10 text-destructive">
             <Trash2 aria-hidden="true" />
           </AlertDialogMedia>
           <AlertDialogTitle>
-            {t("removeTitle", { label: source?.label ?? "" })}
+            {t("removeTitle", { label: source.label })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {t("removeDescription")}
+            {count === undefined
+              ? null
+              : isRefused
+                ? t("removeDescription", { count })
+                : t("removeAllowedDescription")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {source?.kind === "strike-api" ? (
+        {hasStoredKey ? (
           <Alert variant="destructive">
             <AlertDescription data-testid="remove-source-revoke">
               {t("removeRevoke")}
@@ -52,12 +61,14 @@ export const RemoveSourceDialog = ({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel>{t("removeCancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            data-testid="remove-source-confirm"
-            onClick={onConfirm}
-          >
-            {t("removeConfirm")}
-          </AlertDialogAction>
+          {isRefused || count === undefined ? null : (
+            <AlertDialogAction
+              data-testid="remove-source-confirm"
+              onClick={onConfirm}
+            >
+              {t("removeConfirm")}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

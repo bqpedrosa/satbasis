@@ -52,9 +52,10 @@ describe("SourcesScreen", () => {
   it("lists every source", async () => {
     renderScreen();
 
-    await waitForRows(4);
+    await waitForRows(3);
     expect(screen.getByText("Strike")).toBeInTheDocument();
     expect(screen.getByText("Cold storage")).toBeInTheDocument();
+    expect(screen.queryByText("Strike CSV export")).not.toBeInTheDocument();
   });
 
   it("explains a failed load and recovers when retried", async () => {
@@ -70,7 +71,7 @@ describe("SourcesScreen", () => {
     failing.current = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    await waitForRows(4);
+    await waitForRows(3);
   });
 
   it("invites a first source when there are none", async () => {
@@ -85,27 +86,59 @@ describe("SourcesScreen", () => {
     });
   });
 
-  it("opens the add flow", async () => {
+  it("opens the add flow with the intake vocabulary", async () => {
     renderScreen();
 
-    await waitForRows(4);
+    await waitForRows(3);
     fireEvent.click(screen.getByTestId("sources-add"));
 
     expect(await screen.findByTestId("add-source-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("add-source-intake")).toHaveTextContent(
+      "Strike API key",
+    );
+    expect(
+      screen.getByTestId("add-source-intake-description"),
+    ).toHaveTextContent("Add a read-only key to a Strike account.");
     expect(screen.getByTestId("strike-key-input")).toBeInTheDocument();
   });
 
-  it("removes a source once the removal is confirmed", async () => {
+  it("refuses to remove an account that owns ledger entries", async () => {
     renderScreen();
 
-    await waitForRows(4);
+    await waitForRows(3);
     fireEvent.click(screen.getByRole("button", { name: /^Remove Strike$/ }));
 
-    expect(screen.getByTestId("remove-source-revoke")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/The ledger keeps them, with your notes/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep source" }));
+
+    expect(
+      screen.queryByTestId("remove-source-dialog"),
+    ).not.toBeInTheDocument();
+    await waitForRows(3);
+  });
+
+  it("removes a source that owns no entries once confirmed", async () => {
+    renderScreen();
+
+    await waitForRows(3);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove Passport$/ }));
+
+    expect(
+      await screen.findByText(/holds no ledger entries/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-revoke"),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("remove-source-confirm"));
 
-    await waitForRows(3);
-    expect(screen.queryByText("Strike")).not.toBeInTheDocument();
+    await waitForRows(2);
+    expect(screen.queryByText("Passport")).not.toBeInTheDocument();
   });
 });

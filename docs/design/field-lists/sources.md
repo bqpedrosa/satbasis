@@ -16,6 +16,9 @@ consequences worth carrying into #43:
   `CONTRIBUTING.md` §5.4) and a Strike key only ever travels to Strike (#33).
   The contract below is therefore the shape of the **repository port** (#30) and
   of local UI state, not of a relay route.
+- **A source is the account (ADR-0023).** A `strike` account is one row whether
+  it receives an API key, statements, or both. An intake addresses an existing
+  account or creates one; importing a later statement never adds a row.
 - **All network work is simulated, and the CSV parse is real.** The Strike key
   check and the address scan are fixtures in
   `apps/web/src/lib/source-intake.ts`. The Strike CSV import reads, parses,
@@ -32,7 +35,7 @@ consequences worth carrying into #43:
 | "Add source" button | label | static copy |
 | Column headers: source, type, status, last synced, actions | `Sources.columns.*` | static copy |
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
-| Row: type | `Source.kind`, translated via `Sources.kinds.*` | fetched |
+| Row: type | `Source.kind` (`strike`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
 | Row: last synced | `Source.lastSyncedAt`; `null` renders `Sources.neverSynced` | fetched |
 | Row: last error | `Source.lastError` | fetched |
@@ -43,14 +46,29 @@ consequences worth carrying into #43:
 
 ## Add-source dialog
 
-Shared, across all three flows:
+Shared, across all three intakes: API key, statements, wallet descriptor. The
+selector is `INTAKE_KINDS`, labelled from `Sources.intakes.*` — it names flows,
+not source kinds, and never reads `Sources.kinds.*`.
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Title, description | `Sources.addTitle`, `Sources.addDescription` | static copy |
-| Source type selector | `INTAKE_KINDS` (`strike-api`, `strike-csv`, `wallet`) | static list |
-| Label field | `Source.label` | user input |
+| Intake selector | `INTAKE_KINDS` — `strikeKey`, `strikeCsv`, `wallet` — labelled and described by `Sources.intakes.*` | static list + static copy |
+| Account selector (both Strike intakes) | the existing `strike` accounts plus "New account", defaulting to the newest account | fetched (`useSources`) |
+| Label field | `Source.label`; shown only when creating an account, required, stored trimmed | user input |
 | Label requirement | `Sources.labelRequired` | derived (non-empty after trim) |
+| Duplicate label refusal | `Sources.duplicateLabel` with the existing account's label | derived (creation-time check) |
+
+**The label is unique at creation.** A new source (of any kind) whose trimmed,
+case-insensitive label equals a stored label, also trimmed and compared
+case-insensitively, is refused and the existing account is named. Nothing is
+written. There is no auto-suffix and no extra identifier column: two accounts
+are told apart by their distinct labels. The rule applies at creation only — a
+restore writes the file's labels as stored and does not enforce it (ADR-0021,
+ADR-0023). The check is single-tab.
+
+Targeting an existing account requires no label and creates no row. Creating an
+account does.
 
 ### Strike API key
 
@@ -65,7 +83,9 @@ Shared, across all three flows:
 With the opt-in off nothing durable is written, matching the original "never
 persisted" contract. With it on, the key is written to the dedicated
 `strike-keys` store keyed by the source id and read only through
-`readStrikeKey` (#96, #90); no list read returns it.
+`readStrikeKey` (#96, #90); no list read returns it. A key may be added to an
+account that already holds statements; the account row is not created a second
+time.
 
 ### Strike CSV export
 
@@ -80,6 +100,12 @@ persisted" contract. With it on, the key is written to the dedicated
 | Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts | parser output |
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
+
+A statements intake into an existing account adds no Sources row. Its events
+are attributed to that account, and `Source.lastSyncedAt` advances to the
+submission's `now` after the import, even when every row was a duplicate.
+The per-statement record (#162) — `fileName`, period, row counts persisted
+against the account — is **not** built here and is deferred to #162.
 
 ### Wallet descriptor
 
@@ -105,12 +131,31 @@ persisted" contract. With it on, the key is written to the dedicated
 
 ## Remove-source confirm
 
+The dialog recomputes, when it opens, the number of events whose `sourceId`
+equals the source's `id` (never by label).
+
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Sources.removeTitle` with `Source.label` | derived |
-| Description | `Sources.removeDescription` | static copy |
-| Revocation reminder | `Sources.removeRevoke`, shown only when `Source.kind === "strike-api"` | derived |
-| Confirm, cancel | labels | static copy |
+| Description, positive count | `Sources.removeDescription` — refuses the removal, naming the count and saying the ledger keeps those entries with the user's notes and pairings | derived (`events.sourceId === source.id`) |
+| Description, zero count | `Sources.removeAllowedDescription` | derived |
+| Revocation reminder | `Sources.removeRevoke`, shown iff the source holds a stored Strike key | derived (key records) |
+| Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key | derived |
+| Cancel | `Sources.removeCancel` | static copy |
+
+Only a zero count removes the source and its stored key. An account that owns
+entries cannot be removed: there is no cascade, no per-entry deletion and no
+escape hatch. Nothing this code writes leaves an event resolving to a missing
+source, and an export/restore round trip cannot carry one (ADR-0023).
+
+## `Source` fields this screen renders
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | The account's intake model: `strike`, `wallet` or `manual`. An import never changes it. A stored legacy value (`strike-api`, `strike-csv`) is normalised to `strike` at the read projection only (ADR-0023). |
+| `label` | The account name the user supplied, stored trimmed, unique at creation. An import into an existing account never changes it. |
+| `lastSyncedAt` | The last time data arrived from this source. `null` at creation; a statements submission's `now` after its import (even all-duplicate); a completed wallet scan's completion time. Never `createdAt`, never backwards. `null` renders `Sources.neverSynced`. |
+| `status`, `lastError` | Unchanged by an import; an unreadable row is reported per file, not persisted here. |
 
 ## Contract additions this screen forced
 

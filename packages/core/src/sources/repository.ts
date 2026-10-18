@@ -13,6 +13,7 @@ export type SourceRepository = {
     source: Source;
     descriptor: string;
   }) => Promise<void>;
+  recordDelivery: (sourceId: string, at: number) => Promise<void>;
   removeSource: (id: string) => Promise<void>;
   clear: () => Promise<void>;
 };

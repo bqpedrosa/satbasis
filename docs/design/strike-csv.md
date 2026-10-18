@@ -103,8 +103,10 @@ A `Deposit` becomes a `StrikeCsvDeposit` (a reconciliation record), not an
 event: funding an account with fiat is not a Bitcoin acquisition, and only the
 `Purchase` carries cost basis.
 
-Event identity follows #30: `makeLedgerEventId("strike-csv", transactionId)` =
-first 32 hex chars of `sha256("strike-csv:<transactionId>")`.
+Event identity follows #30: `makeLedgerEventId(namespace, transactionId)` =
+first 32 hex chars of `sha256("strike-csv:<transactionId>")`. The namespace is a
+dedicated event-id-namespace value fixed at `"strike-csv"` forever (ADR-0023);
+it is not a source kind, so renaming a kind cannot change a stored event's id.
 
 ## Import report
 

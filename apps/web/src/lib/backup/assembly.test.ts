@@ -58,7 +58,7 @@ describe("readBackupPayload source membership", () => {
     const wallet = makeSource({ id: "src_wallet", kind: "wallet" });
     const strike = makeSource({
       id: "src_strike",
-      kind: "strike-api",
+      kind: "strike",
       label: "Strike",
     });
     const deps = makeBackupDeps();
@@ -83,12 +83,12 @@ describe("readBackupPayload source membership", () => {
   it("carries a key only for the sources that opted in", async () => {
     const optedIn = makeSource({
       id: "src_in",
-      kind: "strike-api",
+      kind: "strike",
       label: "In",
     });
     const optedOut = makeSource({
       id: "src_out",
-      kind: "strike-api",
+      kind: "strike",
       label: "Out",
     });
     const deps = makeBackupDeps();
@@ -100,6 +100,7 @@ describe("readBackupPayload source membership", () => {
       },
       strikeKeys: {
         ...deps.strikeKeys,
+        listStrikeKeySourceIds: async () => ["src_in"],
         readStrikeKey: async (sourceId) =>
           sourceId === "src_in" ? "strike-key" : null,
       },
@@ -110,6 +111,42 @@ describe("readBackupPayload source membership", () => {
     ]);
   });
 
+  it("resolves key presence from the key record, not the kind", async () => {
+    const keyedAccount = makeSource({
+      id: "src_keyed",
+      kind: "strike",
+      label: "Strike",
+    });
+    const keylessAccount = makeSource({
+      id: "src_keyless",
+      kind: "strike",
+      label: "Strike without a key",
+    });
+    const keylessWallet = makeSource({
+      id: "src_wallet",
+      kind: "wallet",
+      label: "Ledger",
+    });
+    const deps = makeBackupDeps();
+    const payload = await readBackupPayload({
+      ...deps,
+      sources: {
+        ...deps.sources,
+        listSources: async () => [keyedAccount, keylessAccount, keylessWallet],
+      },
+      strikeKeys: {
+        ...deps.strikeKeys,
+        listStrikeKeySourceIds: async () => ["src_keyed", "src_wallet"],
+        readStrikeKey: async (sourceId) => `key-${sourceId}`,
+      },
+    });
+
+    expect(payload.strikeKeys).toEqual([
+      { sourceId: "src_keyed", key: "key-src_keyed" },
+      { sourceId: "src_wallet", key: "key-src_wallet" },
+    ]);
+  });
+
   it("carries no key at all when no source opted in", async () => {
     const deps = makeBackupDeps();
     const payload = await readBackupPayload({
@@ -117,7 +154,7 @@ describe("readBackupPayload source membership", () => {
       sources: {
         ...deps.sources,
         listSources: async () => [
-          makeSource({ id: "src_out", kind: "strike-api" }),
+          makeSource({ id: "src_out", kind: "strike" }),
         ],
       },
     });
