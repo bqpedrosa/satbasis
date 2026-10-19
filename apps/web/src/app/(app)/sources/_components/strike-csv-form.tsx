@@ -3,6 +3,7 @@
 import type { CsvImportReport } from "@zk-sats/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import { Button } from "@/components/ui";
 import { DialogFooter } from "@/components/ui/dialog";
 import { useSourceIntake } from "@/hooks";
@@ -21,6 +22,7 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
   const [label, setLabel] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [labelError, setLabelError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [reports, setReports] = useState<CsvImportReport[] | null>(null);
   const { submitStrikeCsv } = useSourceIntake();
@@ -45,6 +47,7 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
 
     setIsPending(true);
     setLabelError(null);
+    setStorageError(false);
     const submission = await submitStrikeCsv({
       account: selection.account,
       files,
@@ -53,7 +56,12 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
     setIsPending(false);
 
     if (!submission.ok) {
-      setLabelError(t("duplicateLabel", { label: submission.label }));
+      if (submission.reason === "duplicateLabel") {
+        setLabelError(t("duplicateLabel", { label: submission.label }));
+        return;
+      }
+
+      setStorageError(true);
       return;
     }
 
@@ -91,6 +99,9 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
           )
         }
       />
+      {storageError ? (
+        <StorageWriteError testId="strike-csv-write-error" />
+      ) : null}
       <DialogFooter>
         <Button
           type="submit"

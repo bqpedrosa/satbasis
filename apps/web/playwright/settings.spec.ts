@@ -40,6 +40,15 @@ test.describe("settings screen", () => {
     await expect(page.getByTestId("settings-trust-hosted")).toContainText(
       "It can see which addresses you query — and nothing else.",
     );
+    await expect(page.getByTestId("settings-trust-storage")).toContainText(
+      "Data in this browser is not encrypted",
+    );
+    await expect(page.getByTestId("settings-trust-eviction")).toContainText(
+      "may clear this storage",
+    );
+    await expect(page.getByTestId("backup-not-encrypted")).toContainText(
+      "not encrypted",
+    );
   });
 
   test("exports an encrypted backup file", async ({ page }) => {

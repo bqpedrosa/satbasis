@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import { Alert, AlertDescription, Button, Input } from "@/components/ui";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -27,6 +28,7 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
     key: string | null;
   }>({ label: null, key: null });
   const [isPending, setIsPending] = useState(false);
+  const [storageError, setStorageError] = useState(false);
   const { submitStrikeKey } = useSourceIntake();
   const selection = useStrikeAccountSelection();
 
@@ -40,6 +42,7 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
 
     setIsPending(true);
     setErrors({ label: null, key: null });
+    setStorageError(false);
     const result = await submitStrikeKey({
       apiKey,
       account: selection.account,
@@ -54,6 +57,11 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
           label: t("duplicateLabel", { label: result.label }),
           key: null,
         });
+        return;
+      }
+
+      if (result.reason === "storage") {
+        setStorageError(true);
         return;
       }
 
@@ -112,6 +120,9 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
           {optIn ? t("strikeKey.privacyStored") : t("strikeKey.privacy")}
         </AlertDescription>
       </Alert>
+      {storageError ? (
+        <StorageWriteError testId="strike-key-write-error" />
+      ) : null}
       <DialogFooter>
         <Button
           type="submit"

@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it, vi } from "vitest";
-import { listSources } from "@/lib/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ledgerRepository, listSources } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { StrikeCsvForm } from "./strike-csv-form";
 
@@ -49,6 +49,10 @@ const submit = (): void => {
 
   fireEvent.submit(form);
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("StrikeCsvForm", () => {
   it("defaults to the existing account and hides the label field", async () => {
@@ -134,5 +138,20 @@ describe("StrikeCsvForm", () => {
       ),
     ).toBeInTheDocument();
     expect(await listSources()).toHaveLength(3);
+  });
+
+  it("surfaces a storage failure at the import control", async () => {
+    vi.spyOn(ledgerRepository, "upsertEvents").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    addFile();
+    submit();
+
+    expect(
+      await screen.findByTestId("strike-csv-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
   });
 });

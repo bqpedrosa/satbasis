@@ -85,7 +85,6 @@ const PORTFOLIO_FIXTURE_START = Date.UTC(2023, 0, 1);
 const PORTFOLIO_FIXTURE_DAY_COUNT = 400;
 const PORTFOLIO_FIXTURE_BASE_PRICE = 27_000;
 const PORTFOLIO_FIXTURE_DAILY_DRIFT = 90;
-const PORTFOLIO_FIXTURE_BACKUP_AGE_DAYS = 12;
 
 type PortfolioFixtureAcquisition = {
   at: number;
@@ -177,13 +176,6 @@ const makeWarnings = (): PortfolioWarning[] => [
     sourceId: null,
     label: null,
     count: 1,
-  },
-  {
-    id: "backup-age",
-    kind: "backupAge",
-    sourceId: null,
-    label: null,
-    count: PORTFOLIO_FIXTURE_BACKUP_AGE_DAYS,
   },
   {
     id: "sync-error",

@@ -33,4 +33,9 @@ export {
   validateStrikeKey,
   validateWalletDescriptor,
 } from "./source-intake";
+export {
+  forgetPersistenceRequest,
+  hasAskedForPersistence,
+  noteStorageWrite,
+} from "./storage-durability";
 export { cn } from "./utils";

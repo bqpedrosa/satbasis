@@ -14,6 +14,7 @@ import {
 import { usePortfolio } from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import type { Currency } from "@/lib";
+import { useBackupWarnings } from "../_lib/use-backup-warnings";
 import { PortfolioBreakdown } from "./portfolio-breakdown";
 import { PortfolioCard, PortfolioCardSkeleton } from "./portfolio-card";
 import { PortfolioWarnings } from "./portfolio-warnings";
@@ -30,6 +31,7 @@ export const PortfolioSection = ({
   const t = useTranslations("Portfolio");
   const isOnline = useOnlineStatus();
   const { data, isPending, isError, refetch } = usePortfolio(currency);
+  const backupWarnings = useBackupWarnings();
 
   if (isPending) {
     return <PortfolioCardSkeleton />;
@@ -81,7 +83,7 @@ export const PortfolioSection = ({
       <PortfolioCard snapshot={data} currency={currency} range={range} />
       <div className="grid gap-6 lg:grid-cols-2">
         <PortfolioBreakdown snapshot={data} currency={currency} />
-        <PortfolioWarnings warnings={data.warnings} />
+        <PortfolioWarnings warnings={[...data.warnings, ...backupWarnings]} />
       </div>
     </div>
   );

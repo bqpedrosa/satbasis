@@ -43,7 +43,7 @@ const MIN_LINES = 8;
  * removes. Lower it in the same change that fixes one. `--max` overrides it, so
  * the check's own test can prove the budget without copying the tree.
  */
-const TREE_BLOCKS = 18;
+const TREE_BLOCKS = 17;
 const MAX_BLOCKS =
   BUDGET_FLAG === undefined
     ? TREE_BLOCKS

@@ -16,6 +16,7 @@ export {
 } from "./ledger-mutations";
 export {
   clear,
+  countEvents,
   ledgerRepository,
   listEvents,
   queryEvents,

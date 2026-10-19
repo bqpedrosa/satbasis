@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import {
   Button,
   Card,
@@ -31,11 +32,19 @@ export const DeleteDataCard = () => {
   const queryClient = useQueryClient();
   const { setTheme } = useTheme();
   const [open, setOpen] = useState(false);
+  const [storageError, setStorageError] = useState(false);
 
   const handleConfirm = async () => {
-    await clearLocalData();
+    try {
+      await clearLocalData();
+    } catch {
+      setStorageError(true);
+      return;
+    }
+
     queryClient.clear();
     setTheme("system");
+    setStorageError(false);
     setOpen(false);
   };
 
@@ -51,7 +60,10 @@ export const DeleteDataCard = () => {
           size="sm"
           variant="destructive"
           data-testid="settings-delete-open"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setStorageError(false);
+            setOpen(true);
+          }}
         >
           <Trash2 className="size-4" aria-hidden="true" />
           {t("action")}
@@ -69,6 +81,9 @@ export const DeleteDataCard = () => {
               {t("confirmDescription")}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {storageError ? (
+            <StorageWriteError testId="settings-delete-error" />
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("confirmCancel")}</AlertDialogCancel>
             <AlertDialogAction

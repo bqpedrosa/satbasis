@@ -16,6 +16,7 @@ const renderDialog = (
   source: Source = removalCandidate(),
   onConfirm = vi.fn(),
   onOpenChange = vi.fn(),
+  state: { isError?: boolean; isPending?: boolean } = {},
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -28,6 +29,8 @@ const renderDialog = (
           source={source}
           onConfirm={onConfirm}
           onOpenChange={onOpenChange}
+          isPending={state.isPending ?? false}
+          isError={state.isError ?? false}
         />
       </QueryClientProvider>
     </NextIntlClientProvider>,
@@ -127,6 +130,8 @@ describe("RemoveSourceDialog", () => {
               source={target}
               onConfirm={vi.fn()}
               onOpenChange={vi.fn()}
+              isPending={false}
+              isError={false}
             />
           )}
         </QueryClientProvider>
@@ -174,6 +179,14 @@ describe("RemoveSourceDialog", () => {
     expect(
       await screen.findByTestId("remove-source-revoke"),
     ).toBeInTheDocument();
+  });
+
+  it("surfaces a storage write failure at the confirm control", async () => {
+    renderDialog(removalCandidate(), vi.fn(), vi.fn(), { isError: true });
+
+    expect(
+      await screen.findByTestId("remove-source-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
   });
 
   it("writes nothing when no confirm path is offered", async () => {

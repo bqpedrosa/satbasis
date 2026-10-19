@@ -48,6 +48,18 @@ export const TrustStatement = () => {
           />
         </div>
         <p className="text-xs text-muted-foreground">{t("shared")}</p>
+        <p
+          data-testid="settings-trust-storage"
+          className="text-sm text-muted-foreground"
+        >
+          {t("storage")}
+        </p>
+        <p
+          data-testid="settings-trust-eviction"
+          className="text-xs text-muted-foreground"
+        >
+          {t("eviction")}
+        </p>
       </CardContent>
     </Card>
   );

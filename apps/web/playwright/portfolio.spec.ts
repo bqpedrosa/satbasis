@@ -1,4 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+const DAY_MS = 86_400_000;
+
+const seedPreferences = async (page: Page, lastBackupAt: number | null) => {
+  await page.addInitScript((backupAt) => {
+    window.localStorage.setItem(
+      "zk-sats.preferences",
+      JSON.stringify({ currency: "USD", lastBackupAt: backupAt }),
+    );
+  }, lastBackupAt);
+};
 
 test.describe("portfolio card", () => {
   test("renders the mocked portfolio and drives the range through the URL", async ({
@@ -27,6 +38,39 @@ test.describe("portfolio card", () => {
     );
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test("warns when the last backup is three days old and links to settings", async ({
+    page,
+  }) => {
+    await seedPreferences(page, Date.now() - 3 * DAY_MS);
+
+    await page.goto("/");
+
+    const warning = page.getByRole("link", {
+      name: "Last backup was 3 days ago",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/settings");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
+  test("names a missing backup instead of counting zero days", async ({
+    page,
+  }) => {
+    await seedPreferences(page, null);
+
+    await page.goto("/");
+
+    const warning = page.getByRole("link", { name: "No backup yet" });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/settings");
+    await expect(page.getByText("Last backup was 0 days ago")).toHaveCount(0);
   });
 
   test("renders the empty state with the add-source action", async ({

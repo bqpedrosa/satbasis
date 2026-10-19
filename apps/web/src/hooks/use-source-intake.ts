@@ -7,6 +7,7 @@ import type {
   WalletScan,
 } from "@zk-sats/core";
 import {
+  noteStorageWrite,
   QUERY_KEYS,
   type StrikeKeyValidation,
   scanWalletDescriptor,
@@ -31,21 +32,31 @@ type DuplicateLabelRefusal = {
   label: string;
 };
 
+type StorageRefusal = { ok: false; reason: "storage" };
+
+const storageRefusal = (): StorageRefusal => ({ ok: false, reason: "storage" });
+
 export type StrikeKeySubmission =
   | { ok: true; source: Source }
   | { ok: false; reason: "validation"; validation: StrikeKeyValidation }
-  | DuplicateLabelRefusal;
+  | DuplicateLabelRefusal
+  | StorageRefusal;
 
 export type StrikeCsvSubmission =
   | { ok: true; source: Source; reports: CsvImportReport[] }
-  | DuplicateLabelRefusal;
+  | DuplicateLabelRefusal
+  | StorageRefusal;
 
 export type WalletDescriptorSubmission =
   | { ok: true; source: Source; scan: WalletScan }
   | { ok: false; reason: "validation"; validation: DescriptorValidation }
-  | DuplicateLabelRefusal;
+  | DuplicateLabelRefusal
+  | StorageRefusal;
 
-type CreationOutcome = { ok: true; source: Source } | DuplicateLabelRefusal;
+type CreationOutcome =
+  | { ok: true; source: Source }
+  | DuplicateLabelRefusal
+  | StorageRefusal;
 
 const isDuplicateLabel = (error: unknown): error is DuplicateSourceLabelError =>
   error instanceof DuplicateSourceLabelError;
@@ -60,7 +71,7 @@ const createOrRefuse = async (
       return { ok: false, reason: "duplicateLabel", label: error.label };
     }
 
-    throw error;
+    return storageRefusal();
   }
 };
 
@@ -105,10 +116,16 @@ export const useSourceIntake = () => {
     const source = resolution.source;
 
     if (optIn) {
-      await saveStrikeKey(source.id, apiKey);
+      try {
+        await saveStrikeKey(source.id, apiKey);
+      } catch {
+        return storageRefusal();
+      }
+
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.strikeKeys.all,
       });
+      void noteStorageWrite();
     }
 
     return { ok: true, source };
@@ -133,13 +150,21 @@ export const useSourceIntake = () => {
 
     const now = Date.now();
     const importFiles = await Promise.all(files.map(readCsvFile));
-    const reports = await importStrikeCsv(importFiles, {
-      sourceId: source.id,
-      sourceLabel: source.label,
-      now,
-    });
+    let reports: CsvImportReport[];
 
-    await recordDelivery(source.id, now);
+    try {
+      reports = await importStrikeCsv(importFiles, {
+        sourceId: source.id,
+        sourceLabel: source.label,
+        now,
+      });
+
+      await recordDelivery(source.id, now);
+    } catch {
+      return storageRefusal();
+    }
+
+    void noteStorageWrite();
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.ledger.all,
@@ -184,6 +209,8 @@ export const useSourceIntake = () => {
     }
 
     const source = creation.source;
+
+    void noteStorageWrite();
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.sources.all,

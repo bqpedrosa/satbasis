@@ -86,6 +86,8 @@ export const upsertEvents = async (
 export const listEvents = async (): Promise<readonly LedgerEvent[]> =>
   db.events.toArray();
 
+export const countEvents = async (): Promise<number> => db.events.count();
+
 export const clear = async (): Promise<void> => {
   await db.events.clear();
 };

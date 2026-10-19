@@ -1,7 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearLocalData } from "@/lib";
+import {
+  clearLocalData,
+  hasAskedForPersistence,
+  noteStorageWrite,
+} from "@/lib";
 import { ledgerRepository, sourceRepository } from "@/lib/db";
 import { LocalStoreProvider } from "./local-store-provider";
 
@@ -35,6 +39,33 @@ describe("LocalStoreProvider", () => {
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await sourceRepository.listSources()).toEqual([]);
+  });
+
+  it("does not ask the browser to keep storage while seeding the demo", async () => {
+    render(
+      <LocalStoreProvider demo>
+        <p>ready</p>
+      </LocalStoreProvider>,
+    );
+
+    await screen.findByText("ready");
+
+    expect(hasAskedForPersistence()).toBe(false);
+  });
+
+  it("clears the persistence request on delete-all so the next write asks", async () => {
+    render(
+      <LocalStoreProvider demo={false}>
+        <p>ready</p>
+      </LocalStoreProvider>,
+    );
+
+    await noteStorageWrite();
+    expect(hasAskedForPersistence()).toBe(true);
+
+    await clearLocalData();
+
+    expect(hasAskedForPersistence()).toBe(false);
   });
 
   it("clears every local store when local data is deleted", async () => {

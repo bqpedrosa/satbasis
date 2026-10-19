@@ -8,11 +8,13 @@ import {
 } from "@zk-sats/core/fixtures";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetPersistenceRequest, hasAskedForPersistence } from "@/lib";
 import {
   clearSources,
   clearStrikeKeys,
   ledgerRepository,
   readStrikeKey,
+  sourceRepository,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { listSources } from "@/lib/sources-store";
@@ -20,6 +22,7 @@ import { resetSourceStore } from "@/mocks/source-store";
 import { useSourceIntake } from "./use-source-intake";
 
 beforeEach(async () => {
+  forgetPersistenceRequest();
   await ledgerRepository.clear();
   await db.deposits.clear();
   await clearSources();
@@ -77,6 +80,64 @@ describe("useSourceIntake", () => {
 
     expect(source?.kind).toBe("strike");
     expect(source?.label).toBe("Strike live");
+  });
+
+  it("asks the browser to keep storage once the first write succeeds", async () => {
+    const { result } = renderIntake();
+
+    expect(hasAskedForPersistence()).toBe(false);
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: false,
+      });
+    });
+
+    expect(hasAskedForPersistence()).toBe(true);
+  });
+
+  it("reports a storage refusal and asks nothing when the first write fails", async () => {
+    vi.spyOn(sourceRepository, "upsertSources").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+    const outcomes: Awaited<
+      ReturnType<typeof result.current.submitStrikeKey>
+    >[] = [];
+
+    await act(async () => {
+      outcomes.push(
+        await result.current.submitStrikeKey({
+          apiKey: KEY,
+          account: null,
+          label: "Strike live",
+          optIn: false,
+        }),
+      );
+    });
+
+    expect(outcomes[0]).toEqual({ ok: false, reason: "storage" });
+    expect(hasAskedForPersistence()).toBe(false);
+  });
+
+  it("reports a storage refusal when a statement cannot be stored", async () => {
+    vi.spyOn(ledgerRepository, "upsertEvents").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "Strike export",
+      });
+
+      expect(submission).toEqual({ ok: false, reason: "storage" });
+    });
   });
 
   it("creates the account without a sync stamp until data arrives", async () => {

@@ -3,6 +3,7 @@
 import type { Source } from "@zk-sats/core";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { StorageWriteError } from "@/components/storage-write-error";
 import { Alert, AlertDescription } from "@/components/ui";
 import {
   AlertDialog,
@@ -21,12 +22,16 @@ type RemoveSourceDialogProps = {
   source: Source;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
+  isPending: boolean;
+  isError: boolean;
 };
 
 export const RemoveSourceDialog = ({
   source,
   onOpenChange,
   onConfirm,
+  isPending,
+  isError,
 }: Readonly<RemoveSourceDialogProps>) => {
   const t = useTranslations("Sources");
   const { count } = useSourceEventCount(source.id);
@@ -59,11 +64,15 @@ export const RemoveSourceDialog = ({
             </AlertDescription>
           </Alert>
         ) : null}
+        {isError ? (
+          <StorageWriteError testId="remove-source-write-error" />
+        ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel>{t("removeCancel")}</AlertDialogCancel>
           {isRefused || count === undefined ? null : (
             <AlertDialogAction
               data-testid="remove-source-confirm"
+              disabled={isPending}
               onClick={onConfirm}
             >
               {t("removeConfirm")}

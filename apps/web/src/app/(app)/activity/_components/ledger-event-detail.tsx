@@ -8,6 +8,7 @@ import {
 } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import { Button, Input } from "@/components/ui";
 import {
   Select,
@@ -205,6 +206,9 @@ export const LedgerEventDetail = ({
               >
                 {t("link.confirm")}
               </Button>
+              {pairMutation.isError ? (
+                <StorageWriteError testId="activity-link-error" />
+              ) : null}
             </div>
           ) : null}
 
@@ -258,18 +262,26 @@ export const LedgerEventDetail = ({
               >
                 {t("classify.confirm")}
               </Button>
+              {classifyMutation.isError ? (
+                <StorageWriteError testId="activity-classify-error" />
+              ) : null}
             </div>
           ) : null}
 
           {pairedEventId !== null ? (
-            <Button
-              variant="outline"
-              data-testid="activity-unlink"
-              disabled={unpairMutation.isPending}
-              onClick={() => unpairMutation.mutate({ id: event.id })}
-            >
-              {t("unlink")}
-            </Button>
+            <div className="flex flex-col gap-3">
+              <Button
+                variant="outline"
+                data-testid="activity-unlink"
+                disabled={unpairMutation.isPending}
+                onClick={() => unpairMutation.mutate({ id: event.id })}
+              >
+                {t("unlink")}
+              </Button>
+              {unpairMutation.isError ? (
+                <StorageWriteError testId="activity-unlink-error" />
+              ) : null}
+            </div>
           ) : null}
         </div>
       </SheetContent>

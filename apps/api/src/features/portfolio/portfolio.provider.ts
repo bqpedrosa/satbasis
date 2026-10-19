@@ -10,7 +10,6 @@ import type {
 const SATS_PER_BTC = 100_000_000;
 const MINOR_UNITS_PER_MAJOR = 100;
 const DAY_MS = 86_400_000;
-const DEMO_BACKUP_AGE_DAYS = 12;
 
 type DemoAcquisition = {
   daysAgo: number;
@@ -102,13 +101,6 @@ const toWarnings = (): PortfolioWarning[] => [
     count: DEMO_ACQUISITIONS.filter(
       (acquisition) => acquisition.kind === "unknown",
     ).length,
-  },
-  {
-    id: "backup-age",
-    kind: "backupAge",
-    sourceId: null,
-    label: null,
-    count: DEMO_BACKUP_AGE_DAYS,
   },
   {
     id: "sync-error",

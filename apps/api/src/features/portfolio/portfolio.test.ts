@@ -70,14 +70,13 @@ describe("GET /api/v1/portfolio", () => {
     expect(unknown?.sats).toBe(320_000);
   });
 
-  it("reports the unknown-basis, backup-age and sync warnings", async () => {
+  it("reports the unknown-basis and sync warnings", async () => {
     stubProvider(SERIES_PAYLOAD);
 
     const res = await app.request("/api/v1/portfolio?currency=USD");
 
     const data = await expectSuccess<PortfolioSnapshotResponse>(res);
     expect(data.warnings.map((warning) => warning.kind).sort()).toEqual([
-      "backupAge",
       "syncError",
       "unknownBasis",
     ]);

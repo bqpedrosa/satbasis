@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { QUERY_KEYS } from "@/lib";
+import { noteStorageWrite, QUERY_KEYS } from "@/lib";
 import { addSource, type NewSource } from "@/lib/sources-store";
 
 export const useAddSource = () => {
@@ -7,7 +7,12 @@ export const useAddSource = () => {
 
   return useMutation({
     mutationFn: async (input: NewSource) => addSource(input),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.sources.all }),
+    onSuccess: () => {
+      void noteStorageWrite();
+
+      return queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.sources.all,
+      });
+    },
   });
 };

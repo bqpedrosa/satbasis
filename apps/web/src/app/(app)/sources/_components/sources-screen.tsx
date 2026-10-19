@@ -67,7 +67,13 @@ export const SourcesScreen = () => {
             {t("empty")}
           </p>
         ) : (
-          <SourceList sources={data} onRemove={setPendingRemoval} />
+          <SourceList
+            sources={data}
+            onRemove={(source) => {
+              removeSource.reset();
+              setPendingRemoval(source);
+            }}
+          />
         )}
       </div>
 
@@ -75,14 +81,20 @@ export const SourcesScreen = () => {
       {pendingRemoval === null ? null : (
         <RemoveSourceDialog
           source={pendingRemoval}
+          isPending={removeSource.isPending}
+          isError={removeSource.isError}
           onOpenChange={(open) => {
             if (!open) {
               setPendingRemoval(null);
             }
           }}
           onConfirm={() => {
-            removeSource.mutate({ id: pendingRemoval.id });
-            setPendingRemoval(null);
+            removeSource.mutate(
+              { id: pendingRemoval.id },
+              {
+                onSuccess: () => setPendingRemoval(null),
+              },
+            );
           }}
         />
       )}

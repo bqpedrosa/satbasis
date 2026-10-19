@@ -29,9 +29,10 @@ repository. Four consequences worth carrying into #43:
   are [ADR-0021](../adr/0021-restore-replaces-local-state.md).
 - **Delete-all reaches every durable store and the mock.** It clears the
   sources store and the stored exchange keys (#95, #96), resets the
-  preferences, clears the locale cookie and clears the TanStack Query cache.
-  The MSW ledger store is cleared too, but the screen has no mock knowledge:
-  the mock composition root registers a clearer through
+  preferences, clears the locale cookie, clears the persistence-request flag so
+  the next write asks the browser again (#100), and clears the TanStack Query
+  cache. The MSW ledger store is cleared too, but the screen has no mock
+  knowledge: the mock composition root registers a clearer through
   `registerLocalDataClearer` (`mocks/register-local-data.ts`), so §8.3.2 is kept
   and the ledger seam is in one place. The sources and key deletions survive a
   full page reload; the MSW ledger store stays mock-only until the ledger port
@@ -74,6 +75,7 @@ reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
 | Passphrase, confirmation fields | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
 | Mismatch message | `Settings.backup.mismatch`, shown when the confirmation differs | derived |
 | Failure message | `Settings.backup.error` | derived |
+| Encryption notice | `Settings.backup.notEncrypted` states that live browser storage is not encrypted and only the exported file is | static copy |
 | Not-recoverable note | `Settings.backup.notRecoverable` | static copy |
 | Cancel, export | `Settings.backup.cancel`, `.exportConfirm` | static copy |
 | Restore dialog: title, description | `Settings.backup.restoreTitle`, `.restoreDescription` | static copy |
@@ -106,7 +108,7 @@ add-source flow (#96). This control forgets it without touching the source.
 | Action button | `Settings.danger.action` | static copy |
 | Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
-| Deletion | clears sources and the stored exchange keys, resets preferences (currency, backup age and theme), clears the locale cookie, clears the query cache and the MSW ledger store | derived |
+| Deletion | clears sources and the stored exchange keys, resets preferences (currency, backup age and theme), clears the locale cookie, clears the persistence-request flag so the next write asks the browser again, clears the query cache and the MSW ledger store | derived |
 
 ### Trust statement
 
@@ -119,6 +121,8 @@ both.
 | Self-hosted column | `Settings.trust.selfHosted.title`, `.body` | static copy |
 | Hosted column | `Settings.trust.hosted.title`, `.body` | static copy |
 | Shared statement | `Settings.trust.shared` | static copy |
+| Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.zksats` file is | static copy |
+| Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
 
 ## Contract additions this screen forced
 

@@ -29,3 +29,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0021](0021-restore-replaces-local-state.md) | Restore replaces the local stores in one transaction, after an encrypted export of the current data |
 | [0022](0022-an-inbound-strike-row-is-a-pending-self-transfer.md) | An inbound Strike row is a `selfTransferIn` left `pending`, never realised |
 | [0023](0023-a-source-is-an-account.md) | A `Source` is the account; a feed is an intake. `sourceId`/`sourceLabel` are local-owned |
+| [0024](0024-storage-durability-and-backup-staleness.md) | Persistence is requested once, write failures surface where they happened, and Home derives the backup-age warning |

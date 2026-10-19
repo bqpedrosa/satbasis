@@ -74,8 +74,17 @@ preference read from local storage.
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Portfolio.warningsTitle` | static copy |
-| Warning text | `Portfolio.warnings.<kind>` with `count` and `label` | static copy + fetched |
+| Warning text | `Portfolio.warnings.<kind>` with `count` and `label`; a `backupAge` warning with `count: null` renders `Portfolio.warnings.backupAgeNever` | static copy + fetched + derived |
 | Warning target | `unknownBasis` → `/activity`, `backupAge` → `/settings`, `syncError` → `/sources` | derived (`PortfolioWarning.kind`) |
+
+The `backupAge` warning is produced web-side, not by `apps/api`. Home derives it
+from `getPreferences().lastBackupAt` plus the local `events` store, so it
+describes the backup the user actually made. It renders at three days or older
+(`BACKUP_AGE_WARNING_DAYS` in `settings/_lib/settings.ts`), renders the distinct
+`backupAgeNever` copy when `lastBackupAt` is `null`, and renders neither while
+the ledger holds no event. The label is `null` and the id is `backup-age`; both
+warnings reach `/settings` through the existing kind → target map. `apps/api` no
+longer emits `backupAge` and the MSW factory no longer fabricates one.
 
 ### Price card
 
@@ -128,9 +137,10 @@ shown under both, which is currently ambiguous and is recorded below.
   a currency mismatch.
 - **Breakdown totals vs `PortfolioSnapshot.sats`.** Nothing asserts the
   breakdown sums to the headline sats. #32 owns that invariant.
-- **Warnings have no producer yet.** `backupAge` is #31, `syncError` is #33,
-  `unknownBasis` is #32. The screen renders all three; only the shape is
-  designed.
+- **Warnings have a producer for `backupAge` only.** `backupAge` is produced on
+  this screen from the preferences store and the local ledger (#100);
+  `syncError` is #33 and `unknownBasis` is #32. The shape is designed and the
+  other two are still rendered from the response.
 - **No "last updated" time.** The card shows a value with no freshness signal,
   which conflicts with #31's requirement to surface backup staleness and with a
   cached price series.

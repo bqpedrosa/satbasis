@@ -177,4 +177,16 @@ describe("readBackupPayload source membership", () => {
       lastBackupAt: 1_600_000_000_000,
     });
   });
+
+  it("carries no trace of the device storage request", async () => {
+    const payload = await readBackupPayload();
+
+    expect(Object.keys(payload.preferences).sort()).toEqual([
+      "currency",
+      "lastBackupAt",
+    ]);
+    expect(JSON.stringify(payload)).not.toContain(
+      "zk-sats.storage-persist-asked",
+    );
+  });
 });

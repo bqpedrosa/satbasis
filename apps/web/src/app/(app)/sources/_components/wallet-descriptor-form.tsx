@@ -8,6 +8,7 @@ import {
 } from "@zk-sats/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import {
   Alert,
   AlertDescription,
@@ -61,6 +62,7 @@ export const WalletDescriptorForm = ({
   const [invalid, setInvalid] = useState<DescriptorValidation | null>(null);
   const [scan, setScan] = useState<WalletScan | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [storageError, setStorageError] = useState(false);
   const { submitWalletDescriptor } = useSourceIntake();
 
   const accountTypeItems = ACCOUNT_TYPES.map((value) => ({
@@ -109,6 +111,7 @@ export const WalletDescriptorForm = ({
     setLabelError(null);
     setInvalid(null);
     setScan(null);
+    setStorageError(false);
 
     const submission = await submitWalletDescriptor({
       descriptor,
@@ -124,6 +127,12 @@ export const WalletDescriptorForm = ({
       if (submission.reason === "duplicateLabel") {
         setScan(null);
         setLabelError(t("duplicateLabel", { label: submission.label }));
+        return;
+      }
+
+      if (submission.reason === "storage") {
+        setScan(null);
+        setStorageError(true);
         return;
       }
 
@@ -298,6 +307,9 @@ export const WalletDescriptorForm = ({
       <Alert>
         <AlertDescription>{t("wallet.security")}</AlertDescription>
       </Alert>
+      {storageError ? (
+        <StorageWriteError testId="wallet-descriptor-write-error" />
+      ) : null}
       <DialogFooter>
         <Button
           type="submit"

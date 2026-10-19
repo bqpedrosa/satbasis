@@ -9,7 +9,7 @@ import {
 } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSources, ledgerRepository } from "@/lib/db";
+import { clearSources, ledgerRepository, sourceRepository } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
@@ -96,6 +96,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   emptyScan.current = false;
+  vi.restoreAllMocks();
 });
 
 describe("WalletDescriptorForm", () => {
@@ -230,6 +231,20 @@ describe("WalletDescriptorForm", () => {
     expect(screen.getByTestId("wallet-empty-scan")).toHaveTextContent(
       "the account type is probably not native segwit",
     );
+  });
+
+  it("surfaces a storage failure at the submit control", async () => {
+    vi.spyOn(sourceRepository, "saveWalletSource").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
   });
 
   it("clears the descriptor once the wallet is added", async () => {

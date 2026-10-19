@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import {
   Button,
   Card,
@@ -32,6 +33,7 @@ export const StrikeKeyCard = () => {
   const queryClient = useQueryClient();
   const keySourceIds = useStrikeKeySourceIds();
   const [open, setOpen] = useState(false);
+  const [storageError, setStorageError] = useState(false);
   const storedSourceIds = keySourceIds.data ?? [];
 
   if (storedSourceIds.length === 0) {
@@ -39,12 +41,19 @@ export const StrikeKeyCard = () => {
   }
 
   const handleConfirm = async () => {
-    await Promise.all(
-      storedSourceIds.map((sourceId) => forgetStrikeKey(sourceId)),
-    );
+    try {
+      await Promise.all(
+        storedSourceIds.map((sourceId) => forgetStrikeKey(sourceId)),
+      );
+    } catch {
+      setStorageError(true);
+      return;
+    }
+
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.strikeKeys.all,
     });
+    setStorageError(false);
     setOpen(false);
   };
 
@@ -60,7 +69,10 @@ export const StrikeKeyCard = () => {
           size="sm"
           variant="outline"
           data-testid="settings-strike-key-forget"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setStorageError(false);
+            setOpen(true);
+          }}
         >
           <KeyRound className="size-4" aria-hidden="true" />
           {t("action")}
@@ -78,6 +90,9 @@ export const StrikeKeyCard = () => {
               {t("confirmDescription")}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {storageError ? (
+            <StorageWriteError testId="settings-strike-key-error" />
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("confirmCancel")}</AlertDialogCancel>
             <AlertDialogAction

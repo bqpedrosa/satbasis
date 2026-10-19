@@ -3,6 +3,9 @@
     "title": "zk-sats",
     "description": "Bitcoin-native trading and explorer dashboard"
   },
+  "Errors": {
+    "storageWrite": "Couldn't save that change in this browser. This site may be out of storage space — free some up and try again."
+  },
   "Shell": {
     "brand": "zk-sats",
     "nav": {
@@ -53,6 +56,7 @@
       "lastBackup": "Last backup",
       "never": "Never",
       "age": "{count, plural, =0 {Today} one {# day ago} other {# days ago}}",
+      "notEncrypted": "The data in this browser is not encrypted; the file you export is. The browser may clear this storage, so the backup file is what keeps your ledger.",
       "export": "Export backup",
       "restore": "Restore from backup",
       "exportTitle": "Export backup",
@@ -103,7 +107,9 @@
         "title": "Hosted",
         "body": "You use our relay. It can see which addresses you query — and nothing else. It never receives your exchange key, your ledger or your descriptor."
       },
-      "shared": "In both modes: your read-only exchange key never leaves this device, your wallet descriptor is never transmitted at all, and only individual addresses are ever queried."
+      "shared": "In both modes: your read-only exchange key never leaves this device, your wallet descriptor is never transmitted at all, and only individual addresses are ever queried.",
+      "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
+      "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }
   },
   "Mock": {
@@ -376,6 +382,7 @@
     "warnings": {
       "unknownBasis": "{count, plural, one {# lot has no known cost basis} other {# lots have no known cost basis}}",
       "backupAge": "Last backup was {count} days ago",
+      "backupAgeNever": "No backup yet — export one to keep your ledger",
       "syncError": "{label} could not be synced"
     },
     "emptyTitle": "No sources yet",

@@ -7,6 +7,7 @@ import {
   ledgerRepository,
   listSources,
   readStrikeKey,
+  sourceRepository,
 } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { StrikeKeyForm } from "./strike-key-form";
@@ -143,6 +144,20 @@ describe("StrikeKeyForm", () => {
     expect(screen.getByTestId("strike-key-error")).toHaveTextContent(
       "Strike rejected that key.",
     );
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a storage failure at the submit control", async () => {
+    vi.spyOn(sourceRepository, "upsertSources").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { onDone } = renderForm();
+
+    fillAndSubmit("Strike live", SECRET);
+
+    expect(
+      await screen.findByTestId("strike-key-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
     expect(onDone).not.toHaveBeenCalled();
   });
 

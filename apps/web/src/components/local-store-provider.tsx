@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { registerLocalDataClearer } from "@/lib";
+import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
   ledgerRepository,
   seedDemoFixtures,
@@ -26,11 +26,15 @@ export const LocalStoreProvider = ({
     const unregisterStrikeKeys = registerLocalDataClearer(
       strikeKeyRepository.clear,
     );
+    const unregisterPersistence = registerLocalDataClearer(
+      forgetPersistenceRequest,
+    );
 
     return () => {
       unregisterLedger();
       unregisterSources();
       unregisterStrikeKeys();
+      unregisterPersistence();
     };
   }, []);
 
