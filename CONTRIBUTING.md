@@ -201,6 +201,14 @@ Oracle: review.
 - **Build tooling, CI and shell scripts are the exception.** `scripts/`, `.github/` and `*.sh` keep a short comment where the reason for something non-obvious would otherwise be lost, such as why a step is skipped. A comment that restates the code is still not wanted.
 - **Vendored output keeps what it ships with.** `apps/web/src/components/ui` is shadcn CLI output (§8.1), not ours to reformat.
 
+### 4.11 Duplicated Blocks
+
+Oracle: `node scripts/check-duplication.mjs`, run by `pnpm lint` as `pnpm check:duplication` and pinned by `scripts/check-duplication.test.mjs`.
+
+A run of eight or more consecutive lines that appears twice is one seam wearing two names: extract the function, hook or component the copies agree on. Indentation and blank lines are normalised away before the comparison, so reformatting a copy does not hide it.
+
+The check reads production source — `apps/*/src` and `packages/*/src` — and leaves tests, Playwright specs, mocks, fixtures and the vendored primitives alone: a test's arrange block is repeated on purpose, and a fixture factory is already the seam. `MAX_BLOCKS` in the script is the tree's debt, not a licence: it may only go down, and the change that fixes a block lowers it. A change that adds one fails at the count it reaches, and every block found is named with both of its sites.
+
 ---
 
 ## 5. Workspace Architecture & Boundaries
