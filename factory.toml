@@ -7,6 +7,11 @@
 baseBranch = "master"
 gates = ["plan"]
 
+# A stage is bounded (dark-factory ADR-0019). Run 161's successful implement
+# took 1171 s against the engine's 1200 s default, so the ceiling stays above a
+# real implement; the census, not the clock, is what refuses a runaway.
+timeoutSeconds = 2400
+
 # A change here is a maintainer's decision, not the implementer's: the engine
 # pauses it at a gate no policy waives (dark-factory ADR-0009).
 protectedPaths = [
