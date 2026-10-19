@@ -55,7 +55,7 @@ review = 2
 gather-context = "deepseek-flash"
 plan = "deepseek-flash"
 implement = "deepseek-flash"
-review = "deepseek-flash"
+review = "deepseek-v4-pro"
 
 [retro]
 # A finished run records its lessons in the ledger, and the runs that repeat one
