@@ -51,7 +51,7 @@ export const LedgerTable = ({
               type="button"
               data-testid="activity-sort-date"
               aria-label={t("sort.toggle")}
-              className="inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onToggleOrder}
             >
               {t("columns.date")}
@@ -86,7 +86,7 @@ export const LedgerTable = ({
                 <button
                   type="button"
                   data-testid="activity-row-open"
-                  className="rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="cursor-pointer rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={(clickEvent) => {
                     clickEvent.stopPropagation();
                     onSelect(event.id);

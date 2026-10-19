@@ -15,7 +15,11 @@ export function HealthCard() {
     return (
       <div data-testid="health-error">
         <p>{t("fetchError")}</p>
-        <button type="button" onClick={() => refetch()}>
+        <button
+          type="button"
+          className="cursor-pointer"
+          onClick={() => refetch()}
+        >
           {t("retry")}
         </button>
       </div>
