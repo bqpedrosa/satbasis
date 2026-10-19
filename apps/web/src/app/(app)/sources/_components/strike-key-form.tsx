@@ -8,8 +8,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useSourceIntake } from "@/hooks";
 import { useStrikeAccountSelection } from "../_lib/use-strike-account-selection";
-import { SourceLabelField } from "./source-label-field";
-import { StrikeAccountField } from "./strike-account-field";
+import { StrikeAccountFields } from "./strike-account-fields";
 
 type StrikeKeyFormProps = {
   onDone: () => void;
@@ -29,13 +28,12 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   }>({ label: null, key: null });
   const [isPending, setIsPending] = useState(false);
   const { submitStrikeKey } = useSourceIntake();
-  const { accounts, selectedId, account, isNewAccount, chooseAccount } =
-    useStrikeAccountSelection();
+  const selection = useStrikeAccountSelection();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (isNewAccount && label.trim() === "") {
+    if (selection.isNewAccount && label.trim() === "") {
       setErrors({ label: t("labelRequired"), key: null });
       return;
     }
@@ -44,7 +42,7 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
     setErrors({ label: null, key: null });
     const result = await submitStrikeKey({
       apiKey,
-      account,
+      account: selection.account,
       label: label.trim(),
       optIn,
     });
@@ -69,19 +67,13 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-      <StrikeAccountField
-        accounts={accounts}
-        selectedId={selectedId}
-        onChange={chooseAccount}
+      <StrikeAccountFields
+        selection={selection}
+        labelId={labelId}
+        label={label}
+        labelError={errors.label}
+        onLabelChange={setLabel}
       />
-      {isNewAccount ? (
-        <SourceLabelField
-          id={labelId}
-          value={label}
-          error={errors.label}
-          onChange={setLabel}
-        />
-      ) : null}
       <div className="flex flex-col gap-2">
         <Label htmlFor={apiKeyId}>{t("strikeKey.field")}</Label>
         <Input
