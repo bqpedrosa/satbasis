@@ -355,9 +355,11 @@ A query passes `unwrapApi(apiClient.api.v1.orders.$get())` to `queryFn`, so the 
 
 #### 7.3.3 One Hook per File
 
-Oracle: review.
+Oracle: `pnpm lint` for the colocated test (§9.1); review for the rest.
 
 A React Query hook is its own module: one hook per file, named after the hook (`use-sources.ts` exports `useSources`), with a colocated test file (`use-sources.test.tsx`). A file that exports several hooks hides which one a failing test belongs to.
+
+The colocated test is mechanical, so it is a check: a module named `use-*.ts(x)` that imports TanStack Query without a `.test.ts(x)` beside it fails `pnpm check:hooks`. One hook per file and composition are judgement, and stay with the review.
 
 Composition belongs in the component, not in the hook module. A hook that wraps other hooks — `useSourceIntake` calling `useAddSource`, say — is still one hook and still gets one file.
 
@@ -459,7 +461,7 @@ A test is derived from the design, never from the implementation. A test written
 
 Oracle: `pnpm lint`.
 
-`pnpm lint` runs Biome (`biome check .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`. Format with `pnpm biome check --write .`.
+`pnpm lint` runs Biome (`biome check .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`, then `scripts/check-hooks.mjs`, then the scripts' own tests. Format with `pnpm biome check --write .`.
 
 `check-boundaries.mjs` mechanically enforces the import-shape rules, so a violation fails before review:
 
@@ -469,6 +471,8 @@ Oracle: `pnpm lint`.
 - a test must take a barrel-exposed symbol from the barrel (§8.4).
 
 `biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, and `.semgrep/rules/` enforces §5.2, §5.4 and §5.5. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
+
+`check-hooks.mjs` mechanically enforces the colocated test §7.3.3 requires: a `use-*.ts(x)` module that imports TanStack Query must sit beside a `.test.ts(x)`. It judges nothing else in that section. `pnpm test:scripts` pins it too, and `pnpm check:hooks` runs it alone.
 
 ### 9.2 Type Checking
 

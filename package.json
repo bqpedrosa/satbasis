@@ -4,10 +4,11 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "lint": "biome check . && pnpm check:boundaries && pnpm check:constants && pnpm test:scripts",
+    "lint": "biome check . && pnpm check:boundaries && pnpm check:constants && pnpm check:hooks && pnpm test:scripts",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:constants": "node scripts/check-constants.mjs",
-    "test:scripts": "node --test scripts/check-constants.test.mjs",
+    "check:hooks": "node scripts/check-hooks.mjs",
+    "test:scripts": "node --test scripts/check-constants.test.mjs scripts/check-hooks.test.mjs",
     "check:commits": "node scripts/check-commits.mjs",
     "check:pr": "node scripts/check-pull-request.mjs",
     "security": "node scripts/security.mjs",
