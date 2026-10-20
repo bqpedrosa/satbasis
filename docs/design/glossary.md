@@ -105,6 +105,15 @@ boundary address used** when the cap stopped the walk on a used address; and
 The last two mean used funds may sit beyond the derived range, which is the
 warning the scan reports. Each chain is walked independently.
 
+**Chain state** — the wallet's on-chain record as it was last observed: the
+derived addresses of each wallet descriptor (`addresses`) and the outputs the
+chain reports at them (`utxos`), stored per wallet, with an unused address kept
+because the gap is measured in stored unused addresses. It is derived from the
+descriptor and the chain, never a balance source — holdings are recomputed from
+the ledger event log — and it is excluded from a backup. It is disposable:
+deleting it costs a rescan and never user data, and a restore clears it rather
+than carrying it across (ADR-0026).
+
 ## Backup
 
 **Backup file** — an encrypted `.zksats` v1 file holding the local ledger,
@@ -118,11 +127,11 @@ PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
 forgotten one cannot be recovered (ADR-0020).
 
 **Restore** — replacing the four local database stores (`events`, `deposits`,
-`sources`, `strike-keys`) from a `.zksats` file in one transaction, after
-exporting the current data encrypted under the passphrase that opened the file,
-and then applying the file's currency and export time as the preferences. A
-restore replaces rather than merges, and the reported backup age is the file
-header's export time (ADR-0021).
+`sources`, `strike-keys`) from a `.zksats` file in one transaction that also
+clears the derived chain state, after exporting the current data encrypted under
+the passphrase that opened the file, and then applying the file's currency and
+export time as the preferences. A restore replaces rather than merges, and the
+reported backup age is the file header's export time (ADR-0021, ADR-0026).
 
 **Price cache** — market prices fetched for valuation and held transiently. It
 is excluded from a backup and recomputed after a restore.

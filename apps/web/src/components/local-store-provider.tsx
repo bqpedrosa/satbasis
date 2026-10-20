@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
+  chainStateRepository,
   ledgerRepository,
   seedDemoFixtures,
   sourceRepository,
@@ -26,6 +27,9 @@ export const LocalStoreProvider = ({
     const unregisterStrikeKeys = registerLocalDataClearer(
       strikeKeyRepository.clear,
     );
+    const unregisterChainState = registerLocalDataClearer(
+      chainStateRepository.clear,
+    );
     const unregisterPersistence = registerLocalDataClearer(
       forgetPersistenceRequest,
     );
@@ -34,6 +38,7 @@ export const LocalStoreProvider = ({
       unregisterLedger();
       unregisterSources();
       unregisterStrikeKeys();
+      unregisterChainState();
       unregisterPersistence();
     };
   }, []);

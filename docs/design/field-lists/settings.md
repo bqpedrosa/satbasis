@@ -133,7 +133,7 @@ both.
 | `clearSources` in `lib/sources-store.ts`, `clearLedgerStore` in `mocks/ledger-store.ts` | Delete-all needs a real empty state; the existing `reset*` functions restore demo data, which is the opposite. | Design decision. |
 | `clearLocalData` in `lib/local-data.ts` | One seam that #41 and the future repository port can both call, so the screen never reaches into two stores itself. | Design decision. |
 | `registerLocalDataClearer` in `lib/local-data.ts` | The ledger is served from MSW today and from local persistence later, so delete-all cannot know about either. The composition root registers the clearer, keeping §8.3.2's "no inline component mocks" intact and making the future port a cleaner swap. | Design decision. |
-| `replaceStores` in `lib/db/replace.ts` | No repository port covers a cross-store swap, and §5.1 confines Dexie to `lib/db`, so restore clears and rewrites the four stores inside one transaction there. | Design decision. A port that owns a transaction would supersede it ([ADR-0021](../adr/0021-restore-replaces-local-state.md)). |
+| `replaceStores` in `lib/db/replace.ts` | No repository port covers a cross-store swap, and §5.1 confines Dexie to `lib/db`, so restore clears and rewrites the six stores inside one transaction there: the four the payload carries, plus the derived `addresses` and `utxos`, which a restore clears rather than rewrites. | Design decision. A port that owns a transaction would supersede it ([ADR-0021](../adr/0021-restore-replaces-local-state.md)); the two derived stores join the swap by [ADR-0026](../adr/0026-chain-state-is-derived.md). |
 
 ## Unknowns
 

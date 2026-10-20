@@ -1,0 +1,19 @@
+import type { Address } from "../contract";
+import type { ChainStateUtxo } from "./row";
+
+export type ChainStateRepository = {
+  recordAddresses: (addresses: readonly Address[]) => Promise<void>;
+  recordUtxos: (utxos: readonly ChainStateUtxo[]) => Promise<void>;
+  listAddresses: (walletId: string) => Promise<readonly Address[]>;
+  listUtxos: (walletId: string) => Promise<readonly ChainStateUtxo[]>;
+  findAddressesByAddress: (address: string) => Promise<readonly Address[]>;
+  findUtxosByLinkedEvent: (
+    eventId: string,
+  ) => Promise<readonly ChainStateUtxo[]>;
+  removeWalletChainState: (walletId: string) => Promise<void>;
+  clear: () => Promise<void>;
+};
+
+export { makeAddressId, makeUtxoId } from "./identity";
+export { observeAddress, observeUtxo } from "./observe";
+export { type ChainStateUtxo, chainStateUtxoSchema } from "./row";

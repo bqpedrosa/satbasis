@@ -1,3 +1,12 @@
+export {
+  type ChainStateRepository,
+  type ChainStateUtxo,
+  chainStateUtxoSchema,
+  makeAddressId,
+  makeUtxoId,
+  observeAddress,
+  observeUtxo,
+} from "./chain-state";
 export type {
   AccountType,
   AcquisitionEvent,

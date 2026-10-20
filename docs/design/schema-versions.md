@@ -15,7 +15,7 @@ consumes a version. The ADR is a dated decision and is not edited.
 | 1 | `events`, `deposits` | #108 |
 | 2 | `sources` | #138 |
 | 3 | `strike-keys` | #147 |
-| 4 | reserved for the price cache | #101 |
+| 4 | `addresses`, `utxos` | #182 |
 
 A version is declared once. A change that has to change what a *declared* version
 holds is a data migration, not a bump — see ADR-0019.
@@ -31,4 +31,4 @@ holds is a data migration, not a bump — see ADR-0019.
 4. Ship a migration test: open a database at the previous version, write a row to
    each store that version declares, reopen at the current schema, and assert
    every row survives, the new store exists, and it is empty —
-   `apps/web/src/lib/db/client.test.ts` holds the two that exist.
+   `apps/web/src/lib/db/client.test.ts` holds the three that exist.

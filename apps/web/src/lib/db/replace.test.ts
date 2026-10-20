@@ -1,3 +1,9 @@
+import {
+  type Address,
+  type ChainStateUtxo,
+  makeAddressId,
+  makeUtxoId,
+} from "@zk-sats/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredStrikeKey } from "@/lib/db/client";
 import {
@@ -7,13 +13,42 @@ import {
   makeSource,
 } from "../../test/backup-fixtures";
 import { db } from "./client";
+import { recordAddresses, recordUtxos } from "./index";
 import { replaceStores } from "./replace";
+
+const makeAddress = (walletId = "src_wallet"): Address => ({
+  id: makeAddressId({ walletId, chain: 0, index: 0 }),
+  walletId,
+  chain: 0,
+  index: 0,
+  address: `bc1q${walletId}`,
+  derivationPath: "m/84'/0'/0'/0/0",
+  used: true,
+});
+
+const makeUtxo = (
+  walletId = "src_wallet",
+  overrides: Partial<ChainStateUtxo> = {},
+): ChainStateUtxo => ({
+  id: makeUtxoId({ walletId, txid: "tx_chain", vout: 0 }),
+  walletId,
+  addressId: makeAddressId({ walletId, chain: 0, index: 0 }),
+  txid: "tx_chain",
+  vout: 0,
+  valueSats: 50_000,
+  blockHeight: 800_000,
+  blockTime: 1_700_000_000_000,
+  linkedEventId: null,
+  ...overrides,
+});
 
 const clearAll = async (): Promise<void> => {
   await db.events.clear();
   await db.deposits.clear();
   await db.sources.clear();
   await db["strike-keys"].clear();
+  await db.addresses.clear();
+  await db.utxos.clear();
 };
 
 const snapshot = async () => ({
@@ -21,6 +56,8 @@ const snapshot = async () => ({
   deposits: await db.deposits.toArray(),
   sources: await db.sources.toArray(),
   strikeKeys: await db["strike-keys"].toArray(),
+  addresses: await db.addresses.toArray(),
+  utxos: await db.utxos.toArray(),
 });
 
 beforeEach(clearAll);
@@ -73,7 +110,32 @@ describe("replaceStores", () => {
       deposits: [],
       sources: [],
       strikeKeys: [],
+      addresses: [],
+      utxos: [],
     });
+  });
+
+  it("clears the chain state a restored file does not carry", async () => {
+    const retiredWallet = "src_retired";
+
+    await recordAddresses([makeAddress(retiredWallet)]);
+    await recordUtxos([
+      makeUtxo(retiredWallet, { linkedEventId: "evt_not_in_the_file" }),
+    ]);
+    expect(await db.addresses.count()).toBe(1);
+    expect(await db.utxos.count()).toBe(1);
+
+    await replaceStores({
+      events: [makeAcquisitionEvent({ id: "evt_restored" })],
+      deposits: [],
+      sources: [makeSource({ id: "src_restored" })],
+      strikeKeys: [],
+    });
+
+    expect(await db.addresses.toArray()).toEqual([]);
+    expect(await db.utxos.toArray()).toEqual([]);
+    expect(await db.events.count()).toBe(1);
+    expect(await db.sources.count()).toBe(1);
   });
 
   it("rolls every store back when a write fails part-way through", async () => {
@@ -81,6 +143,8 @@ describe("replaceStores", () => {
     await db.deposits.put(makeDeposit());
     await db.sources.bulkPut([makeSource()]);
     await db["strike-keys"].put({ sourceId: "src_wallet", key: "stored-key" });
+    await recordAddresses([makeAddress()]);
+    await recordUtxos([makeUtxo()]);
     const before = await snapshot();
 
     await expect(
@@ -100,7 +164,7 @@ describe("replaceStores", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("opens one read-write transaction over all four stores", async () => {
+  it("opens one read-write transaction over all six stores", async () => {
     const transaction = vi.spyOn(db, "transaction");
 
     await replaceStores({
@@ -113,10 +177,14 @@ describe("replaceStores", () => {
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(transaction).toHaveBeenCalledWith(
       "rw",
-      db.events,
-      db.deposits,
-      db.sources,
-      db["strike-keys"],
+      [
+        db.events,
+        db.deposits,
+        db.sources,
+        db["strike-keys"],
+        db.addresses,
+        db.utxos,
+      ],
       expect.any(Function),
     );
 
@@ -124,12 +192,14 @@ describe("replaceStores", () => {
   });
 
   it("declares no schema version of its own", () => {
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     expect(db.tables.map((table) => table.name).sort()).toEqual([
+      "addresses",
       "deposits",
       "events",
       "sources",
       "strike-keys",
+      "utxos",
     ]);
   });
 });

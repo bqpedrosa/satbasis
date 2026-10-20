@@ -1,10 +1,19 @@
+import {
+  type Address,
+  type ChainStateUtxo,
+  makeAddressId,
+  makeUtxoId,
+} from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clear,
+  clearChainState,
   clearSources,
   clearStrikeKeys,
   listDeposits,
   listEvents,
+  recordAddresses,
+  recordUtxos,
   upsertDeposits,
   upsertEvents,
 } from "@/lib/db";
@@ -17,10 +26,35 @@ import {
 } from "../../test/backup-fixtures";
 import { readBackupPayload } from "./assembly";
 
+const CHAIN_UTXO_TXID = "c0ffee00c0ffee00c0ffee00c0ffee00";
+
+const makeAddress = (): Address => ({
+  id: makeAddressId({ walletId: "src_wallet", chain: 0, index: 0 }),
+  walletId: "src_wallet",
+  chain: 0,
+  index: 0,
+  address: "bc1qchainstateaddress",
+  derivationPath: "m/84'/0'/0'/0/0",
+  used: true,
+});
+
+const makeUtxo = (): ChainStateUtxo => ({
+  id: makeUtxoId({ walletId: "src_wallet", txid: CHAIN_UTXO_TXID, vout: 0 }),
+  walletId: "src_wallet",
+  addressId: makeAddressId({ walletId: "src_wallet", chain: 0, index: 0 }),
+  txid: CHAIN_UTXO_TXID,
+  vout: 0,
+  valueSats: 50_000,
+  blockHeight: 800_000,
+  blockTime: 1_700_000_000_000,
+  linkedEventId: null,
+});
+
 beforeEach(async () => {
   await clear();
   await clearSources();
   await clearStrikeKeys();
+  await clearChainState();
   await db.deposits.clear();
 });
 
@@ -188,5 +222,30 @@ describe("readBackupPayload source membership", () => {
     expect(JSON.stringify(payload)).not.toContain(
       "zk-sats.storage-persist-asked",
     );
+  });
+});
+
+describe("readBackupPayload chain-state exclusion", () => {
+  it("carries exactly five members and no stored address or outpoint", async () => {
+    const address = makeAddress();
+    const utxo = makeUtxo();
+
+    await recordAddresses([address]);
+    await recordUtxos([utxo]);
+    expect(await db.addresses.count()).toBe(1);
+    expect(await db.utxos.count()).toBe(1);
+
+    const payload = await readBackupPayload();
+    const serialised = JSON.stringify(payload);
+
+    expect(Object.keys(payload).sort()).toEqual([
+      "deposits",
+      "events",
+      "preferences",
+      "sources",
+      "strikeKeys",
+    ]);
+    expect(serialised).not.toContain(address.address);
+    expect(serialised).not.toContain(CHAIN_UTXO_TXID);
   });
 });

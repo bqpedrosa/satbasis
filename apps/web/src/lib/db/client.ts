@@ -1,5 +1,11 @@
 import "client-only";
-import type { LedgerEvent, Source, StrikeCsvDeposit } from "@zk-sats/core";
+import type {
+  Address,
+  ChainStateUtxo,
+  LedgerEvent,
+  Source,
+  StrikeCsvDeposit,
+} from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
 import type { StoredSourceKind } from "./source-kind";
 
@@ -7,6 +13,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_CHAIN_STATE = 4;
 const SCHEMA_VERSION_WITH_STRIKE_KEYS = 3;
 const SCHEMA_VERSION_WITH_SOURCES = 2;
 const SCHEMA_VERSION_WITHOUT_SOURCES = 1;
@@ -18,6 +25,8 @@ export const EVENTS_STORE = `id, ${OCCURRED_AT_ID_INDEX}, ${TYPE_OCCURRED_AT_ID_
 export const DEPOSITS_STORE = "transactionId";
 export const SOURCES_STORE = "id";
 export const STRIKE_KEYS_STORE = "sourceId";
+export const ADDRESSES_STORE = "id, walletId, address";
+export const UTXOS_STORE = "id, walletId, addressId, linkedEventId";
 
 export type StoredSource = Omit<Source, "kind"> & {
   kind: StoredSourceKind;
@@ -30,6 +39,8 @@ export class LedgerDatabase extends Dexie {
   declare deposits: Table<StrikeCsvDeposit, string>;
   declare sources: Table<StoredSource, string>;
   declare "strike-keys": Table<StoredStrikeKey, string>;
+  declare addresses: Table<Address, string>;
+  declare utxos: Table<ChainStateUtxo, string>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -48,6 +59,14 @@ export class LedgerDatabase extends Dexie {
       deposits: DEPOSITS_STORE,
       sources: SOURCES_STORE,
       "strike-keys": STRIKE_KEYS_STORE,
+    });
+    this.version(SCHEMA_VERSION_WITH_CHAIN_STATE).stores({
+      events: EVENTS_STORE,
+      deposits: DEPOSITS_STORE,
+      sources: SOURCES_STORE,
+      "strike-keys": STRIKE_KEYS_STORE,
+      addresses: ADDRESSES_STORE,
+      utxos: UTXOS_STORE,
     });
   }
 }

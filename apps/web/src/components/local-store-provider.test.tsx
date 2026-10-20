@@ -1,4 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import {
+  type Address,
+  type ChainStateUtxo,
+  makeAddressId,
+  makeUtxoId,
+} from "@zk-sats/core";
 import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -6,13 +12,47 @@ import {
   hasAskedForPersistence,
   noteStorageWrite,
 } from "@/lib";
-import { ledgerRepository, sourceRepository } from "@/lib/db";
+import {
+  clearChainState,
+  ledgerRepository,
+  listAddresses,
+  listUtxos,
+  recordAddresses,
+  recordUtxos,
+  sourceRepository,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
 import { LocalStoreProvider } from "./local-store-provider";
+
+const WALLET_ID = "src_wallet";
+
+const makeAddress = (): Address => ({
+  id: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 0 }),
+  walletId: WALLET_ID,
+  chain: 0,
+  index: 0,
+  address: "bc1qaddress0",
+  derivationPath: "m/84'/0'/0'/0/0",
+  used: true,
+});
+
+const makeUtxo = (): ChainStateUtxo => ({
+  id: makeUtxoId({ walletId: WALLET_ID, txid: "tx1", vout: 0 }),
+  walletId: WALLET_ID,
+  addressId: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 0 }),
+  txid: "tx1",
+  vout: 0,
+  valueSats: 50_000,
+  blockHeight: 800_000,
+  blockTime: 1_700_000_000_000,
+  linkedEventId: null,
+});
 
 beforeEach(async () => {
   window.localStorage.clear();
   await ledgerRepository.clear();
   await sourceRepository.clear();
+  await clearChainState();
 });
 
 describe("LocalStoreProvider", () => {
@@ -71,6 +111,8 @@ describe("LocalStoreProvider", () => {
   it("clears every local store when local data is deleted", async () => {
     await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
     await sourceRepository.upsertSources(makeDemoSources());
+    await recordAddresses([makeAddress()]);
+    await recordUtxos([makeUtxo()]);
 
     render(
       <LocalStoreProvider demo={false}>
@@ -82,9 +124,38 @@ describe("LocalStoreProvider", () => {
       expect(screen.getByText("ready")).toBeInTheDocument();
     });
 
+    expect(await listAddresses(WALLET_ID)).toHaveLength(1);
+    expect(await listUtxos(WALLET_ID)).toHaveLength(1);
+
     await clearLocalData();
 
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await sourceRepository.listSources()).toEqual([]);
+    expect(await listAddresses(WALLET_ID)).toEqual([]);
+    expect(await listUtxos(WALLET_ID)).toEqual([]);
+  });
+
+  it("keeps the chain state cleared after a reload", async () => {
+    await recordAddresses([makeAddress()]);
+    await recordUtxos([makeUtxo()]);
+
+    render(
+      <LocalStoreProvider demo={false}>
+        <p>ready</p>
+      </LocalStoreProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("ready")).toBeInTheDocument();
+    });
+
+    expect(await listAddresses(WALLET_ID)).toHaveLength(1);
+
+    await clearLocalData();
+    db.close();
+    await db.open();
+
+    expect(await listAddresses(WALLET_ID)).toEqual([]);
+    expect(await listUtxos(WALLET_ID)).toEqual([]);
   });
 });

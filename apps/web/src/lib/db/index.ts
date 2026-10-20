@@ -1,4 +1,15 @@
 export {
+  chainStateRepository,
+  clearChainState,
+  findAddressesByAddress,
+  findUtxosByLinkedEvent,
+  listAddresses,
+  listUtxos,
+  recordAddresses,
+  recordUtxos,
+  removeWalletChainState,
+} from "./chain-state-repository";
+export {
   type CsvImportFile,
   importStrikeCsv,
   readCsvFile,
