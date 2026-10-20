@@ -13,7 +13,7 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 `CONTRIBUTING.md` is the coding standard, and every rule it states names the oracle that decides it. The machinery that produces and judges work — the pipeline, the stage procedures, the review and the agent roles — is the factory's: [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory). This repository supplies its configuration, standards and oracles; [docs/agents/README.md](docs/agents/README.md) says what stays here.
 
-Start with the design context: the factory assembles it in its `gather-context` stage, ranked against the paths the change names. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context.
+Start with the design context: the factory assembles it in its `gather-context` stage, ranked against the paths the change names. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context. Outside a factory run, [`docs/design/adr/README.md`](docs/design/adr/README.md) is the same index: read it, then open the one or two records that govern the change.
 
 A run is driven with `factory run <id> --json` in a loop until `nextAction` is `none` — a draft pull request the run's own `review` stage certified. A `gate` and a `stop-human` wait on a person: approve or send back, and answer. A `stop-mechanical` is an escalation, not a question. `factory review <pr>` is not part of the loop; it is for an adopted pull request, a second opinion, or a verdict that has expired.
 
