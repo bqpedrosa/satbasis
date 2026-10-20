@@ -134,4 +134,21 @@ export type {
   WalletDescriptorRecord,
 } from "./sources";
 export { type ParseStrikeCsvOptions, parseStrikeCsv } from "./strike-csv";
-export { validateDescriptor } from "./wallet";
+export {
+  type AddressPoint,
+  CHAIN_BOUNDARY_STATES,
+  type ChainBoundaryState,
+  type ChainWalk,
+  type ChainWalkOptions,
+  DEFAULT_ADDRESS_LIMIT,
+  type DerivedAddress,
+  type DescriptorAccount,
+  deriveAddress,
+  deriveChain,
+  deriveWalletChains,
+  UNUSED_ADDRESS_GAP,
+  validateDescriptor,
+  type WalletChain,
+  type WalletWalk,
+  type WalletWalkOptions,
+} from "./wallet";

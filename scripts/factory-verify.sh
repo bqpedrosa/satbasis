@@ -12,8 +12,13 @@
 # test name, or the name of a check that has no test name. Never a line number
 # or an error message, which change without the failure changing.
 #
-# Mutation is deliberately not here. A changed-files run costs minutes and
-# verify runs on every loop-back, so the pull-request mutation workflows own it.
+# The Stryker run is deliberately not here: a changed-files run costs minutes
+# and verify runs on every loop-back, so the implement stage makes the run and
+# the pull-request mutation workflows own it in CI. What verify does own is the
+# evidence for it. `pnpm check:mutation-evidence` fails when a changed source has
+# no report, when the report was written from another tree, or when it holds a
+# mutant no test executes. Run 181 is the reason: the report existed, the gate
+# that reads it existed, and nothing in the loop ran either of them.
 #
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with
@@ -34,6 +39,7 @@ check() {
 # Checks without test names carry the check itself as the signature.
 check lint pnpm lint
 check typecheck pnpm typecheck
+check mutation-evidence pnpm check:mutation-evidence
 
 # Unit tests name each failure. Capture the run, print it only when it failed,
 # and turn each failing test into one signature.

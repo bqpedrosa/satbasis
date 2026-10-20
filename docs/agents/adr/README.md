@@ -22,3 +22,4 @@ is a judgement call in review rather than a `Hard` finding.
 | [0006](0006-a-harness-is-deterministic-and-an-execution-script-only-sequences.md) | A harness is deterministic; an execution script may only sequence |
 | [0007](0007-a-procedure-states-decisions-and-emits-asks.md) | A procedure states decisions and emits asks |
 | [0008](0008-the-machinery-moved-to-the-factory.md) | The agent machinery moved to the factory |
+| [0009](0009-verify-requires-current-mutation-evidence.md) | Verify requires current mutation evidence |

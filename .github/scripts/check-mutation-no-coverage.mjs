@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { uncoveredMutants } from "../../scripts/lib/mutation-evidence.mjs";
 
 const reportPath = process.argv[2] ?? "reports/mutation/pull-request.json";
 
@@ -8,18 +9,7 @@ if (!existsSync(reportPath)) {
 }
 
 const report = JSON.parse(readFileSync(reportPath, "utf8"));
-const uncovered = [];
-
-for (const [file, data] of Object.entries(report.files ?? {})) {
-  for (const mutant of data.mutants ?? []) {
-    if (mutant.status === "NoCoverage") {
-      uncovered.push({
-        file,
-        line: mutant.location?.start?.line ?? "?",
-      });
-    }
-  }
-}
+const uncovered = uncoveredMutants(report);
 
 if (uncovered.length === 0) {
   console.log("Every mutant in the changed files is executed by a test.");

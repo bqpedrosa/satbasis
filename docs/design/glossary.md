@@ -93,8 +93,17 @@ the producer of on-chain ledger events: a UTXO with no matching exchange
 withdrawal becomes an unknown-basis acquisition; one that matches resolves the
 transfer pair (#33).
 
-**Gap limit** — the number of consecutive unused addresses that ends a scan
-(BIP44, 20). Without it, used addresses are silently missed.
+**Gap limit** — the walk over one chain of a wallet's addresses stops at the
+first index at which **20 consecutive derived addresses are unused** (BIP44,
+20). Without it, used addresses beyond a quiet stretch are silently missed. A
+separate per-chain **address limit** caps how many addresses one scan derives
+(20 by default, raised for a deeper scan), and the walk stops at whichever
+comes first. Because the two differ, a finished walk reports one of three
+outcomes: **complete** when the 20-address gap was proven; **limit reached,
+boundary address used** when the cap stopped the walk on a used address; and
+**limit reached, boundary address unused** when it stopped on an unused one.
+The last two mean used funds may sit beyond the derived range, which is the
+warning the scan reports. Each chain is walked independently.
 
 ## Backup
 

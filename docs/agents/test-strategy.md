@@ -16,7 +16,7 @@ So the flow is ordered, and every step has an oracle behind it.
 4. **Audit with mutation testing.** `pnpm test:mutation` mutates the code and asks whether any test fails. A surviving mutant is a behaviour nobody asserts.
 5. **Close the loop.** Every survivor becomes either a test or a recorded decision that it is equivalent or unreachable. This is what stops the criteria list from becoming a ceiling: mutation measures past the list.
 
-For a pull request, mutate the changed files rather than the whole package: `pnpm --filter <pkg> exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`.
+For a pull request, mutate the changed files rather than the whole package: `pnpm --filter <pkg> exec stryker run stryker.pull-request.config.json --mutate "<changed files>"`. `pnpm check:mutation-evidence` then judges what that run left: a changed source with no report, a report written from another tree, and a mutant no test executes all fail, so the audit is checked rather than remembered. The factory's verify stage runs it; run 181 is why — the report and the gate both existed and nothing in the loop read either.
 
 ## What each oracle can and cannot see
 
