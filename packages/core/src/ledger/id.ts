@@ -5,6 +5,7 @@ const EVENT_ID_LENGTH = 32;
 
 export const LEDGER_EVENT_ID_NAMESPACE = {
   strikeCsv: "strike-csv",
+  wallet: "wallet",
 } as const;
 
 export type LedgerEventIdNamespace =

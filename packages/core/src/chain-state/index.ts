@@ -16,4 +16,10 @@ export type ChainStateRepository = {
 
 export { makeAddressId, makeUtxoId } from "./identity";
 export { observeAddress, observeUtxo } from "./observe";
+export {
+  type ProduceWalletOutputDecisionsOptions,
+  produceWalletOutputDecisions,
+  type WalletOutputDecision,
+  type WalletOutputDecisionAction,
+} from "./produce";
 export { type ChainStateUtxo, chainStateUtxoSchema } from "./row";

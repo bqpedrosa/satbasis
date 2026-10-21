@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Address } from "../contract";
+import { makeUtxo } from "../test/chain-state";
 import { makeAddressId, makeUtxoId } from "./identity";
-import type { ChainStateUtxo } from "./row";
 
 const makeAddress = (overrides: Partial<Address> = {}): Address => ({
   id: "wallet_a:0:0",
@@ -11,19 +11,6 @@ const makeAddress = (overrides: Partial<Address> = {}): Address => ({
   address: "bc1qexternal0",
   derivationPath: "m/84'/0'/0'/0/0",
   used: false,
-  ...overrides,
-});
-
-const makeUtxo = (overrides: Partial<ChainStateUtxo> = {}): ChainStateUtxo => ({
-  id: "wallet_a:tx1:0",
-  walletId: "wallet_a",
-  addressId: "wallet_a:0:0",
-  txid: "tx1",
-  vout: 0,
-  valueSats: 50_000,
-  blockHeight: 800_000,
-  blockTime: 1_700_000_000_000,
-  linkedEventId: null,
   ...overrides,
 });
 

@@ -52,7 +52,10 @@ fiat amount.
 
 **Settlement currency** — the fiat currency a specific event was actually paid
 in (`EUR`, `USD`, ...). It is a property of the event, not a display setting,
-because cost basis is fixed in the currency paid (#30).
+because cost basis is fixed in the currency paid (#30). For a receipt whose basis
+is estimated, it names the currency the estimate is denominated in, because no
+fiat was paid at receipt; the value is chosen once, at creation, and a later
+preference change rewrites no past receipt (ADR-0027).
 
 **Display currency** — the currency the UI values the stack in. It affects
 valuation only, through a different price pair, and never rewrites basis.
@@ -91,7 +94,9 @@ transmitted; address derivation is local.
 **Utxo** — an unspent on-chain output at an address the wallet controls. Also
 the producer of on-chain ledger events: a UTXO with no matching exchange
 withdrawal becomes an unknown-basis acquisition; one that matches resolves the
-transfer pair (#33).
+transfer pair, decided by `produceWalletOutputDecisions` (ADR-0027). The
+`unpaired` verdict for an outflow no completed search matches belongs to #200,
+and the window and tolerance stay provisional until #33 calibrates them.
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
@@ -158,8 +163,9 @@ movement the user corrected (#30, ADR-0007).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
 `unpaired` (searched, no match). An import writes `pending` only, because it
-runs no counterparty search; `unpaired` is written when a completed search
-finds no match. See ADR-0007 and ADR-0022.
+runs no counterparty search; `paired` is written when a wallet's output matches
+the outflow (ADR-0027) or when a person pairs the two; `unpaired` is written when
+a completed search finds no match (#200). See ADR-0007, ADR-0022 and ADR-0027.
 
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a
@@ -178,4 +184,6 @@ source, so a re-import overwrites it with the incoming value: `occurredAt`,
 the engine, so a re-import never overwrites it: `type`, `classification`,
 `basisProvenance`, `note`, `counterparty`, `pairingStatus`, `pairedEventId` and
 `updatedAt` (ADR-0014), plus `sourceId` and `sourceLabel`, which move together
-and are set by the first import (ADR-0023).
+and are set once by the first writer that records the event — a Strike import
+(ADR-0023) or, for a wallet's output, the producer (ADR-0027) — and which no
+later import or pass rewrites.

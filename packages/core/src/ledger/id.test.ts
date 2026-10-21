@@ -32,4 +32,20 @@ describe("makeLedgerEventId", () => {
   it("keeps the namespace value strike-csv", () => {
     expect(LEDGER_EVENT_ID_NAMESPACE.strikeCsv).toBe("strike-csv");
   });
+
+  it("keeps the namespace value wallet", () => {
+    expect(LEDGER_EVENT_ID_NAMESPACE.wallet).toBe("wallet");
+  });
+
+  it("pins the id of a wallet outpoint to today's value", () => {
+    expect(makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, "tx1:0")).toBe(
+      "d97116f2db27afcada37f89abc2707d6",
+    );
+  });
+
+  it("separates the wallet namespace from the strike csv namespace", () => {
+    expect(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, "tx1:0"),
+    ).not.toBe(makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, "tx1:0"));
+  });
 });

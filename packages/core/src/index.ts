@@ -6,6 +6,10 @@ export {
   makeUtxoId,
   observeAddress,
   observeUtxo,
+  type ProduceWalletOutputDecisionsOptions,
+  produceWalletOutputDecisions,
+  type WalletOutputDecision,
+  type WalletOutputDecisionAction,
 } from "./chain-state";
 export type {
   AccountType,
