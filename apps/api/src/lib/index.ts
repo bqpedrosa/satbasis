@@ -5,16 +5,30 @@ export {
   apiResponseError,
   apiResponseSuccess,
 } from "./api-response";
+export { createClientIdentifierMiddleware } from "./client-identifier";
 export { type Env, env, envSchema } from "./env";
 export {
   AppError,
   type AppErrorStatus,
+  ChainHistoryLimitExceededError,
+  ChainOriginForbiddenError,
+  ChainRateLimitedError,
+  ChainUpstreamError,
+  ChainUpstreamInvalidPayloadError,
+  ChainUpstreamNotAllowedError,
+  ChainUpstreamTimeoutError,
+  ChainUtxoLimitExceededError,
   PriceProviderError,
   PriceProviderInvalidResponseError,
 } from "./errors";
 export { httpLoggerMiddleware } from "./http-logger";
-export { type Logger, logger } from "./logger";
-export { requestIdMiddleware } from "./request-id";
+export { createLogger, type Logger, logger } from "./logger";
+export {
+  createRateLimiter,
+  type RateLimitDecision,
+  type RateLimiter,
+} from "./rate-limit";
+export { createRequestIdMiddleware } from "./request-id";
 export type { AppVariables } from "./types";
 export {
   requestUpstreamJson,

@@ -30,6 +30,6 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0022](0022-an-inbound-strike-row-is-a-pending-self-transfer.md) | An inbound Strike row is a `selfTransferIn` left `pending`, never realised |
 | [0023](0023-a-source-is-an-account.md) | A `Source` is the account; a feed is an intake. `sourceId`/`sourceLabel` are local-owned |
 | [0024](0024-storage-durability-and-backup-staleness.md) | Persistence is requested once, write failures surface where they happened, and Home derives the backup-age warning |
-| 0025 | Reserved: the chain-query relay ([#188](https://github.com/bqpedrosa/zk-sats/pull/188)) |
+| [0025](0025-the-chain-query-relay.md) | The chain-query relay is one `ChainPort` over an Esplora adapter, guarded by an allowlist, a per-process rate limit and a server-side origin check, logging a per-process-salted client hash and never the path or address |
 | [0026](0026-chain-state-is-derived.md) | Chain state is derived, disposable and excluded from the backup; schema version 4 stores it per wallet |
 | [0027](0027-a-wallets-outputs-become-ledger-decisions.md) | A wallet's confirmed outputs become ledger decisions: receipts, pairings, and the producer's own re-decision |

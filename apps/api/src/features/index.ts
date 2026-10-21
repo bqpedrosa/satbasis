@@ -1,4 +1,22 @@
 export {
+  type ChainAddress,
+  type ChainConfig,
+  type ChainHistoryResponse,
+  type ChainPort,
+  type ChainQuery,
+  type ChainQueryFailure,
+  type ChainQueryResult,
+  type ChainTipQuery,
+  type ChainTipResponse,
+  type ChainUtxoResponse,
+  type ChainUtxoStatus,
+  type ChainUtxosResponse,
+  createChainConfig,
+  createChainPort,
+  createChainRoutes,
+  isUpstreamAllowed,
+} from "./chain";
+export {
   type HealthQuery,
   type HealthResponse,
   healthQuerySchema,

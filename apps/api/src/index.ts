@@ -1,5 +1,13 @@
 export type { AppType } from "./app";
 export type {
+  ChainAddress,
+  ChainHistoryResponse,
+  ChainQuery,
+  ChainTipQuery,
+  ChainTipResponse,
+  ChainUtxoResponse,
+  ChainUtxoStatus,
+  ChainUtxosResponse,
   HealthQuery,
   HealthResponse,
   PortfolioQuery,

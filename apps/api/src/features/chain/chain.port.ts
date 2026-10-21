@@ -1,0 +1,24 @@
+import type { ChainConfig } from "./chain.config";
+import { createEsploraChainPort } from "./chain.esplora-adapter";
+import type { ChainUtxoResponse } from "./chain.schema";
+
+export type ChainQueryFailure =
+  | { reason: "refused"; status: number }
+  | { reason: "upstream-error"; status: number }
+  | { reason: "timeout" }
+  | { reason: "invalid-payload" };
+
+export type ChainQueryResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; failure: ChainQueryFailure };
+
+export type ChainPort = {
+  fetchUtxos: (
+    address: string,
+  ) => Promise<ChainQueryResult<ChainUtxoResponse[]>>;
+  fetchTransactionCount: (address: string) => Promise<ChainQueryResult<number>>;
+  fetchTipHeight: () => Promise<ChainQueryResult<number>>;
+};
+
+export const createChainPort = (config: ChainConfig): ChainPort =>
+  createEsploraChainPort(config);

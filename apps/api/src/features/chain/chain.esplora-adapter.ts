@@ -1,0 +1,151 @@
+import { z } from "zod";
+import { requestUpstreamJson } from "../../lib";
+import type { ChainConfig } from "./chain.config";
+import type {
+  ChainPort,
+  ChainQueryFailure,
+  ChainQueryResult,
+} from "./chain.port";
+import type { ChainUtxoResponse, ChainUtxoStatus } from "./chain.schema";
+
+const esploraUtxoStatusSchema = z.object({
+  confirmed: z.boolean(),
+  block_height: z.number().int().nonnegative().nullish(),
+  block_hash: z.string().nullish(),
+  block_time: z.number().int().nonnegative().nullish(),
+});
+
+const esploraUtxoSchema = z.object({
+  txid: z.string().min(1),
+  vout: z.number().int().nonnegative(),
+  value: z.number().int().nonnegative(),
+  status: esploraUtxoStatusSchema,
+});
+
+const esploraUtxosSchema = z.array(esploraUtxoSchema);
+
+const esploraTransactionsSchema = z.array(
+  z.object({ txid: z.string().min(1) }),
+);
+
+const esploraTipHeightSchema = z.number().int().nonnegative();
+
+const normaliseStatus = (
+  status: z.infer<typeof esploraUtxoStatusSchema>,
+): ChainUtxoStatus | null => {
+  if (!status.confirmed) {
+    return { block_height: null, block_hash: null, block_time: null };
+  }
+
+  if (
+    status.block_height == null ||
+    status.block_hash == null ||
+    status.block_time == null
+  ) {
+    return null;
+  }
+
+  return {
+    block_height: status.block_height,
+    block_hash: status.block_hash,
+    block_time: status.block_time,
+  };
+};
+
+const classifyRefusal = (status: number): ChainQueryFailure =>
+  status >= 500
+    ? { reason: "upstream-error", status }
+    : { reason: "refused", status };
+
+const requestJson = async <T>(
+  schema: z.ZodType<T>,
+  url: string,
+  timeoutMs: number,
+  classify: (status: number) => ChainQueryFailure,
+): Promise<ChainQueryResult<T>> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const result = await requestUpstreamJson(schema, url, controller.signal);
+
+    if (result.ok) {
+      return { ok: true, data: result.data };
+    }
+
+    if (result.failure.reason === "invalid-payload") {
+      return { ok: false, failure: { reason: "invalid-payload" } };
+    }
+
+    return { ok: false, failure: classify(result.failure.status) };
+  } catch {
+    return {
+      ok: false,
+      failure: controller.signal.aborted
+        ? { reason: "timeout" }
+        : { reason: "invalid-payload" },
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
+  const baseUrl = config.upstreamBaseUrl.replace(/\/+$/, "");
+  const addressUrl = (address: string, resource: string): string =>
+    `${baseUrl}/api/address/${encodeURIComponent(address)}/${resource}`;
+
+  return {
+    fetchUtxos: async (address) => {
+      const result = await requestJson(
+        esploraUtxosSchema,
+        addressUrl(address, "utxo"),
+        config.timeoutMs,
+        classifyRefusal,
+      );
+
+      if (!result.ok) {
+        return result;
+      }
+
+      const utxos: ChainUtxoResponse[] = [];
+
+      for (const utxo of result.data) {
+        const status = normaliseStatus(utxo.status);
+
+        if (status === null) {
+          return { ok: false, failure: { reason: "invalid-payload" } };
+        }
+
+        utxos.push({
+          txid: utxo.txid,
+          vout: utxo.vout,
+          value: utxo.value,
+          status,
+        });
+      }
+
+      return { ok: true, data: utxos };
+    },
+    fetchTransactionCount: async (address) => {
+      const result = await requestJson(
+        esploraTransactionsSchema,
+        addressUrl(address, "txs"),
+        config.timeoutMs,
+        classifyRefusal,
+      );
+
+      return result.ok ? { ok: true, data: result.data.length } : result;
+    },
+    fetchTipHeight: async () => {
+      const result = await requestJson(
+        esploraTipHeightSchema,
+        `${baseUrl}/api/blocks/tip/height`,
+        config.timeoutMs,
+        classifyRefusal,
+      );
+
+      return result.ok ? { ok: true, data: result.data } : result;
+    },
+  };
+};
