@@ -1,23 +1,30 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
+import type { Source } from "@zk-sats/core";
 import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
+import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetPersistenceRequest, hasAskedForPersistence } from "@/lib";
 import {
+  chainStateRepository,
+  clearChainState,
   clearSources,
   clearStrikeKeys,
   ledgerRepository,
+  listAddresses,
+  listUtxos,
   readStrikeKey,
   sourceRepository,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { listSources } from "@/lib/sources-store";
+import { server } from "@/mocks";
 import { resetSourceStore } from "@/mocks/source-store";
 import { useSourceIntake } from "./use-source-intake";
 
@@ -27,6 +34,7 @@ beforeEach(async () => {
   await db.deposits.clear();
   await clearSources();
   await clearStrikeKeys();
+  await clearChainState();
 });
 
 afterEach(async () => {
@@ -36,6 +44,18 @@ afterEach(async () => {
 
 const labels = async (): Promise<string[]> =>
   (await listSources()).map((source) => source.label);
+
+const findSource = async (label: string): Promise<Source> => {
+  const source = (await listSources()).find(
+    (candidate) => candidate.label === label,
+  );
+
+  if (source === undefined) {
+    throw new Error(`the source "${label}" was not found`);
+  }
+
+  return source;
+};
 
 const makeWrapper = () => {
   const queryClient = new QueryClient({
@@ -121,6 +141,27 @@ describe("useSourceIntake", () => {
 
     expect(outcomes[0]).toEqual({ ok: false, reason: "storage" });
     expect(hasAskedForPersistence()).toBe(false);
+  });
+
+  it("reports a storage refusal when an opted-in key cannot be stored", async () => {
+    vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      expect(submission).toEqual({ ok: false, reason: "storage" });
+    });
+
+    expect(await labels()).toContain("Strike live");
+    expect(await readStrikeKey((await listSources())[0]?.id ?? "")).toBeNull();
   });
 
   it("reports a storage refusal when a statement cannot be stored", async () => {
@@ -436,6 +477,8 @@ describe("useSourceIntake", () => {
       });
     });
 
+    const addressesBefore = await db.addresses.count();
+
     await act(async () => {
       const submission = await result.current.submitWalletDescriptor({
         descriptor: DEMO_WALLET_DESCRIPTOR,
@@ -455,6 +498,7 @@ describe("useSourceIntake", () => {
     expect((await listSources()).map((source) => source.label)).toEqual([
       "Strike main",
     ]);
+    expect(await db.addresses.count()).toBe(addressesBefore);
   });
 
   it("refuses a duplicate label for a key intake", async () => {
@@ -588,8 +632,9 @@ describe("useSourceIntake", () => {
     expect(await labels()).not.toContain("Old wallet");
   });
 
-  it("scans a zpub and adds the wallet with the scan as its delivery", async () => {
+  it("scans a zpub, persists its rows and stamps the completion time", async () => {
     const { result } = renderIntake();
+    const eventsBefore = await ledgerRepository.listEvents();
 
     await act(async () => {
       const submission = await result.current.submitWalletDescriptor({
@@ -601,10 +646,196 @@ describe("useSourceIntake", () => {
       });
 
       expect(submission.ok).toBe(true);
-      expect(submission.ok === true && submission.scan.status).toBe("complete");
-      expect(
-        submission.ok === true && submission.source.lastSyncedAt,
-      ).not.toBeNull();
+      expect(submission.ok && submission.scan).toMatchObject({
+        status: "complete",
+        utxoCount: 2,
+        chains: {
+          external: {
+            scannedAddresses: 20,
+            usedAddresses: 2,
+            boundaryState: "limitReachedBoundaryUsed",
+          },
+          internal: {
+            scannedAddresses: 20,
+            usedAddresses: 0,
+            boundaryState: "complete",
+          },
+        },
+      });
+      expect(submission.ok && submission.source.lastSyncedAt).not.toBeNull();
+    });
+
+    expect(await labels()).toContain("Ledger cold");
+    expect(await ledgerRepository.listEvents()).toEqual(eventsBefore);
+
+    const source = await findSource("Ledger cold");
+
+    expect(source).toMatchObject({
+      kind: "wallet",
+      status: "active",
+      lastError: null,
+    });
+    expect(source.lastSyncedAt).toBeGreaterThanOrEqual(source.createdAt);
+    expect(await listAddresses(source.id)).toHaveLength(40);
+    expect(await listUtxos(source.id)).toHaveLength(2);
+    expect((await db.sources.get(source.id))?.descriptor).toBe(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+  });
+
+  it("stamps the completion time for a completed scan that found nothing", async () => {
+    server.use(
+      http.get("*/api/v1/chain/history", () =>
+        HttpResponse.json({ success: true, data: { transactionCount: 0 } }),
+      ),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Empty wallet",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission.ok && submission.scan).toMatchObject({
+        status: "complete",
+        utxoCount: 0,
+        chains: {
+          external: { usedAddresses: 0, boundaryState: "complete" },
+          internal: { usedAddresses: 0, boundaryState: "complete" },
+        },
+      });
+    });
+
+    const source = await findSource("Empty wallet");
+
+    expect(source).toMatchObject({
+      status: "active",
+      lastError: null,
+    });
+    expect(source.lastSyncedAt).not.toBeNull();
+    expect(source.lastSyncedAt).toBeGreaterThanOrEqual(source.createdAt);
+    expect(await listAddresses(source.id)).toHaveLength(40);
+    expect(await listUtxos(source.id)).toEqual([]);
+  });
+
+  it("records a failure code and leaves no rows behind", async () => {
+    server.use(
+      http.get("*/api/v1/chain/history", () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: {
+              code: "CHAIN_RATE_LIMITED",
+              message: "Too many requests from this client",
+            },
+          },
+          { status: 429 },
+        ),
+      ),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission).toMatchObject({
+        ok: false,
+        reason: "scanFailed",
+        code: "CHAIN_RATE_LIMITED",
+        scan: { status: "error", utxoCount: 0 },
+      });
+    });
+
+    const source = await findSource("Ledger cold");
+
+    expect(source).toMatchObject({
+      status: "error",
+      lastError: "CHAIN_RATE_LIMITED",
+      lastSyncedAt: null,
+    });
+    expect(source.lastError).not.toContain("Too many");
+    expect((await db.sources.get(source.id))?.descriptor).toBe(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+    expect(await listAddresses(source.id)).toEqual([]);
+    expect(await listUtxos(source.id)).toEqual([]);
+  });
+
+  it("records a chain-state write failure as a failed scan", async () => {
+    vi.spyOn(chainStateRepository, "recordUtxos").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission).toMatchObject({
+        ok: false,
+        reason: "scanFailed",
+        code: "CHAIN_STATE_WRITE_FAILED",
+      });
+    });
+
+    const source = await findSource("Ledger cold");
+
+    expect(source).toMatchObject({
+      status: "error",
+      lastError: "CHAIN_STATE_WRITE_FAILED",
+      lastSyncedAt: null,
+    });
+    expect(await listAddresses(source.id)).toEqual([]);
+    expect(await listUtxos(source.id)).toEqual([]);
+  });
+
+  it("discards the wallet when the outcome cannot be stamped", async () => {
+    vi.spyOn(db.sources, "update").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission).toEqual({ ok: false, reason: "storage" });
+    });
+
+    expect(await labels()).not.toContain("Ledger cold");
+    expect(await db.addresses.count()).toBe(0);
+    expect(await db.utxos.count()).toBe(0);
+
+    await act(async () => {
+      const retry = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(retry.ok).toBe(true);
     });
 
     expect(await labels()).toContain("Ledger cold");

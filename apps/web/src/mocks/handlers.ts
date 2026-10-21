@@ -1,5 +1,6 @@
 import type { HealthResponse } from "@zk-sats/api";
 import { SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import { DEMO_CHAIN_ANSWERS, type DemoChainUtxo } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
 import { makePortfolioSnapshot, makePriceSeries } from "./fixtures";
@@ -62,6 +63,25 @@ const getCurrency = (request: Request): Currency => {
   );
 };
 
+const MS_PER_SECOND = 1000;
+
+const toUtxoResponse = (utxo: DemoChainUtxo) => ({
+  txid: utxo.txid,
+  vout: utxo.vout,
+  value: utxo.valueSats,
+  status: {
+    block_height: utxo.blockHeight,
+    block_hash: utxo.blockHeight === null ? null : "demo-block-hash",
+    block_time: utxo.blockTime === null ? null : utxo.blockTime / MS_PER_SECOND,
+  },
+});
+
+const chainAnswerFor = (request: Request) => {
+  const address = new URL(request.url).searchParams.get("address");
+
+  return DEMO_CHAIN_ANSWERS.find((answer) => answer.address === address);
+};
+
 export const HANDLERS = [
   http.get("*/api/v1/health", () => {
     return HttpResponse.json({
@@ -101,6 +121,22 @@ export const HANDLERS = [
     return HttpResponse.json({
       success: true,
       data: makePortfolioSnapshot({ currency: getCurrency(request) }),
+    });
+  }),
+  http.get("*/api/v1/chain/history", ({ request }) => {
+    const answer = chainAnswerFor(request);
+
+    return HttpResponse.json({
+      success: true,
+      data: { transactionCount: answer?.transactionCount ?? 0 },
+    });
+  }),
+  http.get("*/api/v1/chain/utxos", ({ request }) => {
+    const answer = chainAnswerFor(request);
+
+    return HttpResponse.json({
+      success: true,
+      data: (answer?.utxos ?? []).map(toUtxoResponse),
     });
   }),
 ];

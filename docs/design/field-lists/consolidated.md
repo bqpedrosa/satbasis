@@ -71,14 +71,13 @@ the main rewrite the union forces.
 | `Source.label` | label column | rendered |
 | `Source.status` | status badge | rendered |
 | `Source.lastSyncedAt` | last synced column | rendered |
-| `Source.lastError` | last error | rendered, but free prose; unknown |
+| `Source.lastError` | last error | rendered as a translated failure code (#184) |
 | `Source.createdAt`, `.updatedAt` | nothing | remove |
 | `Wallet.descriptor` | never rendered; read only by the backup export | domain |
 | `Wallet.scriptType` | nothing | remove |
 | `Wallet.scan` | scan progress | rendered |
-| `ChainScan.gapLimit`, `usedAddresses`, `gapLimitReached` | progress and gap warning | rendered |
+| `ChainScan.gapLimit`, `usedAddresses`, `boundaryState` | progress and the boundary state | rendered |
 | `ChainScan.scannedAddresses` | progress | rendered |
-| `ChainScan.scanComplete` | emptiness warning is derived from `usedAddresses` | remove unless #33 needs it |
 | `WalletScan.status`, `.utxoCount`, `.chains` | progress | rendered |
 | `DescriptorValidation` valid branch | nothing | remove |
 
@@ -136,7 +135,6 @@ Unclaimed:
 - `LedgerEvent.sourceId`
 - `Source.createdAt`, `Source.updatedAt`
 - `Wallet.scriptType`
-- `ChainScan.scanComplete` (unless #33 says otherwise)
 - `DescriptorValidation` valid branch
 - `PortfolioSnapshot.currency`
 - `PriceSeries.currency`
@@ -179,8 +177,11 @@ moment the response is declared the source of truth for the display currency.
    how a stale series is surfaced.
 9. **`PortfolioWarning` has no producer.** `backupAge` (#31), `syncError` (#33)
    and `unknownBasis` (#32) are all future.
-10. **`Source.lastError` is free prose.** It cannot be translated; make it a
-    code plus a message table.
+10. **`Source.lastError` was free prose.** Resolved in #184: it is one of
+    `SCAN_FAILURE_CODES` — the relay's eight refusal codes plus
+    `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
+    `CHAIN_STATE_WRITE_FAILED` — and the screen translates each code, falling
+    back to the stored string for a legacy row.
 11. **`prevCursor` and `direction`.** Wire them or remove them from the
     envelope and query.
 12. **`order` is outside §4.3.** §4.3 already has `direction`; reconcile the

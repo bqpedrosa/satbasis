@@ -77,15 +77,15 @@ describe("PortfolioSection", () => {
       expect(screen.getByTestId("portfolio-breakdown")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Unknown basis")).toBeInTheDocument();
+    expect(await screen.findByText("Unknown basis")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /lot has no known cost basis/ }),
+      await screen.findByRole("link", { name: /lot has no known cost basis/ }),
     ).toHaveAttribute("href", "/activity");
     expect(
-      screen.getByRole("link", { name: /Last backup was 12 days ago/ }),
+      await screen.findByRole("link", { name: /Last backup was 12 days ago/ }),
     ).toHaveAttribute("href", "/settings");
     expect(
-      screen.getByRole("link", { name: /could not be synced/ }),
+      await screen.findByRole("link", { name: /could not be synced/ }),
     ).toHaveAttribute("href", "/sources");
   });
 

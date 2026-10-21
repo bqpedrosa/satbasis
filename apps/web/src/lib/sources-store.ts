@@ -70,28 +70,25 @@ export const addSource = async (input: NewSource): Promise<Source> => {
   return source;
 };
 
-export const addWalletSource = async ({
+export const beginWalletSource = async ({
   label,
   descriptor,
-  syncedAt,
 }: {
   label: string;
   descriptor: string;
-  syncedAt: number;
 }): Promise<Source> => {
   const trimmed = label.trim();
 
   await assertLabelAvailable(trimmed);
 
-  const source = buildSource({ kind: "wallet", label: trimmed });
-  const delivered = { ...source, lastSyncedAt: syncedAt };
+  const source: Source = {
+    ...buildSource({ kind: "wallet", label: trimmed }),
+    status: "syncing",
+  };
 
-  await sourceRepository.saveWalletSource({
-    source: delivered,
-    descriptor,
-  });
+  await sourceRepository.saveWalletSource({ source, descriptor });
 
-  return delivered;
+  return source;
 };
 
 export const removeSource = async (id: string): Promise<void> => {

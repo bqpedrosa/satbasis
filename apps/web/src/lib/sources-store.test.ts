@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetStrikeKey,
   listSources,
@@ -10,7 +10,7 @@ import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
 import {
   addSource,
-  addWalletSource,
+  beginWalletSource,
   DuplicateSourceLabelError,
   listSources as listStoreSources,
   removeSource,
@@ -46,6 +46,16 @@ describe("sources store", () => {
     expect((await listStoreSources())[0]?.id).toBe(source.id);
   });
 
+  it("falls back to a time-based id without a random uuid", async () => {
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValueOnce(
+      undefined as unknown as ReturnType<typeof globalThis.crypto.randomUUID>,
+    );
+
+    const source = await addSource({ kind: "strike", label: "No uuid" });
+
+    expect(source.id).toMatch(/^src_\d+_[a-z0-9]+$/);
+  });
+
   it("stores the label trimmed", async () => {
     const source = await addSource({
       kind: "strike",
@@ -55,17 +65,21 @@ describe("sources store", () => {
     expect(source.label).toBe("Strike main");
   });
 
-  it("uses the scan completion as the wallet's delivery", async () => {
-    const source = await addWalletSource({
+  it("persists a wallet as syncing before its scan starts", async () => {
+    const source = await beginWalletSource({
       label: "Ledger",
       descriptor: "zpub-descriptor",
-      syncedAt: 1_700_000_000_000,
     });
 
-    expect(source.lastSyncedAt).toBe(1_700_000_000_000);
+    expect(source.status).toBe("syncing");
+    expect(source.lastSyncedAt).toBeNull();
     expect(
       (await listSources()).find((row) => row.id === source.id),
-    ).toMatchObject({ kind: "wallet", lastSyncedAt: 1_700_000_000_000 });
+    ).toMatchObject({
+      kind: "wallet",
+      status: "syncing",
+      lastSyncedAt: null,
+    });
   });
 
   it("refuses a label that collides after trimming and case folding", async () => {
@@ -75,10 +89,9 @@ describe("sources store", () => {
       addSource({ kind: "wallet", label: "  strike MAIN " }),
     ).rejects.toThrow(DuplicateSourceLabelError);
     await expect(
-      addWalletSource({
+      beginWalletSource({
         label: "STRIKE MAIN",
         descriptor: "zpub-descriptor",
-        syncedAt: 1,
       }),
     ).rejects.toThrow(DuplicateSourceLabelError);
 

@@ -192,7 +192,9 @@ test.describe("sources screen", () => {
     expect(await readStoredKey(page, storedId)).toBe(apiKey);
   });
 
-  test("derives a zpub and reports the gap limit", async ({ page }) => {
+  test("derives a zpub, scans it and reports each chain's boundary", async ({
+    page,
+  }) => {
     await page.goto("/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
@@ -200,19 +202,31 @@ test.describe("sources screen", () => {
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
 
-    await expect(page.getByTestId("wallet-progress")).toBeVisible();
+    await expect(page.getByTestId("wallet-scan")).toBeVisible();
     await expect(page.getByTestId("wallet-results")).toBeVisible();
-    await expect(page.getByTestId("wallet-chain-external")).toContainText(
-      "12 used",
+    await expect(page.getByTestId("wallet-scan-done")).toContainText(
+      "2 UTXOs found",
     );
-    await expect(page.getByTestId("wallet-gap-limit-internal")).toContainText(
-      "gap limit of 20",
+    await expect(page.getByTestId("wallet-chain-external")).toContainText(
+      "2 used",
+    );
+    await expect(page.getByTestId("wallet-boundary-external")).toContainText(
+      "may hold funds",
+    );
+    await expect(page.getByTestId("wallet-boundary-internal")).toContainText(
+      "Walked to the end of this chain's activity.",
     );
 
     await page.getByTestId("wallet-scan-done-button").click();
 
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
     await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await expect(row).toContainText("Wallet");
+    await expect(row).toContainText("Active");
+    await expect(row).not.toContainText("Never");
   });
 
   test("keeps a long account key inside the dialog", async ({ page }) => {

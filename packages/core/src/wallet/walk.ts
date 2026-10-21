@@ -1,4 +1,4 @@
-import type { Address } from "../contract";
+import type { Address, ChainBoundaryState } from "../contract";
 import {
   type AccountKey,
   type AddressPoint,
@@ -8,6 +8,8 @@ import {
   type WalletChain,
 } from "./bip84";
 
+export { CHAIN_BOUNDARY_STATES, type ChainBoundaryState } from "../contract";
+
 export const UNUSED_ADDRESS_GAP = 20;
 export const DEFAULT_ADDRESS_LIMIT = 20;
 
@@ -16,14 +18,6 @@ const INVALID_USED_INDEX_MESSAGE =
   "A used index must be a non-negative integer";
 
 export type DerivedAddress = AddressPoint & Pick<Address, "used">;
-
-export const CHAIN_BOUNDARY_STATES = [
-  "complete",
-  "limitReachedBoundaryUsed",
-  "limitReachedBoundaryUnused",
-] as const;
-
-export type ChainBoundaryState = (typeof CHAIN_BOUNDARY_STATES)[number];
 
 export type ChainWalk = {
   chain: WalletChain;

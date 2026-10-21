@@ -1,6 +1,8 @@
 import {
+  type ScanFailureCode,
   type Source,
   type SourceRepository,
+  type SourceStatus,
   sourceSchema,
   type WalletDescriptorRecord,
 } from "@zk-sats/core";
@@ -21,6 +23,12 @@ const project = (stored: StoredSource): Source =>
 
 const byNewest = (left: Source, right: Source): number =>
   right.createdAt - left.createdAt || left.id.localeCompare(right.id);
+
+export type WalletScanOutcome = {
+  status: Extract<SourceStatus, "active" | "error">;
+  lastError: ScanFailureCode | null;
+  at: number;
+};
 
 export const listSources = async (): Promise<Source[]> => {
   const stored = await db.sources.toArray();
@@ -71,6 +79,41 @@ export const recordDelivery = async (
   const updatedAt = Math.max(stored.updatedAt, at);
 
   await db.sources.update(sourceId, { lastSyncedAt, updatedAt });
+};
+
+export const recordWalletScanOutcome = async (
+  sourceId: string,
+  { status, lastError, at }: WalletScanOutcome,
+): Promise<Source | null> => {
+  const stored = await db.sources.get(sourceId);
+
+  if (stored === undefined) {
+    return null;
+  }
+
+  const lastSyncedAt =
+    status === "active"
+      ? stored.lastSyncedAt === null
+        ? at
+        : Math.max(stored.lastSyncedAt, at)
+      : stored.lastSyncedAt;
+  const updatedAt = Math.max(stored.updatedAt, at);
+  const updated: StoredSource = {
+    ...stored,
+    status,
+    lastError,
+    lastSyncedAt,
+    updatedAt,
+  };
+
+  await db.sources.update(sourceId, {
+    status,
+    lastError,
+    lastSyncedAt,
+    updatedAt,
+  });
+
+  return project(updated);
 };
 
 export const removeSource = async (id: string): Promise<void> => {

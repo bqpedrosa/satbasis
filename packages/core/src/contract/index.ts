@@ -126,6 +126,35 @@ export const SOURCE_STATUSES = [
 
 export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 
+export const CHAIN_RELAY_FAILURE_CODES = [
+  "CHAIN_UPSTREAM_NOT_ALLOWED",
+  "CHAIN_RATE_LIMITED",
+  "CHAIN_ORIGIN_FORBIDDEN",
+  "CHAIN_UTXO_LIMIT_EXCEEDED",
+  "CHAIN_HISTORY_LIMIT_EXCEEDED",
+  "CHAIN_UPSTREAM_ERROR",
+  "CHAIN_UPSTREAM_TIMEOUT",
+  "CHAIN_UPSTREAM_INVALID_PAYLOAD",
+] as const;
+
+export type ChainRelayFailureCode = (typeof CHAIN_RELAY_FAILURE_CODES)[number];
+
+export const SCAN_FAILURE_CODES = [
+  ...CHAIN_RELAY_FAILURE_CODES,
+  "CHAIN_RELAY_UNREACHABLE",
+  "CHAIN_QUERY_FAILED",
+  "CHAIN_STATE_WRITE_FAILED",
+] as const;
+
+export type ScanFailureCode = (typeof SCAN_FAILURE_CODES)[number];
+
+export const scanFailureCodeSchema = z.enum(SCAN_FAILURE_CODES);
+
+export const isChainRelayFailureCode = (
+  code: string,
+): code is ChainRelayFailureCode =>
+  CHAIN_RELAY_FAILURE_CODES.some((member) => member === code);
+
 export const sourceSchema = z.object({
   id: z.string().min(1),
   createdAt: z.number().int(),
@@ -139,12 +168,19 @@ export const sourceSchema = z.object({
 
 export type Source = z.infer<typeof sourceSchema>;
 
+export const CHAIN_BOUNDARY_STATES = [
+  "complete",
+  "limitReachedBoundaryUsed",
+  "limitReachedBoundaryUnused",
+] as const;
+
+export type ChainBoundaryState = (typeof CHAIN_BOUNDARY_STATES)[number];
+
 export const chainScanSchema = z.object({
   gapLimit: z.number().int(),
   scannedAddresses: z.number().int(),
   usedAddresses: z.number().int(),
-  gapLimitReached: z.boolean(),
-  scanComplete: z.boolean(),
+  boundaryState: z.enum(CHAIN_BOUNDARY_STATES).nullable(),
 });
 
 export type ChainScan = z.infer<typeof chainScanSchema>;

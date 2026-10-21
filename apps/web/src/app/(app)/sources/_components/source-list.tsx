@@ -1,6 +1,6 @@
 "use client";
 
-import type { Source } from "@zk-sats/core";
+import { type Source, scanFailureCodeSchema } from "@zk-sats/core";
 import { Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -34,6 +34,11 @@ export const SourceList = ({
 }: Readonly<SourceListProps>) => {
   const t = useTranslations("Sources");
   const locale = useLocale();
+  const describeError = (code: string): string => {
+    const failure = scanFailureCodeSchema.safeParse(code);
+
+    return failure.success ? t(`wallet.failure.${failure.data}`) : code;
+  };
 
   return (
     <Table data-testid="sources-table">
@@ -62,7 +67,9 @@ export const SourceList = ({
                   data-testid="source-error"
                   className="mt-1 text-xs text-destructive"
                 >
-                  {t("lastError", { message: source.lastError })}
+                  {t("lastError", {
+                    message: describeError(source.lastError),
+                  })}
                 </p>
               )}
             </TableCell>

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { WalletScan } from "@zk-sats/core";
+import type { ScanFailureCode, WalletScan } from "@zk-sats/core";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
@@ -13,36 +13,115 @@ import { clearSources, ledgerRepository, sourceRepository } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
-const emptyScan = vi.hoisted(() => ({ current: false }));
+const scanMock = vi.hoisted(() => {
+  const scanning = (): WalletScan => ({
+    status: "scanning",
+    utxoCount: 0,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 0,
+        usedAddresses: 0,
+        boundaryState: null,
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 0,
+        usedAddresses: 0,
+        boundaryState: null,
+      },
+    },
+  });
+
+  const complete: WalletScan = {
+    status: "complete",
+    utxoCount: 4,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 12,
+        boundaryState: "complete",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 20,
+        boundaryState: "limitReachedBoundaryUsed",
+      },
+    },
+  };
+
+  const empty: WalletScan = {
+    status: "complete",
+    utxoCount: 0,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+    },
+  };
+
+  const unusedBoundary: WalletScan = {
+    ...empty,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 1,
+        boundaryState: "limitReachedBoundaryUnused",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+    },
+  };
+
+  return {
+    scanning,
+    complete,
+    empty,
+    unusedBoundary,
+    override: { current: null as WalletScan | null },
+    failure: { current: null as ScanFailureCode | null },
+  };
+});
 
 vi.mock("@/lib", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib")>();
 
   return {
     ...actual,
-    scanWalletDescriptor: async (onProgress?: (scan: WalletScan) => void) =>
-      emptyScan.current
-        ? {
-            status: "complete",
-            utxoCount: 0,
-            chains: {
-              external: {
-                gapLimit: 20,
-                scannedAddresses: 20,
-                usedAddresses: 0,
-                gapLimitReached: false,
-                scanComplete: true,
-              },
-              internal: {
-                gapLimit: 20,
-                scannedAddresses: 20,
-                usedAddresses: 0,
-                gapLimitReached: false,
-                scanComplete: true,
-              },
-            },
-          }
-        : actual.scanWalletDescriptor(onProgress),
+    scanWalletDescriptor: async (input: {
+      onProgress?: (scan: WalletScan) => void;
+    }) => {
+      input.onProgress?.(scanMock.scanning());
+
+      if (scanMock.failure.current !== null) {
+        return {
+          ok: false as const,
+          code: scanMock.failure.current,
+          scan: { ...scanMock.scanning(), status: "error" as const },
+        };
+      }
+
+      return {
+        ok: true as const,
+        scan: scanMock.override.current ?? scanMock.complete,
+      };
+    },
   };
 });
 
@@ -95,7 +174,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  emptyScan.current = false;
+  scanMock.override.current = null;
+  scanMock.failure.current = null;
   vi.restoreAllMocks();
 });
 
@@ -206,11 +286,14 @@ describe("WalletDescriptorForm", () => {
     expect(screen.getByTestId("wallet-chain-external")).toHaveTextContent(
       "12 used",
     );
-    expect(
-      screen.queryByTestId("wallet-gap-limit-external"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("wallet-gap-limit-internal")).toHaveTextContent(
-      "gap limit of 20 was reached",
+    expect(screen.getByTestId("wallet-boundary-external")).toHaveTextContent(
+      "Walked to the end of this chain's activity.",
+    );
+    expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
+      "The address limit of 20 was reached with the last address used",
+    );
+    expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
+      "may hold funds",
     );
     expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
 
@@ -219,8 +302,42 @@ describe("WalletDescriptorForm", () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
+  it("distinguishes a limit reached on an unused boundary from missing funds", async () => {
+    scanMock.override.current = scanMock.unusedBoundary;
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    expect(screen.getByTestId("wallet-boundary-external")).toHaveTextContent(
+      "the addresses at the edge were unused",
+    );
+    expect(
+      screen.getByTestId("wallet-boundary-external"),
+    ).not.toHaveTextContent("may hold funds");
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
+  });
+
+  it("presents a failed scan as failed rather than as an empty wallet", async () => {
+    scanMock.failure.current = "CHAIN_RELAY_UNREACHABLE";
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(await screen.findByTestId("wallet-scan-failed")).toHaveTextContent(
+      "The chain service could not be reached.",
+    );
+    expect(screen.queryByTestId("wallet-results")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-progress")).not.toBeInTheDocument();
+    expect(screen.getByTestId("wallet-scan-failed-button")).toBeInTheDocument();
+  });
+
   it("warns when a completed scan found no used addresses", async () => {
-    emptyScan.current = true;
+    scanMock.override.current = scanMock.empty;
     renderForm();
 
     fill("Ledger", DEMO_WALLET_DESCRIPTOR);

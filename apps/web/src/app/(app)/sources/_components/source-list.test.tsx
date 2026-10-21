@@ -66,6 +66,33 @@ describe("SourceList", () => {
     );
   });
 
+  it("translates a failure code rather than showing it", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <SourceList
+          sources={[
+            makeDemoSource({
+              id: "src_failed",
+              kind: "wallet",
+              label: "Cold storage",
+              status: "error",
+              lastSyncedAt: null,
+              lastError: "CHAIN_RATE_LIMITED",
+            }),
+          ]}
+          onRemove={vi.fn()}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.getByText(
+        "Last error: Too many requests were made in a short time. Wait a minute and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Last error: CHAIN_RATE_LIMITED")).toBeNull();
+  });
+
   it("reports the source a removal was requested for", () => {
     const { sources, onRemove } = renderList();
 

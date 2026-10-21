@@ -32,8 +32,7 @@ const makeChainScan = (overrides: Partial<ChainScan> = {}): ChainScan => ({
   gapLimit: 20,
   scannedAddresses: 20,
   usedAddresses: 12,
-  gapLimitReached: false,
-  scanComplete: true,
+  boundaryState: "complete",
   ...overrides,
 });
 
@@ -45,9 +44,8 @@ export const makeDemoWalletScan = (
   chains: {
     external: makeChainScan(),
     internal: makeChainScan({
-      scannedAddresses: 20,
       usedAddresses: 20,
-      gapLimitReached: true,
+      boundaryState: "limitReachedBoundaryUsed",
     }),
   },
   ...overrides,

@@ -48,10 +48,12 @@ export {
   listSources,
   listWalletDescriptors,
   recordDelivery,
+  recordWalletScanOutcome,
   removeSource,
   saveWalletSource,
   sourceRepository,
   upsertSources,
+  type WalletScanOutcome,
 } from "./source-repository";
 export {
   clearStrikeKeys,

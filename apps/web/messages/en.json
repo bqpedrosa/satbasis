@@ -316,7 +316,25 @@
       "scanned": "{count} scanned",
       "used": "{count} used",
       "utxos": "{count, plural, one {# UTXO found} other {# UTXOs found}}",
-      "gapLimitReached": "The gap limit of {gapLimit} was reached, so addresses beyond it may hold funds.",
+      "boundaryStates": {
+        "complete": "Walked to the end of this chain's activity.",
+        "limitReachedBoundaryUsed": "The address limit of {gapLimit} was reached with the last address used, so addresses beyond it may hold funds.",
+        "limitReachedBoundaryUnused": "The address limit of {gapLimit} was reached, and the addresses at the edge were unused."
+      },
+      "scanFailedTitle": "This wallet could not be scanned",
+      "failure": {
+        "CHAIN_UPSTREAM_NOT_ALLOWED": "The chain service is not configured to answer this request.",
+        "CHAIN_RATE_LIMITED": "Too many requests were made in a short time. Wait a minute and try again.",
+        "CHAIN_ORIGIN_FORBIDDEN": "This site is not allowed to query the chain service.",
+        "CHAIN_UTXO_LIMIT_EXCEEDED": "One address has too many unspent outputs for the chain service to answer.",
+        "CHAIN_HISTORY_LIMIT_EXCEEDED": "One address has too much history for the chain service to answer.",
+        "CHAIN_UPSTREAM_ERROR": "The chain service could not answer.",
+        "CHAIN_UPSTREAM_TIMEOUT": "The chain service timed out. Try again in a moment.",
+        "CHAIN_UPSTREAM_INVALID_PAYLOAD": "The chain service answered with something unreadable.",
+        "CHAIN_RELAY_UNREACHABLE": "The chain service could not be reached. Check your connection and try again.",
+        "CHAIN_QUERY_FAILED": "The chain query failed.",
+        "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device."
+      },
       "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the account type is probably not native segwit.",
       "submit": "Derive and add",
       "done": "Done"

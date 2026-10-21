@@ -19,13 +19,14 @@ consequences worth carrying into #43:
 - **A source is the account (ADR-0023).** A `strike` account is one row whether
   it receives an API key, statements, or both. An intake addresses an existing
   account or creates one; importing a later statement never adds a row.
-- **All network work is simulated, and the CSV parse is real.** The Strike key
-  check and the address scan are fixtures in
-  `apps/web/src/lib/source-intake.ts`. The Strike CSV import reads, parses,
-  merges and persists the chosen files against the local ledger (#97).
-  Descriptor validation is real — prefix, network, base58check integrity and
-  account depth — because it is pure, cheap and is itself an acceptance
-  criterion.
+- **The address scan and the CSV parse are real, and the Strike key check is
+  not.** Adding a descriptor derives both chains on the device and walks them
+  through the chain-query relay one address at a time, persisting the addresses
+  and their unspent outputs (#184); the Strike CSV import reads, parses, merges
+  and persists the chosen files against the local ledger (#97). The Strike key
+  check is still a fixture in `apps/web/src/lib/source-intake.ts`. Descriptor
+  validation is real — prefix, network, base58check integrity and account depth
+  — because it is pure, cheap and is itself an acceptance criterion.
 
 ## Screen
 
@@ -123,11 +124,18 @@ against the account — is **not** built here and is deferred to #162.
 | Prefix mismatch | `Sources.wallet.prefixMismatch` with `DescriptorValidation.detectedPrefix` and the declared type | derived |
 | xpub confirmation notice | `Sources.wallet.unconfirmedTitle`, `.unconfirmedBody` | static copy, shown when the failure is `unconfirmedPrefix` |
 | xpub confirmation checkbox | consent to treat an `xpub` as a native segwit account | user input |
-| Scan progress | scanned / total addresses and percent | derived from `WalletScan.chains` (simulated in #40) |
+| Scan progress | scanned / total addresses and percent | derived from `WalletScan.chains` |
 | Per-chain scanned, used | `ChainScan.scannedAddresses`, `ChainScan.usedAddresses` | derived |
 | UTXO count | `WalletScan.utxoCount` | derived |
-| Gap-limit warning | `ChainScan.gapLimitReached` and `ChainScan.gapLimit` | derived |
+| Boundary state | `ChainScan.boundaryState` and `ChainScan.gapLimit`, translated via `Sources.wallet.boundaryStates.*`: `complete`, `limitReachedBoundaryUsed` (which warns that addresses beyond the limit may hold funds) and `limitReachedBoundaryUnused` | derived |
+| Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`; the scan panel shows it instead of a result | derived |
 | Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
+
+**A wallet exists only once its scan is recorded.** The row is written `syncing`
+before the walk and stamped when it ends. When the completion cannot be stamped,
+the intake discards the wallet — its chain state and its row — and reports a
+storage refusal, so no source is left `syncing` with a `null` `lastSyncedAt` and
+the label is free for a retry.
 
 ## Remove-source confirm
 
@@ -167,8 +175,8 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 | `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPE` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a legacy or taproot one. | The four types are BIP44/49/84/86 fact. Only native segwit is supported today; the rest exist so the screen can refuse them in words. |
 | `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, unsupportedAccountType, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |
-| `ChainScan.usedAddresses`, `ChainScan.gapLimitReached` | Without them the screen cannot report gap-limit results or warn about a reached gap limit. | **Guess.** #33 owns derivation and must confirm the field set. |
-| `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Guess**, as above. |
+| `ChainScan.usedAddresses`, `ChainScan.boundaryState`, `ChainScan.gapLimit` | Without them the screen cannot report progress or say which of the three boundaries ended each chain's walk. | **Settled by #179 and #184.** `CHAIN_BOUNDARY_STATES` replaces the `gapLimitReached`/`scanComplete` booleans; `boundaryState` is `null` while the scan runs and after a failure. |
+| `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Settled by #179 and #184**, as above. |
 | `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back only by `listWalletDescriptors`, which the encrypted backup export uses. | Design decision, not a guess. |
 
 ## Decision changed by a design finding
@@ -232,9 +240,12 @@ Three follow-ups this creates:
 - **Should the import report survive navigation?** It is component state today,
   so it is discarded when the dialog closes. Nothing in #30 requires it to be
   stored.
-- **`Source.lastError` is free prose.** That is not translatable and leaks
-  implementation wording into the UI. It should probably be an error code with a
-  message per code. Flagged for #30.
+- **Resolved — `Source.lastError` is a failure code.** #184 stores one of
+  `SCAN_FAILURE_CODES` (the relay's eight refusal codes plus
+  `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
+  `CHAIN_STATE_WRITE_FAILED`), never prose, never `Error.message`. The screen
+  translates a known code through `Sources.wallet.failure.*` and falls back to
+  the stored string, which is what a legacy row's prose gets.
 - **Resolved — a checksum failure is now told apart from a malformed string.**
   This was the open question left by the pass above, and the answer turned out
   to rest on a misreading of §5.1. That rule forbids importing `apps/*`, `dexie`

@@ -3,6 +3,7 @@ import type {
   AccountType,
   CsvImportReport,
   DescriptorValidation,
+  ScanFailureCode,
   Source,
   WalletScan,
 } from "@zk-sats/core";
@@ -15,13 +16,16 @@ import {
   validateWalletDescriptor,
 } from "@/lib";
 import {
+  chainStateRepository,
   importStrikeCsv,
   readCsvFile,
   recordDelivery,
+  recordWalletScanOutcome,
   saveStrikeKey,
+  sourceRepository,
 } from "@/lib/db";
 import {
-  addWalletSource,
+  beginWalletSource,
   DuplicateSourceLabelError,
 } from "@/lib/sources-store";
 import { useAddSource } from "./use-add-source";
@@ -51,7 +55,13 @@ export type WalletDescriptorSubmission =
   | { ok: true; source: Source; scan: WalletScan }
   | { ok: false; reason: "validation"; validation: DescriptorValidation }
   | DuplicateLabelRefusal
-  | StorageRefusal;
+  | StorageRefusal
+  | {
+      ok: false;
+      reason: "scanFailed";
+      code: ScanFailureCode;
+      scan: WalletScan;
+    };
 
 type CreationOutcome =
   | { ok: true; source: Source }
@@ -73,6 +83,13 @@ const createOrRefuse = async (
 
     return storageRefusal();
   }
+};
+
+const discardWalletIntake = async (sourceId: string): Promise<void> => {
+  await chainStateRepository
+    .removeWalletChainState(sourceId)
+    .catch(() => undefined);
+  await sourceRepository.removeSource(sourceId).catch(() => undefined);
 };
 
 export const useSourceIntake = () => {
@@ -198,17 +215,31 @@ export const useSourceIntake = () => {
       return { ok: false, reason: "validation", validation };
     }
 
-    const scan = await scanWalletDescriptor(onProgress);
-    const syncedAt = Date.now();
     const creation = await createOrRefuse(() =>
-      addWalletSource({ descriptor, label, syncedAt }),
+      beginWalletSource({ label, descriptor }),
     );
 
     if (!creation.ok) {
       return creation;
     }
 
-    const source = creation.source;
+    const pending = creation.source;
+    const scan = await scanWalletDescriptor({
+      walletId: pending.id,
+      account: { descriptor, accountType: validation.accountType },
+      repository: chainStateRepository,
+      onProgress,
+    });
+    const outcome = await recordWalletScanOutcome(pending.id, {
+      status: scan.ok ? "active" : "error",
+      lastError: scan.ok ? null : scan.code,
+      at: Date.now(),
+    }).catch(() => null);
+
+    if (outcome === null) {
+      await discardWalletIntake(pending.id);
+      return storageRefusal();
+    }
 
     void noteStorageWrite();
 
@@ -216,7 +247,14 @@ export const useSourceIntake = () => {
       queryKey: QUERY_KEYS.sources.all,
     });
 
-    return { ok: true, source, scan };
+    return scan.ok
+      ? { ok: true, source: outcome, scan: scan.scan }
+      : {
+          ok: false,
+          reason: "scanFailed",
+          code: scan.code,
+          scan: scan.scan,
+        };
   };
 
   return { submitStrikeKey, submitStrikeCsv, submitWalletDescriptor };
