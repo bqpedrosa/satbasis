@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 
 test.describe("activity screen", () => {
   test("filters the ledger by type", async ({ page }) => {
@@ -130,6 +131,34 @@ test.describe("activity screen", () => {
 
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
+  });
+
+  test("shows a scanned wallet's outputs in the feed", async ({ page }) => {
+    await page.goto("/sources");
+    await page.getByTestId("sources-add").click();
+    await page.getByTestId("add-source-intake").click();
+    await page.getByRole("option", { name: "Wallet descriptor" }).click();
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page
+      .getByTestId("wallet-descriptor-input")
+      .fill(DEMO_WALLET_DESCRIPTOR);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-scan-done")).toBeVisible();
+
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await page.goto("/activity?order=asc");
+
+    const row = page.getByTestId("activity-row").filter({ hasText: "Ledger" });
+
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Unclassified receipt");
+    await expect(row).toContainText("+₿0.00120000");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "0.00015000" }),
+    ).toHaveCount(0);
   });
 
   test("classifies an unclassified receipt and persists it across a reload", async ({

@@ -336,6 +336,7 @@
         "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device."
       },
       "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the account type is probably not native segwit.",
+      "receiptsError": "The wallet was added and its scan is saved on this device, but its outputs are missing from Activity.",
       "submit": "Derive and add",
       "done": "Done"
     },

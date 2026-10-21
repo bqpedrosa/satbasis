@@ -65,6 +65,7 @@ export const WalletDescriptorForm = ({
   const [failure, setFailure] = useState<ScanFailureCode | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [receiptsError, setReceiptsError] = useState(false);
   const { submitWalletDescriptor } = useSourceIntake();
 
   const accountTypeItems = ACCOUNT_TYPES.map((value) => ({
@@ -115,6 +116,7 @@ export const WalletDescriptorForm = ({
     setScan(null);
     setFailure(null);
     setStorageError(false);
+    setReceiptsError(false);
 
     const submission = await submitWalletDescriptor({
       descriptor,
@@ -136,6 +138,13 @@ export const WalletDescriptorForm = ({
       if (submission.reason === "storage") {
         setScan(null);
         setStorageError(true);
+        return;
+      }
+
+      if (submission.reason === "ledger") {
+        setDescriptor("");
+        setReceiptsError(true);
+        setScan(submission.scan);
         return;
       }
 
@@ -203,6 +212,11 @@ export const WalletDescriptorForm = ({
             {hasNoUsedAddresses(scan) ? (
               <Alert variant="destructive" data-testid="wallet-empty-scan">
                 <AlertDescription>{t("wallet.emptyScan")}</AlertDescription>
+              </Alert>
+            ) : null}
+            {receiptsError ? (
+              <Alert variant="destructive" data-testid="wallet-receipts-error">
+                <AlertDescription>{t("wallet.receiptsError")}</AlertDescription>
               </Alert>
             ) : null}
             <dl className="flex flex-col gap-2">

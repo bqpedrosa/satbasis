@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import type { Source } from "@zk-sats/core";
+import { makeLedgerEventId, type Source } from "@zk-sats/core";
 import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
@@ -10,7 +10,11 @@ import {
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetPersistenceRequest, hasAskedForPersistence } from "@/lib";
+import {
+  forgetPersistenceRequest,
+  hasAskedForPersistence,
+  QUERY_KEYS,
+} from "@/lib";
 import {
   chainStateRepository,
   clearChainState,
@@ -80,6 +84,11 @@ const statementFile = (name: string, text: string): File =>
   new File([text], name, { type: "text/csv" });
 
 const KEY = "fake-strike-key-for-tests";
+
+const CONFIRMED_TXID =
+  "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
+const CONFIRMED_BLOCK_TIME = 1_700_000_000_000;
+const CONFIRMED_VALUE_SATS = 120_000;
 
 describe("useSourceIntake", () => {
   it("adds a strike account once the key is accepted", async () => {
@@ -632,9 +641,8 @@ describe("useSourceIntake", () => {
     expect(await labels()).not.toContain("Old wallet");
   });
 
-  it("scans a zpub, persists its rows and stamps the completion time", async () => {
+  it("scans a zpub, persists its rows, stamps the completion time and writes its receipt", async () => {
     const { result } = renderIntake();
-    const eventsBefore = await ledgerRepository.listEvents();
 
     await act(async () => {
       const submission = await result.current.submitWalletDescriptor({
@@ -666,7 +674,6 @@ describe("useSourceIntake", () => {
     });
 
     expect(await labels()).toContain("Ledger cold");
-    expect(await ledgerRepository.listEvents()).toEqual(eventsBefore);
 
     const source = await findSource("Ledger cold");
 
@@ -680,6 +687,39 @@ describe("useSourceIntake", () => {
     expect(await listUtxos(source.id)).toHaveLength(2);
     expect((await db.sources.get(source.id))?.descriptor).toBe(
       DEMO_WALLET_DESCRIPTOR,
+    );
+
+    const events = await ledgerRepository.listEvents();
+    const receiptId = makeLedgerEventId("wallet", `${CONFIRMED_TXID}:0`);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toEqual({
+      id: receiptId,
+      type: "unknownBasisAcquisition",
+      occurredAt: CONFIRMED_BLOCK_TIME,
+      updatedAt: source.lastSyncedAt,
+      settlementCurrency: "USD",
+      sats: CONFIRMED_VALUE_SATS,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: source.id,
+      sourceLabel: "Ledger cold",
+      counterparty: null,
+      externalId: `${CONFIRMED_TXID}:0`,
+      txid: CONFIRMED_TXID,
+      amountMinor: null,
+      basisProvenance: "unknown",
+      classification: null,
+    });
+    expect(await listUtxos(source.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          txid: CONFIRMED_TXID,
+          vout: 0,
+          linkedEventId: receiptId,
+        }),
+      ]),
     );
   });
 
@@ -720,6 +760,7 @@ describe("useSourceIntake", () => {
     expect(source.lastSyncedAt).toBeGreaterThanOrEqual(source.createdAt);
     expect(await listAddresses(source.id)).toHaveLength(40);
     expect(await listUtxos(source.id)).toEqual([]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
   });
 
   it("records a failure code and leaves no rows behind", async () => {
@@ -737,7 +778,8 @@ describe("useSourceIntake", () => {
         ),
       ),
     );
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     await act(async () => {
       const submission = await result.current.submitWalletDescriptor({
@@ -769,6 +811,10 @@ describe("useSourceIntake", () => {
     );
     expect(await listAddresses(source.id)).toEqual([]);
     expect(await listUtxos(source.id)).toEqual([]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
   });
 
   it("records a chain-state write failure as a failed scan", async () => {
@@ -802,6 +848,7 @@ describe("useSourceIntake", () => {
     });
     expect(await listAddresses(source.id)).toEqual([]);
     expect(await listUtxos(source.id)).toEqual([]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
   });
 
   it("discards the wallet when the outcome cannot be stamped", async () => {
@@ -862,5 +909,89 @@ describe("useSourceIntake", () => {
     });
 
     expect(caches).not.toContain(DEMO_WALLET_DESCRIPTOR);
+  });
+
+  it("invalidates the ledger once the receipts land", async () => {
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission.ok).toBe(true);
+    });
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+    expect(await ledgerRepository.listEvents()).toHaveLength(1);
+  });
+
+  it("surfaces a failed receipt write without discarding the recorded wallet", async () => {
+    vi.spyOn(db.events, "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    expect(hasAskedForPersistence()).toBe(false);
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission).toMatchObject({
+        ok: false,
+        reason: "ledger",
+        source: { status: "active", lastSyncedAt: expect.any(Number) },
+      });
+    });
+
+    const source = await findSource("Ledger cold");
+
+    expect(await labels()).toContain("Ledger cold");
+    expect((await db.sources.get(source.id))?.descriptor).toBe(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+    expect(await listAddresses(source.id)).toHaveLength(40);
+    expect(await listUtxos(source.id)).toHaveLength(2);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
+    expect(hasAskedForPersistence()).toBe(true);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
+
+    await act(async () => {
+      const retry = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger cold",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(retry).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Ledger cold",
+      });
+    });
   });
 });

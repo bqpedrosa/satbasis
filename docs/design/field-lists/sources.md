@@ -130,12 +130,20 @@ against the account — is **not** built here and is deferred to #162.
 | Boundary state | `ChainScan.boundaryState` and `ChainScan.gapLimit`, translated via `Sources.wallet.boundaryStates.*`: `complete`, `limitReachedBoundaryUsed` (which warns that addresses beyond the limit may hold funds) and `limitReachedBoundaryUnused` | derived |
 | Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`; the scan panel shows it instead of a result | derived |
 | Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
+| Receipts write failure | `Sources.wallet.receiptsError`, shown beside the scan results when the wallet and its scan were saved but the receipts its outputs produce were not | derived |
 
 **A wallet exists only once its scan is recorded.** The row is written `syncing`
 before the walk and stamped when it ends. When the completion cannot be stamped,
 the intake discards the wallet — its chain state and its row — and reports a
 storage refusal, so no source is left `syncing` with a `null` `lastSyncedAt` and
 the label is free for a retry.
+
+**A failed receipt write does not discard a wallet.** Once the scan is recorded
+the wallet exists, so a receipt write that fails after the stamp reports its own
+refusal — `Sources.wallet.receiptsError`, beside the scan results — rather than
+the storage refusal, which says nothing was saved and invites a retry the
+label's uniqueness then refuses. The wallet stays listed with its chain state;
+what is missing is its entries in the ledger.
 
 ## Remove-source confirm
 

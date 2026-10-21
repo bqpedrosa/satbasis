@@ -33,3 +33,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0025](0025-the-chain-query-relay.md) | The chain-query relay is one `ChainPort` over an Esplora adapter, guarded by an allowlist, a per-process rate limit and a server-side origin check, logging a per-process-salted client hash and never the path or address |
 | [0026](0026-chain-state-is-derived.md) | Chain state is derived, disposable and excluded from the backup; schema version 4 stores it per wallet |
 | [0027](0027-a-wallets-outputs-become-ledger-decisions.md) | A wallet's confirmed outputs become ledger decisions: receipts, pairings, and the producer's own re-decision |
+| [0028](0028-a-write-that-leaves-a-source-reports-its-own-refusal.md) | A failed write reports the shared storage message only when nothing was written; one that leaves a source stored reports its own refusal |

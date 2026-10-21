@@ -2,6 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ScanFailureCode, WalletScan } from "@zk-sats/core";
 import {
+  type Address,
+  type ChainStateUtxo,
+  makeAddressId,
+  makeUtxoId,
+} from "@zk-sats/core";
+import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
@@ -9,7 +15,16 @@ import {
 } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSources, ledgerRepository, sourceRepository } from "@/lib/db";
+import {
+  clearChainState,
+  clearSources,
+  ledgerRepository,
+  listSources,
+  recordAddresses,
+  recordUtxos,
+  sourceRepository,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
@@ -96,6 +111,7 @@ const scanMock = vi.hoisted(() => {
     unusedBoundary,
     override: { current: null as WalletScan | null },
     failure: { current: null as ScanFailureCode | null },
+    persist: { current: null as null | ((walletId: string) => Promise<void>) },
   };
 });
 
@@ -105,6 +121,7 @@ vi.mock("@/lib", async (importOriginal) => {
   return {
     ...actual,
     scanWalletDescriptor: async (input: {
+      walletId: string;
       onProgress?: (scan: WalletScan) => void;
     }) => {
       input.onProgress?.(scanMock.scanning());
@@ -117,12 +134,40 @@ vi.mock("@/lib", async (importOriginal) => {
         };
       }
 
+      if (scanMock.persist.current !== null) {
+        await scanMock.persist.current(input.walletId);
+      }
+
       return {
         ok: true as const,
         scan: scanMock.override.current ?? scanMock.complete,
       };
     },
   };
+});
+
+const TXID = "aa".repeat(32);
+
+const makeAddress = (walletId: string): Address => ({
+  id: makeAddressId({ walletId, chain: 0, index: 0 }),
+  walletId,
+  chain: 0,
+  index: 0,
+  address: `bc1q${walletId}external0`,
+  derivationPath: "m/84'/0'/0'/0/0",
+  used: true,
+});
+
+const confirmedUtxo = (walletId: string): ChainStateUtxo => ({
+  id: makeUtxoId({ walletId, txid: TXID, vout: 0 }),
+  walletId,
+  addressId: makeAddressId({ walletId, chain: 0, index: 0 }),
+  txid: TXID,
+  vout: 0,
+  valueSats: 120_000,
+  blockHeight: 800_000,
+  blockTime: 1_700_000_000_000,
+  linkedEventId: null,
 });
 
 const renderForm = (onDone = vi.fn()) => {
@@ -171,11 +216,13 @@ const waitForResults = () =>
 beforeEach(async () => {
   await ledgerRepository.clear();
   await clearSources();
+  await clearChainState();
 });
 
 afterEach(() => {
   scanMock.override.current = null;
   scanMock.failure.current = null;
+  scanMock.persist.current = null;
   vi.restoreAllMocks();
 });
 
@@ -362,6 +409,32 @@ describe("WalletDescriptorForm", () => {
     expect(
       await screen.findByTestId("wallet-descriptor-write-error"),
     ).toHaveTextContent("Couldn't save that change in this browser.");
+  });
+
+  it("surfaces a failed receipt write beside the scan results", async () => {
+    scanMock.persist.current = async (walletId) => {
+      await recordAddresses([makeAddress(walletId)]);
+      await recordUtxos([confirmedUtxo(walletId)]);
+    };
+    vi.spyOn(db.events, "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { onDone } = renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-receipts-error"),
+    ).toHaveTextContent(
+      "The wallet was added and its scan is saved on this device, but its outputs are missing from Activity.",
+    );
+    expect(screen.getByTestId("wallet-results")).toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-descriptor-write-error")).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+    expect((await listSources()).map((source) => source.label)).toContain(
+      "Cold storage",
+    );
   });
 
   it("clears the descriptor once the wallet is added", async () => {

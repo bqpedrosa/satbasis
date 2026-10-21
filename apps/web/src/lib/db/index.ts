@@ -63,3 +63,7 @@ export {
   saveStrikeKey,
   strikeKeyRepository,
 } from "./strike-key-repository";
+export {
+  recordWalletReceipts,
+  type WalletReceiptsOptions,
+} from "./wallet-receipts";

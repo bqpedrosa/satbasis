@@ -1,0 +1,734 @@
+import "fake-indexeddb/auto";
+import {
+  type AcquisitionEvent,
+  type Address,
+  type ChainStateUtxo,
+  LEDGER_EVENT_ID_NAMESPACE,
+  type LedgerEvent,
+  makeAddressId,
+  makeLedgerEventId,
+  makeUtxoId,
+  type SelfTransferOutEvent,
+  type UnknownBasisAcquisitionEvent,
+} from "@zk-sats/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  buildLedgerMovements,
+  isUnpairedTransfer,
+} from "../../app/(app)/activity/_lib/activity";
+import { db } from "./client";
+import {
+  classifyStoredLedgerEvent,
+  clear,
+  clearChainState,
+  listEvents,
+  listUtxos,
+  queryEvents,
+  recordAddresses,
+  recordUtxos,
+  recordWalletReceipts,
+  upsertEvents,
+} from "./index";
+
+const WALLET = { id: "src_ledger_cold", label: "Ledger cold" };
+const OTHER_WALLET = { id: "src_ledger_cold_two", label: "Ledger cold two" };
+const TXID = "aa".repeat(32);
+const OTHER_TXID = "bb".repeat(32);
+const BLOCK_HEIGHT = 800_000;
+const BLOCK_TIME = 1_700_000_000_000;
+const NOW = 1_700_100_000_000;
+const OLD_NOW = 1_700_050_000_000;
+const VALUE_SATS = 120_000;
+
+const makeAddress = (walletId: string): Address => ({
+  id: makeAddressId({ walletId, chain: 0, index: 0 }),
+  walletId,
+  chain: 0,
+  index: 0,
+  address: `bc1q${walletId}external0`,
+  derivationPath: "m/84'/0'/0'/0/0",
+  used: false,
+});
+
+const makeUtxo = (
+  walletId: string,
+  txid: string,
+  vout: number,
+  overrides: Partial<ChainStateUtxo> = {},
+): ChainStateUtxo => ({
+  id: makeUtxoId({ walletId, txid, vout }),
+  walletId,
+  addressId: makeAddressId({ walletId, chain: 0, index: 0 }),
+  txid,
+  vout,
+  valueSats: VALUE_SATS,
+  blockHeight: BLOCK_HEIGHT,
+  blockTime: BLOCK_TIME,
+  linkedEventId: null,
+  ...overrides,
+});
+
+const seedWallet = async (
+  walletId: string,
+  utxos: readonly ChainStateUtxo[],
+): Promise<void> => {
+  await recordAddresses([makeAddress(walletId)]);
+  await recordUtxos(utxos);
+};
+
+const makeOutflow = (
+  overrides: Partial<SelfTransferOutEvent> = {},
+): SelfTransferOutEvent => ({
+  id: "evt_withdrawal_pending",
+  type: "selfTransferOut",
+  occurredAt: BLOCK_TIME,
+  updatedAt: OLD_NOW,
+  settlementCurrency: "USD",
+  sats: VALUE_SATS,
+  feeSats: null,
+  description: "Via an on-chain transaction",
+  note: null,
+  sourceId: "src_strike",
+  sourceLabel: "Strike",
+  counterparty: null,
+  externalId: "strike_withdrawal_1",
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+  ...overrides,
+});
+
+const receiptIdFor = (utxo: ChainStateUtxo): string =>
+  makeLedgerEventId(
+    LEDGER_EVENT_ID_NAMESPACE.wallet,
+    `${utxo.txid}:${utxo.vout}`,
+  );
+
+const makeStoredReceipt = (
+  utxo: ChainStateUtxo,
+  overrides: Partial<UnknownBasisAcquisitionEvent> = {},
+): UnknownBasisAcquisitionEvent => ({
+  id: receiptIdFor(utxo),
+  type: "unknownBasisAcquisition",
+  occurredAt: utxo.blockTime ?? 0,
+  updatedAt: OLD_NOW,
+  settlementCurrency: "EUR",
+  sats: utxo.valueSats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: WALLET.id,
+  sourceLabel: WALLET.label,
+  counterparty: null,
+  externalId: `${utxo.txid}:${utxo.vout}`,
+  txid: utxo.txid,
+  amountMinor: null,
+  basisProvenance: "unknown",
+  classification: null,
+  ...overrides,
+});
+
+const makeAcquisition = (id: string, occurredAt: number): AcquisitionEvent => ({
+  id,
+  type: "acquisition",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats: 1_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor: 1_000,
+  basisProvenance: "recorded",
+  classification: null,
+});
+
+const byId = (events: readonly LedgerEvent[], id: string): LedgerEvent => {
+  const event = events.find((candidate) => candidate.id === id);
+
+  if (event === undefined) {
+    throw new Error(`no event with the id ${id}`);
+  }
+
+  return event;
+};
+
+const record = (
+  overrides: Partial<Parameters<typeof recordWalletReceipts>[0]> = {},
+) =>
+  recordWalletReceipts({
+    sourceId: WALLET.id,
+    sourceLabel: WALLET.label,
+    settlementCurrency: "USD",
+    now: NOW,
+    ...overrides,
+  });
+
+beforeEach(async () => {
+  await db.open();
+  await clear();
+  await clearChainState();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("recordWalletReceipts", () => {
+  it("C1, C3, C4, C5, C6 — writes an unmatched output as one unknown-basis receipt", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+
+    await seedWallet(WALLET.id, [output]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      id: makeLedgerEventId("wallet", `${TXID}:0`),
+      type: "unknownBasisAcquisition",
+      sourceId: WALLET.id,
+      sourceLabel: WALLET.label,
+      externalId: `${TXID}:0`,
+      txid: TXID,
+      sats: VALUE_SATS,
+      feeSats: null,
+      amountMinor: null,
+      basisProvenance: "unknown",
+      classification: null,
+      description: null,
+      note: null,
+      counterparty: null,
+    });
+  });
+
+  it("C2 — dates the receipt by the stored block time and stamps the pass's now", async () => {
+    await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
+    await record();
+
+    expect(
+      byId(await listEvents(), receiptIdFor(makeUtxo(WALLET.id, TXID, 0))),
+    ).toMatchObject({ occurredAt: BLOCK_TIME, updatedAt: NOW });
+  });
+
+  it("C7 — creates the receipt in the currency in force and never rewrites it", async () => {
+    const first = makeUtxo(WALLET.id, TXID, 0);
+    const second = makeUtxo(WALLET.id, OTHER_TXID, 1, {
+      blockTime: BLOCK_TIME - 60_000,
+    });
+
+    await seedWallet(WALLET.id, [first]);
+    await record({ settlementCurrency: "EUR" });
+    await seedWallet(WALLET.id, [first, second]);
+    await record({ settlementCurrency: "USD" });
+
+    const events = await listEvents();
+
+    expect(byId(events, receiptIdFor(first))).toMatchObject({
+      settlementCurrency: "EUR",
+    });
+    expect(byId(events, receiptIdFor(second))).toMatchObject({
+      settlementCurrency: "USD",
+    });
+  });
+
+  it("C8 — writes nothing for an unconfirmed output and treats zero as a real height and time", async () => {
+    const noHeight = makeUtxo(WALLET.id, TXID, 0, { blockHeight: null });
+    const noTime = makeUtxo(WALLET.id, OTHER_TXID, 1, { blockTime: null });
+
+    await seedWallet(WALLET.id, [noHeight, noTime]);
+    await record();
+
+    expect(await listEvents()).toEqual([]);
+
+    const genesis = makeUtxo(WALLET.id, OTHER_TXID, 2, {
+      blockHeight: 0,
+      blockTime: 0,
+    });
+
+    await seedWallet(WALLET.id, [genesis]);
+    await record();
+
+    expect(byId(await listEvents(), receiptIdFor(genesis))).toMatchObject({
+      occurredAt: 0,
+      type: "unknownBasisAcquisition",
+    });
+  });
+
+  it("C9 — reads only the named wallet's rows and leaves the other wallet's rows alone", async () => {
+    const mine = makeUtxo(WALLET.id, TXID, 0);
+    const theirs = makeUtxo(OTHER_WALLET.id, OTHER_TXID, 0);
+
+    await seedWallet(WALLET.id, [mine]);
+    await seedWallet(OTHER_WALLET.id, [theirs]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.sourceId).toBe(WALLET.id);
+    expect(
+      (await listUtxos(OTHER_WALLET.id)).map((row) => row.linkedEventId),
+    ).toEqual([null]);
+  });
+
+  it("C10, C11 — pairs an output with exactly one withdrawal and updates the outflow", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([outflow]);
+    await record();
+
+    const events = await listEvents();
+    const receipt = byId(events, receiptIdFor(output));
+
+    expect(receipt).toMatchObject({
+      type: "selfTransferIn",
+      sats: VALUE_SATS,
+      feeSats: null,
+      occurredAt: BLOCK_TIME,
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+    });
+    expect(byId(events, outflow.id)).toEqual({
+      ...outflow,
+      pairingStatus: "paired",
+      pairedEventId: receipt.id,
+      updatedAt: NOW,
+    });
+    expect(events.filter((event) => event.id === outflow.id)).toHaveLength(1);
+  });
+
+  it("C12 — never treats a paired or unpaired outflow as a candidate", async () => {
+    const paired = makeOutflow({
+      id: "evt_withdrawal_paired",
+      occurredAt: BLOCK_TIME,
+      pairingStatus: "paired",
+      pairedEventId: "evt_inbound",
+    });
+    const unpaired = makeOutflow({
+      id: "evt_withdrawal_unpaired",
+      occurredAt: BLOCK_TIME - 120_000,
+      pairingStatus: "unpaired",
+    });
+
+    const outputs = [
+      makeUtxo(WALLET.id, TXID, 0),
+      makeUtxo(WALLET.id, OTHER_TXID, 1, { blockTime: BLOCK_TIME - 120_000 }),
+    ];
+
+    await seedWallet(WALLET.id, outputs);
+    await upsertEvents([paired, unpaired]);
+    await record();
+
+    const events = await listEvents();
+
+    for (const output of outputs) {
+      expect(byId(events, receiptIdFor(output))).toMatchObject({
+        type: "unknownBasisAcquisition",
+      });
+    }
+
+    expect(byId(events, paired.id)).toEqual(paired);
+    expect(byId(events, unpaired.id)).toEqual(unpaired);
+  });
+
+  it("C13 — writes nothing for an output with two candidates", async () => {
+    const first = makeOutflow({
+      id: "evt_withdrawal_one",
+      occurredAt: BLOCK_TIME - 1_000,
+    });
+    const second = makeOutflow({
+      id: "evt_withdrawal_two",
+      occurredAt: BLOCK_TIME + 1_000,
+    });
+
+    await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
+    await upsertEvents([first, second]);
+    await record();
+
+    expect(await listEvents()).toEqual([first, second]);
+  });
+
+  it("C14 — leaves an unmatched outflow pending and writes no unpaired status", async () => {
+    const outflow = makeOutflow({
+      occurredAt: BLOCK_TIME - 86_400_000 - 1,
+    });
+
+    await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
+    await upsertEvents([outflow]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(byId(events, outflow.id)).toEqual(outflow);
+    expect(
+      events.some(
+        (event) =>
+          "pairingStatus" in event && event.pairingStatus === "unpaired",
+      ),
+    ).toBe(false);
+  });
+
+  it("C15 — folds the written pair into one movement and stops offering the withdrawal", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([outflow]);
+    await record();
+
+    const events = [...(await listEvents())];
+    const movements = buildLedgerMovements(events);
+
+    expect(movements).toHaveLength(1);
+    expect(movements[0]?.key).toBe(outflow.id);
+    expect(movements[0]?.counterpart?.id).toBe(receiptIdFor(output));
+    expect(movements[0]?.paired).toBe(true);
+    expect(isUnpairedTransfer(byId(events, outflow.id))).toBe(false);
+  });
+
+  it("C16 — replaces a producer receipt in place once its withdrawal arrives", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const stored = makeStoredReceipt(output);
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([stored, outflow]);
+    await record();
+
+    const events = await listEvents();
+    const replaced = byId(events, stored.id);
+
+    expect(replaced).toEqual({
+      id: stored.id,
+      type: "selfTransferIn",
+      occurredAt: stored.occurredAt,
+      updatedAt: NOW,
+      settlementCurrency: stored.settlementCurrency,
+      sats: stored.sats,
+      feeSats: stored.feeSats,
+      description: stored.description,
+      note: stored.note,
+      sourceId: stored.sourceId,
+      sourceLabel: stored.sourceLabel,
+      counterparty: stored.counterparty,
+      externalId: stored.externalId,
+      txid: stored.txid,
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+    });
+    expect(replaced).not.toHaveProperty("amountMinor");
+    expect(replaced).not.toHaveProperty("basisProvenance");
+    expect(replaced).not.toHaveProperty("classification");
+    expect(byId(events, outflow.id)).toEqual({
+      ...outflow,
+      pairingStatus: "paired",
+      pairedEventId: stored.id,
+      updatedAt: NOW,
+    });
+  });
+
+  for (const spoken of [
+    { amountMinor: 5_000 },
+    { basisProvenance: "user" as const },
+    { classification: "mining" as const },
+  ]) {
+    it(`C17 — refuses the replacement once the user has spoken (${Object.keys(spoken)[0]})`, async () => {
+      const output = makeUtxo(WALLET.id, TXID, 0);
+      const stored = makeStoredReceipt(output, spoken);
+
+      await seedWallet(WALLET.id, [output]);
+      await upsertEvents([stored]);
+      await record();
+
+      expect(byId(await listEvents(), stored.id)).toEqual(stored);
+    });
+  }
+
+  it("C17 — carries a note and a counterparty through the replacement", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const stored = makeStoredReceipt(output, {
+      note: "moved from the exchange",
+      counterparty: "Alice",
+    });
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([stored, makeOutflow()]);
+    await record();
+
+    expect(byId(await listEvents(), stored.id)).toMatchObject({
+      type: "selfTransferIn",
+      note: "moved from the exchange",
+      counterparty: "Alice",
+    });
+  });
+
+  it("C18 — keeps a classified receipt and its basis across a later pass", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+
+    await seedWallet(WALLET.id, [output]);
+    await record();
+    await classifyStoredLedgerEvent(receiptIdFor(output), "mining", 12_345);
+    await upsertEvents([makeOutflow()]);
+    await record();
+
+    expect(byId(await listEvents(), receiptIdFor(output))).toMatchObject({
+      type: "acquisition",
+      classification: "mining",
+      amountMinor: 12_345,
+      basisProvenance: "user",
+    });
+  });
+
+  it("C19 — a second pass over the same wallet writes nothing and opens no transaction", async () => {
+    await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
+
+    const transaction = vi.spyOn(db, "transaction");
+
+    await record();
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+
+    const events = await listEvents();
+    const rows = await listUtxos(WALLET.id);
+
+    await record();
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(await listEvents()).toEqual(events);
+    expect(await listUtxos(WALLET.id)).toEqual(rows);
+  });
+
+  it("C20 — a second wallet over the same descriptor writes no second event", async () => {
+    await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
+    await record();
+
+    const first = await listEvents();
+
+    await seedWallet(OTHER_WALLET.id, [makeUtxo(OTHER_WALLET.id, TXID, 0)]);
+    await record({
+      sourceId: OTHER_WALLET.id,
+      sourceLabel: OTHER_WALLET.label,
+    });
+
+    expect(await listEvents()).toEqual(first);
+    expect(first[0]).toMatchObject({
+      sourceId: WALLET.id,
+      sourceLabel: WALLET.label,
+    });
+  });
+
+  it("C22 — records the link on the row and keeps it when a re-observation carries none", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+
+    await seedWallet(WALLET.id, [output]);
+    await record();
+
+    const [linked] = await listUtxos(WALLET.id);
+
+    expect(linked?.linkedEventId).toBe(receiptIdFor(output));
+
+    if (linked === undefined) {
+      throw new Error("the utxo row was not stored");
+    }
+
+    await recordUtxos([{ ...linked, linkedEventId: null }]);
+
+    expect((await listUtxos(WALLET.id))[0]?.linkedEventId).toBe(
+      receiptIdFor(output),
+    );
+  });
+
+  it("C32 — never writes a decision for a row that is gone or belongs to another wallet", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const get = vi.spyOn(db.utxos, "get");
+
+    await seedWallet(WALLET.id, [output]);
+
+    get.mockResolvedValueOnce(undefined);
+    await record();
+
+    expect(await listEvents()).toEqual([]);
+
+    get.mockResolvedValueOnce({ ...output, walletId: OTHER_WALLET.id });
+    await record();
+
+    expect(await listEvents()).toEqual([]);
+  });
+
+  it("C23 — lands the receipt and its link together or not at all", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+
+    await seedWallet(WALLET.id, [output]);
+
+    vi.spyOn(db.events, "put").mockRejectedValueOnce(
+      new Error("the receipt could not be written"),
+    );
+
+    await expect(record()).rejects.toThrow();
+
+    expect(await listEvents()).toEqual([]);
+    expect((await listUtxos(WALLET.id))[0]?.linkedEventId).toBeNull();
+
+    vi.spyOn(db.utxos, "update").mockRejectedValueOnce(
+      new Error("the link could not be written"),
+    );
+
+    await expect(record()).rejects.toThrow();
+
+    expect(await listEvents()).toEqual([]);
+    expect((await listUtxos(WALLET.id))[0]?.linkedEventId).toBeNull();
+  });
+
+  it("C26 — paginates a receipt like any statement event", async () => {
+    const receiptTime = 1_700_000_012_500;
+    const statementEvents = Array.from({ length: 25 }, (_, index) =>
+      makeAcquisition(
+        `evt_statement_${String(index).padStart(2, "0")}`,
+        1_700_000_000_000 + index * 1_000,
+      ),
+    );
+    const output = makeUtxo(WALLET.id, TXID, 0, { blockTime: receiptTime });
+
+    await upsertEvents(statementEvents);
+    await seedWallet(WALLET.id, [output]);
+    await record();
+
+    const expected = (await listEvents())
+      .slice()
+      .sort(
+        (left, right) =>
+          left.occurredAt - right.occurredAt ||
+          (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+      )
+      .map((event) => event.id);
+
+    const walk = async (
+      direction: "forward" | "backward",
+    ): Promise<string[]> => {
+      const collected: string[] = [];
+      let cursor: string | null = null;
+
+      for (let page = 0; page < expected.length; page += 1) {
+        const result = await queryEvents({
+          order: "asc",
+          limit: 5,
+          direction,
+          cursor,
+        });
+
+        if (direction === "forward") {
+          collected.push(...result.data.map((event) => event.id));
+          cursor = result.pagination.nextCursor;
+        } else {
+          collected.unshift(...result.data.map((event) => event.id));
+          cursor = result.pagination.prevCursor;
+        }
+
+        if (cursor === null) {
+          break;
+        }
+      }
+
+      return collected;
+    };
+
+    expect(await walk("forward")).toEqual(expected);
+    expect(await walk("backward")).toEqual(expected);
+
+    const second = await queryEvents({ order: "asc", limit: 10 });
+    const third = await queryEvents({
+      order: "asc",
+      limit: 10,
+      cursor: second.pagination.nextCursor,
+    });
+
+    expect(third.data.map((event) => event.id)).toContain(receiptIdFor(output));
+  });
+
+  it("C28 — an outflow claimed by the earlier output never pairs a second time", async () => {
+    const earlier = makeUtxo(WALLET.id, TXID, 0, {
+      blockTime: BLOCK_TIME - 1_000,
+    });
+    const later = makeUtxo(WALLET.id, OTHER_TXID, 1, {
+      blockTime: BLOCK_TIME + 1_000,
+    });
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [later, earlier]);
+    await upsertEvents([outflow]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(byId(events, receiptIdFor(earlier))).toMatchObject({
+      type: "selfTransferIn",
+      pairedEventId: outflow.id,
+    });
+    expect(byId(events, receiptIdFor(later))).toMatchObject({
+      type: "unknownBasisAcquisition",
+      sourceId: WALLET.id,
+    });
+    expect(byId(events, outflow.id)).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: receiptIdFor(earlier),
+    });
+  });
+
+  it("C29 — pairs at the window and tolerance boundaries and not one millisecond or satoshi beyond", async () => {
+    const cases = [
+      {
+        id: "within-window",
+        offset: 86_400_000,
+        sats: VALUE_SATS - 10_000,
+        pairs: true,
+      },
+      {
+        id: "beyond-window",
+        offset: 86_400_000 + 1,
+        sats: VALUE_SATS,
+        pairs: false,
+      },
+      {
+        id: "within-tolerance",
+        offset: 0,
+        sats: VALUE_SATS - 10_000,
+        pairs: true,
+      },
+      {
+        id: "beyond-tolerance",
+        offset: 0,
+        sats: VALUE_SATS - 10_000 - 1,
+        pairs: false,
+      },
+    ];
+
+    for (const testCase of cases) {
+      await clear();
+      await clearChainState();
+
+      const output = makeUtxo(WALLET.id, TXID, 0);
+      const outflow = makeOutflow({
+        id: `evt_withdrawal_${testCase.id}`,
+        occurredAt: BLOCK_TIME - testCase.offset,
+        sats: testCase.sats,
+      });
+
+      await seedWallet(WALLET.id, [output]);
+      await upsertEvents([outflow]);
+      await record();
+
+      expect(
+        byId(await listEvents(), receiptIdFor(output)).type,
+        `the ${testCase.id} case`,
+      ).toBe(testCase.pairs ? "selfTransferIn" : "unknownBasisAcquisition");
+    }
+  });
+});

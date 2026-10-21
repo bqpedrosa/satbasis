@@ -8,6 +8,7 @@ import type {
   WalletScan,
 } from "@zk-sats/core";
 import {
+  getPreferences,
   noteStorageWrite,
   QUERY_KEYS,
   type StrikeKeyValidation,
@@ -20,6 +21,7 @@ import {
   importStrikeCsv,
   readCsvFile,
   recordDelivery,
+  recordWalletReceipts,
   recordWalletScanOutcome,
   saveStrikeKey,
   sourceRepository,
@@ -56,6 +58,7 @@ export type WalletDescriptorSubmission =
   | { ok: false; reason: "validation"; validation: DescriptorValidation }
   | DuplicateLabelRefusal
   | StorageRefusal
+  | { ok: false; reason: "ledger"; source: Source; scan: WalletScan }
   | {
       ok: false;
       reason: "scanFailed";
@@ -230,10 +233,11 @@ export const useSourceIntake = () => {
       repository: chainStateRepository,
       onProgress,
     });
+    const now = Date.now();
     const outcome = await recordWalletScanOutcome(pending.id, {
       status: scan.ok ? "active" : "error",
       lastError: scan.ok ? null : scan.code,
-      at: Date.now(),
+      at: now,
     }).catch(() => null);
 
     if (outcome === null) {
@@ -242,6 +246,32 @@ export const useSourceIntake = () => {
     }
 
     void noteStorageWrite();
+
+    if (scan.ok) {
+      try {
+        await recordWalletReceipts({
+          sourceId: outcome.id,
+          sourceLabel: outcome.label,
+          settlementCurrency: getPreferences().currency,
+          now,
+        });
+      } catch {
+        await queryClient.invalidateQueries({
+          queryKey: QUERY_KEYS.sources.all,
+        });
+
+        return {
+          ok: false,
+          reason: "ledger",
+          source: outcome,
+          scan: scan.scan,
+        };
+      }
+
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.ledger.all,
+      });
+    }
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.sources.all,
