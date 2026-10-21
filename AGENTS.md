@@ -15,9 +15,9 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 Start with the design context: the factory assembles it in its `gather-context` stage, ranked against the paths the change names. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context. Outside a factory run, [`docs/design/adr/README.md`](docs/design/adr/README.md) is the same index: read it, then open the one or two records that govern the change.
 
-A run is driven with `factory run <id> --json` in a loop until `nextAction` is `none` — a draft pull request the run's own `review` stage certified. A `gate` and a `stop-human` wait on a person: approve or send back, and answer. A `stop-mechanical` is an escalation, not a question. `factory review <pr>` is not part of the loop; it is for an adopted pull request, a second opinion, or a verdict that has expired.
+A run is driven with `factory run <id> --json` in a loop until `nextAction` is `none` — a draft pull request the run's own `review` stage certified. A `gate` and a `stop-human` wait on a person: approve or send back, and answer. A `stop-mechanical` is an escalation, not a question. `factory review <pr>` is not part of the loop. A driver stops at `nextAction` `none`: it reports the verdict, the judgement findings and the issues it filed, and changes nothing on the branch. Fixing a judgement finding is a person's instruction, not a driver's initiative.
 
-The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). Run the review with `factory review <pr>` before marking a pull request ready for review, and record its verdict on the pull request — `CONTRIBUTING.md` §3.3.
+The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). What certifies a pull request, and when a change is ready to leave draft, is `CONTRIBUTING.md` §3.3.
 
 The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.
 
