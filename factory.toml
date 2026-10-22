@@ -24,6 +24,30 @@ protectedPaths = [
   "docs/design/adr/",
 ]
 
+# A diff that reaches one of these paths is read twice per axis, and the stricter
+# reading decides (dark-factory ADR-0028). They are named here rather than
+# inherited from `protectedPaths`, which answers a different question: whether a
+# person must approve a change, not whether the code is dangerous to get wrong
+# (dark-factory ADR-0053). Each is a place where being wrong is silent, cannot be
+# undone, and no check decides it:
+#
+#   apps/web/src/lib/backup/       the encrypted backup, and the restore that
+#                                  replaces local state (ADR-0020, ADR-0021)
+#   apps/api/src/features/chain/   the relay: allowlist, rate limit, origin
+#                                  check, and never the address (ADR-0025)
+#   packages/core/src/wallet/      key parsing and address derivation (ADR-0026)
+#   apps/web/src/lib/db/client.ts  a Dexie version cannot be un-migrated (ADR-0019)
+#
+# Everything else is read once. A second reading costs tokens, not wall clock:
+# the readings run at once, so it is the review's bill and not its minutes.
+[review]
+riskPaths = [
+  "apps/web/src/lib/backup/",
+  "apps/api/src/features/chain/",
+  "packages/core/src/wallet/",
+  "apps/web/src/lib/db/client.ts",
+]
+
 [commands]
 # {id} is the run's id — the issue number.
 change = "gh issue view {id} --json number,title,body,url"
