@@ -35,3 +35,5 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0027](0027-a-wallets-outputs-become-ledger-decisions.md) | A wallet's confirmed outputs become ledger decisions: receipts, pairings, and the producer's own re-decision |
 | [0028](0028-a-write-that-leaves-a-source-reports-its-own-refusal.md) | A failed write reports the shared storage message only when nothing was written; one that leaves a source stored reports its own refusal |
 | [0029](0029-the-client-paces-the-walk.md) | The client paces the walk across relay windows: a rate-limit refusal is a pause for the relay's `retryAfterMs`, not a scan failure. ADR-0025 is neither amended nor superseded |
+| [0030](0030-an-upstream-429-is-the-relays-own-rate-limit.md) | An upstream `429` is the relay's own rate limit, answered with a configured wait, never an endpoint cap. Answers the assumption ADR-0025 hands forward |
+| [0031](0031-a-walk-that-has-not-proven-its-gap-offers-the-deeper-scan.md) | A walk that has not proven its 20-address gap offers the deeper scan, whichever address the limit landed on |

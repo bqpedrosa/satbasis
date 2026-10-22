@@ -9,6 +9,7 @@ const config: ChainConfig = {
   upstreamBaseUrl: "https://mempool.space",
   allowedHosts: ["mempool.space"],
   timeoutMs: 50,
+  upstreamRetryAfterMs: 2_000,
   webOrigin: "http://localhost:3000",
 };
 
@@ -142,6 +143,19 @@ describe("Esplora chain adapter failures", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("reports an upstream 429 as a rate-limit refusal carrying the configured wait", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response("429 Too Many Requests", { status: 429 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await port().fetchUtxos(ADDRESS)).toEqual({
+      ok: false,
+      failure: { reason: "rate-limited", retryAfterMs: 2_000 },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a timeout when the upstream does not answer", async () => {
     vi.stubGlobal(
       "fetch",
@@ -194,6 +208,15 @@ describe("Esplora chain adapter history and tip", () => {
     expect(await port().fetchTransactionCount(ADDRESS)).toEqual({
       ok: false,
       failure: { reason: "refused", status: 400 },
+    });
+  });
+
+  it("reports a throttled history page as a rate-limit refusal, not a refusal", async () => {
+    stubJson({}, 429);
+
+    expect(await port().fetchTransactionCount(ADDRESS)).toEqual({
+      ok: false,
+      failure: { reason: "rate-limited", retryAfterMs: 2_000 },
     });
   });
 

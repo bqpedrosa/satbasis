@@ -44,10 +44,11 @@ const utxoRow = (
   index: number,
   valueSats: number,
   vout = 0,
+  chain: 0 | 1 = 0,
 ): ChainStateUtxo => ({
   id: makeUtxoId({ walletId, txid: TXID, vout }),
   walletId,
-  addressId: makeAddressId({ walletId, chain: 0, index }),
+  addressId: makeAddressId({ walletId, chain, index }),
   txid: TXID,
   vout,
   valueSats,
@@ -75,21 +76,21 @@ describe("summariseWalletChainState", () => {
       addresses: 40,
       outputs: 2,
       sats: 135_000,
-      offersDeeper: false,
+      offersDeeper: true,
       chains: {
         external: {
           addresses: 20,
           outputs: 2,
           sats: 135_000,
           walkedTo: 19,
-          boundaryUsed: false,
+          gapProven: false,
         },
         internal: {
           addresses: 20,
           outputs: 0,
           sats: 0,
           walkedTo: 19,
-          boundaryUsed: false,
+          gapProven: true,
         },
       },
     });
@@ -151,30 +152,26 @@ describe("summariseWalletChainState", () => {
           outputs: 0,
           sats: 0,
           walkedTo: null,
-          boundaryUsed: false,
+          gapProven: false,
         },
         internal: {
           addresses: 0,
           outputs: 0,
           sats: 0,
           walkedTo: null,
-          boundaryUsed: false,
+          gapProven: false,
         },
       },
     });
   });
 
-  it("offers a deeper scan only when the last walk ended on a used address", () => {
-    const complete = summariseWalletChainState(
-      rows("wallet_a", 0, 20, [0]),
-      [],
-    );
-    const idleTail = summariseWalletChainState(
-      rows("wallet_a", 0, 20, [3]),
-      [],
-    );
+  it("offers a deeper scan for every chain that stopped before proving its gap", () => {
     const boundaryUsed = summariseWalletChainState(
       rows("wallet_a", 0, 20, [19]),
+      [],
+    );
+    const unusedTail = summariseWalletChainState(
+      rows("wallet_a", 0, 20, [0, 1, 2]),
       [],
     );
     const internalBoundary = summariseWalletChainState(
@@ -182,18 +179,59 @@ describe("summariseWalletChainState", () => {
       [],
     );
 
-    expect(complete.offersDeeper).toBe(false);
-    expect(idleTail.offersDeeper).toBe(false);
+    expect(boundaryUsed.chains.external.gapProven).toBe(false);
     expect(boundaryUsed.offersDeeper).toBe(true);
-    expect(boundaryUsed.chains.external.boundaryUsed).toBe(true);
+    expect(unusedTail.chains.external.gapProven).toBe(false);
+    expect(unusedTail.offersDeeper).toBe(true);
     expect(internalBoundary.offersDeeper).toBe(true);
   });
 
-  it("does not offer a deeper scan for a completed walk that used its first address", () => {
-    const summary = summariseWalletChainState(rows("wallet_a", 0, 20, [0]), []);
+  it("offers nothing once the walk has proven its twenty-address gap", () => {
+    const summary = summariseWalletChainState(
+      rows("wallet_a", 0, 40, [0, 1, 2]),
+      [],
+    );
 
-    expect(summary.chains.external.boundaryUsed).toBe(false);
+    expect(summary.chains.external.gapProven).toBe(true);
     expect(summary.offersDeeper).toBe(false);
+  });
+
+  it("offers nothing at the deeper scan's own address limit", () => {
+    const summary = summariseWalletChainState(
+      rows("wallet_a", 0, 100, [99]),
+      [],
+    );
+
+    expect(summary.chains.external.gapProven).toBe(false);
+    expect(summary.chains.external.walkedTo).toBe(99);
+    expect(summary.offersDeeper).toBe(false);
+  });
+
+  it("measures the unused run from the highest used index, whatever order the rows arrive in", () => {
+    const reversed = [...rows("wallet_a", 0, 40, [0, 25])].reverse();
+
+    const summary = summariseWalletChainState(reversed, []);
+
+    expect(summary.chains.external.walkedTo).toBe(39);
+    expect(summary.chains.external.gapProven).toBe(false);
+    expect(summary.offersDeeper).toBe(true);
+  });
+
+  it("adds a wallet's two chains together", () => {
+    const addresses = [
+      ...rows("wallet_a", 0, 40, [0]),
+      ...rows("wallet_a", 1, 40, [1]),
+    ];
+    const utxos = [
+      utxoRow("wallet_a", 0, 10_000, 0, 0),
+      utxoRow("wallet_a", 1, 5_000, 0, 1),
+    ];
+
+    expect(summariseWalletChainState(addresses, utxos)).toMatchObject({
+      addresses: 80,
+      outputs: 2,
+      sats: 15_000,
+    });
   });
 });
 

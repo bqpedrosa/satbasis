@@ -4,6 +4,7 @@ import type { ChainUtxoResponse } from "./chain.schema";
 
 export type ChainQueryFailure =
   | { reason: "refused"; status: number }
+  | { reason: "rate-limited"; retryAfterMs: number }
   | { reason: "upstream-error"; status: number }
   | { reason: "timeout" }
   | { reason: "invalid-payload" };

@@ -24,14 +24,14 @@ const SUMMARY: WalletSummary = {
       outputs: 2,
       sats: 135_000,
       walkedTo: 19,
-      boundaryUsed: true,
+      gapProven: false,
     },
     internal: {
       addresses: 20,
       outputs: 0,
       sats: 0,
       walkedTo: 19,
-      boundaryUsed: false,
+      gapProven: true,
     },
   },
 };

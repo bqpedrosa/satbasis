@@ -246,6 +246,24 @@ describe("GET /api/v1/chain/utxos", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("surfaces a throttled upstream as the relay's own rate limit with the configured wait", async () => {
+    const fetchMock = stubFetch(
+      () => new Response("429 Too Many Requests", { status: 429 }),
+    );
+    const { application } = setup({ CHAIN_UPSTREAM_RETRY_AFTER_MS: 3_000 });
+
+    const res = await request(
+      application,
+      `/api/v1/chain/utxos?address=${ADDRESS}`,
+    );
+
+    expect(res.status).toBe(429);
+    const refusal = await expectError(res);
+    expect(refusal.code).toBe("CHAIN_RATE_LIMITED");
+    expect(refusal.details).toEqual({ retryAfterMs: 3_000 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("surfaces a timeout as a gateway timeout", async () => {
     stubHangingFetch();
     const { application } = setup({ CHAIN_UPSTREAM_TIMEOUT_MS: 5 });
@@ -311,6 +329,21 @@ describe("GET /api/v1/chain/history", () => {
 
     expect(res.status).toBe(502);
     expect(await codeOf(res)).toBe("CHAIN_HISTORY_LIMIT_EXCEEDED");
+  });
+
+  it("surfaces a throttled history page as the relay's own rate limit, not a cap", async () => {
+    stubFetch(() => new Response("429 Too Many Requests", { status: 429 }));
+    const { application } = setup({ CHAIN_UPSTREAM_RETRY_AFTER_MS: 1_500 });
+
+    const res = await request(
+      application,
+      `/api/v1/chain/history?address=${ADDRESS}`,
+    );
+
+    expect(res.status).toBe(429);
+    const refusal = await expectError(res);
+    expect(refusal.code).toBe("CHAIN_RATE_LIMITED");
+    expect(refusal.details).toEqual({ retryAfterMs: 1_500 });
   });
 
   it("refuses a descriptor on the history route too", async () => {

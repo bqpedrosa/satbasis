@@ -1,6 +1,7 @@
 import {
   type AppError,
   ChainHistoryLimitExceededError,
+  ChainRateLimitedError,
   ChainUpstreamError,
   ChainUpstreamInvalidPayloadError,
   ChainUpstreamTimeoutError,
@@ -18,6 +19,11 @@ const raiseFailure = (
   refusal: () => AppError,
 ): never => {
   switch (failure.reason) {
+    case "rate-limited":
+      throw new ChainRateLimitedError(
+        "The chain upstream is rate limiting this relay",
+        { retryAfterMs: failure.retryAfterMs },
+      );
     case "refused":
       throw refusal();
     case "upstream-error":

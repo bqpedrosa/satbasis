@@ -17,7 +17,7 @@ const chainSummary = (
   outputs: 0,
   sats: 0,
   walkedTo: 19,
-  boundaryUsed: false,
+  gapProven: true,
   ...overrides,
 });
 
@@ -36,7 +36,11 @@ const BOUNDARY: WalletSummary = {
   ...COMPLETE,
   offersDeeper: true,
   chains: {
-    external: chainSummary({ outputs: 2, sats: 135_000, boundaryUsed: true }),
+    external: chainSummary({
+      outputs: 2,
+      sats: 135_000,
+      gapProven: false,
+    }),
     internal: chainSummary(),
   },
 };
@@ -219,7 +223,7 @@ describe("SourceList", () => {
     );
   });
 
-  it("offers scan deeper only when the boundary address was used", () => {
+  it("renders a deeper-scan control only for a summary that offers one", () => {
     renderList();
 
     expect(

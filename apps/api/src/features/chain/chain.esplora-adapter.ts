@@ -52,10 +52,19 @@ const normaliseStatus = (
   };
 };
 
-const classifyRefusal = (status: number): ChainQueryFailure =>
-  status >= 500
-    ? { reason: "upstream-error", status }
-    : { reason: "refused", status };
+const RATE_LIMITED_STATUS = 429;
+
+const classifyRefusal =
+  (retryAfterMs: number) =>
+  (status: number): ChainQueryFailure => {
+    if (status === RATE_LIMITED_STATUS) {
+      return { reason: "rate-limited", retryAfterMs };
+    }
+
+    return status >= 500
+      ? { reason: "upstream-error", status }
+      : { reason: "refused", status };
+  };
 
 const requestJson = async <T>(
   schema: z.ZodType<T>,
@@ -92,6 +101,7 @@ const requestJson = async <T>(
 
 export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
   const baseUrl = config.upstreamBaseUrl.replace(/\/+$/, "");
+  const classify = classifyRefusal(config.upstreamRetryAfterMs);
   const addressUrl = (address: string, resource: string): string =>
     `${baseUrl}/api/address/${encodeURIComponent(address)}/${resource}`;
 
@@ -101,7 +111,7 @@ export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
         esploraUtxosSchema,
         addressUrl(address, "utxo"),
         config.timeoutMs,
-        classifyRefusal,
+        classify,
       );
 
       if (!result.ok) {
@@ -132,7 +142,7 @@ export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
         esploraTransactionsSchema,
         addressUrl(address, "txs"),
         config.timeoutMs,
-        classifyRefusal,
+        classify,
       );
 
       return result.ok ? { ok: true, data: result.data.length } : result;
@@ -142,7 +152,7 @@ export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
         esploraTipHeightSchema,
         `${baseUrl}/api/blocks/tip/height`,
         config.timeoutMs,
-        classifyRefusal,
+        classify,
       );
 
       return result.ok ? { ok: true, data: result.data } : result;

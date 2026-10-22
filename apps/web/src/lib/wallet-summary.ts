@@ -1,6 +1,12 @@
 "use client";
 
-import type { Address, ChainStateUtxo, WalletChain } from "@zk-sats/core";
+import {
+  type Address,
+  type ChainStateUtxo,
+  DEEPER_ADDRESS_LIMIT,
+  UNUSED_ADDRESS_GAP,
+  type WalletChain,
+} from "@zk-sats/core";
 import { listAddresses, listUtxos } from "./db";
 
 export type WalletChainSummary = {
@@ -8,7 +14,7 @@ export type WalletChainSummary = {
   outputs: number;
   sats: number;
   walkedTo: number | null;
-  boundaryUsed: boolean;
+  gapProven: boolean;
 };
 
 export type WalletSummary = {
@@ -32,7 +38,7 @@ const emptyChain = (): WalletChainSummary => ({
   outputs: 0,
   sats: 0,
   walkedTo: null,
-  boundaryUsed: false,
+  gapProven: false,
 });
 
 const lastAddress = (addresses: readonly Address[]): Address | null =>
@@ -41,6 +47,27 @@ const lastAddress = (addresses: readonly Address[]): Address | null =>
       last === null || address.index > last.index ? address : last,
     null,
   );
+
+const provenGap = (addresses: readonly Address[]): boolean => {
+  const highestUsed = addresses.reduce<number | null>(
+    (highest, address) =>
+      address.used && (highest === null || address.index > highest)
+        ? address.index
+        : highest,
+    null,
+  );
+  const unusedBeyond =
+    highestUsed === null
+      ? addresses.length
+      : addresses.filter((address) => address.index > highestUsed).length;
+
+  return unusedBeyond >= UNUSED_ADDRESS_GAP;
+};
+
+const offersDeeper = (chain: WalletChainSummary): boolean =>
+  chain.addresses > 0 &&
+  chain.addresses < DEEPER_ADDRESS_LIMIT &&
+  !chain.gapProven;
 
 export const summariseWalletChainState = (
   addresses: readonly Address[],
@@ -68,7 +95,7 @@ export const summariseWalletChainState = (
       outputs: chainUtxos.length,
       sats: chainUtxos.reduce((total, utxo) => total + utxo.valueSats, 0),
       walkedTo: last?.index ?? null,
-      boundaryUsed: last?.used ?? false,
+      gapProven: provenGap(chainAddresses),
     };
   }
 
@@ -76,7 +103,8 @@ export const summariseWalletChainState = (
     addresses: chains.external.addresses + chains.internal.addresses,
     outputs: chains.external.outputs + chains.internal.outputs,
     sats: chains.external.sats + chains.internal.sats,
-    offersDeeper: chains.external.boundaryUsed || chains.internal.boundaryUsed,
+    offersDeeper:
+      offersDeeper(chains.external) || offersDeeper(chains.internal),
     chains,
   };
 };
