@@ -3,12 +3,6 @@ import {
   type DescriptorValidation,
   validateDescriptor,
 } from "@zk-sats/core";
-import {
-  createChainQueryPort,
-  type ScanWalletOptions,
-  scanWallet,
-  type WalletScanResult,
-} from "./chain";
 
 const KEY_VERIFICATION_MS = 300;
 
@@ -37,10 +31,3 @@ export const validateWalletDescriptor = (
   raw: string,
   intake: DescriptorIntake,
 ): DescriptorValidation => validateDescriptor(raw, intake);
-
-export type ScanWalletDescriptorInput = Omit<ScanWalletOptions, "port">;
-
-export const scanWalletDescriptor = (
-  input: ScanWalletDescriptorInput,
-): Promise<WalletScanResult> =>
-  scanWallet({ ...input, port: createChainQueryPort() });

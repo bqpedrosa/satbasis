@@ -8,11 +8,9 @@ import type {
   WalletScan,
 } from "@zk-sats/core";
 import {
-  getPreferences,
   noteStorageWrite,
   QUERY_KEYS,
   type StrikeKeyValidation,
-  scanWalletDescriptor,
   validateStrikeKey,
   validateWalletDescriptor,
 } from "@/lib";
@@ -21,8 +19,6 @@ import {
   importStrikeCsv,
   readCsvFile,
   recordDelivery,
-  recordWalletReceipts,
-  recordWalletScanOutcome,
   saveStrikeKey,
   sourceRepository,
 } from "@/lib/db";
@@ -30,6 +26,7 @@ import {
   beginWalletSource,
   DuplicateSourceLabelError,
 } from "@/lib/sources-store";
+import { runWalletScan } from "@/lib/wallet-scan-run";
 import { useAddSource } from "./use-add-source";
 
 type DuplicateLabelRefusal = {
@@ -227,63 +224,41 @@ export const useSourceIntake = () => {
     }
 
     const pending = creation.source;
-    const scan = await scanWalletDescriptor({
+    const run = await runWalletScan({
       walletId: pending.id,
-      account: { descriptor, accountType: validation.accountType },
-      repository: chainStateRepository,
+      deeper: false,
       onProgress,
     });
-    const now = Date.now();
-    const outcome = await recordWalletScanOutcome(pending.id, {
-      status: scan.ok ? "active" : "error",
-      lastError: scan.ok ? null : scan.code,
-      at: now,
-    }).catch(() => null);
 
-    if (outcome === null) {
+    if (!run.ok && run.reason === "unavailable") {
       await discardWalletIntake(pending.id);
       return storageRefusal();
     }
 
     void noteStorageWrite();
 
-    if (scan.ok) {
-      try {
-        await recordWalletReceipts({
-          sourceId: outcome.id,
-          sourceLabel: outcome.label,
-          settlementCurrency: getPreferences().currency,
-          now,
-        });
-      } catch {
-        await queryClient.invalidateQueries({
-          queryKey: QUERY_KEYS.sources.all,
-        });
-
-        return {
-          ok: false,
-          reason: "ledger",
-          source: outcome,
-          scan: scan.scan,
-        };
-      }
-
+    if (run.ok) {
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.ledger.all,
       });
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.sources.all,
+      });
+
+      return { ok: true, source: run.source, scan: run.scan };
     }
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.sources.all,
     });
 
-    return scan.ok
-      ? { ok: true, source: outcome, scan: scan.scan }
+    return run.reason === "receipts"
+      ? { ok: false, reason: "ledger", source: run.source, scan: run.scan }
       : {
           ok: false,
           reason: "scanFailed",
-          code: scan.code,
-          scan: scan.scan,
+          code: run.code,
+          scan: run.scan,
         };
   };
 

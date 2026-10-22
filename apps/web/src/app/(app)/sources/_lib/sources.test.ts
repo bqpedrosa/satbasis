@@ -1,6 +1,7 @@
 import { makeDemoSource, makeDemoWalletScan } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
+  ageParts,
   getScanProgress,
   hasNoUsedAddresses,
   INTAKE_KINDS,
@@ -148,6 +149,48 @@ describe("strike account selection", () => {
     expect(resolveAccountSelection([], null)).toEqual({
       selectedId: NEW_ACCOUNT_ID,
       account: null,
+    });
+  });
+});
+
+describe("ageParts", () => {
+  const now = Date.UTC(2026, 9, 22, 12, 0);
+
+  it("states minutes under an hour", () => {
+    expect(ageParts(now - 5 * 60_000, now)).toEqual({
+      unit: "minute",
+      count: 5,
+    });
+  });
+
+  it("states hours under a day", () => {
+    expect(ageParts(now - 2 * 3_600_000, now)).toEqual({
+      unit: "hour",
+      count: 2,
+    });
+  });
+
+  it("states whole days beyond a day", () => {
+    expect(ageParts(now - 7 * 86_400_000, now)).toEqual({
+      unit: "day",
+      count: 7,
+    });
+  });
+
+  it("derives the age from the two timestamps alone", () => {
+    const from = now - 100 * 60_000;
+
+    expect(ageParts(from, now)).toEqual({ unit: "hour", count: 2 });
+    expect(ageParts(from, now - 20 * 60_000)).toEqual({
+      unit: "hour",
+      count: 1,
+    });
+  });
+
+  it("never reports an age in the future", () => {
+    expect(ageParts(now + 5 * 60_000, now)).toEqual({
+      unit: "minute",
+      count: 0,
     });
   });
 });

@@ -25,7 +25,7 @@ const byNewest = (left: Source, right: Source): number =>
   right.createdAt - left.createdAt || left.id.localeCompare(right.id);
 
 export type WalletScanOutcome = {
-  status: Extract<SourceStatus, "active" | "error">;
+  status: Extract<SourceStatus, "active" | "error" | "syncing">;
   lastError: ScanFailureCode | null;
   at: number;
 };
@@ -34,6 +34,14 @@ export const listSources = async (): Promise<Source[]> => {
   const stored = await db.sources.toArray();
 
   return stored.map(project).sort(byNewest);
+};
+
+export const readWalletDescriptor = async (
+  sourceId: string,
+): Promise<string | null> => {
+  const stored = await db.sources.get(sourceId);
+
+  return typeof stored?.descriptor === "string" ? stored.descriptor : null;
 };
 
 export const listWalletDescriptors = async (): Promise<

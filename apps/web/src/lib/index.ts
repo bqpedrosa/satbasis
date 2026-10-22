@@ -29,7 +29,6 @@ export {
 export { QUERY_KEYS } from "./query-keys";
 export {
   type StrikeKeyValidation,
-  scanWalletDescriptor,
   validateStrikeKey,
   validateWalletDescriptor,
 } from "./source-intake";

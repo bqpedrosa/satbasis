@@ -3,6 +3,7 @@ export {
   ChainQueryFailure,
   type ChainQueryPort,
   isChainQueryFailure,
+  parseRetryAfterMs,
 } from "./chain-query";
 export { createChainQueryPort } from "./chain-query.adapter";
 export {

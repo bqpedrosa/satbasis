@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   formatBtc,
   formatDate,
@@ -24,6 +24,31 @@ describe("formatFiat", () => {
     expect(formatFiat(123_456, "JPY", LOCALE, { scale: "minor" })).toBe(
       "¥123,456",
     );
+  });
+
+  it("falls back to two minor units when the currency is unreadable", () => {
+    const Original = Intl.NumberFormat;
+    let calls = 0;
+    const spy = vi.spyOn(Intl, "NumberFormat").mockImplementation(function (
+      locale?: string | string[],
+      options?: Intl.NumberFormatOptions,
+    ) {
+      calls += 1;
+
+      if (calls === 1) {
+        throw new RangeError("unreadable currency");
+      }
+
+      return new Original(locale, options);
+    } as unknown as typeof Intl.NumberFormat);
+
+    try {
+      expect(formatFiat(123_456, "USD", LOCALE, { scale: "minor" })).toBe(
+        "$1,234.56",
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("honours an explicit minor unit override", () => {

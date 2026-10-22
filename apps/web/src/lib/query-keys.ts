@@ -34,6 +34,12 @@ const LEDGER_KEYS = {
     ] as const,
 };
 
+const WALLET_KEYS = {
+  all: ["wallets"] as const,
+  summaries: (walletIds: readonly string[]) =>
+    [...WALLET_KEYS.all, "summaries", [...walletIds].sort()] as const,
+};
+
 export const QUERY_KEYS = {
   health: {
     all: ["health"] as const,
@@ -47,4 +53,5 @@ export const QUERY_KEYS = {
   strikeKeys: {
     all: ["strike-keys"] as const,
   },
+  wallets: WALLET_KEYS,
 };

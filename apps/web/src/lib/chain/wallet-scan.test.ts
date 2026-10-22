@@ -3,6 +3,7 @@ import {
   addressSchema,
   type ChainStateUtxo,
   chainStateUtxoSchema,
+  DEEPER_ADDRESS_LIMIT,
   deriveWalletChains,
   makeAddressId,
   makeUtxoId,
@@ -39,11 +40,20 @@ const delay = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
+type RateLimit = {
+  address: string;
+  retryAfterMs?: number;
+  times?: number;
+  pass?: "history" | "utxos";
+};
+
 type PortOptions = {
   used?: readonly string[];
   utxos?: Record<string, readonly ChainObservedUtxo[]>;
   failAt?: string;
   failCode?: ScanFailureCode;
+  failUtxosAt?: string;
+  rateLimit?: RateLimit;
   delayFor?: (call: number) => number;
 };
 
@@ -51,7 +61,30 @@ const makePort = (options: PortOptions = {}) => {
   const calls: string[] = [];
   const used = new Set(options.used ?? []);
   const inFlight = { current: 0, max: 0 };
+  const refusals = new Map<string, number>();
   let call = 0;
+
+  const refuse = (pass: "history" | "utxos", address: string): void => {
+    const limit = options.rateLimit;
+
+    if (
+      limit === undefined ||
+      limit.address !== address ||
+      (limit.pass ?? "history") !== pass
+    ) {
+      return;
+    }
+
+    const key = `${pass}:${address}`;
+    const remaining = refusals.get(key) ?? limit.times ?? 1;
+
+    if (remaining <= 0) {
+      return;
+    }
+
+    refusals.set(key, remaining - 1);
+    throw new ChainQueryFailure("CHAIN_RATE_LIMITED", limit.retryAfterMs);
+  };
 
   const track = async <T>(run: () => Promise<T>): Promise<T> => {
     inFlight.current += 1;
@@ -71,6 +104,7 @@ const makePort = (options: PortOptions = {}) => {
         call += 1;
         calls.push(`history:${address}`);
         await delay(options.delayFor?.(position) ?? 0);
+        refuse("history", address);
 
         if (address === options.failAt) {
           throw new ChainQueryFailure(
@@ -86,6 +120,11 @@ const makePort = (options: PortOptions = {}) => {
         call += 1;
         calls.push(`utxos:${address}`);
         await delay(options.delayFor?.(position) ?? 0);
+        refuse("utxos", address);
+
+        if (address === options.failUtxosAt) {
+          throw new ChainQueryFailure("CHAIN_UPSTREAM_ERROR");
+        }
 
         return options.utxos?.[address] ?? [];
       }),
@@ -135,13 +174,20 @@ const makeRepository = (options: RepositoryOptions = {}) => {
 const scan = (
   port: ChainQueryPort,
   repository: ChainStateWriter,
-  options: { walletId?: string; onProgress?: (scan: WalletScan) => void } = {},
+  options: {
+    walletId?: string;
+    limit?: number;
+    wait?: (ms: number) => Promise<void>;
+    onProgress?: (scan: WalletScan) => void;
+  } = {},
 ) =>
   scanWallet({
     walletId: options.walletId ?? WALLET_ID,
     account: ACCOUNT,
     port,
     repository,
+    limit: options.limit,
+    wait: options.wait,
     onProgress: options.onProgress,
   });
 
@@ -155,8 +201,8 @@ describe("scanWallet: the walk and its cost", () => {
 
     await scan(port, repository);
 
-    expect(calls).toEqual(
-      DERIVED.map((address) => `history:${address.address}`),
+    expect([...calls].sort()).toEqual(
+      DERIVED.map((address) => `history:${address.address}`).sort(),
     );
     expect(new Set(calls).size).toBe(calls.length);
     expect(calls.join(" ")).not.toContain(DEMO_WALLET_DESCRIPTOR);
@@ -482,13 +528,11 @@ describe("scanWallet: what a failure leaves behind", () => {
     expect(addresses).toEqual([]);
     expect(utxos).toEqual([]);
     expect(removed).toEqual([WALLET_ID]);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(2);
     expect(calls.filter((call) => call === `history:${failing}`)).toHaveLength(
       1,
     );
-    expect(calls.some((call) => call.includes(INTERNAL[0].address))).toBe(
-      false,
-    );
+    expect(calls.some((call) => call.startsWith("utxos:"))).toBe(false);
   });
 
   it("maps a failure the relay did not name to a query code", async () => {
@@ -553,4 +597,293 @@ describe("scanWallet: what a failure leaves behind", () => {
       expect(removed).toEqual([WALLET_ID]);
     },
   );
+});
+
+describe("scanWallet: the discovery walk", () => {
+  const USED_INDICES = Array.from(
+    { length: DEEPER_ADDRESS_LIMIT },
+    (_, index) => index,
+  );
+  const deeper = deriveWalletChains(ACCOUNT, {
+    usedIndices: { external: USED_INDICES },
+    limit: DEEPER_ADDRESS_LIMIT,
+  });
+  const deeperExternal = deeper.external.addresses;
+
+  it("stores exactly the addresses it asked the relay about", async () => {
+    const { port, calls } = makePort({ used: [EXTERNAL[0].address] });
+    const { repository, addresses } = makeRepository();
+
+    await scan(port, repository, { limit: DEEPER_ADDRESS_LIMIT });
+
+    const queried = calls
+      .filter((call) => call.startsWith("history:"))
+      .map((call) => call.slice("history:".length));
+
+    expect(addresses.map((row) => row.address).sort()).toEqual(
+      [...queried].sort(),
+    );
+    expect(
+      addresses.filter((row) => row.chain === 0).map((row) => row.index),
+    ).toEqual(Array.from({ length: 21 }, (_, index) => index));
+  });
+
+  it("queries past a used index at the raised limit instead of stopping at twenty", async () => {
+    const { port, calls } = makePort({ used: [EXTERNAL[19].address] });
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository, {
+      limit: DEEPER_ADDRESS_LIMIT,
+    });
+
+    expect(result.ok && result.scan.chains.external).toMatchObject({
+      scannedAddresses: 40,
+      usedAddresses: 1,
+      boundaryState: "complete",
+    });
+    expect(calls).toContain(`history:${deeperExternal[20].address}`);
+    expect(calls).toContain(`history:${deeperExternal[39].address}`);
+  });
+
+  it("reaches the raised limit when every address up to it was used", async () => {
+    const { port } = makePort({
+      used: deeperExternal.map((address) => address.address),
+    });
+    const { repository, addresses } = makeRepository();
+
+    const result = await scan(port, repository, {
+      limit: DEEPER_ADDRESS_LIMIT,
+    });
+
+    expect(result.ok && result.scan.chains.external).toMatchObject({
+      scannedAddresses: DEEPER_ADDRESS_LIMIT,
+      usedAddresses: DEEPER_ADDRESS_LIMIT,
+      boundaryState: "limitReachedBoundaryUsed",
+    });
+    expect(addresses.filter((row) => row.chain === 0)).toHaveLength(
+      DEEPER_ADDRESS_LIMIT,
+    );
+  });
+
+  it("writes only the addresses a second, narrower scan queried", async () => {
+    const used = [EXTERNAL[0].address];
+    const { port: widePort } = makePort({ used });
+    const { repository, addresses } = makeRepository();
+
+    await scan(widePort, repository, { limit: DEEPER_ADDRESS_LIMIT });
+    const written = addresses.length;
+    const { port, calls } = makePort({ used });
+
+    await scan(port, repository);
+
+    const queried = calls
+      .filter((call) => call.startsWith("history:"))
+      .map((call) => call.slice("history:".length));
+
+    expect(
+      addresses
+        .slice(written)
+        .map((row) => row.address)
+        .sort(),
+    ).toEqual([...queried].sort());
+  });
+});
+
+describe("scanWallet: a refusal the relay calls temporary", () => {
+  it("pauses for the relay's wait and asks the refused address again", async () => {
+    const refused = EXTERNAL[5].address;
+    const { port, calls } = makePort({
+      used: [EXTERNAL[0].address],
+      rateLimit: { address: refused, retryAfterMs: 4321 },
+    });
+    const { repository, removed } = makeRepository();
+    const waits: number[] = [];
+
+    const result = await scan(port, repository, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    expect(waits).toEqual([4321]);
+    expect(result.ok).toBe(true);
+    expect(removed).toEqual([]);
+    expect(calls.filter((call) => call === `history:${refused}`)).toHaveLength(
+      2,
+    );
+
+    const answered = calls.filter(
+      (call) => call.startsWith("history:") && call !== `history:${refused}`,
+    );
+
+    expect(new Set(answered).size).toBe(answered.length);
+  });
+
+  it("keeps waiting while the relay keeps refusing", async () => {
+    const refused = EXTERNAL[5].address;
+    const { port, calls } = makePort({
+      used: [EXTERNAL[0].address],
+      rateLimit: { address: refused, retryAfterMs: 250, times: 3 },
+    });
+    const { repository, removed } = makeRepository();
+    const waits: number[] = [];
+
+    const result = await scan(port, repository, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    expect(waits).toEqual([250, 250, 250]);
+    expect(result.ok).toBe(true);
+    expect(removed).toEqual([]);
+    expect(calls.filter((call) => call === `history:${refused}`)).toHaveLength(
+      4,
+    );
+  });
+
+  it("waits the relay's duration when no wait is supplied", async () => {
+    const { port } = makePort({
+      used: [EXTERNAL[0].address],
+      rateLimit: { address: EXTERNAL[1].address, retryAfterMs: 0 },
+    });
+    const { repository, removed } = makeRepository();
+
+    const result = await scan(port, repository);
+
+    expect(result.ok).toBe(true);
+    expect(removed).toEqual([]);
+  });
+
+  it("aborts on a utxos failure that is not a pause", async () => {
+    const holding = EXTERNAL[0].address;
+    const { port } = makePort({
+      used: [holding],
+      failUtxosAt: holding,
+    });
+    const { repository, addresses, utxos, removed } = makeRepository();
+
+    const result = await scan(port, repository);
+
+    expect(result).toMatchObject({ ok: false, code: "CHAIN_UPSTREAM_ERROR" });
+    expect(addresses).toEqual([]);
+    expect(utxos).toEqual([]);
+    expect(removed).toEqual([WALLET_ID]);
+  });
+
+  it("pauses the utxos pass without restarting or discarding the walk", async () => {
+    const refused = EXTERNAL[0].address;
+    const { port, calls } = makePort({
+      used: [refused],
+      rateLimit: { address: refused, pass: "utxos", retryAfterMs: 250 },
+    });
+    const { repository, addresses, removed } = makeRepository();
+    const waits: number[] = [];
+
+    const result = await scan(port, repository, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    expect(waits).toEqual([250]);
+    expect(result.ok).toBe(true);
+    expect(removed).toEqual([]);
+    expect(calls.filter((call) => call === `utxos:${refused}`)).toHaveLength(2);
+    expect(addresses).toHaveLength(DERIVED.length);
+  });
+
+  it("ends in exactly the outcome an unpaced walk reaches", async () => {
+    const used = [EXTERNAL[0].address, EXTERNAL[3].address];
+    const utxos = {
+      [EXTERNAL[0].address]: [
+        {
+          txid: TXID_A,
+          vout: 0,
+          valueSats: 10_000,
+          blockHeight: 800_000,
+          blockTime: 1_700_000_000_000,
+        },
+      ],
+    };
+    const unpacedPort = makePort({ used, utxos });
+    const unpacedRepository = makeRepository();
+    const unpaced = await scan(unpacedPort.port, unpacedRepository.repository);
+    const pacedPort = makePort({
+      used,
+      utxos,
+      rateLimit: { address: EXTERNAL[3].address, retryAfterMs: 700 },
+    });
+    const pacedRepository = makeRepository();
+    const waits: number[] = [];
+
+    const paced = await scan(pacedPort.port, pacedRepository.repository, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    expect(waits).toEqual([700]);
+    expect(paced).toEqual(unpaced);
+    expect(pacedRepository.addresses).toEqual(unpacedRepository.addresses);
+    expect(pacedRepository.utxos).toEqual(unpacedRepository.utxos);
+  });
+
+  it("keeps reporting progress while a pause is in progress", async () => {
+    const snapshots: WalletScan[] = [];
+    let arrivedDuringWait = 0;
+    const { port } = makePort({
+      rateLimit: { address: EXTERNAL[0].address, retryAfterMs: 1 },
+      delayFor: () => 1,
+    });
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository, {
+      wait: async () => {
+        const before = snapshots.length;
+
+        await delay(10);
+        arrivedDuringWait = snapshots.length - before;
+      },
+      onProgress: (snapshot) => snapshots.push(snapshot),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(arrivedDuringWait).toBeGreaterThan(0);
+    expect(
+      snapshots.some(
+        (snapshot) => snapshot.chains.internal.scannedAddresses > 0,
+      ),
+    ).toBe(true);
+    expect(snapshots.at(-1)?.chains.external.scannedAddresses).toBe(
+      UNUSED_ADDRESS_GAP,
+    );
+  });
+
+  it("ends the scan when the refusal names no usable wait", async () => {
+    const refused = EXTERNAL[0].address;
+    const { port, calls } = makePort({
+      rateLimit: { address: refused },
+    });
+    const { repository, addresses, utxos, removed } = makeRepository();
+    const waits: number[] = [];
+
+    const result = await scan(port, repository, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    expect(waits).toEqual([]);
+    expect(result).toMatchObject({
+      ok: false,
+      code: "CHAIN_RATE_LIMITED",
+    });
+    expect(calls.filter((call) => call === `history:${refused}`)).toHaveLength(
+      1,
+    );
+    expect(addresses).toEqual([]);
+    expect(utxos).toEqual([]);
+    expect(removed).toEqual([WALLET_ID]);
+  });
 });

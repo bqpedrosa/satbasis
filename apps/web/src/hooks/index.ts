@@ -19,3 +19,5 @@ export {
 } from "./use-source-intake";
 export { useSources } from "./use-sources";
 export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
+export { useWalletScan } from "./use-wallet-scan";
+export { useWalletSummaries } from "./use-wallet-summaries";

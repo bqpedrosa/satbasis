@@ -143,6 +143,56 @@ describe("the chain-query adapter", () => {
     );
 
     expect(failure.code).toBe("CHAIN_RATE_LIMITED");
+    expect(failure.retryAfterMs).toBeUndefined();
+  });
+
+  it("carries the wait the relay names in its details", async () => {
+    answerHistory(
+      {
+        success: false,
+        error: {
+          code: "CHAIN_RATE_LIMITED",
+          message: "Too many requests",
+          details: { retryAfterMs: 4500 },
+        },
+      },
+      429,
+    );
+
+    const failure = await failureOf(() =>
+      createChainQueryPort().transactionCount(ADDRESS),
+    );
+
+    expect(failure.retryAfterMs).toBe(4500);
+  });
+
+  it.each([
+    { details: {}, label: "no wait" },
+    { details: { retryAfterMs: -1 }, label: "a negative wait" },
+    { details: { retryAfterMs: "soon" }, label: "a wait that is not a number" },
+    {
+      details: { retryAfterMs: Number.POSITIVE_INFINITY },
+      label: "an infinite wait",
+    },
+  ])("exposes $label rather than inventing one", async ({ details }) => {
+    answerHistory(
+      {
+        success: false,
+        error: {
+          code: "CHAIN_RATE_LIMITED",
+          message: "Too many requests",
+          details,
+        },
+      },
+      429,
+    );
+
+    const failure = await failureOf(() =>
+      createChainQueryPort().transactionCount(ADDRESS),
+    );
+
+    expect(failure.code).toBe("CHAIN_RATE_LIMITED");
+    expect(failure.retryAfterMs).toBeUndefined();
   });
 
   it("maps an unknown envelope code to the query code", async () => {

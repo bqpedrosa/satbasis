@@ -229,6 +229,50 @@ test.describe("sources screen", () => {
     await expect(row).not.toContainText("Never");
   });
 
+  // Pacing is proved by the walk seam's unit tests, not here: DEMO_CHAIN_ANSWERS
+  // fits one relay window, so this scenario passes with or without pacing.
+  test("syncs a stored wallet and scans deeper past its boundary", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
+    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await expect(row.getByTestId("wallet-scan-deeper")).toBeVisible();
+
+    await row.getByTestId("wallet-scan-now").click();
+    await expect(row.getByTestId("wallet-scan-now")).toBeEnabled({
+      timeout: 15_000,
+    });
+    await expect(row).toContainText("Active");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+
+    await row.getByTestId("wallet-scan-deeper").click();
+
+    const answer = page.getByTestId("wallet-deeper-answer");
+
+    await expect(answer).toBeVisible({ timeout: 15_000 });
+    await expect(answer).toContainText("no further address was in use");
+    await expect(row.getByTestId("wallet-found")).toContainText(
+      "60 addresses",
+      { timeout: 15_000 },
+    );
+    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+  });
+
   test("keeps a long account key inside the dialog", async ({ page }) => {
     await page.goto("/sources");
     await openAddFlow(page);
@@ -456,7 +500,7 @@ test.describe("sources screen", () => {
     const strikeRow = page
       .getByTestId("source-row")
       .filter({ has: page.getByText("Strike", { exact: true }) });
-    const syncedAt = strikeRow.locator("td").nth(3);
+    const syncedAt = strikeRow.locator("td").nth(4);
     const stampBefore = await syncedAt.textContent();
 
     await openAddFlow(page);

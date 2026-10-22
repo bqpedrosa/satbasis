@@ -12,6 +12,7 @@ export { CHAIN_BOUNDARY_STATES, type ChainBoundaryState } from "../contract";
 
 export const UNUSED_ADDRESS_GAP = 20;
 export const DEFAULT_ADDRESS_LIMIT = 20;
+export const DEEPER_ADDRESS_LIMIT = 100;
 
 const INVALID_LIMIT_MESSAGE = "The address limit must be a positive integer";
 const INVALID_USED_INDEX_MESSAGE =
@@ -32,6 +33,12 @@ export type ChainWalk = {
 export type ChainWalkOptions = {
   usedIndices?: readonly number[];
   limit?: number;
+};
+
+export type GapWalkState = {
+  highestUsedIndex: number | null;
+  unusedRun: number;
+  gapProven: boolean;
 };
 
 export type WalletWalk = {
@@ -61,7 +68,7 @@ const assertUsedIndices = (usedIndices: readonly number[]): void => {
   }
 };
 
-const boundaryStateOf = (
+export const boundaryStateOf = (
   gapProven: boolean,
   boundaryUsed: boolean,
 ): ChainBoundaryState => {
@@ -74,6 +81,44 @@ const boundaryStateOf = (
     : "limitReachedBoundaryUnused";
 };
 
+export const initialGapWalk = (): GapWalkState => ({
+  highestUsedIndex: null,
+  unusedRun: 0,
+  gapProven: false,
+});
+
+export const observeGapWalk = (
+  state: GapWalkState,
+  index: number,
+  used: boolean,
+): GapWalkState => {
+  const unusedRun = used ? 0 : state.unusedRun + 1;
+
+  return {
+    highestUsedIndex: used ? index : state.highestUsedIndex,
+    unusedRun,
+    gapProven: unusedRun === UNUSED_ADDRESS_GAP,
+  };
+};
+
+export const completedChainWalk = (
+  chain: WalletChain,
+  addresses: readonly DerivedAddress[],
+  state: GapWalkState,
+): ChainWalk => {
+  const boundaryUsed = addresses[addresses.length - 1].used;
+
+  return {
+    chain,
+    addresses,
+    state: boundaryStateOf(state.gapProven, boundaryUsed),
+    highestUsedIndex: state.highestUsedIndex,
+    usedCount: addresses.filter((address) => address.used).length,
+    scannedCount: addresses.length,
+    boundaryUsed,
+  };
+};
+
 const walkChain = (
   key: AccountKey,
   chain: WalletChain,
@@ -82,40 +127,21 @@ const walkChain = (
 ): ChainWalk => {
   const used = new Set(usedIndices);
   const addresses: DerivedAddress[] = [];
-  let highestUsedIndex: number | null = null;
-  let unusedRun = 0;
-  let gapProven = false;
+  let state = initialGapWalk();
 
   while (addresses.length < limit) {
     const index = addresses.length;
     const isUsed = used.has(index);
 
     addresses.push({ ...addressFromKey(key, chain, index), used: isUsed });
+    state = observeGapWalk(state, index, isUsed);
 
-    if (isUsed) {
-      highestUsedIndex = index;
-      unusedRun = 0;
-    } else {
-      unusedRun += 1;
-    }
-
-    if (unusedRun === UNUSED_ADDRESS_GAP) {
-      gapProven = true;
+    if (state.gapProven) {
       break;
     }
   }
 
-  const boundaryUsed = addresses[addresses.length - 1].used;
-
-  return {
-    chain,
-    addresses,
-    state: boundaryStateOf(gapProven, boundaryUsed),
-    highestUsedIndex,
-    usedCount: addresses.filter((address) => address.used).length,
-    scannedCount: addresses.length,
-    boundaryUsed,
-  };
+  return completedChainWalk(chain, addresses, state);
 };
 
 export const deriveChain = (

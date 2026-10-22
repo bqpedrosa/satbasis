@@ -430,7 +430,14 @@ describe("chain rate limit", () => {
     expect((await request(application, path)).status).toBe(200);
     const refused = await request(application, path);
     expect(refused.status).toBe(429);
-    expect(await codeOf(refused)).toBe("CHAIN_RATE_LIMITED");
+    const refusal = await expectError(refused);
+    expect(refusal.code).toBe("CHAIN_RATE_LIMITED");
+    const details = refusal.details as { retryAfterMs?: unknown };
+    expect(typeof details.retryAfterMs).toBe("number");
+    const retryAfterMs = details.retryAfterMs as number;
+    expect(Number.isInteger(retryAfterMs)).toBe(true);
+    expect(retryAfterMs).toBeGreaterThanOrEqual(0);
+    expect(retryAfterMs).toBeLessThanOrEqual(env.CHAIN_RATE_LIMIT_WINDOW_MS);
     expect(
       (await request(application, path, { remoteAddress: OTHER_PEER })).status,
     ).toBe(200);
@@ -438,6 +445,30 @@ describe("chain rate limit", () => {
     const ids = completedClientIds(captured);
     expect(ids.slice(0, 3)).toEqual([ids[0], ids[0], ids[0]]);
     expect(ids[3]).not.toBe(ids[0]);
+  });
+
+  it("names the window boundary that is left to wait", async () => {
+    stubFetch(() => jsonResponse([]));
+    const { application } = setup({ CHAIN_RATE_LIMIT_BUDGET: 1 });
+    const path = `/api/v1/chain/utxos?address=${ADDRESS}`;
+    const startedAt = Date.UTC(2026, 0, 1);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+
+    try {
+      expect((await request(application, path)).status).toBe(200);
+      const first = await expectError(await request(application, path));
+      clock.mockReturnValue(startedAt + 1_000);
+      const second = await expectError(await request(application, path));
+      const firstWait = (first.details as { retryAfterMs: number })
+        .retryAfterMs;
+      const secondWait = (second.details as { retryAfterMs: number })
+        .retryAfterMs;
+
+      expect(firstWait).toBe(env.CHAIN_RATE_LIMIT_WINDOW_MS);
+      expect(firstWait - secondWait).toBe(1_000);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("shares one budget for forwarded headers a direct client could vary", async () => {

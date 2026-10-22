@@ -25,6 +25,8 @@ vi.mock("@/lib/sources-store", async (importOriginal) => {
   };
 });
 
+const DAY_MS = 86_400_000;
+
 const renderScreen = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -77,6 +79,31 @@ describe("SourcesScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     await waitForRows(3);
+  });
+
+  it("states how old a wallet's reading is without scanning it", async () => {
+    await clearSources();
+    const now = Date.now();
+
+    await sourceRepository.upsertSources([
+      {
+        id: "src_old",
+        kind: "wallet",
+        label: "Old wallet",
+        status: "active",
+        lastSyncedAt: now - 7 * DAY_MS,
+        lastError: null,
+        createdAt: now - 30 * DAY_MS,
+        updatedAt: now - 7 * DAY_MS,
+      },
+    ]);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    renderScreen();
+
+    await waitForRows(1);
+    expect(screen.getByText("7 days ago")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("invites a first source when there are none", async () => {

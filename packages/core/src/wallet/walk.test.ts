@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { addressSchema } from "../contract";
 import { DEMO_WALLET_DESCRIPTOR } from "../fixtures";
-import { CHAIN_BOUNDARY_STATES, deriveChain, deriveWalletChains } from "./walk";
+import {
+  CHAIN_BOUNDARY_STATES,
+  DEEPER_ADDRESS_LIMIT,
+  deriveChain,
+  deriveWalletChains,
+} from "./walk";
 
 const ACCOUNT = {
   descriptor: DEMO_WALLET_DESCRIPTOR,
@@ -85,12 +90,22 @@ const BOUNDARY_CASES = [
   {
     label: "a deeper scan of a wallet used up to index five",
     used: range(0, 5),
-    limit: 100,
+    limit: DEEPER_ADDRESS_LIMIT,
     last: 25,
     state: "complete",
     highest: 5,
     usedCount: 6,
     boundaryUsed: false,
+  },
+  {
+    label: "usage filling the raised limit",
+    used: range(0, DEEPER_ADDRESS_LIMIT - 1),
+    limit: DEEPER_ADDRESS_LIMIT,
+    last: DEEPER_ADDRESS_LIMIT - 1,
+    state: "limitReachedBoundaryUsed",
+    highest: DEEPER_ADDRESS_LIMIT - 1,
+    usedCount: DEEPER_ADDRESS_LIMIT,
+    boundaryUsed: true,
   },
 ];
 
@@ -124,6 +139,10 @@ describe("deriveChain", () => {
     );
 
     expect(states).toEqual(new Set(CHAIN_BOUNDARY_STATES));
+  });
+
+  it("names 100 as the raised per-chain limit", () => {
+    expect(DEEPER_ADDRESS_LIMIT).toBe(100);
   });
 
   it("applies the default limit of twenty addresses", () => {

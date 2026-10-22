@@ -207,6 +207,13 @@ describe("recordWalletReceipts", () => {
     });
   });
 
+  it("returns the number of decisions it wrote, and zero for a repeat scan", async () => {
+    await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
+
+    await expect(record()).resolves.toBe(1);
+    await expect(record()).resolves.toBe(0);
+  });
+
   it("C2 — dates the receipt by the stored block time and stamps the pass's now", async () => {
     await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
     await record();

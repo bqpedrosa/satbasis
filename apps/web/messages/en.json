@@ -243,6 +243,7 @@
       "label": "Source",
       "kind": "Type",
       "status": "Status",
+      "found": "Found at its addresses",
       "lastSynced": "Last synced",
       "actions": "Actions"
     },
@@ -305,6 +306,30 @@
       "unconfirmedTitle": "Ledger Live calls this an xpub",
       "unconfirmedBody": "For a Ledger Live \"Bitcoin\" account, an xpub is the same key as a zpub — only the label differs, and this is correct. Confirm the account is native segwit: deriving from a \"Bitcoin Legacy\" or \"Bitcoin Taproot\" account would produce the wrong addresses.",
       "unconfirmedField": "I checked, and this is a native segwit account",
+      "row": {
+        "found": "{addresses, plural, one {# address} other {# addresses}} · {outputs, plural, one {# output} other {# outputs}} · {sats} sats",
+        "none": "—",
+        "syncing": "Scanning…",
+        "syncNow": "Sync now",
+        "syncNowLabel": "Sync now for {label}",
+        "deeper": "Scan deeper",
+        "deeperLabel": "Scan deeper for {label}",
+        "unavailable": "That wallet could not be scanned. Its descriptor is not available on this device.",
+        "age": {
+          "minute": "{count, plural, one {# minute ago} other {# minutes ago}}",
+          "hour": "{count, plural, one {# hour ago} other {# hours ago}}",
+          "day": "{count, plural, one {# day ago} other {# days ago}}"
+        }
+      },
+      "deeper": {
+        "title": "Deeper scan result",
+        "complete": "{chain}: no further address was in use.",
+        "limitReachedBoundaryUsed": "{chain}: further addresses were in use at the {limit}-address limit.",
+        "limitReachedBoundaryUnused": "{chain}: the {limit}-address limit was reached on an unused address, so funds may still sit beyond it.",
+        "beyondPreviousUsed": "{chain}: addresses beyond the previous range were in use.",
+        "beyondPreviousUnused": "{chain}: no address beyond the previous range was in use.",
+        "counts": "{addresses} addresses scanned · {outputs, plural, one {# output} other {# outputs}} · {receipts, plural, one {# receipt written} other {# receipts written}}"
+      },
       "scanning": "Deriving addresses…",
       "progress": "{scanned} of {total} addresses scanned",
       "scanDone": "Scan complete",
@@ -336,7 +361,7 @@
         "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device."
       },
       "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the account type is probably not native segwit.",
-      "receiptsError": "The wallet was added and its scan is saved on this device, but its outputs are missing from Activity.",
+      "receiptsError": "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
       "submit": "Derive and add",
       "done": "Done"
     },

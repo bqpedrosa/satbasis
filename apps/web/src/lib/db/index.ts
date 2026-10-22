@@ -47,6 +47,7 @@ export {
   clearSources,
   listSources,
   listWalletDescriptors,
+  readWalletDescriptor,
   recordDelivery,
   recordWalletScanOutcome,
   removeSource,

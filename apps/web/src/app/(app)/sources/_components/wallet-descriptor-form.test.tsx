@@ -1,12 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ScanFailureCode, WalletScan } from "@zk-sats/core";
-import {
-  type Address,
-  type ChainStateUtxo,
-  makeAddressId,
-  makeUtxoId,
-} from "@zk-sats/core";
+import type { ScanFailureCode, Source, WalletScan } from "@zk-sats/core";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
@@ -20,11 +14,8 @@ import {
   clearSources,
   ledgerRepository,
   listSources,
-  recordAddresses,
-  recordUtxos,
   sourceRepository,
 } from "@/lib/db";
-import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
@@ -111,63 +102,65 @@ const scanMock = vi.hoisted(() => {
     unusedBoundary,
     override: { current: null as WalletScan | null },
     failure: { current: null as ScanFailureCode | null },
-    persist: { current: null as null | ((walletId: string) => Promise<void>) },
+    receiptsFailure: { current: false },
   };
 });
 
-vi.mock("@/lib", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib")>();
+const sourceFor = (walletId: string, status: Source["status"]): Source => ({
+  id: walletId,
+  kind: "wallet",
+  label: "Cold storage",
+  status,
+  lastSyncedAt: status === "active" ? Date.now() : null,
+  lastError: null,
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+});
+
+vi.mock("@/lib/wallet-scan-run", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/wallet-scan-run")>();
 
   return {
     ...actual,
-    scanWalletDescriptor: async (input: {
+    runWalletScan: async (input: {
       walletId: string;
       onProgress?: (scan: WalletScan) => void;
     }) => {
       input.onProgress?.(scanMock.scanning());
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
 
       if (scanMock.failure.current !== null) {
         return {
           ok: false as const,
+          reason: "scan" as const,
           code: scanMock.failure.current,
           scan: { ...scanMock.scanning(), status: "error" as const },
+          source: sourceFor(input.walletId, "error"),
         };
       }
 
-      if (scanMock.persist.current !== null) {
-        await scanMock.persist.current(input.walletId);
+      const scan = scanMock.override.current ?? scanMock.complete;
+
+      if (scanMock.receiptsFailure.current) {
+        return {
+          ok: false as const,
+          reason: "receipts" as const,
+          scan,
+          source: sourceFor(input.walletId, "active"),
+        };
       }
 
       return {
         ok: true as const,
-        scan: scanMock.override.current ?? scanMock.complete,
+        scan,
+        receipts: 1,
+        source: sourceFor(input.walletId, "active"),
+        deeper: null,
       };
     },
   };
-});
-
-const TXID = "aa".repeat(32);
-
-const makeAddress = (walletId: string): Address => ({
-  id: makeAddressId({ walletId, chain: 0, index: 0 }),
-  walletId,
-  chain: 0,
-  index: 0,
-  address: `bc1q${walletId}external0`,
-  derivationPath: "m/84'/0'/0'/0/0",
-  used: true,
-});
-
-const confirmedUtxo = (walletId: string): ChainStateUtxo => ({
-  id: makeUtxoId({ walletId, txid: TXID, vout: 0 }),
-  walletId,
-  addressId: makeAddressId({ walletId, chain: 0, index: 0 }),
-  txid: TXID,
-  vout: 0,
-  valueSats: 120_000,
-  blockHeight: 800_000,
-  blockTime: 1_700_000_000_000,
-  linkedEventId: null,
 });
 
 const renderForm = (onDone = vi.fn()) => {
@@ -222,7 +215,7 @@ beforeEach(async () => {
 afterEach(() => {
   scanMock.override.current = null;
   scanMock.failure.current = null;
-  scanMock.persist.current = null;
+  scanMock.receiptsFailure.current = false;
   vi.restoreAllMocks();
 });
 
@@ -412,13 +405,7 @@ describe("WalletDescriptorForm", () => {
   });
 
   it("surfaces a failed receipt write beside the scan results", async () => {
-    scanMock.persist.current = async (walletId) => {
-      await recordAddresses([makeAddress(walletId)]);
-      await recordUtxos([confirmedUtxo(walletId)]);
-    };
-    vi.spyOn(db.events, "put").mockRejectedValueOnce(
-      new Error("quota exceeded"),
-    );
+    scanMock.receiptsFailure.current = true;
     const { onDone } = renderForm();
 
     fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
@@ -427,7 +414,7 @@ describe("WalletDescriptorForm", () => {
     expect(
       await screen.findByTestId("wallet-receipts-error"),
     ).toHaveTextContent(
-      "The wallet was added and its scan is saved on this device, but its outputs are missing from Activity.",
+      "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
     );
     expect(screen.getByTestId("wallet-results")).toBeInTheDocument();
     expect(screen.queryByTestId("wallet-descriptor-write-error")).toBeNull();

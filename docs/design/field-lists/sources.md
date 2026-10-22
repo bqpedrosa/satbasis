@@ -38,8 +38,12 @@ consequences worth carrying into #43:
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
 | Row: type | `Source.kind` (`strike`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
-| Row: last synced | `Source.lastSyncedAt`; `null` renders `Sources.neverSynced` | fetched |
+| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its `utxos` rows, and the sum of their `valueSats` — confirmed and unconfirmed alike | derived from chain state (ADR-0026) |
+| Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
+| Row: sync now | label, offered for a wallet in every status | static copy |
+| Row: scan deeper | label, offered only when the last walk ended on a used boundary address | derived from chain state |
+| Row: deeper answer | per chain: the boundary branch, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
 | Empty state | `Sources.empty` | static copy |
 | Failure state | `Sources.error`, or `Sources.offline` when offline | static copy + derived (`navigator.onLine`) |
@@ -131,6 +135,57 @@ against the account — is **not** built here and is deferred to #162.
 | Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`; the scan panel shows it instead of a result | derived |
 | Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
 | Receipts write failure | `Sources.wallet.receiptsError`, shown beside the scan results when the wallet and its scan were saved but the receipts its outputs produce were not | derived |
+
+## Wallet row
+
+**Found totals are what the scan observed.** The row reports the number of
+stored `addresses` rows, the number of stored `utxos` rows and their `valueSats`
+sum. These are read from the wallet's chain state, which ADR-0026 makes the
+record of how far the wallet was walked, and a later narrower scan merges into
+that record rather than clearing it. They are never a holdings or portfolio
+figure: holdings are recomputed from the ledger.
+
+**Freshness is an age, not a timestamp.** A wallet row states the elapsed
+duration between `Source.lastSyncedAt` and the clock through the
+`Sources.wallet.row.age` messages — one ICU plural per unit, `minute`, `hour`
+and `day`, chosen by the elapsed duration — and
+`Sources.neverSynced` when the timestamp is `null`. Rendering the row reads no
+chain endpoint and starts no scan, so an old reading stays old until **sync now**
+is pressed.
+
+**Sync now runs a scan of the stored wallet.** The source is stamped `syncing`
+before the walk and the completion is stamped after it, so the row shows
+`syncing` with `Sources.wallet.progress` instead of a stale total for the whole
+walk. A scan the relay refuses temporarily pauses for the relay's own
+`retryAfterMs` and continues; the pause is invisible in the outcome (ADR-0029).
+Sync now stays offered in `active`, `syncing` and `error`, because a scan that
+was interrupted or refused is recoverable without removing the wallet.
+
+**Scan deeper is offered only for the boundary-used state.** The stored row at
+the highest walked index of each chain carries that walk's boundary `used` flag;
+the control is offered when either chain's last stored address row is used. A
+completed walk (including one that used its first address) and one that stopped
+on an unused tail do not offer it, and neither does a wallet with no stored
+rows.
+
+**A deeper scan re-derives and re-queries from index 0** at 100 addresses per
+chain (the glossary's per-chain address limit). It does not reuse stored rows to save
+requests; ADR-0026 makes the re-observation a merge. Its answer is a statement
+of what it found, not the boundary warning:
+
+| Per chain | `ChainScan.boundaryState` | Statement |
+| --- | --- | --- |
+| The 20-address gap was proven | `complete` | `Sources.wallet.deeper.complete` — no further address was in use |
+| The limit was reached on a used address | `limitReachedBoundaryUsed` | `Sources.wallet.deeper.limitReachedBoundaryUsed` — further addresses were in use at the raised limit |
+| The limit was reached on an unused address | `limitReachedBoundaryUnused` | `Sources.wallet.deeper.limitReachedBoundaryUnused` — funds may still sit beyond it |
+
+The answer also states, per chain, whether an address beyond the previous range
+was in use (`Sources.wallet.deeper.beyondPreviousUsed`/`.beyondPreviousUnused`),
+and the addresses scanned, outputs found and receipts written
+(`Sources.wallet.deeper.counts`). A second deeper scan uses the same 100 and
+reports the same answer; progression beyond it is a separate decision. The
+answer is transient: nothing persists it on the source, and a reload no longer
+shows it.
 
 **A wallet exists only once its scan is recorded.** The row is written `syncing`
 before the walk and stamped when it ends. When the completion cannot be stamped,

@@ -43,7 +43,7 @@ export const recordWalletReceipts = async ({
   sourceLabel,
   settlementCurrency,
   now,
-}: WalletReceiptsOptions): Promise<void> => {
+}: WalletReceiptsOptions): Promise<number> => {
   const decisions = produceWalletOutputDecisions({
     outputs: await listUtxos(sourceId),
     events: await listEvents(),
@@ -55,7 +55,7 @@ export const recordWalletReceipts = async ({
   });
 
   if (decisions.length === 0) {
-    return;
+    return 0;
   }
 
   await db.transaction("rw", db.events, db.utxos, async () => {
@@ -63,4 +63,6 @@ export const recordWalletReceipts = async ({
       await applyDecision(decision, sourceId);
     }
   });
+
+  return decisions.length;
 };

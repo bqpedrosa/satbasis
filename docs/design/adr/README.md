@@ -34,3 +34,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0026](0026-chain-state-is-derived.md) | Chain state is derived, disposable and excluded from the backup; schema version 4 stores it per wallet |
 | [0027](0027-a-wallets-outputs-become-ledger-decisions.md) | A wallet's confirmed outputs become ledger decisions: receipts, pairings, and the producer's own re-decision |
 | [0028](0028-a-write-that-leaves-a-source-reports-its-own-refusal.md) | A failed write reports the shared storage message only when nothing was written; one that leaves a source stored reports its own refusal |
+| [0029](0029-the-client-paces-the-walk.md) | The client paces the walk across relay windows: a rate-limit refusal is a pause for the relay's `retryAfterMs`, not a scan failure. ADR-0025 is neither amended nor superseded |

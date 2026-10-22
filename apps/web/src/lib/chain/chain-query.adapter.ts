@@ -5,6 +5,7 @@ import {
   type ChainObservedUtxo,
   ChainQueryFailure,
   type ChainQueryPort,
+  parseRetryAfterMs,
 } from "./chain-query";
 
 const MS_PER_SECOND = 1000;
@@ -21,6 +22,7 @@ const toChainQueryFailure = (error: unknown): ChainQueryFailure => {
   if (error instanceof ApiError) {
     return new ChainQueryFailure(
       isChainRelayFailureCode(error.code) ? error.code : QUERY_FAILED,
+      parseRetryAfterMs(error.details),
     );
   }
 
