@@ -4,9 +4,10 @@ import type { CsvImportReport } from "@zk-sats/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
-import { Button } from "@/components/ui";
+import { Alert, AlertDescription, Button } from "@/components/ui";
 import { DialogFooter } from "@/components/ui/dialog";
 import { useSourceIntake } from "@/hooks";
+import type { WalletReceiptFailure } from "@/lib/wallet-receipts-batch";
 import { useStrikeAccountSelection } from "../_lib/use-strike-account-selection";
 import { CsvDropzone } from "./csv-dropzone";
 import { ImportReport } from "./import-report";
@@ -25,6 +26,9 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
   const [storageError, setStorageError] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [reports, setReports] = useState<CsvImportReport[] | null>(null);
+  const [receiptFailures, setReceiptFailures] = useState<
+    readonly WalletReceiptFailure[]
+  >([]);
   const { submitStrikeCsv } = useSourceIntake();
   const selection = useStrikeAccountSelection();
 
@@ -66,12 +70,25 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
     }
 
     setReports(submission.reports);
+    setReceiptFailures(submission.receiptFailures);
   };
 
   if (reports !== null) {
     return (
       <div className="flex flex-col gap-4">
         <ImportReport reports={reports} />
+        {receiptFailures.length === 0 ? null : (
+          <Alert variant="destructive" data-testid="strike-csv-receipts-error">
+            <AlertDescription>
+              {t("strikeCsv.receiptsError", {
+                count: receiptFailures.length,
+                labels: receiptFailures
+                  .map((failure) => failure.label)
+                  .join(", "),
+              })}
+            </AlertDescription>
+          </Alert>
+        )}
         <DialogFooter>
           <Button type="button" data-testid="strike-csv-done" onClick={onDone}>
             {t("strikeCsv.done")}

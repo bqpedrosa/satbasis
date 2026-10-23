@@ -26,6 +26,11 @@ import {
   beginWalletSource,
   DuplicateSourceLabelError,
 } from "@/lib/sources-store";
+import {
+  listWalletSources,
+  runWalletReceiptsBatch,
+  type WalletReceiptFailure,
+} from "@/lib/wallet-receipts-batch";
 import { runWalletScan } from "@/lib/wallet-scan-run";
 import { useAddSource } from "./use-add-source";
 
@@ -46,7 +51,12 @@ export type StrikeKeySubmission =
   | StorageRefusal;
 
 export type StrikeCsvSubmission =
-  | { ok: true; source: Source; reports: CsvImportReport[] }
+  | {
+      ok: true;
+      source: Source;
+      reports: CsvImportReport[];
+      receiptFailures: WalletReceiptFailure[];
+    }
   | DuplicateLabelRefusal
   | StorageRefusal;
 
@@ -168,8 +178,11 @@ export const useSourceIntake = () => {
     const now = Date.now();
     const importFiles = await Promise.all(files.map(readCsvFile));
     let reports: CsvImportReport[];
+    let wallets: Awaited<ReturnType<typeof listWalletSources>>;
 
     try {
+      wallets = await listWalletSources();
+
       reports = await importStrikeCsv(importFiles, {
         sourceId: source.id,
         sourceLabel: source.label,
@@ -183,6 +196,8 @@ export const useSourceIntake = () => {
 
     void noteStorageWrite();
 
+    const receiptFailures = await runWalletReceiptsBatch({ wallets, now });
+
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.ledger.all,
     });
@@ -190,7 +205,7 @@ export const useSourceIntake = () => {
       queryKey: QUERY_KEYS.sources.all,
     });
 
-    return { ok: true, source, reports };
+    return { ok: true, source, reports, receiptFailures };
   };
 
   const submitWalletDescriptor = async ({

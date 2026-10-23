@@ -1,14 +1,10 @@
 import "fake-indexeddb/auto";
 import {
   type AcquisitionEvent,
-  type Address,
   type ChainStateUtxo,
   LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEvent,
-  makeAddressId,
   makeLedgerEventId,
-  makeUtxoId,
-  type SelfTransferOutEvent,
   type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +12,14 @@ import {
   buildLedgerMovements,
   isUnpairedTransfer,
 } from "../../app/(app)/activity/_lib/activity";
+import {
+  BLOCK_TIME,
+  makeOutflow,
+  makeUtxo,
+  OLD_NOW,
+  seedWallet,
+  VALUE_SATS,
+} from "../../test/wallet-fixtures";
 import { db } from "./client";
 import {
   classifyStoredLedgerEvent,
@@ -24,7 +28,6 @@ import {
   listEvents,
   listUtxos,
   queryEvents,
-  recordAddresses,
   recordUtxos,
   recordWalletReceipts,
   upsertEvents,
@@ -34,69 +37,7 @@ const WALLET = { id: "src_ledger_cold", label: "Ledger cold" };
 const OTHER_WALLET = { id: "src_ledger_cold_two", label: "Ledger cold two" };
 const TXID = "aa".repeat(32);
 const OTHER_TXID = "bb".repeat(32);
-const BLOCK_HEIGHT = 800_000;
-const BLOCK_TIME = 1_700_000_000_000;
 const NOW = 1_700_100_000_000;
-const OLD_NOW = 1_700_050_000_000;
-const VALUE_SATS = 120_000;
-
-const makeAddress = (walletId: string): Address => ({
-  id: makeAddressId({ walletId, chain: 0, index: 0 }),
-  walletId,
-  chain: 0,
-  index: 0,
-  address: `bc1q${walletId}external0`,
-  derivationPath: "m/84'/0'/0'/0/0",
-  used: false,
-});
-
-const makeUtxo = (
-  walletId: string,
-  txid: string,
-  vout: number,
-  overrides: Partial<ChainStateUtxo> = {},
-): ChainStateUtxo => ({
-  id: makeUtxoId({ walletId, txid, vout }),
-  walletId,
-  addressId: makeAddressId({ walletId, chain: 0, index: 0 }),
-  txid,
-  vout,
-  valueSats: VALUE_SATS,
-  blockHeight: BLOCK_HEIGHT,
-  blockTime: BLOCK_TIME,
-  linkedEventId: null,
-  ...overrides,
-});
-
-const seedWallet = async (
-  walletId: string,
-  utxos: readonly ChainStateUtxo[],
-): Promise<void> => {
-  await recordAddresses([makeAddress(walletId)]);
-  await recordUtxos(utxos);
-};
-
-const makeOutflow = (
-  overrides: Partial<SelfTransferOutEvent> = {},
-): SelfTransferOutEvent => ({
-  id: "evt_withdrawal_pending",
-  type: "selfTransferOut",
-  occurredAt: BLOCK_TIME,
-  updatedAt: OLD_NOW,
-  settlementCurrency: "USD",
-  sats: VALUE_SATS,
-  feeSats: null,
-  description: "Via an on-chain transaction",
-  note: null,
-  sourceId: "src_strike",
-  sourceLabel: "Strike",
-  counterparty: null,
-  externalId: "strike_withdrawal_1",
-  txid: null,
-  pairingStatus: "pending",
-  pairedEventId: null,
-  ...overrides,
-});
 
 const receiptIdFor = (utxo: ChainStateUtxo): string =>
   makeLedgerEventId(

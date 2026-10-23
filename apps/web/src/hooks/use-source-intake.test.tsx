@@ -4,6 +4,7 @@ import { makeLedgerEventId, type Source } from "@zk-sats/core";
 import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
+  makeDemoSource,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
@@ -24,12 +25,15 @@ import {
   listAddresses,
   listUtxos,
   readStrikeKey,
+  recordWalletReceipts,
   sourceRepository,
+  upsertSources,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { listSources } from "@/lib/sources-store";
 import { server } from "@/mocks";
 import { resetSourceStore } from "@/mocks/source-store";
+import { makeUtxo, seedWallet } from "../test/wallet-fixtures";
 import { useSourceIntake } from "./use-source-intake";
 
 beforeEach(async () => {
@@ -89,6 +93,35 @@ const CONFIRMED_TXID =
   "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
 const CONFIRMED_BLOCK_TIME = 1_700_000_000_000;
 const CONFIRMED_VALUE_SATS = 120_000;
+
+const SEND_TXID = "ab".repeat(32);
+const SECOND_WALLET_TXID = "e2".repeat(32);
+const SEND_BLOCK_TIME = Date.UTC(2026, 8, 14, 15, 14, 35);
+const SEND_VALUE_SATS = 1_487_199;
+const IMPORT_NOW = 1_800_000_000_000;
+const COLD = { id: "src_cold", label: "Cold storage" };
+const PASSPORT = { id: "src_passport", label: "Passport" };
+const STRIKE_ACCOUNT = { id: "src_import", label: "Strike import" };
+
+const submitStatement = async (result: {
+  current: ReturnType<typeof useSourceIntake>;
+}) =>
+  await result.current.submitStrikeCsv({
+    account: null,
+    files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+    label: "Strike export",
+  });
+
+const seedWalletSources = async (): Promise<void> => {
+  await upsertSources([
+    makeDemoSource({ id: COLD.id, kind: "wallet", label: COLD.label }),
+    makeDemoSource({
+      id: PASSPORT.id,
+      kind: "wallet",
+      label: PASSPORT.label,
+    }),
+  ]);
+};
 
 describe("useSourceIntake", () => {
   it("adds a strike account once the key is accepted", async () => {
@@ -472,6 +505,147 @@ describe("useSourceIntake", () => {
     expect(events.some((event) => event.sourceId === secondSourceId)).toBe(
       false,
     );
+  });
+
+  it("re-decides a scanned receipt when the imported statement brings its withdrawal", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await seedWalletSources();
+    const importAccount = makeDemoSource({
+      id: STRIKE_ACCOUNT.id,
+      kind: "strike",
+      label: STRIKE_ACCOUNT.label,
+    });
+    await upsertSources([importAccount]);
+    await seedWallet(COLD.id, [
+      makeUtxo(COLD.id, SEND_TXID, 0, {
+        blockTime: SEND_BLOCK_TIME,
+        valueSats: SEND_VALUE_SATS,
+      }),
+    ]);
+    await recordWalletReceipts({
+      sourceId: COLD.id,
+      sourceLabel: COLD.label,
+      settlementCurrency: "USD",
+      now: SEND_BLOCK_TIME,
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { queryClient, result } = renderIntake();
+    let seenAtInvalidation: Awaited<
+      ReturnType<typeof ledgerRepository.listEvents>
+    > = [];
+    const invalidate = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockImplementation(async () => {
+        seenAtInvalidation = await ledgerRepository.listEvents();
+      });
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeCsv({
+        account: importAccount,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "",
+      });
+
+      expect(submission.ok).toBe(true);
+      expect(submission.ok && submission.receiptFailures).toEqual([]);
+    });
+
+    const events = await ledgerRepository.listEvents();
+    const receiptId = makeLedgerEventId("wallet", `${SEND_TXID}:0`);
+    const outflow = events.find((event) => event.type === "selfTransferOut");
+    const receipt = events.find((event) => event.id === receiptId);
+
+    expect(outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: receiptId,
+      updatedAt: IMPORT_NOW,
+    });
+    expect(receipt).toMatchObject({
+      type: "selfTransferIn",
+      occurredAt: SEND_BLOCK_TIME,
+      updatedAt: IMPORT_NOW,
+      settlementCurrency: "USD",
+      sourceId: COLD.id,
+      sourceLabel: COLD.label,
+      pairingStatus: "paired",
+      pairedEventId: outflow?.id,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+    expect(seenAtInvalidation).toContainEqual(
+      expect.objectContaining({ id: receiptId, type: "selfTransferIn" }),
+    );
+  });
+
+  it("runs every wallet's receipt pass once with the import's now", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await seedWalletSources();
+    await seedWallet(COLD.id, [makeUtxo(COLD.id, SEND_TXID, 0)]);
+    await seedWallet(PASSPORT.id, [
+      makeUtxo(PASSPORT.id, SECOND_WALLET_TXID, 0),
+    ]);
+
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await submitStatement(result);
+
+      expect(submission.ok).toBe(true);
+    });
+
+    const receipts = (await ledgerRepository.listEvents()).filter(
+      (event) => event.type === "unknownBasisAcquisition",
+    );
+
+    expect(receipts).toHaveLength(2);
+    expect(receipts.map((event) => event.sourceId).sort()).toEqual(
+      [COLD.id, PASSPORT.id].sort(),
+    );
+    expect(receipts.every((event) => event.updatedAt === IMPORT_NOW)).toBe(
+      true,
+    );
+  });
+
+  it("keeps the import and names the wallet whose receipts failed", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await seedWalletSources();
+    await seedWallet(COLD.id, [makeUtxo(COLD.id, SEND_TXID, 0)]);
+    await seedWallet(PASSPORT.id, [
+      makeUtxo(PASSPORT.id, SECOND_WALLET_TXID, 0),
+    ]);
+    vi.spyOn(db.events, "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await act(async () => {
+      const submission = await submitStatement(result);
+
+      expect(submission.ok).toBe(true);
+      expect(submission.ok && submission.reports[0]?.imported).toBe(5);
+      expect(submission.ok && submission.receiptFailures).toEqual([
+        { sourceId: COLD.id, label: COLD.label },
+      ]);
+    });
+
+    const events = await ledgerRepository.listEvents();
+
+    expect(events.filter((event) => event.sourceId === COLD.id)).toEqual([]);
+    expect(
+      events.filter((event) => event.sourceId === PASSPORT.id),
+    ).toHaveLength(1);
+    expect(hasAskedForPersistence()).toBe(true);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
   });
 
   it("refuses a label that already exists, trimmed and case-insensitively", async () => {

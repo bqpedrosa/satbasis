@@ -283,6 +283,7 @@
       "removeFile": "Remove {name}",
       "importing": "Importing…",
       "import": "Import files",
+      "receiptsError": "The statement's events, deposits and per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
       "done": "Done"
     },
     "wallet": {

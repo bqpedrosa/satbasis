@@ -105,12 +105,19 @@ time.
 | Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts | parser output |
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
+| Receipts write failure | `Sources.strikeCsv.receiptsError`, shown beside the import report when the statement, its deposits and the per-file report were saved but the wallets' receipts were not | derived |
 
 A statements intake into an existing account adds no Sources row. Its events
 are attributed to that account, and `Source.lastSyncedAt` advances to the
 submission's `now` after the import, even when every row was a duplicate.
 The per-statement record (#162) — `fileName`, period, row counts persisted
 against the account — is **not** built here and is deferred to #162.
+
+A failed receipt write does not undo the import: the statement, its deposits and
+the per-file report are saved, and the control reports its own refusal naming the
+wallets whose receipts are missing. Re-submitting the statement is a duplicate
+import rather than a repair, and the recovery is a later scan of the same wallet
+(ADR-0028, ADR-0032).
 
 ### Wallet descriptor
 

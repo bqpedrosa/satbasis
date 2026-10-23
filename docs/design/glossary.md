@@ -165,10 +165,12 @@ it. Persisted, not inferred at read time, so a later import cannot re-pair a
 movement the user corrected (#30, ADR-0007).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
-`unpaired` (searched, no match). An import writes `pending` only, because it
-runs no counterparty search; `paired` is written when a wallet's output matches
-the outflow (ADR-0027) or when a person pairs the two; `unpaired` is written when
-a completed search finds no match (#200). See ADR-0007, ADR-0022 and ADR-0027.
+`unpaired` (searched, no match). An imported transfer row is written `pending`,
+because the import runs no counterparty search; it may become `paired` in the
+same import when the statement supplies the wallet output's single candidate,
+through ADR-0027's producer, and an import never writes `unpaired`. `paired` is
+also written when a person pairs the two; `unpaired` is written when a completed
+search finds no match (#200). See ADR-0007, ADR-0022, ADR-0027 and ADR-0032.
 
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a

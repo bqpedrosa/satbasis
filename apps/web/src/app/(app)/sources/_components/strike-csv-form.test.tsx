@@ -3,8 +3,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ledgerRepository, listSources } from "@/lib/db";
+import { clearChainState, ledgerRepository, listSources } from "@/lib/db";
+import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
+import { makeUtxo, seedWallet } from "../../../../test/wallet-fixtures";
 import { StrikeCsvForm } from "./strike-csv-form";
 
 const renderForm = (onDone = vi.fn()) => {
@@ -153,5 +155,35 @@ describe("StrikeCsvForm", () => {
     expect(
       await screen.findByTestId("strike-csv-write-error"),
     ).toHaveTextContent("Couldn't save that change in this browser.");
+  });
+
+  it("surfaces a failed receipts pass beside the import report", async () => {
+    await seedWallet("src_cold", [
+      makeUtxo("src_cold", "ab".repeat(32), 0, {
+        blockTime: Date.UTC(2026, 8, 14, 15, 14, 35),
+        valueSats: 1_487_199,
+      }),
+    ]);
+    vi.spyOn(db.events, "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    try {
+      renderForm();
+
+      await screen.findByTestId("strike-account-select");
+      addFile();
+      submit();
+
+      expect(
+        await screen.findByTestId("strike-csv-receipts-error"),
+      ).toHaveTextContent("Cold storage");
+      expect(screen.getByTestId("sources-import-report")).toBeVisible();
+      expect(
+        screen.queryByTestId("strike-csv-write-error"),
+      ).not.toBeInTheDocument();
+    } finally {
+      await clearChainState();
+    }
   });
 });
