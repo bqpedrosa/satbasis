@@ -12,13 +12,20 @@
 # test name, or the name of a check that has no test name. Never a line number
 # or an error message, which change without the failure changing.
 #
-# The Stryker run is deliberately not here: a changed-files run costs minutes
-# and verify runs on every loop-back, so the implement stage makes the run and
-# the pull-request mutation workflows own it in CI. What verify does own is the
-# evidence for it. `pnpm check:mutation-evidence` fails when a changed source has
-# no report, when the report was written from another tree, or when it holds a
-# mutant no test executes. Run 181 is the reason: the report existed, the gate
-# that reads it existed, and nothing in the loop ran either of them.
+# The Stryker run is deliberately not here, and neither is the evidence for it.
+# A changed-files run costs most of the stage's bound, and a run that asks a stage
+# to produce the report is a run that spends its budget on the audit instead of
+# the change: run 186 was killed at the bound with Stryker instrumenting 16
+# sources in place, and run 225 spent 1,680 s of its 2,400 s the same way. The
+# `mutation-pr-<package>` workflows own both halves — the changed-files run and
+# `check-mutation-no-coverage` over its report — and they start on the draft, so
+# the report is read before the pull request leaves draft. They are disabled by
+# hand in the repository settings as this is written, which the record says
+# outright. `docs/agents/adr/0010` is the decision, and supersedes the record
+# that put the evidence check here.
+#
+# `pnpm check:mutation-evidence` remains a command a person may run against their
+# own tree. Nothing in the loop calls it.
 #
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with
@@ -39,7 +46,6 @@ check() {
 # Checks without test names carry the check itself as the signature.
 check lint pnpm lint
 check typecheck pnpm typecheck
-check mutation-evidence pnpm check:mutation-evidence
 
 # Unit tests name each failure. Capture the run, print it only when it failed,
 # and turn each failing test into one signature.
