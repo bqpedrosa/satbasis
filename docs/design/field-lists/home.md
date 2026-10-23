@@ -9,9 +9,10 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 
 ## Scope of this pass
 
-#42 builds the screen against MSW handlers. `usePortfolio` and `usePriceSeries`
-fetch typed responses; the screen derives no value from the event log itself, so
-the contract here is the two response shapes plus the two inputs.
+#42 builds the screen against MSW handlers. `usePriceSeries` fetches its typed
+response; `usePortfolio` derives its snapshot from the local event log and the
+price relay with the accounting engine in `packages/core` (ADR-0034), so the
+contract here is the price series, the event log and the two inputs.
 
 `range` is a URL parameter shared with the rest of the app; `currency` is a user
 preference read from local storage.
@@ -42,12 +43,12 @@ preference read from local storage.
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Portfolio.title` | static copy |
-| Total value | `PortfolioSnapshot.points.at(-1).valueMinor`, formatted fiat | fetched + derived |
-| Holdings (BTC and sats) | `PortfolioSnapshot.sats` | fetched |
-| Cost basis | `PortfolioSnapshot.costBasisMinor` | fetched |
-| Unrealised gain: absolute | `points.at(-1).valueMinor - costBasisMinor` | derived |
-| Unrealised gain: percent | `gainMinor / costBasisMinor` (0 when basis is 0) | derived |
-| Unrealised gain: direction icon | sign of the gain | derived |
+| Total value | `DerivedPortfolioSnapshot.points.at(-1).valueMinor`, formatted fiat; `Portfolio.unavailable` when there is no usable price point | derived (`valueSeries`) |
+| Holdings (BTC and sats) | `DerivedPortfolioSnapshot.sats`; `Portfolio.unavailable` when the engine reports none | derived (`valueSeries`) |
+| Cost basis | `DerivedPortfolioSnapshot.costBasisMinor`, the gain figure's own basis; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
+| Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
+| Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
+| Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
 | "Not computed" caption | `Portfolio.notComputed` (realised P&L is out of scope) | static copy |
 | Range change: absolute | `buildPortfolioRangeView(snapshot, range, headTimestamp).change.absolute` | derived |
 | Range change: percent | `…change.percent` | derived |
@@ -85,6 +86,11 @@ describes the backup the user actually made. It renders at three days or older
 the ledger holds no event. The label is `null` and the id is `backup-age`; both
 warnings reach `/settings` through the existing kind → target map. `apps/api` no
 longer emits `backupAge` and the MSW factory no longer fabricates one.
+
+A card renders only while the log holds an event. The derived snapshot carries
+`breakdown: []` and `warnings: []` until #230 produces them, so the breakdown and
+warning tables above describe the shapes those producers will fill; the backup
+warning is the only one Home produces today.
 
 ### Price card
 
@@ -131,10 +137,11 @@ shown under both, which is currently ambiguous and is recorded below.
 - **`notComputed` under both gain and change is ambiguous.** It is currently the
   caption for "realised P&L is not computed" but it sits under the range change
   too. It should be scoped or renamed.
-- **`PortfolioSnapshot.currency` and `PriceSeries.currency` are not rendered.**
-  The components use the `currency` prop from preferences instead. Either the
-  responses are the source of truth or the preference is; both existing invites
-  a currency mismatch.
+- **The snapshot's `currency` and `PriceSeries.currency` are not rendered.**
+  The components use the `currency` prop from preferences instead. The derived
+  snapshot is struck in the price series' currency, and the series is requested
+  for the preference currency, so the two agree by construction and the
+  mismatch is gone.
 - **Breakdown totals vs `PortfolioSnapshot.sats`.** Nothing asserts the
   breakdown sums to the headline sats. #32 owns that invariant.
 - **Warnings have a producer for `backupAge` only.** `backupAge` is produced on

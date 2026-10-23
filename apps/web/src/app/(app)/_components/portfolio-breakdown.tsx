@@ -1,12 +1,16 @@
 "use client";
 
-import type { PortfolioSnapshot } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
-import { type Currency, formatFiat, formatSats } from "@/lib";
+import {
+  type Currency,
+  type DerivedPortfolioSnapshot,
+  formatFiat,
+  formatSats,
+} from "@/lib";
 
 type PortfolioBreakdownProps = {
-  snapshot: PortfolioSnapshot;
+  snapshot: Pick<DerivedPortfolioSnapshot, "breakdown">;
   currency: Currency;
 };
 

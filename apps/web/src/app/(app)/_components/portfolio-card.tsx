@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  buildPortfolioRangeView,
-  type PortfolioSnapshot,
-  type RangeValue,
-} from "@zk-sats/core";
+import { buildPortfolioRangeView, type RangeValue } from "@zk-sats/core";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -17,6 +13,7 @@ import {
 import {
   type Currency,
   cn,
+  type DerivedPortfolioSnapshot,
   formatBtc,
   formatFiat,
   formatSats,
@@ -25,13 +22,10 @@ import {
 import { PortfolioValueChart } from "./portfolio-value-chart";
 
 type PortfolioCardProps = {
-  snapshot: PortfolioSnapshot;
+  snapshot: DerivedPortfolioSnapshot;
   currency: Currency;
   range: RangeValue;
 };
-
-const percentOf = (absoluteMinor: number, baseMinor: number): number =>
-  baseMinor === 0 ? 0 : absoluteMinor / baseMinor;
 
 export const PortfolioCardSkeleton = () => {
   const t = useTranslations("Portfolio");
@@ -60,10 +54,9 @@ export const PortfolioCard = ({
   const t = useTranslations("Portfolio");
   const locale = useLocale();
   const head = snapshot.points.at(-1);
-  const valueMinor = head?.valueMinor ?? 0;
-  const gainMinor = valueMinor - snapshot.costBasisMinor;
-  const gainPercent = percentOf(gainMinor, snapshot.costBasisMinor);
-  const isGainPositive = gainMinor >= 0;
+  const valueMinor = head?.valueMinor ?? null;
+  const gain = snapshot.gain;
+  const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
   const view = buildPortfolioRangeView(
     snapshot,
     range,
@@ -85,14 +78,17 @@ export const PortfolioCard = ({
               data-testid="portfolio-value"
               className="text-3xl font-semibold tracking-tight tabular-nums"
             >
-              {formatFiat(valueMinor, currency, locale, { scale: "minor" })}
+              {valueMinor === null
+                ? t("unavailable")
+                : formatFiat(valueMinor, currency, locale, { scale: "minor" })}
             </span>
             <span
               data-testid="portfolio-holdings"
               className="text-sm text-muted-foreground tabular-nums"
             >
-              {formatBtc(snapshot.sats, locale)} BTC ·{" "}
-              {formatSats(snapshot.sats, locale)} sats
+              {snapshot.sats === null
+                ? t("unavailable")
+                : `${formatBtc(snapshot.sats, locale)} BTC · ${formatSats(snapshot.sats, locale)} sats`}
             </span>
           </div>
           <div className="flex flex-col gap-1">
@@ -103,9 +99,11 @@ export const PortfolioCard = ({
               data-testid="portfolio-cost-basis"
               className="text-xl font-medium tabular-nums"
             >
-              {formatFiat(snapshot.costBasisMinor, currency, locale, {
-                scale: "minor",
-              })}
+              {snapshot.costBasisMinor === null
+                ? t("unavailable")
+                : formatFiat(snapshot.costBasisMinor, currency, locale, {
+                    scale: "minor",
+                  })}
             </span>
           </div>
         </div>
@@ -115,31 +113,40 @@ export const PortfolioCard = ({
             <span className="text-sm text-muted-foreground">
               {t("gainTitle")}
             </span>
-            <span
-              data-testid="portfolio-gain"
-              className={cn(
-                "flex items-center gap-2 text-lg font-medium tabular-nums",
-                isGainPositive
-                  ? "text-emerald-600 dark:text-emerald-500"
-                  : "text-destructive",
-              )}
-            >
-              {isGainPositive ? (
-                <TrendingUp className="size-4" aria-hidden="true" />
-              ) : (
-                <TrendingDown className="size-4" aria-hidden="true" />
-              )}
-              <span>
-                {formatSignedDelta(gainMinor, locale, {
-                  unit: "fiat",
-                  currency,
-                  scale: "minor",
-                })}
+            {gain === null ? (
+              <span
+                data-testid="portfolio-gain"
+                className="text-lg font-medium text-muted-foreground tabular-nums"
+              >
+                {t("unavailable")}
               </span>
-              <span className="text-sm">
-                {formatSignedDelta(gainPercent, locale, { unit: "percent" })}
+            ) : (
+              <span
+                data-testid="portfolio-gain"
+                className={cn(
+                  "flex items-center gap-2 text-lg font-medium tabular-nums",
+                  isGainPositive
+                    ? "text-emerald-600 dark:text-emerald-500"
+                    : "text-destructive",
+                )}
+              >
+                {isGainPositive ? (
+                  <TrendingUp className="size-4" aria-hidden="true" />
+                ) : (
+                  <TrendingDown className="size-4" aria-hidden="true" />
+                )}
+                <span>
+                  {formatSignedDelta(gain.gainMinor, locale, {
+                    unit: "fiat",
+                    currency,
+                    scale: "minor",
+                  })}
+                </span>
+                <span className="text-sm">
+                  {formatSignedDelta(gain.percent, locale, { unit: "percent" })}
+                </span>
               </span>
-            </span>
+            )}
             <span className="text-xs text-muted-foreground">
               {t("notComputed")}
             </span>

@@ -417,6 +417,7 @@
     "gainTitle": "Gain vs cost basis",
     "changeTitle": "Change over range",
     "notComputed": "Not yet computed",
+    "unavailable": "Unavailable",
     "insufficientData": "Not enough data for this range.",
     "chartLabel": "Portfolio value over the selected range",
     "chartSeries": "Portfolio value",

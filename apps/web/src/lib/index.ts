@@ -17,6 +17,10 @@ export {
 export { clearLocalData, registerLocalDataClearer } from "./local-data";
 export { writeLocaleCookie } from "./locale-cookie";
 export {
+  type DerivedPortfolioSnapshot,
+  derivePortfolioSnapshot,
+} from "./portfolio-snapshot";
+export {
   getPreferences,
   getServerPreferences,
   type Preferences,

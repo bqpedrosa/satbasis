@@ -1,6 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { AcquisitionEvent } from "@zk-sats/core";
 
 const DAY_MS = 86_400_000;
+const JANUARY_10 = Date.UTC(2024, 0, 10);
+const FEBRUARY_20 = Date.UTC(2024, 1, 20);
 
 const seedPreferences = async (page: Page, lastBackupAt: number | null) => {
   await page.addInitScript((backupAt) => {
@@ -11,20 +14,100 @@ const seedPreferences = async (page: Page, lastBackupAt: number | null) => {
   }, lastBackupAt);
 };
 
+const skipDemoSeed = async (page: Page) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("zk-sats.demo-seeded", "1");
+  });
+};
+
+const acquisition = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+  amountMinor: number,
+): AcquisitionEvent => ({
+  id,
+  type: "acquisition",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor,
+  basisProvenance: "recorded",
+  classification: null,
+});
+
+const seedLedger = async (page: Page, events: readonly AcquisitionEvent[]) => {
+  await skipDemoSeed(page);
+  await page.goto("/");
+  await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+  await page.evaluate(
+    (rows) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("zk-sats");
+
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction("events", "readwrite");
+          const store = transaction.objectStore("events");
+
+          for (const row of rows) {
+            store.put(row);
+          }
+
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    events,
+  );
+
+  await page.reload();
+};
+
 test.describe("portfolio card", () => {
-  test("renders the mocked portfolio and drives the range through the URL", async ({
+  test("renders the figures derived from the local ledger and drives the range", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
+    const portfolioRequests: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("request", (request) => {
+      if (request.url().includes("/api/v1/portfolio")) {
+        portfolioRequests.push(request.url());
+      }
+    });
 
-    await page.goto("/");
+    await seedPreferences(page, null);
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+      acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
+    ]);
 
-    await expect(page.getByTestId("portfolio-value")).toHaveText("$2,340.25");
-    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
-      "$1,720.00",
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "0.01500000 BTC",
     );
-    await expect(page.getByTestId("portfolio-gain")).toBeVisible();
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "1,500,000 sats",
+    );
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "$350.00",
+    );
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+$572.50");
     await expect(page.getByTestId("portfolio-change")).toBeVisible();
     await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
     await expect(page.getByTestId("portfolio-warnings")).toBeVisible();
@@ -37,6 +120,7 @@ test.describe("portfolio card", () => {
       "true",
     );
 
+    expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 
@@ -73,10 +157,10 @@ test.describe("portfolio card", () => {
     await expect(page.getByText("Last backup was 0 days ago")).toHaveCount(0);
   });
 
-  test("renders the empty state with the add-source action", async ({
-    page,
-  }) => {
-    await page.goto("/?empty=1");
+  test("renders the empty state for an empty local log", async ({ page }) => {
+    await skipDemoSeed(page);
+
+    await page.goto("/");
 
     await expect(page.getByTestId("portfolio-empty")).toBeVisible();
     await expect(
@@ -88,8 +172,10 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("price-spot")).toBeVisible();
   });
 
-  test("renders the portfolio failure state", async ({ page }) => {
-    await page.goto("/?portfolioError=1");
+  test("renders the portfolio failure state when the price request fails", async ({
+    page,
+  }) => {
+    await page.goto("/?priceError=1");
 
     await expect(page.getByTestId("portfolio-error")).toBeVisible();
   });
