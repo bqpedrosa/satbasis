@@ -49,7 +49,10 @@ preference read from local storage.
 | Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
 | Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
-| "Not computed" caption | `Portfolio.notComputed` (realised P&L is out of scope) | static copy |
+| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while the whole basis is not known — `estimatedBasisMinor > 0`, `estimatedSats > 0` or `coverage.unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
+| "Not computed" caption | `Portfolio.notComputed`; reserved for the realised-P&L element, which is out of scope, so this card renders it nowhere | static copy |
 | Range change: absolute | `buildPortfolioRangeView(snapshot, range, headTimestamp).change.absolute` | derived |
 | Range change: percent | `…change.percent` | derived |
 | Range change: direction icon | sign of `change.absolute` | derived |
@@ -120,8 +123,30 @@ warning is the only one Home produces today.
 
 The card renders **unrealised gain** (value minus basis) and **range change**
 (`value(T) - value(T - window)`) in separate boxes with separate labels. #32
-requires this and the screen satisfies it. The same `notComputed` caption is
-shown under both, which is currently ambiguous and is recorded below.
+requires this and the screen satisfies it. `notComputed` is not shown under
+either: it describes realised P&L, which no element on this screen computes, and
+it is reserved for the element that will own it.
+
+## Readings this screen records
+
+The design left three questions implicit for the portfolio card. These are the
+readings that make the ticket's requirements agree, and the code obeys them:
+
+- **The coverage caption spans the unknown population, not only the estimate.**
+  "Coverage is non-zero" means the whole basis is not known: `estimatedSats >
+  0`, `estimatedBasisMinor > 0` or `unknownSats > 0`. A lot whose basis is
+  unknown and has no usable price point has no estimate, yet its sats are
+  uncovered, so the caption names them with `Portfolio.coverageUnknown` rather
+  than counting them as zero (ADR-0034).
+- **The coverage caption survives a withheld gain.** Its presence is decided by
+  `DerivedPortfolioSnapshot.coverage` and never by `gain`: ADR-0034 withholds the
+  gain and "the estimated-basis total" on a `notComparable` verdict, while "the
+  coverage pair still report".
+- **The not-comparable message names the recorded currency codes.** It renders
+  every string in `comparability.currenciesPresent` — the `settlementCurrency`
+  values the ledger records — joined through `formatList` in `@/lib`. It names
+  no localised currency and not the display currency, which every fiat figure on
+  the card already uses.
 
 ## Unknowns
 
@@ -134,9 +159,6 @@ shown under both, which is currently ambiguous and is recorded below.
   current value, and uses its timestamp as the change window's right edge. A
   series that lags the clock silently reports a stale value. #32 should define
   the convention.
-- **`notComputed` under both gain and change is ambiguous.** It is currently the
-  caption for "realised P&L is not computed" but it sits under the range change
-  too. It should be scoped or renamed.
 - **The snapshot's `currency` and `PriceSeries.currency` are not rendered.**
   The components use the `currency` prop from preferences instead. The derived
   snapshot is struck in the price series' currency, and the series is requested

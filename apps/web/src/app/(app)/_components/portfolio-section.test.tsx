@@ -125,7 +125,6 @@ describe("PortfolioSection", () => {
       "+$320.00",
     );
     expect(screen.getByTestId("portfolio-change")).toHaveTextContent("+53.11%");
-    expect(screen.getAllByText("Not yet computed")).toHaveLength(2);
   });
 
   it("renders the breakdown and the backup warning", async () => {

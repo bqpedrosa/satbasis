@@ -16,6 +16,7 @@ import {
   type DerivedPortfolioSnapshot,
   formatBtc,
   formatFiat,
+  formatList,
   formatSats,
   formatSignedDelta,
 } from "@/lib";
@@ -26,6 +27,13 @@ type PortfolioCardProps = {
   currency: Currency;
   range: RangeValue;
 };
+
+const hasEstimatedBasis = (snapshot: DerivedPortfolioSnapshot): boolean =>
+  snapshot.coverage.estimatedSats > 0 ||
+  snapshot.coverage.estimatedBasisMinor > 0;
+
+const showsCoverage = (snapshot: DerivedPortfolioSnapshot): boolean =>
+  hasEstimatedBasis(snapshot) || snapshot.coverage.unknownSats > 0;
 
 export const PortfolioCardSkeleton = () => {
   const t = useTranslations("Portfolio");
@@ -57,10 +65,19 @@ export const PortfolioCard = ({
   const valueMinor = head?.valueMinor ?? null;
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
+  const comparability = snapshot.comparability;
   const view = buildPortfolioRangeView(
     snapshot,
     range,
     head?.timestamp ?? Date.now(),
+  );
+  const gainUnavailable = (
+    <span
+      data-testid="portfolio-gain"
+      className="text-lg font-medium text-muted-foreground tabular-nums"
+    >
+      {t("unavailable")}
+    </span>
   );
 
   return (
@@ -108,18 +125,56 @@ export const PortfolioCard = ({
           </div>
         </div>
 
+        {showsCoverage(snapshot) ? (
+          <div
+            data-testid="portfolio-coverage"
+            className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums"
+          >
+            {hasEstimatedBasis(snapshot) ? (
+              <span>
+                {t("coverageEstimated", {
+                  basis: formatFiat(
+                    snapshot.coverage.estimatedBasisMinor,
+                    currency,
+                    locale,
+                    { scale: "minor" },
+                  ),
+                  sats: formatSats(snapshot.coverage.estimatedSats, locale),
+                })}
+              </span>
+            ) : null}
+            {snapshot.coverage.unknownSats > 0 ? (
+              <span>
+                {t("coverageUnknown", {
+                  sats: formatSats(snapshot.coverage.unknownSats, locale),
+                })}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
             <span className="text-sm text-muted-foreground">
               {t("gainTitle")}
             </span>
-            {gain === null ? (
-              <span
-                data-testid="portfolio-gain"
-                className="text-lg font-medium text-muted-foreground tabular-nums"
-              >
-                {t("unavailable")}
-              </span>
+            {comparability.kind === "notComparable" ? (
+              <>
+                {gainUnavailable}
+                <span
+                  data-testid="portfolio-currency"
+                  className="text-xs text-muted-foreground"
+                >
+                  {t("notComparable", {
+                    currencies: formatList(
+                      comparability.currenciesPresent,
+                      locale,
+                    ),
+                  })}
+                </span>
+              </>
+            ) : gain === null ? (
+              gainUnavailable
             ) : (
               <span
                 data-testid="portfolio-gain"
@@ -147,9 +202,6 @@ export const PortfolioCard = ({
                 </span>
               </span>
             )}
-            <span className="text-xs text-muted-foreground">
-              {t("notComputed")}
-            </span>
           </div>
 
           <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
@@ -187,9 +239,6 @@ export const PortfolioCard = ({
                 </span>
               </span>
             )}
-            <span className="text-xs text-muted-foreground">
-              {t("notComputed")}
-            </span>
           </div>
         </div>
 

@@ -1,8 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { AcquisitionEvent } from "@zk-sats/core";
+import type {
+  AcquisitionEvent,
+  LedgerEvent,
+  UnknownBasisAcquisitionEvent,
+} from "@zk-sats/core";
 
 const DAY_MS = 86_400_000;
+const DECEMBER_1 = Date.UTC(2023, 11, 1);
 const JANUARY_10 = Date.UTC(2024, 0, 10);
+const JANUARY_20 = Date.UTC(2024, 0, 20);
 const FEBRUARY_20 = Date.UTC(2024, 1, 20);
 
 const seedPreferences = async (page: Page, lastBackupAt: number | null) => {
@@ -25,12 +31,13 @@ const acquisition = (
   occurredAt: number,
   sats: number,
   amountMinor: number,
+  currency = "USD",
 ): AcquisitionEvent => ({
   id,
   type: "acquisition",
   occurredAt,
   updatedAt: occurredAt,
-  settlementCurrency: "USD",
+  settlementCurrency: currency,
   sats,
   feeSats: null,
   description: null,
@@ -45,7 +52,31 @@ const acquisition = (
   classification: null,
 });
 
-const seedLedger = async (page: Page, events: readonly AcquisitionEvent[]) => {
+const unknownBasis = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): UnknownBasisAcquisitionEvent => ({
+  id,
+  type: "unknownBasisAcquisition",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor: null,
+  basisProvenance: "unknown",
+  classification: null,
+});
+
+const seedLedger = async (page: Page, events: readonly LedgerEvent[]) => {
   await skipDemoSeed(page);
   await page.goto("/");
   await expect(page.getByTestId("portfolio-empty")).toBeVisible();
@@ -78,18 +109,25 @@ const seedLedger = async (page: Page, events: readonly AcquisitionEvent[]) => {
   await page.reload();
 };
 
+const trackPortfolio = (page: Page) => {
+  const pageErrors: string[] = [];
+  const portfolioRequests: string[] = [];
+
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/portfolio")) {
+      portfolioRequests.push(request.url());
+    }
+  });
+
+  return { pageErrors, portfolioRequests };
+};
+
 test.describe("portfolio card", () => {
   test("renders the figures derived from the local ledger and drives the range", async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    const portfolioRequests: string[] = [];
-    page.on("pageerror", (error) => pageErrors.push(error.message));
-    page.on("request", (request) => {
-      if (request.url().includes("/api/v1/portfolio")) {
-        portfolioRequests.push(request.url());
-      }
-    });
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
     await seedPreferences(page, null);
     await seedLedger(page, [
@@ -112,6 +150,17 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
     await expect(page.getByTestId("portfolio-warnings")).toBeVisible();
 
+    const ticks = page
+      .getByTestId("portfolio-card")
+      .locator("[data-chart] .recharts-cartesian-axis-tick-value");
+    const allTicks = await ticks.allTextContents();
+    const gainBefore = await page.getByTestId("portfolio-gain").textContent();
+    const changeBefore = await page
+      .getByTestId("portfolio-change")
+      .textContent();
+
+    expect(allTicks.length).toBeGreaterThan(0);
+
     await page.getByRole("button", { name: "1W" }).click();
 
     await expect(page).toHaveURL(/\?range=1W$/);
@@ -119,6 +168,61 @@ test.describe("portfolio card", () => {
       "aria-pressed",
       "true",
     );
+    await expect.poll(() => ticks.allTextContents()).not.toEqual(allTicks);
+    await expect
+      .poll(() => page.getByTestId("portfolio-change").textContent())
+      .not.toBe(changeBefore);
+    await expect
+      .poll(() => page.getByTestId("portfolio-gain").textContent())
+      .toBe(gainBefore);
+
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("captions the estimated and the unknown basis of a local ledger", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, null);
+    await seedLedger(page, [
+      acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
+      unknownBasis("evt_estimated", JANUARY_20, 200_000),
+      unknownBasis("evt_unknown", DECEMBER_1, 400_000),
+    ]);
+
+    const coverage = page.getByTestId("portfolio-coverage");
+
+    await expect(coverage).toBeVisible();
+    await expect(coverage).toContainText("$121.00 across 200,000 sats");
+    await expect(coverage).toContainText("400,000 sats with no known basis");
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+$663.00");
+
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("names the recorded currency instead of a gain", async ({ page }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, null);
+    await seedLedger(page, [
+      acquisition("evt_eur", JANUARY_10, 1_000_000, 20_000, "EUR"),
+    ]);
+
+    const currency = page.getByTestId("portfolio-currency");
+    const gainBox = currency.locator("..");
+
+    await expect(currency).toBeVisible();
+    await expect(currency).toContainText("EUR");
+    await expect(page.getByTestId("portfolio-gain")).toHaveText("Unavailable");
+    await expect(gainBox).not.toContainText("%");
+    await expect(gainBox.locator("svg")).toHaveCount(0);
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "Unavailable",
+    );
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$615.00");
 
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);

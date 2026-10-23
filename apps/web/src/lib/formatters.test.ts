@@ -3,6 +3,7 @@ import {
   formatBtc,
   formatDate,
   formatFiat,
+  formatList,
   formatMultiple,
   formatPercent,
   formatSats,
@@ -163,6 +164,16 @@ describe("formatDate", () => {
     expect(
       formatDate(Date.UTC(2024, 0, 15), LOCALE, { dateStyle: "medium" }),
     ).toBe("Jan 15, 2024");
+  });
+});
+
+describe("formatList", () => {
+  it("names a single value without a conjunction", () => {
+    expect(formatList(["EUR"], LOCALE)).toBe("EUR");
+  });
+
+  it("joins several values with the locale's conjunction", () => {
+    expect(formatList(["EUR", "USD"], LOCALE)).toBe("EUR and USD");
   });
 });
 

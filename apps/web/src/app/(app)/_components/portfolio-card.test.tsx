@@ -1,0 +1,330 @@
+import { render, screen } from "@testing-library/react";
+import type { LedgerEvent, PriceSeries, RangeValue } from "@zk-sats/core";
+import { NextIntlClientProvider } from "next-intl";
+import { describe, expect, it } from "vitest";
+import {
+  type Currency,
+  derivePortfolioSnapshot,
+  formatFiat,
+  formatList,
+  formatSats,
+} from "@/lib";
+import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";
+import messages from "../../../../messages/en.json";
+import { PortfolioCard } from "./portfolio-card";
+
+const DAY_MS = 86_400_000;
+const JANUARY_1 = Date.UTC(2024, 0, 1);
+const JANUARY_10 = JANUARY_1 + 9 * DAY_MS;
+const JANUARY_20 = JANUARY_1 + 19 * DAY_MS;
+const FEBRUARY_20 = Date.UTC(2024, 1, 20);
+const FEBRUARY_29 = Date.UTC(2024, 1, 29);
+const BEFORE_PRICE_START = Date.UTC(2023, 11, 1);
+
+const recorded = (
+  occurredAt = JANUARY_10,
+  sats = 1_000_000,
+  amountMinor = 20_000,
+  settlementCurrency = "USD",
+): LedgerEvent =>
+  makeLedgerEvent({
+    id: `evt_recorded_${occurredAt}`,
+    occurredAt,
+    settlementCurrency,
+    sats,
+    amountMinor,
+  });
+
+const unknownBasis = (occurredAt: number, sats: number): LedgerEvent => ({
+  ...makeLedgerEvent({
+    id: `evt_unknown_${occurredAt}`,
+    occurredAt,
+    settlementCurrency: "USD",
+    sats,
+  }),
+  type: "unknownBasisAcquisition" as const,
+  amountMinor: null,
+  basisProvenance: "unknown" as const,
+});
+
+type RenderOptions = {
+  currency?: Currency;
+  range?: RangeValue;
+  prices?: PriceSeries;
+  catalogue?: typeof messages;
+};
+
+const renderCard = (
+  events: readonly LedgerEvent[],
+  {
+    currency = "USD",
+    range = "ALL",
+    prices = makePriceSeries(),
+    catalogue = messages,
+  }: RenderOptions = {},
+) => {
+  const snapshot = derivePortfolioSnapshot(events, prices);
+
+  const tree = (nextRange: RangeValue) => (
+    <NextIntlClientProvider locale="en" messages={catalogue}>
+      <PortfolioCard
+        snapshot={snapshot}
+        currency={currency}
+        range={nextRange}
+      />
+    </NextIntlClientProvider>
+  );
+
+  const { rerender } = render(tree(range));
+
+  return {
+    snapshot,
+    rerender: (nextRange: RangeValue) => rerender(tree(nextRange)),
+  };
+};
+
+describe("PortfolioCard", () => {
+  it("captions the estimated basis and the sats it covers", () => {
+    const { snapshot } = renderCard([
+      recorded(),
+      unknownBasis(JANUARY_10, 200_000),
+    ]);
+
+    expect(snapshot.coverage.estimatedSats).toBe(200_000);
+    expect(snapshot.coverage.estimatedBasisMinor).toBe(12_050);
+
+    const caption = screen.getByTestId("portfolio-coverage");
+
+    expect(caption).toHaveTextContent(
+      formatFiat(snapshot.coverage.estimatedBasisMinor, "USD", "en", {
+        scale: "minor",
+      }),
+    );
+    expect(caption).toHaveTextContent(
+      formatSats(snapshot.coverage.estimatedSats, "en"),
+    );
+    expect(caption).toHaveTextContent("$120.50");
+    expect(caption).toHaveTextContent("200,000 sats");
+    expect(caption).not.toHaveTextContent("%");
+  });
+
+  it("renders no caption when the whole basis is known", () => {
+    const { snapshot } = renderCard([recorded()]);
+
+    expect(snapshot.coverage.estimatedSats).toBe(0);
+    expect(snapshot.coverage.estimatedBasisMinor).toBe(0);
+    expect(snapshot.coverage.unknownSats).toBe(0);
+    expect(screen.queryByTestId("portfolio-coverage")).not.toBeInTheDocument();
+  });
+
+  it("captions sats whose basis is unknown and not estimated", () => {
+    const { snapshot } = renderCard([
+      recorded(),
+      unknownBasis(BEFORE_PRICE_START, 400_000),
+    ]);
+
+    expect(snapshot.coverage.estimatedSats).toBe(0);
+    expect(snapshot.coverage.estimatedBasisMinor).toBe(0);
+    expect(snapshot.coverage.unknownSats).toBe(400_000);
+
+    const caption = screen.getByTestId("portfolio-coverage");
+
+    expect(caption).toHaveTextContent(
+      formatSats(snapshot.coverage.unknownSats, "en"),
+    );
+    expect(caption).toHaveTextContent("400,000 sats with no known basis");
+    expect(caption.children).toHaveLength(1);
+  });
+
+  it("keeps the coverage caption when the gain is withheld", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+      unknownBasis(JANUARY_20, 200_000),
+    ]);
+
+    expect(snapshot.comparability.kind).toBe("notComparable");
+    expect(snapshot.gain).toBeNull();
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
+      formatFiat(snapshot.coverage.estimatedBasisMinor, "USD", "en", {
+        scale: "minor",
+      }),
+    );
+  });
+
+  it("keeps the gain and the range change in separate labelled boxes", () => {
+    renderCard([recorded()]);
+
+    const gainBox = screen.getByTestId("portfolio-gain").parentElement;
+    const changeBox = screen.getByTestId("portfolio-change").parentElement;
+
+    expect(gainBox).toHaveTextContent("Gain vs cost basis");
+    expect(gainBox).not.toHaveTextContent("Change over range");
+    expect(changeBox).toHaveTextContent("Change over range");
+    expect(changeBox).not.toHaveTextContent("Gain vs cost basis");
+  });
+
+  it("moves the range change and leaves the gain when the range changes", () => {
+    const { rerender } = renderCard([
+      recorded(),
+      recorded(FEBRUARY_20, 500_000, 15_000),
+    ]);
+
+    const gainBefore = screen.getByTestId("portfolio-gain").textContent;
+    const changeBefore = screen.getByTestId("portfolio-change").textContent;
+
+    rerender("1W");
+
+    expect(screen.getByTestId("portfolio-gain").textContent).toBe(gainBefore);
+    expect(screen.getByTestId("portfolio-change").textContent).not.toBe(
+      changeBefore,
+    );
+  });
+
+  it("keeps the change box's insufficient-data label", () => {
+    renderCard([recorded(FEBRUARY_29)], {
+      range: "1D",
+      prices: makePriceSeries({
+        points: [makePricePoint(FEBRUARY_29, 61_500)],
+      }),
+    });
+
+    expect(screen.getByTestId("portfolio-change-empty")).toHaveTextContent(
+      "Not enough data for this range.",
+    );
+    expect(screen.queryByTestId("portfolio-change")).not.toBeInTheDocument();
+  });
+
+  it("renders no gain figure when the currencies differ", () => {
+    renderCard([recorded(JANUARY_10, 1_000_000, 20_000, "EUR")]);
+
+    const gainBox = screen.getByTestId("portfolio-gain").parentElement;
+
+    expect(gainBox).not.toHaveTextContent("$");
+    expect(gainBox).not.toHaveTextContent("%");
+    expect(gainBox?.querySelector("svg")).toBeNull();
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
+      "Unavailable",
+    );
+  });
+
+  it("names the single currency the ledger records", () => {
+    renderCard([recorded(JANUARY_10, 1_000_000, 20_000, "EUR")]);
+
+    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
+      formatList(["EUR"], "en"),
+    );
+  });
+
+  it("names every recorded currency when a ledger mixes them", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+      recorded(FEBRUARY_20, 500_000, 15_000, "USD"),
+    ]);
+
+    expect(snapshot.comparability).toEqual({
+      kind: "notComparable",
+      displayCurrency: "USD",
+      currenciesPresent: ["EUR", "USD"],
+    });
+    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
+      formatList(["EUR", "USD"], "en"),
+    );
+    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
+      "EUR and USD",
+    );
+  });
+
+  it("renders no currency message on a comparable log", () => {
+    renderCard([recorded()]);
+
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
+  });
+
+  it("withholds only the cost basis and the gain when currencies differ", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+      unknownBasis(JANUARY_20, 200_000),
+    ]);
+    const head = snapshot.points.at(-1);
+
+    if (head === undefined) {
+      throw new Error("expected a head point");
+    }
+
+    expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
+      formatFiat(head.valueMinor, "USD", "en", { scale: "minor" }),
+    );
+    expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
+      "1,200,000 sats",
+    );
+    expect(screen.getByTestId("portfolio-change")).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-coverage")).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
+      "Unavailable",
+    );
+  });
+
+  it("renders no currency message for a comparable log with no usable price", () => {
+    renderCard([recorded()], { prices: makePriceSeries({ points: [] }) });
+
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
+  });
+
+  it("renders no not-computed caption on a comparable log", () => {
+    renderCard([recorded()]);
+
+    expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
+  });
+
+  it("renders no not-computed caption when the gain is withheld", () => {
+    renderCard([recorded(JANUARY_10, 1_000_000, 20_000, "EUR")]);
+
+    expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
+  });
+
+  it("renders no not-computed caption when the change is insufficient", () => {
+    renderCard([recorded(FEBRUARY_29)], {
+      range: "1D",
+      prices: makePriceSeries({
+        points: [makePricePoint(FEBRUARY_29, 61_500)],
+      }),
+    });
+
+    expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
+  });
+
+  it("reads every new caption from the message catalogue", () => {
+    const catalogue = {
+      ...messages,
+      Portfolio: {
+        ...messages.Portfolio,
+        coverageEstimated: "est {basis} {sats}",
+        coverageUnknown: "unk {sats}",
+        notComparable: "nc {currencies}",
+      },
+    };
+
+    renderCard(
+      [
+        recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+        unknownBasis(JANUARY_20, 200_000),
+        unknownBasis(BEFORE_PRICE_START, 400_000),
+      ],
+      { catalogue },
+    );
+
+    expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent("est");
+    expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
+      "unk 400,000",
+    );
+    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
+      "nc EUR and USD",
+    );
+  });
+});

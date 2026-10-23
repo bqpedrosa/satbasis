@@ -7,6 +7,7 @@ export {
   formatBtc,
   formatDate,
   formatFiat,
+  formatList,
   formatMultiple,
   formatPercent,
   formatSats,

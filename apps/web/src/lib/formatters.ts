@@ -75,6 +75,11 @@ export const formatFiat = (
   );
 };
 
+export const formatList = (values: readonly string[], locale: string): string =>
+  new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
+    values,
+  );
+
 export const formatSats = (sats: number | bigint, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(sats);
 
