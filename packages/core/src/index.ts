@@ -1,9 +1,23 @@
 export {
+  type BasisCoverage,
+  type Comparability,
   computeLots,
   FIFO_LOT_STRATEGY,
+  type GainFigure,
   type Lot,
   type LotStrategy,
   type Lots,
+  type PortfolioValuation,
+  type PriceReference,
+  type ResolvedBasis,
+  type ResolvedLot,
+  type ResolvedLotBasis,
+  rangeChange,
+  referenceTime,
+  resolveEstimatedBasis,
+  type UnrealisedGain,
+  unrealisedGain,
+  valueSeries,
 } from "./accounting";
 export {
   type ChainStateRepository,

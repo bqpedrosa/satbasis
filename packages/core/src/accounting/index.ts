@@ -1,3 +1,20 @@
+export {
+  type BasisCoverage,
+  type ResolvedBasis,
+  type ResolvedLot,
+  type ResolvedLotBasis,
+  resolveEstimatedBasis,
+} from "./basis";
 export { computeLots } from "./compute-lots";
-export { type Lot, type Lots } from "./lots";
+export type { Lot, Lots } from "./lots";
+export { type PriceReference, referenceTime } from "./prices";
 export { FIFO_LOT_STRATEGY, type LotStrategy } from "./strategy";
+export {
+  type Comparability,
+  type GainFigure,
+  type PortfolioValuation,
+  rangeChange,
+  type UnrealisedGain,
+  unrealisedGain,
+  valueSeries,
+} from "./valuation";

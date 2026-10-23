@@ -1,0 +1,121 @@
+{
+  "events": [
+    {
+      "id": "evt_eur",
+      "type": "acquisition",
+      "occurredAt": 1700000000000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 1000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_eur",
+      "txid": null,
+      "amountMinor": 20000,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_usd",
+      "type": "acquisition",
+      "occurredAt": 1700086400000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "USD",
+      "sats": 1000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_usd",
+      "txid": null,
+      "amountMinor": 30000,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_sell_eur",
+      "type": "disposal",
+      "occurredAt": 1700172800000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 1000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_sell_eur",
+      "txid": null,
+      "amountMinor": 40000,
+      "basisProvenance": "recorded"
+    }
+  ],
+  "prices": {
+    "currency": "USD",
+    "points": [
+      {
+        "timestamp": 1700000000000,
+        "price": 10000
+      },
+      {
+        "timestamp": 1700086400000,
+        "price": 10000
+      },
+      {
+        "timestamp": 1700172800000,
+        "price": 20000
+      }
+    ]
+  },
+  "range": "ALL",
+  "now": 1700259200000,
+  "expectedReference": {
+    "timestamp": 1700172800000,
+    "ageMs": 86400000
+  },
+  "expected": {
+    "series": {
+      "currency": "USD",
+      "points": [
+        {
+          "timestamp": 1700000000000,
+          "valueMinor": 10000
+        },
+        {
+          "timestamp": 1700086400000,
+          "valueMinor": 20000
+        },
+        {
+          "timestamp": 1700172800000,
+          "valueMinor": 20000
+        }
+      ]
+    },
+    "referenceTimestamp": 1700172800000,
+    "holdingsSats": 1000000,
+    "change": {
+      "absolute": 10000,
+      "percent": 1
+    },
+    "comparability": {
+      "kind": "notComparable",
+      "displayCurrency": "USD",
+      "currenciesPresent": ["EUR", "USD"]
+    },
+    "coverage": {
+      "knownSats": 1000000,
+      "estimatedSats": 0,
+      "unknownSats": 0,
+      "knownBasisMinor": 30000,
+      "estimatedBasisMinor": 0
+    },
+    "gain": null
+  }
+}
