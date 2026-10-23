@@ -1,4 +1,11 @@
 export {
+  computeLots,
+  FIFO_LOT_STRATEGY,
+  type Lot,
+  type LotStrategy,
+  type Lots,
+} from "./accounting";
+export {
   type ChainStateRepository,
   type ChainStateUtxo,
   chainStateUtxoSchema,

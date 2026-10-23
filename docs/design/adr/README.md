@@ -38,3 +38,4 @@ that names it. The current specification stays in `docs/design/`, not here.
 | [0030](0030-an-upstream-429-is-the-relays-own-rate-limit.md) | An upstream `429` is the relay's own rate limit, answered with a configured wait, never an endpoint cap. Answers the assumption ADR-0025 hands forward |
 | [0031](0031-a-walk-that-has-not-proven-its-gap-offers-the-deeper-scan.md) | A walk that has not proven its 20-address gap offers the deeper scan, whichever address the limit landed on |
 | [0032](0032-a-statement-import-runs-each-wallets-receipt-pass.md) | A statement import runs each wallet's receipt pass, sequentially and after the merge; ADR-0028 governs a wallet's failed pass |
+| [0033](0033-lots-are-read-from-the-event-log.md) | Lots are read from the event log: FIFO draws, a written floor-and-residual rule, gross `sats` with the fee consumed, no-basis inbound lots and reported shortfalls |

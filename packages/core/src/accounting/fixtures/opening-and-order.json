@@ -1,0 +1,129 @@
+{
+  "events": [
+    {
+      "id": "evt_est",
+      "type": "unknownBasisAcquisition",
+      "occurredAt": 3000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 100,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_cold",
+      "sourceLabel": "Cold",
+      "counterparty": null,
+      "externalId": "onchain_est",
+      "txid": null,
+      "amountMinor": 555,
+      "basisProvenance": "estimated",
+      "classification": null
+    },
+    {
+      "id": "evt_b",
+      "type": "acquisition",
+      "occurredAt": 1000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 500,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_buy_b",
+      "txid": null,
+      "amountMinor": 1234,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_unknown",
+      "type": "unknownBasisAcquisition",
+      "occurredAt": 2000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 300,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_cold",
+      "sourceLabel": "Cold",
+      "counterparty": null,
+      "externalId": "onchain_unknown",
+      "txid": null,
+      "amountMinor": null,
+      "basisProvenance": "unknown",
+      "classification": null
+    },
+    {
+      "id": "evt_a",
+      "type": "acquisition",
+      "occurredAt": 1000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 700,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": null,
+      "sourceLabel": null,
+      "counterparty": null,
+      "externalId": "strike_buy_a",
+      "txid": null,
+      "amountMinor": 0,
+      "basisProvenance": "recorded",
+      "classification": null
+    }
+  ],
+  "expected": {
+    "lots": [
+      {
+        "acquisitionEventId": "evt_a",
+        "acquiredAt": 1000,
+        "sourceId": null,
+        "sourceLabel": null,
+        "sats": 700,
+        "satsRemaining": 700,
+        "basisMinor": 0,
+        "basisProvenance": "recorded"
+      },
+      {
+        "acquisitionEventId": "evt_b",
+        "acquiredAt": 1000,
+        "sourceId": "src_strike",
+        "sourceLabel": "Strike",
+        "sats": 500,
+        "satsRemaining": 500,
+        "basisMinor": 1234,
+        "basisProvenance": "recorded"
+      },
+      {
+        "acquisitionEventId": "evt_unknown",
+        "acquiredAt": 2000,
+        "sourceId": "src_cold",
+        "sourceLabel": "Cold",
+        "sats": 300,
+        "satsRemaining": 300,
+        "basisMinor": null,
+        "basisProvenance": "unknown"
+      },
+      {
+        "acquisitionEventId": "evt_est",
+        "acquiredAt": 3000,
+        "sourceId": "src_cold",
+        "sourceLabel": "Cold",
+        "sats": 100,
+        "satsRemaining": 100,
+        "basisMinor": 555,
+        "basisProvenance": "estimated"
+      }
+    ],
+    "totalBasisMinor": 1789,
+    "unknownBasisSats": 300,
+    "pendingOutflowSats": 0,
+    "brokenPairEventIds": [],
+    "unbackedSats": 0
+  }
+}

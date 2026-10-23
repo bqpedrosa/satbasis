@@ -1,0 +1,100 @@
+{
+  "events": [
+    {
+      "id": "evt_buy",
+      "type": "acquisition",
+      "occurredAt": 1000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 4000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_buy",
+      "txid": null,
+      "amountMinor": 8000,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_out_null",
+      "type": "selfTransferOut",
+      "occurredAt": 2000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 1000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_send_null",
+      "txid": null,
+      "pairingStatus": "paired",
+      "pairedEventId": null
+    },
+    {
+      "id": "evt_out_missing",
+      "type": "selfTransferOut",
+      "occurredAt": 2100,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 500,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_send_missing",
+      "txid": null,
+      "pairingStatus": "paired",
+      "pairedEventId": "evt_missing"
+    },
+    {
+      "id": "evt_out_acquisition",
+      "type": "selfTransferOut",
+      "occurredAt": 2200,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 400,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_send_acquisition",
+      "txid": null,
+      "pairingStatus": "paired",
+      "pairedEventId": "evt_buy"
+    }
+  ],
+  "expected": {
+    "lots": [
+      {
+        "acquisitionEventId": "evt_buy",
+        "acquiredAt": 1000,
+        "sourceId": "src_strike",
+        "sourceLabel": "Strike",
+        "sats": 4000,
+        "satsRemaining": 4000,
+        "basisMinor": 8000,
+        "basisProvenance": "recorded"
+      }
+    ],
+    "totalBasisMinor": 8000,
+    "unknownBasisSats": 0,
+    "pendingOutflowSats": 1900,
+    "brokenPairEventIds": [
+      "evt_out_null",
+      "evt_out_missing",
+      "evt_out_acquisition"
+    ],
+    "unbackedSats": 0
+  }
+}

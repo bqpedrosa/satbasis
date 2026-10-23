@@ -1,0 +1,88 @@
+{
+  "events": [
+    {
+      "id": "evt_buy",
+      "type": "acquisition",
+      "occurredAt": 1000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 100000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_buy",
+      "txid": null,
+      "amountMinor": 500000,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_out",
+      "type": "selfTransferOut",
+      "occurredAt": 2000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 10000,
+      "feeSats": 500,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "strike_send_paired",
+      "txid": null,
+      "pairingStatus": "paired",
+      "pairedEventId": "evt_in"
+    },
+    {
+      "id": "evt_in",
+      "type": "selfTransferIn",
+      "occurredAt": 3000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "EUR",
+      "sats": 9500,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_cold",
+      "sourceLabel": "Cold",
+      "counterparty": null,
+      "externalId": "onchain_receive_paired",
+      "txid": null,
+      "pairingStatus": "paired",
+      "pairedEventId": "evt_out"
+    }
+  ],
+  "expected": {
+    "lots": [
+      {
+        "acquisitionEventId": "evt_buy",
+        "acquiredAt": 1000,
+        "sourceId": "src_strike",
+        "sourceLabel": "Strike",
+        "sats": 100000,
+        "satsRemaining": 90000,
+        "basisMinor": 450000,
+        "basisProvenance": "recorded"
+      },
+      {
+        "acquisitionEventId": "evt_buy",
+        "acquiredAt": 1000,
+        "sourceId": "src_cold",
+        "sourceLabel": "Cold",
+        "sats": 9500,
+        "satsRemaining": 9500,
+        "basisMinor": 47500,
+        "basisProvenance": "recorded"
+      }
+    ],
+    "totalBasisMinor": 497500,
+    "unknownBasisSats": 0,
+    "pendingOutflowSats": 0,
+    "brokenPairEventIds": [],
+    "unbackedSats": 0
+  }
+}
