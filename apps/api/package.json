@@ -12,9 +12,9 @@
     }
   },
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --env-file-if-exists=.env.local src/server.ts",
     "build": "tsc --noEmit",
-    "start": "node --experimental-strip-types src/server.ts",
+    "start": "node --env-file-if-exists=.env.local --experimental-strip-types src/server.ts",
     "test:unit": "vitest run",
     "test:mutation": "stryker run",
     "typecheck": "tsc --noEmit",
