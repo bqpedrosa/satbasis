@@ -3,14 +3,22 @@
 # The factory's verify stage for zk-sats.
 #
 # The engine's contract is small: exit zero when the change is good, and print
-# one line per failure in the form
+# one line per gate —
 #
+#     PASS <gate>
 #     FAIL <signature>
 #
-# It counts signatures — the same one on three attempts stops the run and calls
-# the approach unsound — so a signature is a stable, specific key: a file and a
-# test name, or the name of a check that has no test name. Never a line number
-# or an error message, which change without the failure changing.
+# The failure lines carry the signatures: the engine counts them, and the same one
+# on three attempts stops the run and calls the approach unsound, so a signature
+# is a stable, specific key: a file and a test name, or the name of a check that
+# has no test name. Never a line number or an error message, which change without
+# the failure changing. The pass lines carry the gate the same signature names, so
+# a green verify leaves a record of what it ran: without them a passed run could
+# not say which checks were green, and the review re-ran them (dark-factory #91).
+#
+# A gate that passes prints one PASS line and a gate that fails prints its FAIL
+# lines, never both. Nothing prints a PASS for the mutation check below: it does
+# not run here.
 #
 # The Stryker run is deliberately not here, and neither is the evidence for it.
 # A changed-files run costs most of the stage's bound, and a run that asks a stage
@@ -40,6 +48,8 @@ check() {
   if ! "$@"; then
     printf 'FAIL %s\n' "$signature"
     failed=1
+  else
+    printf 'PASS %s\n' "$signature"
   fi
 }
 
@@ -59,6 +69,8 @@ if ! pnpm test:unit >"$log" 2>&1; then
     printf '%s\n' "$signatures"
   fi
   failed=1
+else
+  printf 'PASS unit\n'
 fi
 rm -f "$log"
 
@@ -105,6 +117,8 @@ if ! PLAYWRIGHT_PORT=3111 pnpm --filter @zk-sats/web exec playwright test --repo
     printf '%s\n' "$signatures"
   fi
   failed=1
+else
+  printf 'PASS integration\n'
 fi
 rm -f "$log" "$err"
 
