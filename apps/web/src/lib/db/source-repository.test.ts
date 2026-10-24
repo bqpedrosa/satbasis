@@ -192,7 +192,11 @@ describe("listWalletDescriptors", () => {
     await upsertSources([makeSource({ id: "src_plain", kind: "strike" })]);
 
     expect(await listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-descriptor",
+        createdAt: 100,
+      },
     ]);
   });
 

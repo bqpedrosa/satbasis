@@ -7,7 +7,10 @@ export {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
   DEMO_CHAIN_FIRST_ADDRESS,
+  DEMO_CHAIN_SPEND,
+  DEMO_CHAIN_SPEND_TXID,
   type DemoChainAnswer,
+  type DemoChainSpend,
   type DemoChainUtxo,
 } from "./chain";
 export {
@@ -32,3 +35,12 @@ export {
   makeDemoSources,
   makeDemoWalletScan,
 } from "./sources";
+export {
+  DEMO_WALLET_SPEND_CHANGE,
+  DEMO_WALLET_SPEND_SELF,
+  DEMO_WALLET_SPEND_TWO_OUTPUTS,
+  DEMO_WALLET_SPENDS,
+  type DemoSpendOutput,
+  type DemoSpentOutpoint,
+  type DemoWalletSpend,
+} from "./wallet-spends";

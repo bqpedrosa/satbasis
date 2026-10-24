@@ -12,6 +12,7 @@ import {
   SUPPORTED_ACCOUNT_TYPE,
   validateDescriptor,
   type WalletChain,
+  type WalletDescriptorRecord,
   type WalletScan,
 } from "@zk-sats/core";
 import {
@@ -22,6 +23,7 @@ import {
 } from "./chain";
 import {
   chainStateRepository,
+  listWalletDescriptors,
   readWalletDescriptor,
   recordWalletReceipts,
   recordWalletScanOutcome,
@@ -39,6 +41,7 @@ type WalletScanSourceStore = {
     sourceId: string,
     outcome: WalletScanOutcome,
   ) => Promise<Source | null>;
+  listWalletDescriptors: () => Promise<readonly WalletDescriptorRecord[]>;
 };
 
 export type DeeperChainAnswer = {
@@ -141,7 +144,11 @@ export const runWalletScan = async ({
   now = Date.now,
   port = createChainQueryPort(),
   chainState = chainStateRepository,
-  sources = { readWalletDescriptor, recordWalletScanOutcome },
+  sources = {
+    readWalletDescriptor,
+    recordWalletScanOutcome,
+    listWalletDescriptors,
+  },
   receipts = recordWalletReceipts,
   currency = () => getPreferences().currency,
 }: WalletScanRunOptions): Promise<WalletScanRunResult> => {
@@ -227,11 +234,14 @@ export const runWalletScan = async ({
   let written: number;
 
   try {
+    const walletSources = await sources.listWalletDescriptors();
+
     written = await receipts({
       sourceId: stamped.id,
       sourceLabel: stamped.label,
       settlementCurrency: currency(),
       now: at,
+      walletSources,
     });
   } catch {
     return {

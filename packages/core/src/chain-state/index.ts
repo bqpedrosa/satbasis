@@ -18,8 +18,13 @@ export { makeAddressId, makeUtxoId } from "./identity";
 export { observeAddress, observeUtxo } from "./observe";
 export {
   type ProduceWalletOutputDecisionsOptions,
+  type ProduceWalletPassDecisionsOptions,
+  type ProduceWalletSpendOutflowsOptions,
   produceWalletOutputDecisions,
+  produceWalletPassDecisions,
+  produceWalletSpendOutflows,
   type WalletOutputDecision,
   type WalletOutputDecisionAction,
+  type WalletPassDecisions,
 } from "./produce";
 export { type ChainStateUtxo, chainStateUtxoSchema } from "./row";

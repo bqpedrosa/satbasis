@@ -23,5 +23,9 @@ export const observeUtxo = (
   return {
     ...incoming,
     linkedEventId: incoming.linkedEventId ?? stored.linkedEventId,
+    spentByTxid: incoming.spentByTxid ?? stored.spentByTxid,
+    spentBlockHeight: incoming.spentBlockHeight ?? stored.spentBlockHeight,
+    spentBlockTime: incoming.spentBlockTime ?? stored.spentBlockTime,
+    spentFeeSats: incoming.spentFeeSats ?? stored.spentFeeSats,
   };
 };

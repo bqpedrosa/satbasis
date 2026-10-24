@@ -48,6 +48,10 @@ const makeUtxo = (): ChainStateUtxo => ({
   blockHeight: 800_000,
   blockTime: 1_700_000_000_000,
   linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
 });
 
 beforeEach(async () => {
@@ -102,7 +106,7 @@ describe("readBackupPayload source membership", () => {
         ...deps.sources,
         listSources: async () => [wallet, strike],
         listWalletDescriptors: async () => [
-          { sourceId: "src_wallet", descriptor: "zpub-live" },
+          { sourceId: "src_wallet", descriptor: "zpub-live", createdAt: 1 },
         ],
       },
     });

@@ -1,7 +1,8 @@
-import type { ChainUtxoResponse } from "@zk-sats/api";
+import type { ChainOutspendResponse, ChainUtxoResponse } from "@zk-sats/api";
 import { isChainRelayFailureCode } from "@zk-sats/core";
 import { ApiError, apiClient, unwrapApi } from "../api-client";
 import {
+  type ChainObservedOutspend,
   type ChainObservedUtxo,
   ChainQueryFailure,
   type ChainQueryPort,
@@ -53,6 +54,21 @@ const toObservedUtxo = (utxo: ChainUtxoResponse): ChainObservedUtxo => ({
   ...toBlock(utxo.status),
 });
 
+const toObservedOutspend = (
+  outspend: ChainOutspendResponse,
+): ChainObservedOutspend => {
+  if (!outspend.spent) {
+    return { spent: false };
+  }
+
+  return {
+    spent: true,
+    txid: outspend.txid,
+    vin: outspend.vin,
+    ...toBlock(outspend.status),
+  };
+};
+
 export const createChainQueryPort = (): ChainQueryPort => ({
   transactionCount: async (address) => {
     try {
@@ -72,6 +88,30 @@ export const createChainQueryPort = (): ChainQueryPort => ({
       );
 
       return answer.map(toObservedUtxo);
+    } catch (error) {
+      throw toChainQueryFailure(error);
+    }
+  },
+  outspend: async (txid, vout) => {
+    try {
+      const answer = await unwrapApi(
+        apiClient.api.v1.chain.outspend.$get({
+          query: { txid, vout: `${vout}` },
+        }),
+      );
+
+      return toObservedOutspend(answer);
+    } catch (error) {
+      throw toChainQueryFailure(error);
+    }
+  },
+  transaction: async (txid) => {
+    try {
+      const answer = await unwrapApi(
+        apiClient.api.v1.chain.transaction.$get({ query: { txid } }),
+      );
+
+      return { feeSats: answer.fee };
     } catch (error) {
       throw toChainQueryFailure(error);
     }

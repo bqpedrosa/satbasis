@@ -40,6 +40,7 @@ const ACCOUNT = { id: "src_batch_strike", label: "Batch strike" };
 const TXID = "aa".repeat(32);
 const OTHER_TXID = "bb".repeat(32);
 const NOW = 1_700_100_000_000;
+const SHARED_DESCRIPTOR = "shared-descriptor";
 
 const receiptIdFor = (txid: string, vout = 0): string =>
   makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, `${txid}:${vout}`);
@@ -106,12 +107,14 @@ describe("runWalletReceiptsBatch", () => {
         sourceLabel: COLD.label,
         settlementCurrency: "EUR",
         now: NOW,
+        walletSources: [],
       },
       {
         sourceId: PASSPORT.id,
         sourceLabel: PASSPORT.label,
         settlementCurrency: "EUR",
         now: NOW,
+        walletSources: [],
       },
     ]);
 
@@ -151,6 +154,7 @@ describe("runWalletReceiptsBatch", () => {
       sourceLabel: PASSPORT.label,
       settlementCurrency: "USD",
       now: OLD_NOW,
+      walletSources: [],
     });
     await upsertEvents([outflow]);
 
@@ -355,5 +359,69 @@ describe("runWalletReceiptsBatch", () => {
       sourceId: COLD.id,
       sourceLabel: COLD.label,
     });
+  });
+});
+
+describe("runWalletReceiptsBatch: the descriptor group", () => {
+  it("C42 — reads the group once and gives it to every pass", async () => {
+    const reads: number[] = [];
+    const seen: unknown[] = [];
+    const descriptors = [
+      { sourceId: COLD.id, descriptor: SHARED_DESCRIPTOR, createdAt: 1 },
+      { sourceId: PASSPORT.id, descriptor: SHARED_DESCRIPTOR, createdAt: 2 },
+    ];
+
+    const failures = await runWalletReceiptsBatch({
+      wallets: [COLD, PASSPORT],
+      now: NOW,
+      descriptors: async () => {
+        reads.push(1);
+        return descriptors;
+      },
+      receipts: async (options) => {
+        seen.push(options.walletSources);
+        return 0;
+      },
+    });
+
+    expect(failures).toEqual([]);
+    expect(reads).toHaveLength(1);
+    expect(seen).toEqual([descriptors, descriptors]);
+  });
+
+  it("C15 — reports every wallet whose pass did not run when the group read fails", async () => {
+    const receipts = vi.fn(async () => 0);
+
+    const failures = await runWalletReceiptsBatch({
+      wallets: [COLD, PASSPORT],
+      now: NOW,
+      descriptors: async () => {
+        throw new Error("storage blocked");
+      },
+      receipts,
+    });
+
+    expect(failures).toEqual([
+      { sourceId: COLD.id, label: COLD.label },
+      { sourceId: PASSPORT.id, label: PASSPORT.label },
+    ]);
+    expect(receipts).not.toHaveBeenCalled();
+  });
+
+  it("C4, C6 — passes no fee and constructs no chain port", async () => {
+    let options: unknown = null;
+
+    await runWalletReceiptsBatch({
+      wallets: [COLD],
+      now: NOW,
+      receipts: async (input) => {
+        options = input;
+        return 0;
+      },
+    });
+
+    expect(options).not.toBeNull();
+    expect(Object.hasOwn(options as object, "spendFees")).toBe(false);
+    expect(Object.hasOwn(options as object, "port")).toBe(false);
   });
 });

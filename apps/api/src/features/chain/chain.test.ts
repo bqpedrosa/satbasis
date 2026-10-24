@@ -648,9 +648,18 @@ describe("chain refusal codes", () => {
       await request(invalidPayload.application, "/api/v1/chain/tip"),
     );
 
+    stubFetch(() => new Response("Transaction not found", { status: 404 }));
+    const transactionNotFound = setup();
+    await record(
+      await request(
+        transactionNotFound.application,
+        `/api/v1/chain/transaction?txid=${TXID}`,
+      ),
+    );
+
     const codes = scenarios.map((scenario) => scenario.code);
 
-    expect(codes).toHaveLength(8);
+    expect(codes).toHaveLength(9);
     expect(new Set(codes).size).toBe(codes.length);
     expect(codes).not.toContain("VALIDATION_ERROR");
     for (const scenario of scenarios) {

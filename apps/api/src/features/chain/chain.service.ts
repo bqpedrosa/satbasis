@@ -2,6 +2,7 @@ import {
   type AppError,
   ChainHistoryLimitExceededError,
   ChainRateLimitedError,
+  ChainTransactionNotFoundError,
   ChainUpstreamError,
   ChainUpstreamInvalidPayloadError,
   ChainUpstreamTimeoutError,
@@ -10,7 +11,9 @@ import {
 import type { ChainPort, ChainQueryFailure } from "./chain.port";
 import type {
   ChainHistoryResponse,
+  ChainOutspendResponse,
   ChainTipResponse,
+  ChainTransactionResponse,
   ChainUtxosResponse,
 } from "./chain.schema";
 
@@ -88,4 +91,45 @@ export const fetchChainTip = async (
         () =>
           new ChainUpstreamError("The chain upstream refused the tip query"),
       );
+};
+
+export const fetchChainOutspend = async (
+  port: ChainPort,
+  txid: string,
+  vout: number,
+): Promise<ChainOutspendResponse> => {
+  const result = await port.fetchOutspend(txid, vout);
+
+  return result.ok
+    ? result.data
+    : raiseFailure(
+        result.failure,
+        () =>
+          new ChainUpstreamError(
+            "The chain upstream refused an outspend query",
+          ),
+      );
+};
+
+export const fetchChainTransaction = async (
+  port: ChainPort,
+  txid: string,
+): Promise<ChainTransactionResponse> => {
+  const result = await port.fetchTransaction(txid);
+
+  if (result.ok) {
+    return result.data;
+  }
+
+  const refusal = result.failure;
+
+  return raiseFailure(refusal, () =>
+    refusal.reason === "refused" && refusal.status === 404
+      ? new ChainTransactionNotFoundError(
+          "The chain upstream does not know the transaction",
+        )
+      : new ChainUpstreamError(
+          "The chain upstream refused a transaction query",
+        ),
+  );
 };

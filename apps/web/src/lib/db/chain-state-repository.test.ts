@@ -53,6 +53,10 @@ const makeUtxo = (
   blockHeight: 800_000,
   blockTime: 1_700_000_000_000,
   linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
   ...overrides,
 });
 

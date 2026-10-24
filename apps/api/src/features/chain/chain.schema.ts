@@ -42,6 +42,57 @@ export const chainUtxosResponseSchema = z.array(chainUtxoResponseSchema);
 
 export type ChainUtxosResponse = z.infer<typeof chainUtxosResponseSchema>;
 
+const TXID_PATTERN = /^[0-9a-f]{64}$/i;
+
+const chainTxidSchema = z.string().regex(TXID_PATTERN);
+
+export const chainOutspendQuerySchema = z.strictObject({
+  txid: chainTxidSchema,
+  vout: z
+    .string()
+    .regex(/^\d+$/)
+    .transform((value) => Number(value))
+    .pipe(z.number().int().nonnegative()),
+});
+
+export type ChainOutspendQuery = z.infer<typeof chainOutspendQuerySchema>;
+
+export const chainTransactionQuerySchema = z.strictObject({
+  txid: chainTxidSchema,
+});
+
+export type ChainTransactionQuery = z.infer<typeof chainTransactionQuerySchema>;
+
+export const chainBlockStatusSchema = z.object({
+  block_height: z.number().int().nonnegative().nullable(),
+  block_hash: z.string().nullable(),
+  block_time: z.number().int().nonnegative().nullable(),
+});
+
+export type ChainBlockStatus = z.infer<typeof chainBlockStatusSchema>;
+
+export const chainOutspendResponseSchema = z.discriminatedUnion("spent", [
+  z.object({ spent: z.literal(false) }),
+  z.object({
+    spent: z.literal(true),
+    txid: z.string().min(1),
+    vin: z.number().int().nonnegative(),
+    status: chainBlockStatusSchema,
+  }),
+]);
+
+export type ChainOutspendResponse = z.infer<typeof chainOutspendResponseSchema>;
+
+export const chainTransactionResponseSchema = z.object({
+  txid: z.string().min(1),
+  fee: z.number().int().nonnegative(),
+  status: chainBlockStatusSchema,
+});
+
+export type ChainTransactionResponse = z.infer<
+  typeof chainTransactionResponseSchema
+>;
+
 export const chainHistoryResponseSchema = z.object({
   transactionCount: z.number().int().nonnegative(),
 });

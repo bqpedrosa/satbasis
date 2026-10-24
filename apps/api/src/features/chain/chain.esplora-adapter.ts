@@ -6,7 +6,12 @@ import type {
   ChainQueryFailure,
   ChainQueryResult,
 } from "./chain.port";
-import type { ChainUtxoResponse, ChainUtxoStatus } from "./chain.schema";
+import type {
+  ChainOutspendResponse,
+  ChainTransactionResponse,
+  ChainUtxoResponse,
+  ChainUtxoStatus,
+} from "./chain.schema";
 
 const esploraUtxoStatusSchema = z.object({
   confirmed: z.boolean(),
@@ -30,6 +35,19 @@ const esploraTransactionsSchema = z.array(
 
 const esploraTipHeightSchema = z.number().int().nonnegative();
 
+const esploraOutspendSchema = z.object({
+  spent: z.boolean(),
+  txid: z.string().min(1).nullish(),
+  vin: z.number().int().nonnegative().nullish(),
+  status: esploraUtxoStatusSchema.nullish(),
+});
+
+const esploraTransactionSchema = z.object({
+  txid: z.string().min(1),
+  fee: z.number().int().nonnegative(),
+  status: esploraUtxoStatusSchema,
+});
+
 const normaliseStatus = (
   status: z.infer<typeof esploraUtxoStatusSchema>,
 ): ChainUtxoStatus | null => {
@@ -50,6 +68,32 @@ const normaliseStatus = (
     block_hash: status.block_hash,
     block_time: status.block_time,
   };
+};
+
+const toOutspend = (
+  data: z.infer<typeof esploraOutspendSchema>,
+): ChainOutspendResponse | null => {
+  if (!data.spent) {
+    return { spent: false };
+  }
+
+  if (data.txid == null || data.vin == null || data.status == null) {
+    return null;
+  }
+
+  const status = normaliseStatus(data.status);
+
+  return status === null
+    ? null
+    : { spent: true, txid: data.txid, vin: data.vin, status };
+};
+
+const toTransaction = (
+  data: z.infer<typeof esploraTransactionSchema>,
+): ChainTransactionResponse | null => {
+  const status = normaliseStatus(data.status);
+
+  return status === null ? null : { txid: data.txid, fee: data.fee, status };
 };
 
 const RATE_LIMITED_STATUS = 429;
@@ -156,6 +200,42 @@ export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
       );
 
       return result.ok ? { ok: true, data: result.data } : result;
+    },
+    fetchOutspend: async (txid, vout) => {
+      const result = await requestJson(
+        esploraOutspendSchema,
+        `${baseUrl}/api/tx/${encodeURIComponent(txid)}/outspend/${vout}`,
+        config.timeoutMs,
+        classify,
+      );
+
+      if (!result.ok) {
+        return result;
+      }
+
+      const outspend = toOutspend(result.data);
+
+      return outspend === null
+        ? { ok: false, failure: { reason: "invalid-payload" } }
+        : { ok: true, data: outspend };
+    },
+    fetchTransaction: async (txid) => {
+      const result = await requestJson(
+        esploraTransactionSchema,
+        `${baseUrl}/api/tx/${encodeURIComponent(txid)}`,
+        config.timeoutMs,
+        classify,
+      );
+
+      if (!result.ok) {
+        return result;
+      }
+
+      const transaction = toTransaction(result.data);
+
+      return transaction === null
+        ? { ok: false, failure: { reason: "invalid-payload" } }
+        : { ok: true, data: transaction };
     },
   };
 };

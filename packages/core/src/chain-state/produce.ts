@@ -7,6 +7,7 @@ import type {
   UnknownBasisAcquisitionEvent,
 } from "../contract";
 import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
+import type { WalletDescriptorRecord } from "../sources";
 import type { ChainStateUtxo } from "./row";
 
 export type ProduceWalletOutputDecisionsOptions = {
@@ -17,6 +18,25 @@ export type ProduceWalletOutputDecisionsOptions = {
   windowMs: number;
   toleranceSats: number;
   now: number;
+};
+
+export type ProduceWalletSpendOutflowsOptions = {
+  outputs: readonly ChainStateUtxo[];
+  events: readonly LedgerEvent[];
+  wallet: Pick<Source, "id" | "label">;
+  walletSources: readonly WalletDescriptorRecord[];
+  settlementCurrency: Currency;
+  now: number;
+};
+
+export type ProduceWalletPassDecisionsOptions =
+  ProduceWalletOutputDecisionsOptions & {
+    walletSources: readonly WalletDescriptorRecord[];
+  };
+
+export type WalletPassDecisions = {
+  receipts: WalletOutputDecision[];
+  outflows: SelfTransferOutEvent[];
 };
 
 export type WalletOutputDecisionAction = "create" | "replace";
@@ -33,6 +53,12 @@ type ConfirmedOutput = ChainStateUtxo & {
   blockTime: number;
 };
 
+type ConfirmedSpend = ChainStateUtxo & {
+  spentByTxid: string;
+  spentBlockHeight: number;
+  spentBlockTime: number;
+};
+
 type LedgerEventBaseFields = Omit<
   UnknownBasisAcquisitionEvent,
   "type" | "amountMinor" | "basisProvenance" | "classification"
@@ -40,6 +66,16 @@ type LedgerEventBaseFields = Omit<
 
 const isConfirmed = (output: ChainStateUtxo): output is ConfirmedOutput =>
   output.blockHeight !== null && output.blockTime !== null;
+
+const isConfirmedSpend = (output: ChainStateUtxo): output is ConfirmedSpend =>
+  typeof output.spentByTxid === "string" &&
+  output.spentBlockHeight !== null &&
+  output.spentBlockHeight !== undefined &&
+  output.spentBlockTime !== null &&
+  output.spentBlockTime !== undefined;
+
+const compareCodeUnits = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
 
 const makeExternalId = (output: ChainStateUtxo): string =>
   `${output.txid}:${output.vout}`;
@@ -57,6 +93,7 @@ const isCandidate = (
   event.pairingStatus === "pending" &&
   event.pairedEventId === null &&
   !claimedOutflowIds.has(event.id) &&
+  (event.txid === null || output.spentByTxid !== event.txid) &&
   Math.abs(event.occurredAt - output.blockTime) <= options.windowMs &&
   Math.abs(event.sats - (event.feeSats ?? 0) - output.valueSats) <=
     options.toleranceSats;
@@ -144,13 +181,13 @@ const byBlockTimeThenId = (
   left: ConfirmedOutput,
   right: ConfirmedOutput,
 ): number =>
-  left.blockTime - right.blockTime ||
-  (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  left.blockTime - right.blockTime || compareCodeUnits(left.id, right.id);
 
 const decideOutput = (
   output: ConfirmedOutput,
   options: ProduceWalletOutputDecisionsOptions,
   candidates: readonly SelfTransferOutEvent[],
+  createdByWalletSpend: boolean,
 ): WalletOutputDecision | undefined => {
   const [outflow] = candidates;
   const stored = options.events.find(
@@ -166,12 +203,14 @@ const decideOutput = (
     );
 
     if (outflow === undefined) {
-      return {
-        output: { ...output },
-        receipt: makeReceipt(observedBase),
-        outflow: null,
-        action: "create",
-      };
+      return createdByWalletSpend
+        ? undefined
+        : {
+            output: { ...output },
+            receipt: makeReceipt(observedBase),
+            outflow: null,
+            action: "create",
+          };
     }
 
     const receipt = makePairedTransferIn(observedBase, outflow);
@@ -207,6 +246,11 @@ export const produceWalletOutputDecisions = (
   const decisions: WalletOutputDecision[] = [];
   const claimedOutflowIds = new Set<string>();
   const decidedEventIds = new Set<string>();
+  const walletSpendTxids = new Set(
+    options.outputs.flatMap((output) =>
+      typeof output.spentByTxid === "string" ? [output.spentByTxid] : [],
+    ),
+  );
   const outputs = options.outputs.filter(isConfirmed).sort(byBlockTimeThenId);
 
   for (const output of outputs) {
@@ -224,7 +268,12 @@ export const produceWalletOutputDecisions = (
       continue;
     }
 
-    const decision = decideOutput(output, options, candidates);
+    const decision = decideOutput(
+      output,
+      options,
+      candidates,
+      walletSpendTxids.has(output.txid),
+    );
 
     if (decision === undefined) {
       continue;
@@ -239,4 +288,179 @@ export const produceWalletOutputDecisions = (
   }
 
   return decisions;
+};
+
+const compareSources = (
+  left: WalletDescriptorRecord,
+  right: WalletDescriptorRecord,
+): number =>
+  left.createdAt - right.createdAt ||
+  compareCodeUnits(left.sourceId, right.sourceId);
+
+const electedSourceOf = (
+  walletId: string,
+  walletSources: readonly WalletDescriptorRecord[],
+): WalletDescriptorRecord | undefined => {
+  const current = walletSources.find((source) => source.sourceId === walletId);
+
+  if (current === undefined) {
+    return undefined;
+  }
+
+  const group = walletSources.filter(
+    (source) => source.descriptor === current.descriptor,
+  );
+
+  return [...group].sort(compareSources)[0];
+};
+
+const isRemovedWriterEvent = (
+  event: LedgerEvent,
+  spendTxid: string,
+  liveSourceIds: ReadonlySet<string>,
+): boolean =>
+  event.type === "selfTransferOut" &&
+  event.txid === spendTxid &&
+  event.sourceId !== null &&
+  !liveSourceIds.has(event.sourceId) &&
+  makeLedgerEventId(
+    LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+    `${event.sourceId}:${spendTxid}`,
+  ) === event.id;
+
+const spendOutflowOf = (
+  rows: readonly ConfirmedSpend[],
+  wallet: Pick<Source, "id" | "label">,
+  settlementCurrency: Currency,
+  now: number,
+): SelfTransferOutEvent | undefined => {
+  const sorted = [...rows].sort((left, right) =>
+    compareCodeUnits(left.id, right.id),
+  );
+  const feeSats =
+    sorted.find(
+      (row) => row.spentFeeSats !== null && row.spentFeeSats !== undefined,
+    )?.spentFeeSats ?? null;
+
+  if (feeSats === null) {
+    return undefined;
+  }
+
+  const [first] = [...sorted].sort(
+    (left, right) =>
+      left.spentBlockHeight - right.spentBlockHeight ||
+      compareCodeUnits(left.id, right.id),
+  );
+
+  if (first === undefined) {
+    return undefined;
+  }
+
+  const txid = first.spentByTxid;
+  const externalId = `${wallet.id}:${txid}`;
+
+  return {
+    id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+    type: "selfTransferOut",
+    occurredAt: first.spentBlockTime,
+    updatedAt: now,
+    settlementCurrency,
+    sats: sorted.reduce((total, row) => total + row.valueSats, 0),
+    feeSats,
+    description: null,
+    note: null,
+    sourceId: wallet.id,
+    sourceLabel: wallet.label,
+    counterparty: null,
+    externalId,
+    txid,
+    pairingStatus: "pending",
+    pairedEventId: null,
+  };
+};
+
+export const produceWalletSpendOutflows = (
+  options: ProduceWalletSpendOutflowsOptions,
+): SelfTransferOutEvent[] => {
+  const elected = electedSourceOf(options.wallet.id, options.walletSources);
+
+  if (elected !== undefined && elected.sourceId !== options.wallet.id) {
+    return [];
+  }
+
+  const liveSourceIds = new Set(
+    options.walletSources.map((source) => source.sourceId),
+  );
+  const spentByTxid = new Map<string, ConfirmedSpend[]>();
+
+  for (const output of options.outputs) {
+    if (!isConfirmedSpend(output)) {
+      continue;
+    }
+
+    const rows = spentByTxid.get(output.spentByTxid) ?? [];
+    rows.push(output);
+    spentByTxid.set(output.spentByTxid, rows);
+  }
+
+  const outflows: SelfTransferOutEvent[] = [];
+
+  for (const [txid, rows] of [...spentByTxid.entries()].sort((left, right) =>
+    compareCodeUnits(left[0], right[0]),
+  )) {
+    const eventId = makeLedgerEventId(
+      LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+      `${options.wallet.id}:${txid}`,
+    );
+
+    if (options.events.some((event) => event.id === eventId)) {
+      continue;
+    }
+
+    if (
+      options.events.some((event) =>
+        isRemovedWriterEvent(event, txid, liveSourceIds),
+      )
+    ) {
+      continue;
+    }
+
+    const outflow = spendOutflowOf(
+      rows,
+      options.wallet,
+      options.settlementCurrency,
+      options.now,
+    );
+
+    if (outflow !== undefined) {
+      outflows.push(outflow);
+    }
+  }
+
+  return outflows;
+};
+
+export const produceWalletPassDecisions = (
+  options: ProduceWalletPassDecisionsOptions,
+): WalletPassDecisions => {
+  const created = produceWalletSpendOutflows(options);
+  const receipts = produceWalletOutputDecisions({
+    ...options,
+    events: [...options.events, ...created],
+  });
+  const outflows = new Map<string, SelfTransferOutEvent>();
+
+  for (const decision of receipts) {
+    if (decision.outflow !== null) {
+      outflows.set(decision.outflow.id, decision.outflow);
+    }
+  }
+
+  for (const outflow of created) {
+    if (!outflows.has(outflow.id)) {
+      outflows.set(outflow.id, outflow);
+    }
+  }
+
+  return { receipts, outflows: [...outflows.values()] };
 };

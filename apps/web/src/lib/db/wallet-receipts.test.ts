@@ -107,6 +107,7 @@ const record = (
     sourceLabel: WALLET.label,
     settlementCurrency: "USD",
     now: NOW,
+    walletSources: [],
     ...overrides,
   });
 

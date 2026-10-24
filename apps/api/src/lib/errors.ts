@@ -73,3 +73,8 @@ export class ChainUpstreamInvalidPayloadError extends AppError {
   readonly code = "CHAIN_UPSTREAM_INVALID_PAYLOAD";
   readonly status = 502;
 }
+
+export class ChainTransactionNotFoundError extends AppError {
+  readonly code = "CHAIN_TRANSACTION_NOT_FOUND";
+  readonly status = 502;
+}

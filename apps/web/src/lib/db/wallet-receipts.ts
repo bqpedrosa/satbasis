@@ -1,6 +1,7 @@
 import {
   type Currency,
-  produceWalletOutputDecisions,
+  produceWalletPassDecisions,
+  type WalletDescriptorRecord,
   type WalletOutputDecision,
 } from "@zk-sats/core";
 import { listUtxos } from "./chain-state-repository";
@@ -15,6 +16,7 @@ export type WalletReceiptsOptions = {
   sourceLabel: string;
   settlementCurrency: Currency;
   now: number;
+  walletSources: readonly WalletDescriptorRecord[];
 };
 
 const applyDecision = async (
@@ -43,8 +45,9 @@ export const recordWalletReceipts = async ({
   sourceLabel,
   settlementCurrency,
   now,
+  walletSources,
 }: WalletReceiptsOptions): Promise<number> => {
-  const decisions = produceWalletOutputDecisions({
+  const { receipts, outflows } = produceWalletPassDecisions({
     outputs: await listUtxos(sourceId),
     events: await listEvents(),
     wallet: { id: sourceId, label: sourceLabel },
@@ -52,17 +55,22 @@ export const recordWalletReceipts = async ({
     windowMs: WALLET_PAIRING_WINDOW_MS,
     toleranceSats: WALLET_PAIRING_TOLERANCE_SATS,
     now,
+    walletSources,
   });
 
-  if (decisions.length === 0) {
+  if (receipts.length === 0 && outflows.length === 0) {
     return 0;
   }
 
   await db.transaction("rw", db.events, db.utxos, async () => {
-    for (const decision of decisions) {
+    for (const decision of receipts) {
       await applyDecision(decision, sourceId);
+    }
+
+    for (const outflow of outflows) {
+      await db.events.put(outflow);
     }
   });
 
-  return decisions.length;
+  return receipts.length;
 };

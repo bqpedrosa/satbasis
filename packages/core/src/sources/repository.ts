@@ -3,6 +3,7 @@ import type { Source } from "../contract";
 export type WalletDescriptorRecord = {
   sourceId: string;
   descriptor: string;
+  createdAt: number;
 };
 
 export type SourceRepository = {

@@ -55,6 +55,10 @@ const utxoRow = (
   blockHeight: null,
   blockTime: null,
   linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
 });
 
 afterEach(async () => {

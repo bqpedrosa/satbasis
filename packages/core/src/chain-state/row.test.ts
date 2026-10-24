@@ -82,6 +82,61 @@ describe("chainStateUtxoSchema", () => {
       chainStateUtxoSchema.safeParse(makeUtxo({ walletId: "" })).success,
     ).toBe(false);
   });
+
+  it("C34 — stores the four spent fields of a spent output", () => {
+    const row = makeUtxo({
+      spentByTxid: "spend-a",
+      spentBlockHeight: 800_010,
+      spentBlockTime: 1_700_000_060_000,
+      spentFeeSats: 1_000,
+    });
+
+    expect(chainStateUtxoSchema.parse(row)).toEqual(row);
+  });
+
+  it("C34 — stores null spent fields for an output nobody has seen spent", () => {
+    const row = makeUtxo({
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    });
+
+    expect(chainStateUtxoSchema.parse(row)).toEqual(row);
+    expect(chainStateUtxoSchema.parse(row).spentByTxid).toBeNull();
+  });
+
+  it("C34 — treats zero as a real spent height and time rather than a sentinel", () => {
+    const row = makeUtxo({
+      spentByTxid: "spend-a",
+      spentBlockHeight: 0,
+      spentBlockTime: 0,
+      spentFeeSats: 0,
+    });
+
+    const parsed = chainStateUtxoSchema.parse(row);
+
+    expect(parsed.spentBlockHeight).toBe(0);
+    expect(parsed.spentBlockTime).toBe(0);
+    expect(parsed.spentFeeSats).toBe(0);
+  });
+
+  it.each([
+    ["spentBlockHeight", 0.5],
+    ["spentBlockTime", 0.5],
+    ["spentFeeSats", 0.5],
+    ["spentFeeSats", -1],
+  ])("C34 — rejects a fractional or negative %s", (field, value) => {
+    expect(
+      chainStateUtxoSchema.safeParse(makeUtxo({ [field]: value })).success,
+    ).toBe(false);
+  });
+
+  it("C34 — requires an empty spending transaction id to be null, not a blank string", () => {
+    expect(
+      chainStateUtxoSchema.safeParse(makeUtxo({ spentByTxid: "" })).success,
+    ).toBe(false);
+  });
 });
 
 describe("addressSchema", () => {

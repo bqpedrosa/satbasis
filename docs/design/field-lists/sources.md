@@ -229,6 +229,21 @@ the intake discards the wallet — its chain state and its row — and reports a
 storage refusal, so no source is left `syncing` with a `null` `lastSyncedAt` and
 the label is free for a retry.
 
+**A stored output records what became of it.** Besides what the wallet still
+holds, each stored `utxos` row carries the outpoint's observed spend — the
+spending `txid`, the block height and time it was spent in (epoch milliseconds;
+`0` is a real value, never a sentinel) and the spending transaction's fee in sats
+(`spentFeeSats`). An absent or `null` value is *unobserved*, never "unspent": a
+row written before this existed and a row the upstream said nothing about are the
+same state, and neither reads as a claim. An unconfirmed spend sets the txid with
+both block fields `null` and writes no ledger event until a later scan sees it
+confirmed. A recorded spend is monotone — a later write carrying `null` never
+erases it — because the spend's ledger event has no delete path (ADR-0036).
+Sync now reads these per stored output after the walk: one outspend read per
+output not yet seen spent, paced across relay windows, and one transaction read
+per distinct spending transaction whose rows carry no fee. That is what lets the
+wallet row's ledger entries include a movement out.
+
 **A failed receipt write does not discard a wallet.** Once the scan is recorded
 the wallet exists, so a receipt write that fails after the stamp reports its own
 refusal — `Sources.wallet.receiptsError`, beside the scan results — rather than
@@ -340,7 +355,9 @@ Three follow-ups this creates:
   so it is discarded when the dialog closes. Nothing in #30 requires it to be
   stored.
 - **Resolved — `Source.lastError` is a failure code.** #184 stores one of
-  `SCAN_FAILURE_CODES` (the relay's eight refusal codes plus
+  `SCAN_FAILURE_CODES` (the relay's nine refusal codes — now including
+  `CHAIN_TRANSACTION_NOT_FOUND`, mapped only from the transaction read's `404` —
+  plus
   `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
   `CHAIN_STATE_WRITE_FAILED`), never prose, never `Error.message`. The screen
   translates a known code through `Sources.wallet.failure.*` and falls back to

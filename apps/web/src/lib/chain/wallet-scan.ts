@@ -2,6 +2,7 @@ import {
   type ChainBoundaryState,
   type ChainScan,
   type ChainStateRepository,
+  type ChainStateUtxo,
   type ChainWalk,
   completedChainWalk,
   DEFAULT_ADDRESS_LIMIT,
@@ -19,7 +20,10 @@ import { type ChainQueryPort, isChainQueryFailure } from "./chain-query";
 import {
   makeAddressRows,
   makeUtxoRows,
+  mergeObservedSpends,
+  type ObservedOutpointSpend,
   type ObservedWalletUtxo,
+  outpointKey,
 } from "./scan-rows";
 
 const DEFAULT_POOL_WIDTH = 4;
@@ -31,7 +35,7 @@ const waitFor = (ms: number): Promise<void> =>
 
 export type ChainStateWriter = Pick<
   ChainStateRepository,
-  "recordAddresses" | "recordUtxos" | "removeWalletChainState"
+  "recordAddresses" | "recordUtxos" | "removeWalletChainState" | "listUtxos"
 >;
 
 export type ScanWalletOptions = {
@@ -242,6 +246,94 @@ const byChainThenVout = (
   left.index - right.index ||
   left.utxo.vout - right.utxo.vout;
 
+const needsSpendObservation = (row: ChainStateUtxo): boolean =>
+  row.spentBlockHeight === null || row.spentBlockHeight === undefined;
+
+const observedSpends = async (
+  stored: readonly ChainStateUtxo[],
+  observedOutpoints: ReadonlySet<string>,
+  port: ChainQueryPort,
+  wait: (ms: number) => Promise<void>,
+): Promise<ObservedOutpointSpend[]> => {
+  const candidates = stored.filter(
+    (row) =>
+      needsSpendObservation(row) && !observedOutpoints.has(outpointKey(row)),
+  );
+  const spends: ObservedOutpointSpend[] = [];
+
+  await runPooled(candidates, DEFAULT_POOL_WIDTH, async (row) => {
+    const answer = await paced(() => port.outspend(row.txid, row.vout), wait);
+
+    if (answer.spent) {
+      spends.push({
+        txid: row.txid,
+        vout: row.vout,
+        spentByTxid: answer.txid,
+        blockHeight: answer.blockHeight,
+        blockTime: answer.blockTime,
+      });
+    }
+  });
+
+  return spends;
+};
+
+const rowsOfSpendTxid = (
+  stored: readonly ChainStateUtxo[],
+  spends: readonly ObservedOutpointSpend[],
+): Map<string, ChainStateUtxo[]> => {
+  const storedByOutpoint = new Map(
+    stored.map((row) => [outpointKey(row), row] as const),
+  );
+  const rowsByTxid = new Map<string, ChainStateUtxo[]>();
+  const add = (txid: string, row: ChainStateUtxo): void => {
+    const rows = rowsByTxid.get(txid) ?? [];
+    rows.push(row);
+    rowsByTxid.set(txid, rows);
+  };
+
+  for (const row of stored) {
+    if (typeof row.spentByTxid === "string") {
+      add(row.spentByTxid, row);
+    }
+  }
+
+  for (const spend of spends) {
+    const row = storedByOutpoint.get(outpointKey(spend));
+
+    if (row !== undefined) {
+      add(spend.spentByTxid, row);
+    }
+  }
+
+  return rowsByTxid;
+};
+
+const observedSpendFees = async (
+  stored: readonly ChainStateUtxo[],
+  spends: readonly ObservedOutpointSpend[],
+  port: ChainQueryPort,
+  wait: (ms: number) => Promise<void>,
+): Promise<Map<string, number>> => {
+  const fees = new Map<string, number>();
+  const rowsByTxid = rowsOfSpendTxid(stored, spends);
+  const txids = [...rowsByTxid.keys()]
+    .filter((txid) =>
+      (rowsByTxid.get(txid) ?? []).some(
+        (row) => row.spentFeeSats === null || row.spentFeeSats === undefined,
+      ),
+    )
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+
+  for (const txid of txids) {
+    const answer = await paced(() => port.transaction(txid), wait);
+
+    fees.set(txid, answer.feeSats);
+  }
+
+  return fees;
+};
+
 export const scanWallet = async ({
   walletId,
   account,
@@ -329,7 +421,23 @@ export const scanWallet = async ({
     stage = "write";
 
     await repository.recordAddresses(addressRows);
-    await repository.recordUtxos(utxoRows);
+
+    stage = "write";
+
+    const stored = await repository.listUtxos(walletId);
+    const observedOutpoints = new Set(
+      observations.map((observation) => outpointKey(observation.utxo)),
+    );
+
+    stage = "query";
+
+    const spends = await observedSpends(stored, observedOutpoints, port, wait);
+    const fees = await observedSpendFees(stored, spends, port, wait);
+    const merged = mergeObservedSpends(stored, spends, fees);
+
+    stage = "write";
+
+    await repository.recordUtxos([...utxoRows, ...merged]);
 
     return {
       ok: true,

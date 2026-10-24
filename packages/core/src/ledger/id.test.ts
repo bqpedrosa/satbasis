@@ -37,6 +37,25 @@ describe("makeLedgerEventId", () => {
     expect(LEDGER_EVENT_ID_NAMESPACE.wallet).toBe("wallet");
   });
 
+  it("keeps the namespace value wallet-spend fixed forever", () => {
+    expect(LEDGER_EVENT_ID_NAMESPACE.walletSpend).toBe("wallet-spend");
+    expect(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, "wallet_a:tx1"),
+    ).toBe(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, "wallet_a:tx1"),
+    );
+    expect(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, "wallet_a:tx1"),
+    ).not.toBe(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, "wallet_b:tx1"),
+    );
+    expect(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, "wallet_a:tx1"),
+    ).not.toBe(
+      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, "wallet_a:tx1"),
+    );
+  });
+
   it("pins the id of a wallet outpoint to today's value", () => {
     expect(makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, "tx1:0")).toBe(
       "d97116f2db27afcada37f89abc2707d6",

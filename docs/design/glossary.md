@@ -25,7 +25,11 @@ never realises and never consumes a lot; basis moves with the sats. Split into
 `selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A Strike
 `Receive` or `Credit` row and a Coinbase `Receive` row become a
 `selfTransferIn` left `pending`, because the statement proves sats arrived but
-not where from (ADR-0022, ADR-0035).
+not where from (ADR-0022, ADR-0035). A spend that returns change to an address of
+the same wallet is neither a receipt nor a second movement: the spend is the
+movement, and the change's sats stay with the outflow, reported gross in
+`pendingOutflowSats` until it pairs. Separating the change from the payment is a
+partial pairing, which #244 owns (ADR-0027, ADR-0036).
 
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
@@ -79,7 +83,9 @@ consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
 **Source** — the account data comes from: one object with a `kind` of `strike`,
 `coinbase`, `wallet` or `manual` (#30, ADR-0023, ADR-0035). A Strike account may
 hold an API key, statements, or both; those are feeds, not kinds. A `Source` is
-not a discriminated union — the `kind` is a field.
+not a discriminated union — the `kind` is a field. A `wallet` source records what
+it received and what it spent: its stored outputs carry what became of each, and
+its spend is one `selfTransferOut` per spending transaction (ADR-0036).
 
 **Feed** — one intake through which data reaches a source: an API key, an
 exchange statement, or a wallet descriptor. A feed is a property of what a
@@ -92,10 +98,15 @@ statements (ADR-0023).
 **Descriptor** — a public extended key (`zpub`, matching BIP84). Never
 transmitted; address derivation is local.
 
-**Utxo** — an unspent on-chain output at an address the wallet controls. Also
-the producer of on-chain ledger events: a UTXO with no matching exchange
-withdrawal becomes an unknown-basis acquisition; one that matches resolves the
-transfer pair, decided by `produceWalletOutputDecisions` (ADR-0027). The
+**Utxo** — an on-chain output at an address the wallet controls, stored with what
+became of it: its spend, the spending transaction's fee and the block it was
+spent in (`packages/core/src/chain-state/row.ts`, ADR-0036). Also the producer of
+on-chain ledger events: an output whose creating transaction is not a spend of
+the wallet's own stored outputs and that matches no exchange withdrawal becomes
+an unknown-basis acquisition; one that matches resolves the transfer pair,
+decided by `produceWalletOutputDecisions` (ADR-0027). An output of a transaction
+in which the wallet spent its own stored outputs is a receipt only when the
+candidate rule accepts one, so a change output writes nothing (ADR-0036). The
 `unpaired` verdict for an outflow no completed search matches belongs to #200,
 and the window and tolerance stay provisional until #33 calibrates them.
 

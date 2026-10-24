@@ -15,6 +15,17 @@ export type ObservedWalletUtxo = {
   utxo: ChainObservedUtxo;
 };
 
+export type ObservedOutpointSpend = {
+  txid: string;
+  vout: number;
+  spentByTxid: string;
+  blockHeight: number | null;
+  blockTime: number | null;
+};
+
+export const outpointKey = (outpoint: { txid: string; vout: number }): string =>
+  `${outpoint.txid}:${outpoint.vout}`;
+
 export const makeAddressRows = (
   walletId: string,
   walk: WalletWalk,
@@ -48,4 +59,34 @@ export const makeUtxoRows = (
     blockHeight: utxo.blockHeight,
     blockTime: utxo.blockTime,
     linkedEventId: null,
+    spentByTxid: null,
+    spentBlockHeight: null,
+    spentBlockTime: null,
+    spentFeeSats: null,
   }));
+
+export const mergeObservedSpends = (
+  stored: readonly ChainStateUtxo[],
+  spends: readonly ObservedOutpointSpend[],
+  feesByTxid: ReadonlyMap<string, number>,
+): ChainStateUtxo[] => {
+  const spendByOutpoint = new Map(
+    spends.map((spend) => [outpointKey(spend), spend] as const),
+  );
+
+  return stored.map((row) => {
+    const spend = spendByOutpoint.get(outpointKey(row));
+
+    if (spend === undefined) {
+      return row;
+    }
+
+    return {
+      ...row,
+      spentByTxid: spend.spentByTxid,
+      spentBlockHeight: spend.blockHeight,
+      spentBlockTime: spend.blockTime,
+      spentFeeSats: feesByTxid.get(spend.spentByTxid) ?? null,
+    };
+  });
+};

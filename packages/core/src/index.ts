@@ -19,6 +19,14 @@ export {
   unrealisedGain,
   valueSeries,
 } from "./accounting";
+export type {
+  ProduceWalletOutputDecisionsOptions,
+  ProduceWalletPassDecisionsOptions,
+  ProduceWalletSpendOutflowsOptions,
+  WalletOutputDecision,
+  WalletOutputDecisionAction,
+  WalletPassDecisions,
+} from "./chain-state";
 export {
   type ChainStateRepository,
   type ChainStateUtxo,
@@ -27,10 +35,9 @@ export {
   makeUtxoId,
   observeAddress,
   observeUtxo,
-  type ProduceWalletOutputDecisionsOptions,
   produceWalletOutputDecisions,
-  type WalletOutputDecision,
-  type WalletOutputDecisionAction,
+  produceWalletPassDecisions,
+  produceWalletSpendOutflows,
 } from "./chain-state";
 export { parseCoinbaseCsv } from "./coinbase-csv";
 export type {

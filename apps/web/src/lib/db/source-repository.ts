@@ -50,8 +50,14 @@ export const listWalletDescriptors = async (): Promise<
   const stored = await db.sources.toArray();
 
   return stored.flatMap((source) =>
-    typeof source.descriptor === "string"
-      ? [{ sourceId: source.id, descriptor: source.descriptor }]
+    source.kind === "wallet" && typeof source.descriptor === "string"
+      ? [
+          {
+            sourceId: source.id,
+            descriptor: source.descriptor,
+            createdAt: source.createdAt,
+          },
+        ]
       : [],
   );
 };

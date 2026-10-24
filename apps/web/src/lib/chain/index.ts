@@ -1,4 +1,6 @@
 export {
+  type ChainObservedOutspend,
+  type ChainObservedTransaction,
   type ChainObservedUtxo,
   ChainQueryFailure,
   type ChainQueryPort,
@@ -9,7 +11,10 @@ export { createChainQueryPort } from "./chain-query.adapter";
 export {
   makeAddressRows,
   makeUtxoRows,
+  mergeObservedSpends,
+  type ObservedOutpointSpend,
   type ObservedWalletUtxo,
+  outpointKey,
 } from "./scan-rows";
 export {
   type ChainStateWriter,

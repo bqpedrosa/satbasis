@@ -37,6 +37,10 @@ export const makeUtxo = (
   blockHeight: BLOCK_HEIGHT,
   blockTime: BLOCK_TIME,
   linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
   ...overrides,
 });
 

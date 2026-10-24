@@ -192,6 +192,193 @@ describe("Esplora chain adapter failures", () => {
   });
 });
 
+describe("Esplora chain adapter outspend", () => {
+  const TXID = "4a".repeat(32);
+  const SPENDING_TXID = "4b".repeat(32);
+
+  it("C16 — mirrors a confirmed spend with its transaction and input index", async () => {
+    const fetchMock = stubJson({
+      spent: true,
+      txid: SPENDING_TXID,
+      vin: 1,
+      status: {
+        confirmed: true,
+        block_height: 800_010,
+        block_hash: "hash",
+        block_time: 1_700_000_060,
+      },
+    });
+
+    expect(await port().fetchOutspend(TXID, 0)).toEqual({
+      ok: true,
+      data: {
+        spent: true,
+        txid: SPENDING_TXID,
+        vin: 1,
+        status: {
+          block_height: 800_010,
+          block_hash: "hash",
+          block_time: 1_700_000_060,
+        },
+      },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/tx/${TXID}/outspend/0`,
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+  });
+
+  it("C16 — mirrors an unconfirmed spend's absent block fields as explicit nulls", async () => {
+    stubJson({
+      spent: true,
+      txid: SPENDING_TXID,
+      vin: 0,
+      status: { confirmed: false },
+    });
+
+    expect(await port().fetchOutspend(TXID, 3)).toEqual({
+      ok: true,
+      data: {
+        spent: true,
+        txid: SPENDING_TXID,
+        vin: 0,
+        status: { block_height: null, block_hash: null, block_time: null },
+      },
+    });
+  });
+
+  it("C17 — mirrors an unspent answer as spent false", async () => {
+    stubJson({ spent: false });
+
+    expect(await port().fetchOutspend(TXID, 0)).toEqual({
+      ok: true,
+      data: { spent: false },
+    });
+  });
+
+  it("C16 — refuses a body without a spent boolean", async () => {
+    stubJson({ txid: SPENDING_TXID });
+
+    expect(await port().fetchOutspend(TXID, 0)).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
+  });
+
+  it.each([
+    [
+      "a confirmed status that omits the height",
+      { confirmed: true, block_hash: "hash", block_time: 1_700_000_060 },
+    ],
+    [
+      "a confirmed status that omits the time",
+      { confirmed: true, block_height: 800_010, block_hash: "hash" },
+    ],
+  ])("C16 — refuses %s", async (_label, status) => {
+    stubJson({ spent: true, txid: SPENDING_TXID, vin: 0, status });
+
+    expect(await port().fetchOutspend(TXID, 0)).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
+  });
+
+  it("C17 — reports a refusal as a refusal, never as an unspent output", async () => {
+    const fetchMock = vi.fn(async () => new Response("nope", { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await port().fetchOutspend(TXID, 0)).toEqual({
+      ok: false,
+      failure: { reason: "refused", status: 400 },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Esplora chain adapter transaction", () => {
+  const TXID = "4a".repeat(32);
+
+  it("C16 — mirrors the transaction's fee and status", async () => {
+    const fetchMock = stubJson({
+      txid: TXID,
+      fee: 1_000,
+      status: {
+        confirmed: true,
+        block_height: 800_010,
+        block_hash: "hash",
+        block_time: 1_700_000_060,
+      },
+    });
+
+    expect(await port().fetchTransaction(TXID)).toEqual({
+      ok: true,
+      data: {
+        txid: TXID,
+        fee: 1_000,
+        status: {
+          block_height: 800_010,
+          block_hash: "hash",
+          block_time: 1_700_000_060,
+        },
+      },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/tx/${TXID}`,
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+  });
+
+  it("C16 — mirrors a mempool transaction's absent block fields as explicit nulls", async () => {
+    stubJson({
+      txid: TXID,
+      fee: 250,
+      status: { confirmed: false },
+    });
+
+    expect(await port().fetchTransaction(TXID)).toEqual({
+      ok: true,
+      data: {
+        txid: TXID,
+        fee: 250,
+        status: { block_height: null, block_hash: null, block_time: null },
+      },
+    });
+  });
+
+  it("C16 — refuses a transaction without a fee", async () => {
+    stubJson({ txid: TXID, status: { confirmed: false } });
+
+    expect(await port().fetchTransaction(TXID)).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
+  });
+
+  it("C17 — reports the upstream's 404 as a refusal with its status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Transaction not found", { status: 404 })),
+    );
+
+    expect(await port().fetchTransaction(TXID)).toEqual({
+      ok: false,
+      failure: { reason: "refused", status: 404 },
+    });
+  });
+
+  it("C17 — reports an upstream 429 as a rate-limit refusal carrying the configured wait", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("429 Too Many Requests", { status: 429 })),
+    );
+
+    expect(await port().fetchTransaction(TXID)).toEqual({
+      ok: false,
+      failure: { reason: "rate-limited", retryAfterMs: 2_000 },
+    });
+  });
+});
+
 describe("Esplora chain adapter history and tip", () => {
   it("counts the transactions the history page carries", async () => {
     stubJson([{ txid: "a" }, { txid: "b" }, { txid: "c" }]);

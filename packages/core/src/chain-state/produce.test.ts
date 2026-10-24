@@ -322,6 +322,10 @@ describe("produceWalletOutputDecisions", () => {
       blockHeight: 800_000,
       blockTime: BLOCK_TIME,
       linkedEventId: null,
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
     });
   });
 
@@ -1104,6 +1108,31 @@ describe("re-deciding the producer's own receipt", () => {
     expect(decisions[0]?.action).toBe("replace");
     expect(decisions[0]?.output.id).toBe("wallet_a:tx1:0");
     expect(decisions[0]?.outflow?.id).toBe("outflow_1");
+  });
+
+  it("C40 — re-decides a spent output's untouched receipt when the candidate did not consume it", () => {
+    const stored = makeStoredReceipt();
+    const spentElsewhere = makeUtxo({
+      spentByTxid: "another-spend",
+      spentBlockHeight: 800_005,
+      spentBlockTime: BLOCK_TIME + 5_000,
+      spentFeeSats: 400,
+    });
+    const decision = onlyDecision(
+      produceWalletOutputDecisions(
+        makeOptions({
+          outputs: [spentElsewhere],
+          events: [stored, makeOutflow()],
+        }),
+      ),
+    );
+
+    const receipt = transferInOf(decision);
+
+    expect(decision.action).toBe("replace");
+    expect(receipt.id).toBe(walletEventId);
+    expect(receipt.pairedEventId).toBe("outflow_1");
+    expect(decision.outflow?.pairedEventId).toBe(walletEventId);
   });
 
   it("is idempotent across passes", () => {

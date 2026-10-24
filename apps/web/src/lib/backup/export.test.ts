@@ -47,7 +47,7 @@ describe("createBackup", () => {
         ...base.sources,
         listSources: async () => [makeSource()],
         listWalletDescriptors: async () => [
-          { sourceId: "src_wallet", descriptor: "zpub" },
+          { sourceId: "src_wallet", descriptor: "zpub", createdAt: 1 },
         ],
       },
     };

@@ -8,9 +8,25 @@ export type ChainObservedUtxo = {
   blockTime: number | null;
 };
 
+export type ChainObservedOutspend =
+  | { spent: false }
+  | {
+      spent: true;
+      txid: string;
+      vin: number;
+      blockHeight: number | null;
+      blockTime: number | null;
+    };
+
+export type ChainObservedTransaction = {
+  feeSats: number;
+};
+
 export type ChainQueryPort = {
   transactionCount: (address: string) => Promise<number>;
   utxos: (address: string) => Promise<readonly ChainObservedUtxo[]>;
+  outspend: (txid: string, vout: number) => Promise<ChainObservedOutspend>;
+  transaction: (txid: string) => Promise<ChainObservedTransaction>;
 };
 
 export const parseRetryAfterMs = (details: unknown): number | undefined => {

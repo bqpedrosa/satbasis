@@ -12,6 +12,15 @@ export type DemoChainAnswer = {
   utxos: readonly DemoChainUtxo[];
 };
 
+export type DemoChainSpend = {
+  spentOutpoint: { txid: string; vout: number };
+  spendTxid: string;
+  destination: DemoChainUtxo;
+  blockHeight: number;
+  blockTime: number;
+  feeSats: number;
+};
+
 export const DEMO_CHAIN_FIRST_ADDRESS =
   "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 
@@ -22,6 +31,11 @@ const CONFIRMED_TXID =
   "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
 const UNCONFIRMED_TXID =
   "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2";
+const SPEND_TXID =
+  "d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8";
+const SPEND_BLOCK_HEIGHT = 800_001;
+const SPEND_BLOCK_TIME = 1_700_000_060_000;
+const SPEND_FEE_SATS = 1_000;
 
 export const DEMO_CHAIN_ANSWERS: readonly DemoChainAnswer[] = [
   {
@@ -50,3 +64,20 @@ export const DEMO_CHAIN_ANSWERS: readonly DemoChainAnswer[] = [
     ],
   },
 ];
+
+export const DEMO_CHAIN_SPEND_TXID = SPEND_TXID;
+
+export const DEMO_CHAIN_SPEND: DemoChainSpend = {
+  spentOutpoint: { txid: CONFIRMED_TXID, vout: 0 },
+  spendTxid: DEMO_CHAIN_SPEND_TXID,
+  destination: {
+    txid: DEMO_CHAIN_SPEND_TXID,
+    vout: 1,
+    valueSats: 119_000,
+    blockHeight: SPEND_BLOCK_HEIGHT,
+    blockTime: SPEND_BLOCK_TIME,
+  },
+  blockHeight: SPEND_BLOCK_HEIGHT,
+  blockTime: SPEND_BLOCK_TIME,
+  feeSats: SPEND_FEE_SATS,
+};

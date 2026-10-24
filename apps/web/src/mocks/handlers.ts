@@ -1,6 +1,11 @@
 import type { HealthResponse } from "@zk-sats/api";
 import { SUPPORTED_CURRENCIES } from "@zk-sats/core";
-import { DEMO_CHAIN_ANSWERS, type DemoChainUtxo } from "@zk-sats/core/fixtures";
+import {
+  DEMO_CHAIN_ANSWERS,
+  DEMO_CHAIN_BOUNDARY_ADDRESS,
+  DEMO_CHAIN_SPEND,
+  type DemoChainUtxo,
+} from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
 import { makePortfolioSnapshot, makePriceSeries } from "./fixtures";
@@ -15,6 +20,7 @@ export const MOCK_HEALTH: HealthResponse = {
 const PRICE_ERROR_SCENARIO = "priceError";
 const PORTFOLIO_ERROR_SCENARIO = "portfolioError";
 const EMPTY_SCENARIO = "empty";
+const WALLET_SPEND_SCENARIO = "walletSpend";
 
 const getScenarioParams = (): URLSearchParams => {
   if (typeof window === "undefined") {
@@ -32,6 +38,9 @@ const isPortfolioErrorScenario = (): boolean =>
 
 const isEmptyScenario = (): boolean =>
   getScenarioParams().get(EMPTY_SCENARIO) === "1";
+
+const isWalletSpendScenario = (): boolean =>
+  getScenarioParams().get(WALLET_SPEND_SCENARIO) === "1";
 
 const priceErrorResponse = () =>
   HttpResponse.json(
@@ -80,6 +89,27 @@ const chainAnswerFor = (request: Request) => {
   const address = new URL(request.url).searchParams.get("address");
 
   return DEMO_CHAIN_ANSWERS.find((answer) => answer.address === address);
+};
+
+const utxosFor = (request: Request): DemoChainUtxo[] => {
+  const answer = chainAnswerFor(request);
+  const utxos = answer?.utxos ?? [];
+
+  if (!isWalletSpendScenario()) {
+    return [...utxos];
+  }
+
+  const unspent = utxos.filter(
+    (utxo) =>
+      !(
+        utxo.txid === DEMO_CHAIN_SPEND.spentOutpoint.txid &&
+        utxo.vout === DEMO_CHAIN_SPEND.spentOutpoint.vout
+      ),
+  );
+
+  return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
+    ? [...unspent, DEMO_CHAIN_SPEND.destination]
+    : unspent;
 };
 
 export const HANDLERS = [
@@ -132,11 +162,61 @@ export const HANDLERS = [
     });
   }),
   http.get("*/api/v1/chain/utxos", ({ request }) => {
-    const answer = chainAnswerFor(request);
+    return HttpResponse.json({
+      success: true,
+      data: utxosFor(request).map(toUtxoResponse),
+    });
+  }),
+  http.get("*/api/v1/chain/outspend", ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    const txid = params.get("txid");
+    const vout = Number(params.get("vout"));
+    const spent =
+      isWalletSpendScenario() &&
+      txid === DEMO_CHAIN_SPEND.spentOutpoint.txid &&
+      vout === DEMO_CHAIN_SPEND.spentOutpoint.vout;
 
     return HttpResponse.json({
       success: true,
-      data: (answer?.utxos ?? []).map(toUtxoResponse),
+      data: spent
+        ? {
+            spent: true,
+            txid: DEMO_CHAIN_SPEND.spendTxid,
+            vin: 0,
+            status: {
+              block_height: DEMO_CHAIN_SPEND.blockHeight,
+              block_hash: "demo-block-hash",
+              block_time: DEMO_CHAIN_SPEND.blockTime / MS_PER_SECOND,
+            },
+          }
+        : { spent: false },
+    });
+  }),
+  http.get("*/api/v1/chain/transaction", ({ request }) => {
+    if (!isWalletSpendScenario()) {
+      return HttpResponse.json(
+        {
+          success: false,
+          error: {
+            code: "CHAIN_TRANSACTION_NOT_FOUND",
+            message: "The chain service does not know a transaction",
+          },
+        },
+        { status: 502 },
+      );
+    }
+
+    return HttpResponse.json({
+      success: true,
+      data: {
+        txid: DEMO_CHAIN_SPEND.spendTxid,
+        fee: DEMO_CHAIN_SPEND.feeSats,
+        status: {
+          block_height: DEMO_CHAIN_SPEND.blockHeight,
+          block_hash: "demo-block-hash",
+          block_time: DEMO_CHAIN_SPEND.blockTime / MS_PER_SECOND,
+        },
+      },
     });
   }),
 ];

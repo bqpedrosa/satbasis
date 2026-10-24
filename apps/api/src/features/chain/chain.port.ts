@@ -1,6 +1,10 @@
 import type { ChainConfig } from "./chain.config";
 import { createEsploraChainPort } from "./chain.esplora-adapter";
-import type { ChainUtxoResponse } from "./chain.schema";
+import type {
+  ChainOutspendResponse,
+  ChainTransactionResponse,
+  ChainUtxoResponse,
+} from "./chain.schema";
 
 export type ChainQueryFailure =
   | { reason: "refused"; status: number }
@@ -19,6 +23,13 @@ export type ChainPort = {
   ) => Promise<ChainQueryResult<ChainUtxoResponse[]>>;
   fetchTransactionCount: (address: string) => Promise<ChainQueryResult<number>>;
   fetchTipHeight: () => Promise<ChainQueryResult<number>>;
+  fetchOutspend: (
+    txid: string,
+    vout: number,
+  ) => Promise<ChainQueryResult<ChainOutspendResponse>>;
+  fetchTransaction: (
+    txid: string,
+  ) => Promise<ChainQueryResult<ChainTransactionResponse>>;
 };
 
 export const createChainPort = (config: ChainConfig): ChainPort =>

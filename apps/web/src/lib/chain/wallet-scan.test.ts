@@ -55,6 +55,13 @@ type PortOptions = {
   failUtxosAt?: string;
   rateLimit?: RateLimit;
   delayFor?: (call: number) => number;
+  spent?: Record<
+    string,
+    { txid: string; blockHeight: number | null; blockTime: number | null }
+  >;
+  fees?: Record<string, number>;
+  failOutspendAt?: string;
+  failTransactionAt?: string;
 };
 
 const makePort = (options: PortOptions = {}) => {
@@ -128,6 +135,31 @@ const makePort = (options: PortOptions = {}) => {
 
         return options.utxos?.[address] ?? [];
       }),
+    outspend: (txid, vout) =>
+      track(async () => {
+        const key = `${txid}:${vout}`;
+        calls.push(`outspend:${key}`);
+
+        if (key === options.failOutspendAt) {
+          throw new ChainQueryFailure("CHAIN_UPSTREAM_ERROR");
+        }
+
+        const spend = options.spent?.[key];
+
+        return spend === undefined
+          ? ({ spent: false } as const)
+          : ({ spent: true, vin: 0, ...spend } as const);
+      }),
+    transaction: (txid) =>
+      track(async () => {
+        calls.push(`transaction:${txid}`);
+
+        if (txid === options.failTransactionAt) {
+          throw new ChainQueryFailure("CHAIN_TRANSACTION_NOT_FOUND");
+        }
+
+        return { feeSats: options.fees?.[txid] ?? 0 };
+      }),
   };
 
   return { port, calls, inFlight };
@@ -155,7 +187,16 @@ const makeRepository = (options: RepositoryOptions = {}) => {
       if (options.failUtxoWrite === true) {
         throw new Error("quota exceeded");
       }
-      utxos.push(...rows);
+
+      for (const row of rows) {
+        const position = utxos.findIndex((stored) => stored.id === row.id);
+
+        if (position === -1) {
+          utxos.push(row);
+        } else {
+          utxos[position] = row;
+        }
+      }
     },
     removeWalletChainState: async (walletId) => {
       if (options.failRemove === true) {
@@ -166,6 +207,7 @@ const makeRepository = (options: RepositoryOptions = {}) => {
       addresses.length = 0;
       utxos.length = 0;
     },
+    listUtxos: async () => [...utxos],
   };
 
   return { repository, addresses, utxos, removed };
@@ -395,6 +437,10 @@ describe("scanWallet: the rows it persists", () => {
         blockHeight: 800_000,
         blockTime: 1_700_000_000_000,
         linkedEventId: null,
+        spentByTxid: null,
+        spentBlockHeight: null,
+        spentBlockTime: null,
+        spentFeeSats: null,
       },
       {
         id: makeUtxoId({ walletId: WALLET_ID, txid: TXID_B, vout: 1 }),
@@ -410,6 +456,10 @@ describe("scanWallet: the rows it persists", () => {
         blockHeight: null,
         blockTime: null,
         linkedEventId: null,
+        spentByTxid: null,
+        spentBlockHeight: null,
+        spentBlockTime: null,
+        spentFeeSats: null,
       },
     ]);
     expect(utxos.map((row) => chainStateUtxoSchema.parse(row))).toEqual(utxos);
@@ -885,5 +935,280 @@ describe("scanWallet: a refusal the relay calls temporary", () => {
     expect(addresses).toEqual([]);
     expect(utxos).toEqual([]);
     expect(removed).toEqual([WALLET_ID]);
+  });
+});
+
+describe("scanWallet: the spends of stored outputs", () => {
+  const holding = EXTERNAL[0].address;
+  const SPEND_TXID = "f".repeat(64);
+  const SPEND_HEIGHT = 800_010;
+  const SPEND_TIME = 1_700_000_060_000;
+
+  const firstScan = async () => {
+    const { port } = makePort({
+      used: [holding],
+      utxos: {
+        [holding]: [
+          {
+            txid: TXID_A,
+            vout: 0,
+            valueSats: 120_000,
+            blockHeight: 800_000,
+            blockTime: 1_700_000_000_000,
+          },
+        ],
+      },
+    });
+    const state = makeRepository();
+
+    await scan(port, state.repository);
+
+    return state;
+  };
+
+  it("C1 — observes a spend of an output today's /utxo answer no longer returns", async () => {
+    const state = await firstScan();
+    const { port, calls } = makePort({
+      used: [holding],
+      utxos: { [holding]: [] },
+      spent: {
+        [`${TXID_A}:0`]: {
+          txid: SPEND_TXID,
+          blockHeight: SPEND_HEIGHT,
+          blockTime: SPEND_TIME,
+        },
+      },
+    });
+
+    await scan(port, state.repository);
+
+    const [row] = state.utxos;
+    expect(row?.spentByTxid).toBe(SPEND_TXID);
+    expect(row?.spentBlockHeight).toBe(SPEND_HEIGHT);
+    expect(row?.spentBlockTime).toBe(SPEND_TIME);
+    expect(calls).toContain(`utxos:${holding}`);
+    expect(calls).toContain(`outspend:${TXID_A}:0`);
+  });
+
+  it("C2, C34 — records an unconfirmed spend and fills it when a later scan sees it confirmed", async () => {
+    const state = await firstScan();
+    const unconfirmed = makePort({
+      used: [holding],
+      utxos: {},
+      spent: {
+        [`${TXID_A}:0`]: {
+          txid: SPEND_TXID,
+          blockHeight: null,
+          blockTime: null,
+        },
+      },
+    });
+
+    await scan(unconfirmed.port, state.repository);
+
+    expect(state.utxos[0]).toMatchObject({
+      spentByTxid: SPEND_TXID,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+    });
+
+    const confirmed = makePort({
+      used: [holding],
+      utxos: {},
+      spent: {
+        [`${TXID_A}:0`]: {
+          txid: SPEND_TXID,
+          blockHeight: SPEND_HEIGHT,
+          blockTime: SPEND_TIME,
+        },
+      },
+    });
+
+    await scan(confirmed.port, state.repository);
+
+    expect(state.utxos[0]).toMatchObject({
+      spentByTxid: SPEND_TXID,
+      spentBlockHeight: SPEND_HEIGHT,
+      spentBlockTime: SPEND_TIME,
+    });
+    expect(confirmed.calls).toContain(`outspend:${TXID_A}:0`);
+  });
+
+  it("C3 — fills a row written before this change instead of reading it as unspent", async () => {
+    const state = await firstScan();
+    const legacy = { ...state.utxos[0] } as Record<string, unknown>;
+
+    delete legacy.spentByTxid;
+    delete legacy.spentBlockHeight;
+    delete legacy.spentBlockTime;
+    delete legacy.spentFeeSats;
+    state.utxos[0] = legacy as unknown as ChainStateUtxo;
+
+    const { port } = makePort({
+      used: [holding],
+      utxos: {},
+      spent: {
+        [`${TXID_A}:0`]: {
+          txid: SPEND_TXID,
+          blockHeight: SPEND_HEIGHT,
+          blockTime: SPEND_TIME,
+        },
+      },
+      fees: { [SPEND_TXID]: 1_000 },
+    });
+
+    await scan(port, state.repository);
+
+    expect(state.utxos[0]).toMatchObject({
+      spentByTxid: SPEND_TXID,
+      spentBlockHeight: SPEND_HEIGHT,
+      spentBlockTime: SPEND_TIME,
+      spentFeeSats: 1_000,
+    });
+  });
+
+  it("C6 — asks for one transaction's fee once and writes it on every row it spent", async () => {
+    const { port: firstPort } = makePort({
+      used: [holding],
+      utxos: {
+        [holding]: [
+          {
+            txid: TXID_A,
+            vout: 0,
+            valueSats: 40_000,
+            blockHeight: 800_000,
+            blockTime: 1_700_000_000_000,
+          },
+          {
+            txid: TXID_B,
+            vout: 1,
+            valueSats: 30_000,
+            blockHeight: 800_000,
+            blockTime: 1_700_000_000_000,
+          },
+        ],
+      },
+    });
+    const state = makeRepository();
+
+    await scan(firstPort, state.repository);
+
+    const spend = {
+      txid: SPEND_TXID,
+      blockHeight: SPEND_HEIGHT,
+      blockTime: SPEND_TIME,
+    };
+    const { port, calls } = makePort({
+      used: [holding],
+      utxos: {},
+      spent: {
+        [`${TXID_A}:0`]: spend,
+        [`${TXID_B}:1`]: spend,
+      },
+      fees: { [SPEND_TXID]: 1_000 },
+    });
+
+    await scan(port, state.repository);
+
+    expect(
+      calls.filter((call) => call === `transaction:${SPEND_TXID}`),
+    ).toHaveLength(1);
+    expect(state.utxos).toHaveLength(2);
+    expect(state.utxos.every((row) => row.spentFeeSats === 1_000)).toBe(true);
+  });
+
+  it("C34 — a later write carrying null never erases a recorded fee", async () => {
+    const state = await firstScan();
+    const spend = {
+      txid: SPEND_TXID,
+      blockHeight: SPEND_HEIGHT,
+      blockTime: SPEND_TIME,
+    };
+    const first = makePort({
+      used: [holding],
+      utxos: {},
+      spent: { [`${TXID_A}:0`]: spend },
+      fees: { [SPEND_TXID]: 1_000 },
+    });
+
+    await scan(first.port, state.repository);
+
+    const second = makePort({
+      used: [holding],
+      utxos: { [holding]: [] },
+      spent: {
+        [`${TXID_A}:0`]: {
+          txid: SPEND_TXID,
+          blockHeight: null,
+          blockTime: null,
+        },
+      },
+    });
+
+    await scan(second.port, state.repository);
+
+    expect(state.utxos[0]?.spentFeeSats).toBe(1_000);
+  });
+
+  it("C37 — records nothing when the answer says the outpoint is unspent", async () => {
+    const state = await firstScan();
+    const { port, calls } = makePort({ used: [holding], utxos: {} });
+
+    await scan(port, state.repository);
+
+    expect(calls).toContain(`outspend:${TXID_A}:0`);
+    expect(state.utxos[0]).toMatchObject({
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    });
+  });
+
+  it("C1, C37 — asks nothing about an outpoint today's /utxo answer returned", async () => {
+    const state = await firstScan();
+    const { port, calls } = makePort({
+      used: [holding],
+      utxos: {
+        [holding]: [
+          {
+            txid: TXID_A,
+            vout: 0,
+            valueSats: 120_000,
+            blockHeight: 800_000,
+            blockTime: 1_700_000_000_000,
+          },
+        ],
+      },
+    });
+
+    await scan(port, state.repository);
+
+    expect(calls).not.toContain(`outspend:${TXID_A}:0`);
+  });
+
+  it("C20 — ends the scan with the transaction read's own refusal code", async () => {
+    const state = await firstScan();
+    const { port, calls } = makePort({
+      used: [holding],
+      utxos: {},
+      spent: {
+        [`${TXID_A}:0`]: {
+          txid: SPEND_TXID,
+          blockHeight: SPEND_HEIGHT,
+          blockTime: SPEND_TIME,
+        },
+      },
+      failTransactionAt: SPEND_TXID,
+    });
+
+    const result = await scan(port, state.repository);
+
+    expect(result).toMatchObject({
+      ok: false,
+      code: "CHAIN_TRANSACTION_NOT_FOUND",
+    });
+    expect(state.removed).toEqual([WALLET_ID]);
+    expect(calls).toContain(`transaction:${SPEND_TXID}`);
   });
 });

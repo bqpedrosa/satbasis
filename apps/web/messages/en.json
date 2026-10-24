@@ -374,7 +374,8 @@
         "CHAIN_UPSTREAM_INVALID_PAYLOAD": "The chain service answered with something unreadable.",
         "CHAIN_RELAY_UNREACHABLE": "The chain service could not be reached. Check your connection and try again.",
         "CHAIN_QUERY_FAILED": "The chain query failed.",
-        "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device."
+        "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device.",
+        "CHAIN_TRANSACTION_NOT_FOUND": "The chain service does not know a transaction this wallet has recorded."
       },
       "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the account type is probably not native segwit.",
       "receiptsError": "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",

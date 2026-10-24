@@ -82,6 +82,8 @@ const makePort = (options: PortOptions = {}) => {
 
       return options.utxos?.[address] ?? [];
     },
+    outspend: async () => ({ spent: false }),
+    transaction: async () => ({ feeSats: 0 }),
   };
 
   return { port, calls };
@@ -131,6 +133,7 @@ const makeChainState = (options: ChainStateOptions = {}) => {
 
         return [...rows.values()];
       },
+      listUtxos: async () => utxos,
     },
   };
 };
@@ -205,6 +208,13 @@ const makeSources = (options: SourceOptions = {}) => {
 
         return source;
       },
+      listWalletDescriptors: async () => [
+        {
+          sourceId: source.id,
+          descriptor: DEMO_WALLET_DESCRIPTOR,
+          createdAt: source.createdAt,
+        },
+      ],
     },
   };
 };
@@ -328,6 +338,13 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
         sourceLabel: "Cold storage",
         settlementCurrency: "USD",
         now: 2_000,
+        walletSources: [
+          {
+            sourceId: WALLET_ID,
+            descriptor: DEMO_WALLET_DESCRIPTOR,
+            createdAt: 500,
+          },
+        ],
       },
     ]);
     expect(result.ok && result.receipts).toBe(7);

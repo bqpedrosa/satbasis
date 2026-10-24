@@ -13,6 +13,7 @@ export {
   ChainHistoryLimitExceededError,
   ChainOriginForbiddenError,
   ChainRateLimitedError,
+  ChainTransactionNotFoundError,
   ChainUpstreamError,
   ChainUpstreamInvalidPayloadError,
   ChainUpstreamNotAllowedError,

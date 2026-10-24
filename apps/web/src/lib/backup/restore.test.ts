@@ -174,7 +174,11 @@ describe("restoreBackup away from the UI", () => {
       ]),
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-test-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
     expect(await readStrikeKey("src_strike")).toBe("strike-key-secret");
     expect(await readStrikeKey("src_wallet")).toBeNull();
@@ -282,7 +286,11 @@ describe("restoreBackup away from the UI", () => {
     expect(await readStrikeKey("src_strike")).toBe("legacy-api-key");
     expect(await readStrikeKey("src_csv")).toBe("legacy-csv-key");
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-test-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
 
     const reexport = await createBackup(PASSPHRASE, {
@@ -650,7 +658,11 @@ describe("restoreBackup side effects", () => {
       ]),
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_file", descriptor: "zpub-file-descriptor" },
+      {
+        sourceId: "src_file",
+        descriptor: "zpub-file-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
     expect(await readStrikeKey("src_file_strike")).toBe("file-strike-key");
     expect(await readStrikeKey("src_strike")).toBeNull();
@@ -799,7 +811,11 @@ describe("restoreBackup payload fields", () => {
       false,
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-test-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
   });
 

@@ -14,14 +14,20 @@ import {
 import { createChainPort } from "./chain.port";
 import {
   type ChainHistoryResponse,
+  type ChainOutspendResponse,
   type ChainTipResponse,
+  type ChainTransactionResponse,
   type ChainUtxosResponse,
+  chainOutspendQuerySchema,
   chainQuerySchema,
   chainTipQuerySchema,
+  chainTransactionQuerySchema,
 } from "./chain.schema";
 import {
   fetchChainHistory,
+  fetchChainOutspend,
   fetchChainTip,
+  fetchChainTransaction,
   fetchChainUtxos,
 } from "./chain.service";
 
@@ -49,6 +55,38 @@ const validateTipQuery = zValidator(
         apiResponseError("VALIDATION_ERROR", "Invalid chain tip query", {
           issues: result.error.issues,
         }),
+        400,
+      );
+    }
+  },
+);
+
+const validateOutspendQuery = zValidator(
+  "query",
+  chainOutspendQuerySchema,
+  (result, c) => {
+    if (!result.success) {
+      return c.json(
+        apiResponseError("VALIDATION_ERROR", "Invalid chain outspend query", {
+          issues: result.error.issues,
+        }),
+        400,
+      );
+    }
+  },
+);
+
+const validateTransactionQuery = zValidator(
+  "query",
+  chainTransactionQuerySchema,
+  (result, c) => {
+    if (!result.success) {
+      return c.json(
+        apiResponseError(
+          "VALIDATION_ERROR",
+          "Invalid chain transaction query",
+          { issues: result.error.issues },
+        ),
         400,
       );
     }
@@ -84,5 +122,24 @@ export const createChainRoutes = (
       const tip: ChainTipResponse = await fetchChainTip(port);
 
       return c.json(apiResponseSuccess(tip), 200);
+    })
+    .get("/outspend", validateOutspendQuery, async (c) => {
+      const { txid, vout } = c.req.valid("query");
+      const outspend: ChainOutspendResponse = await fetchChainOutspend(
+        port,
+        txid,
+        vout,
+      );
+
+      return c.json(apiResponseSuccess(outspend), 200);
+    })
+    .get("/transaction", validateTransactionQuery, async (c) => {
+      const { txid } = c.req.valid("query");
+      const transaction: ChainTransactionResponse = await fetchChainTransaction(
+        port,
+        txid,
+      );
+
+      return c.json(apiResponseSuccess(transaction), 200);
     });
 };

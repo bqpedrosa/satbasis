@@ -532,6 +532,7 @@ describe("useSourceIntake", () => {
       sourceLabel: COLD.label,
       settlementCurrency: "USD",
       now: SEND_BLOCK_TIME,
+      walletSources: [],
     });
 
     const fetchSpy = vi.spyOn(globalThis, "fetch");

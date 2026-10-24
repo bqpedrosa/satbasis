@@ -236,3 +236,134 @@ describe("the chain-query adapter", () => {
     expect(failure.code).toBe("CHAIN_RELAY_UNREACHABLE");
   });
 });
+
+const SPEND_TXID = "d".repeat(64);
+
+const answerOutspend = (body: Record<string, unknown>, status = 200): void => {
+  server.use(
+    http.get("*/api/v1/chain/outspend", () =>
+      HttpResponse.json(body, { status }),
+    ),
+  );
+};
+
+const answerTransaction = (
+  body: Record<string, unknown>,
+  status = 200,
+): void => {
+  server.use(
+    http.get("*/api/v1/chain/transaction", () =>
+      HttpResponse.json(body, { status }),
+    ),
+  );
+};
+
+describe("the chain-query adapter's spend reads", () => {
+  it("C16 — reads an unspent outpoint", async () => {
+    answerOutspend({ success: true, data: { spent: false } });
+
+    await expect(
+      createChainQueryPort().outspend(SPEND_TXID, 0),
+    ).resolves.toEqual({ spent: false });
+  });
+
+  it("C16 — converts a confirmed spend's block time to milliseconds", async () => {
+    answerOutspend({
+      success: true,
+      data: {
+        spent: true,
+        txid: "spending-txid",
+        vin: 1,
+        status: {
+          block_height: 800_010,
+          block_hash: "hash",
+          block_time: 1_700_000_060,
+        },
+      },
+    });
+
+    await expect(
+      createChainQueryPort().outspend(SPEND_TXID, 0),
+    ).resolves.toEqual({
+      spent: true,
+      txid: "spending-txid",
+      vin: 1,
+      blockHeight: 800_010,
+      blockTime: 1_700_000_060_000,
+    });
+  });
+
+  it("C16 — keeps an unconfirmed spend unconfirmed", async () => {
+    answerOutspend({
+      success: true,
+      data: {
+        spent: true,
+        txid: "spending-txid",
+        vin: 0,
+        status: { block_height: null, block_hash: null, block_time: null },
+      },
+    });
+
+    await expect(
+      createChainQueryPort().outspend(SPEND_TXID, 0),
+    ).resolves.toEqual({
+      spent: true,
+      txid: "spending-txid",
+      vin: 0,
+      blockHeight: null,
+      blockTime: null,
+    });
+  });
+
+  it("C16 — refuses a half-confirmed spend rather than inventing a field", async () => {
+    answerOutspend({
+      success: true,
+      data: {
+        spent: true,
+        txid: "spending-txid",
+        vin: 0,
+        status: { block_height: 800_010, block_hash: "hash", block_time: null },
+      },
+    });
+
+    const failure = await failureOf(() =>
+      createChainQueryPort().outspend(SPEND_TXID, 0),
+    );
+
+    expect(failure.code).toBe("CHAIN_UPSTREAM_INVALID_PAYLOAD");
+  });
+
+  it("C16 — reads a transaction's fee", async () => {
+    answerTransaction({
+      success: true,
+      data: {
+        txid: SPEND_TXID,
+        fee: 1_000,
+        status: { block_height: null, block_hash: null, block_time: null },
+      },
+    });
+
+    await expect(
+      createChainQueryPort().transaction(SPEND_TXID),
+    ).resolves.toEqual({ feeSats: 1_000 });
+  });
+
+  it("C17 — carries the relay's transaction-not-found code", async () => {
+    answerTransaction(
+      {
+        success: false,
+        error: {
+          code: "CHAIN_TRANSACTION_NOT_FOUND",
+          message: "The chain service does not know a transaction",
+        },
+      },
+      502,
+    );
+
+    const failure = await failureOf(() =>
+      createChainQueryPort().transaction(SPEND_TXID),
+    );
+
+    expect(failure.code).toBe("CHAIN_TRANSACTION_NOT_FOUND");
+  });
+});

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Address } from "../contract";
 import { makeUtxo } from "../test/chain-state";
 import { observeAddress, observeUtxo } from "./observe";
+import type { ChainStateUtxo } from "./row";
 
 const makeAddress = (overrides: Partial<Address> = {}): Address => ({
   id: "wallet_a:0:0",
@@ -98,5 +99,85 @@ describe("observeUtxo", () => {
 
     expect(observed.blockHeight).toBe(800_000);
     expect(observed.blockTime).toBe(1_700_000_000_000);
+  });
+});
+
+describe("observeUtxo: the recorded spend", () => {
+  const spent = {
+    spentByTxid: "spend-a",
+    spentBlockHeight: 800_010,
+    spentBlockTime: 1_700_000_060_000,
+    spentFeeSats: 1_000,
+  };
+
+  it("C34 — keeps a recorded spend when the incoming write carries null", () => {
+    const stored = makeUtxo(spent);
+    const incoming = makeUtxo({
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    });
+
+    const observed = observeUtxo(stored, incoming);
+
+    expect(observed.spentByTxid).toBe("spend-a");
+    expect(observed.spentBlockHeight).toBe(800_010);
+    expect(observed.spentBlockTime).toBe(1_700_000_060_000);
+    expect(observed.spentFeeSats).toBe(1_000);
+  });
+
+  it("C2, C34 — stores a spend the incoming observation brings", () => {
+    const stored = makeUtxo();
+    const incoming = makeUtxo(spent);
+
+    expect(observeUtxo(stored, incoming)).toMatchObject(spent);
+  });
+
+  it("C2 — fills an unconfirmed spend's block fields and fee without erasing its transaction", () => {
+    const stored = makeUtxo({
+      spentByTxid: "spend-a",
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    });
+
+    const observed = observeUtxo(stored, makeUtxo(spent));
+
+    expect(observed).toMatchObject(spent);
+  });
+
+  it("C3, C34 — treats an old-shape row's missing fields as unobserved", () => {
+    const legacy = makeUtxo();
+    const oldRow = { ...legacy } as Record<string, unknown>;
+
+    delete oldRow.spentByTxid;
+    delete oldRow.spentBlockHeight;
+    delete oldRow.spentBlockTime;
+    delete oldRow.spentFeeSats;
+
+    const observed = observeUtxo(
+      oldRow as unknown as ChainStateUtxo,
+      makeUtxo(spent),
+    );
+
+    expect(observed).toMatchObject(spent);
+  });
+
+  it("C34 — takes the incoming transaction over the stored one", () => {
+    const stored = makeUtxo(spent);
+    const incoming = makeUtxo({
+      spentByTxid: "spend-b",
+      spentBlockHeight: 800_020,
+      spentBlockTime: 1_700_000_120_000,
+      spentFeeSats: 2_000,
+    });
+
+    expect(observeUtxo(stored, incoming)).toMatchObject({
+      spentByTxid: "spend-b",
+      spentBlockHeight: 800_020,
+      spentBlockTime: 1_700_000_120_000,
+      spentFeeSats: 2_000,
+    });
   });
 });
