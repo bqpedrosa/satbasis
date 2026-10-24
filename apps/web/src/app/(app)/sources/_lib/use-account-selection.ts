@@ -1,17 +1,18 @@
 "use client";
 
+import type { SourceKind } from "@zk-sats/core";
 import { useState } from "react";
 import { useSources } from "@/hooks";
 import {
+  accountsOfKind,
   NEW_ACCOUNT_ID,
   resolveAccountSelection,
-  strikeAccounts,
 } from "./sources";
 
-export const useStrikeAccountSelection = () => {
+export const useAccountSelection = (kind: SourceKind) => {
   const [chosenAccount, setChosenAccount] = useState<string | null>(null);
   const sources = useSources();
-  const accounts = strikeAccounts(sources.data ?? []);
+  const accounts = accountsOfKind(sources.data ?? [], kind);
   const { selectedId, account } = resolveAccountSelection(
     accounts,
     chosenAccount,

@@ -32,6 +32,7 @@ export {
   type WalletOutputDecision,
   type WalletOutputDecisionAction,
 } from "./chain-state";
+export { parseCoinbaseCsv } from "./coinbase-csv";
 export type {
   AccountType,
   AcquisitionEvent,
@@ -40,6 +41,7 @@ export type {
   ChainBoundaryState,
   ChainRelayFailureCode,
   ChainScan,
+  CoinbaseCsvParseResult,
   CsvImportReport,
   CsvImportRowReason,
   CsvImportUnrecognisedRow,
@@ -71,6 +73,7 @@ export type {
   Source,
   SourceKind,
   SourceStatus,
+  StatementCsvParseOptions,
   StrikeCsvDeposit,
   StrikeCsvParseResult,
   StrikeCsvTransactionType,

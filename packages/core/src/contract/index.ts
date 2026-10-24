@@ -113,7 +113,7 @@ export type TransferEvent = SelfTransferOutEvent | SelfTransferInEvent;
 
 export type LedgerEvent = z.infer<typeof ledgerEventSchema>;
 
-export const SOURCE_KINDS = ["strike", "wallet", "manual"] as const;
+export const SOURCE_KINDS = ["strike", "coinbase", "wallet", "manual"] as const;
 
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
@@ -288,7 +288,9 @@ export type CsvImportRowReason =
   | "invalidDate"
   | "invalidAmount"
   | "missingTransactionId"
-  | "unrecognisedType";
+  | "unrecognisedType"
+  | "unrecognisedAsset"
+  | "unrecognisedCurrency";
 
 export type CsvImportUnrecognisedRow = {
   line: number;
@@ -329,6 +331,19 @@ export type StrikeCsvParseResult = {
   settlementCurrency: string | null;
   events: LedgerEvent[];
   deposits: StrikeCsvDeposit[];
+  report: CsvImportReport;
+};
+
+export type StatementCsvParseOptions = {
+  fileName: string;
+  sourceId: string;
+  sourceLabel: string | null;
+  now: number;
+};
+
+export type CoinbaseCsvParseResult = {
+  settlementCurrency: string | null;
+  events: LedgerEvent[];
   report: CsvImportReport;
 };
 

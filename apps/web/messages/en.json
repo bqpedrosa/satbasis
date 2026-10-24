@@ -213,6 +213,7 @@
     "intakeField": "What you are adding",
     "kinds": {
       "strike": "Strike account",
+      "coinbase": "Coinbase account",
       "wallet": "Wallet",
       "manual": "Entered by hand"
     },
@@ -224,6 +225,10 @@
       "strikeCsv": {
         "label": "Strike statements",
         "description": "Import monthly Strike statements into an account."
+      },
+      "coinbaseCsv": {
+        "label": "Coinbase statements",
+        "description": "Import Coinbase transaction exports into an account."
       },
       "wallet": {
         "label": "Wallet descriptor",
@@ -284,6 +289,16 @@
       "importing": "Importing…",
       "import": "Import files",
       "receiptsError": "The statement's events, deposits and per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
+      "done": "Done"
+    },
+    "coinbaseCsv": {
+      "dropzone": "Drop CSV files here, or choose files",
+      "chooseFiles": "Choose files",
+      "fileCount": "{count, plural, one {# file ready} other {# files ready}}",
+      "removeFile": "Remove {name}",
+      "importing": "Importing…",
+      "import": "Import files",
+      "receiptsError": "The statement and its per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
       "done": "Done"
     },
     "wallet": {
@@ -380,7 +395,9 @@
         "invalidDate": "unreadable date",
         "invalidAmount": "unreadable amount",
         "missingTransactionId": "missing transaction id",
-        "unrecognisedType": "unrecognised transaction type"
+        "unrecognisedType": "unrecognised transaction type",
+        "unrecognisedAsset": "asset is not bitcoin",
+        "unrecognisedCurrency": "currency does not match the export"
       }
     }
   },

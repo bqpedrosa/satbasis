@@ -12,7 +12,7 @@ export { usePriceSeries } from "./use-price-series";
 export { useRemoveSource } from "./use-remove-source";
 export { useSourceEventCount } from "./use-source-event-count";
 export {
-  type StrikeCsvSubmission,
+  type CsvStatementSubmission,
   type StrikeKeySubmission,
   useSourceIntake,
   type WalletDescriptorSubmission,

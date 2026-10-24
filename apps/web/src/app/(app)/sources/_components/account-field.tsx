@@ -13,17 +13,19 @@ import {
 } from "@/components/ui/select";
 import { NEW_ACCOUNT_ID } from "../_lib/sources";
 
-type StrikeAccountFieldProps = {
+type AccountFieldProps = {
   accounts: readonly Source[];
   selectedId: string;
+  testId: string;
   onChange: (value: string) => void;
 };
 
-export const StrikeAccountField = ({
+export const AccountField = ({
   accounts,
   selectedId,
+  testId,
   onChange,
-}: Readonly<StrikeAccountFieldProps>) => {
+}: Readonly<AccountFieldProps>) => {
   const t = useTranslations("Sources");
   const accountId = useId();
 
@@ -47,7 +49,7 @@ export const StrikeAccountField = ({
         value={selectedId}
         onValueChange={(next) => onChange(next ?? NEW_ACCOUNT_ID)}
       >
-        <SelectTrigger id={accountId} data-testid="strike-account-select">
+        <SelectTrigger id={accountId} data-testid={testId}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

@@ -10,6 +10,14 @@ export {
   type DemoChainAnswer,
   type DemoChainUtxo,
 } from "./chain";
+export {
+  COINBASE_CSV_EXPORT,
+  COINBASE_CSV_HEADER,
+  COINBASE_CSV_MISSING_COLUMNS,
+  COINBASE_CSV_NO_CURRENCY,
+  COINBASE_CSV_OTHER_ASSET,
+  COINBASE_CSV_PREAMBLE,
+} from "./coinbase-csv";
 export { makeDemoLedgerEvents } from "./ledger";
 export {
   DEMO_CORRUPTED_DESCRIPTOR,

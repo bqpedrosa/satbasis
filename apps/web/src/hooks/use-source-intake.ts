@@ -5,6 +5,7 @@ import type {
   DescriptorValidation,
   ScanFailureCode,
   Source,
+  SourceKind,
   WalletScan,
 } from "@zk-sats/core";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/lib";
 import {
   chainStateRepository,
+  importCoinbaseCsv,
   importStrikeCsv,
   readCsvFile,
   recordDelivery,
@@ -42,6 +44,8 @@ type DuplicateLabelRefusal = {
 
 type StorageRefusal = { ok: false; reason: "storage" };
 
+type CsvStatementKind = Extract<SourceKind, "strike" | "coinbase">;
+
 const storageRefusal = (): StorageRefusal => ({ ok: false, reason: "storage" });
 
 export type StrikeKeySubmission =
@@ -50,7 +54,7 @@ export type StrikeKeySubmission =
   | DuplicateLabelRefusal
   | StorageRefusal;
 
-export type StrikeCsvSubmission =
+export type CsvStatementSubmission =
   | {
       ok: true;
       source: Source;
@@ -106,15 +110,18 @@ export const useSourceIntake = () => {
   const addSource = useAddSource();
   const queryClient = useQueryClient();
 
-  const createAccount = async (label: string): Promise<Source> =>
-    addSource.mutateAsync({ kind: "strike", label });
+  const createAccount = async (
+    kind: SourceKind,
+    label: string,
+  ): Promise<Source> => addSource.mutateAsync({ kind, label });
 
   const resolveSource = async (
     account: Source | null,
     label: string,
+    kind: SourceKind,
   ): Promise<CreationOutcome> =>
     account === null
-      ? await createOrRefuse(() => createAccount(label))
+      ? await createOrRefuse(() => createAccount(kind, label))
       : { ok: true, source: account };
 
   const submitStrikeKey = async ({
@@ -134,7 +141,7 @@ export const useSourceIntake = () => {
       return { ok: false, reason: "validation", validation };
     }
 
-    const resolution = await resolveSource(account, label);
+    const resolution = await resolveSource(account, label, "strike");
 
     if (!resolution.ok) {
       return resolution;
@@ -158,16 +165,18 @@ export const useSourceIntake = () => {
     return { ok: true, source };
   };
 
-  const submitStrikeCsv = async ({
+  const submitStatementCsv = async ({
+    kind,
     files,
     account,
     label,
   }: {
+    kind: CsvStatementKind;
     files: readonly File[];
     account: Source | null;
     label: string;
-  }): Promise<StrikeCsvSubmission> => {
-    const resolution = await resolveSource(account, label);
+  }): Promise<CsvStatementSubmission> => {
+    const resolution = await resolveSource(account, label, kind);
 
     if (!resolution.ok) {
       return resolution;
@@ -183,11 +192,14 @@ export const useSourceIntake = () => {
     try {
       wallets = await listWalletSources();
 
-      reports = await importStrikeCsv(importFiles, {
-        sourceId: source.id,
-        sourceLabel: source.label,
-        now,
-      });
+      reports = await (kind === "strike" ? importStrikeCsv : importCoinbaseCsv)(
+        importFiles,
+        {
+          sourceId: source.id,
+          sourceLabel: source.label,
+          now,
+        },
+      );
 
       await recordDelivery(source.id, now);
     } catch {
@@ -207,6 +219,20 @@ export const useSourceIntake = () => {
 
     return { ok: true, source, reports, receiptFailures };
   };
+
+  const submitStrikeCsv = (input: {
+    files: readonly File[];
+    account: Source | null;
+    label: string;
+  }): Promise<CsvStatementSubmission> =>
+    submitStatementCsv({ ...input, kind: "strike" });
+
+  const submitCoinbaseCsv = (input: {
+    files: readonly File[];
+    account: Source | null;
+    label: string;
+  }): Promise<CsvStatementSubmission> =>
+    submitStatementCsv({ ...input, kind: "coinbase" });
 
   const submitWalletDescriptor = async ({
     descriptor,
@@ -277,5 +303,10 @@ export const useSourceIntake = () => {
         };
   };
 
-  return { submitStrikeKey, submitStrikeCsv, submitWalletDescriptor };
+  return {
+    submitStrikeKey,
+    submitStrikeCsv,
+    submitCoinbaseCsv,
+    submitWalletDescriptor,
+  };
 };

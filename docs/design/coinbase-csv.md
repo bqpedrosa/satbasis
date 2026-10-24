@@ -1,0 +1,154 @@
+# Coinbase CSV — column contract and ledger mapping
+
+Owner: #241. Decision record: ADR-0035. Mirrors
+[`strike-csv.md`](strike-csv.md), which is the source of the column, amount,
+time, report and "never dropped silently" conventions this file inherits.
+Implementation: `packages/core/src/coinbase-csv`. Fixtures:
+`packages/core/src/fixtures/coinbase-csv.ts`.
+
+## Source
+
+Coinbase account statement — "Transactions" — exported as CSV from the
+dashboard for a date range, one file per range.
+
+## File contract
+
+Comma separated, UTF-8, `\r\n` or `\n`, quoted fields with `""` escaping. The
+header row is **not** the first row: the export prepends a blank line, a
+`Transactions` row and a `User,<name>,<user id>` row.
+
+```text
+(blank)
+Transactions
+User,<name>,<user id>
+ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,
+Price at Transaction,Subtotal,Total (inclusive of fees and/or spread),
+Fees and/or Spread,Notes,Sender Address,Recipient Address
+```
+
+## Columns the mapper reads
+
+| Column | Fills |
+| --- | --- |
+| `ID` | `externalId`, and the event id through `makeLedgerEventId("coinbase-csv", ID)` |
+| `Timestamp` | `occurredAt` |
+| `Transaction Type` | `type` (see the mapping below) |
+| `Asset` | a guard: anything but `BTC` is an `unrecognisedAsset` row |
+| `Quantity Transacted` | `sats` = `abs(Quantity Transacted)` |
+| `Price Currency` | `settlementCurrency`, subject to the export-currency rule |
+| `Total (inclusive of fees and/or spread)` | `amountMinor` on `Buy` and `Advanced Trade Sell` |
+| `Notes` | `description` |
+
+## Columns the mapper does not read
+
+| Column | Why not |
+| --- | --- |
+| `Subtotal` | `Total` is the amount actually paid, including the fee and spread; `Subtotal` is not the recorded basis |
+| `Price at Transaction` | The exchange's own unit price; the ledger records what was paid, not a derived rate |
+| `Fees and/or Spread` | Already inside `Total`; reading it into `feeSats` would invent a sats fee (ADR-0033) |
+| `Sender Address` | The dialect's own counterparty string has no field; `counterparty` stays `null` (ADR-0012) |
+| `Recipient Address` | Same |
+
+## Fields left `null`
+
+| Field | Why |
+| --- | --- |
+| `feeSats` | The dialect has no sats-fee column, and the fiat fee is inside the recorded basis (ADR-0027: the producer never invents a fee) |
+| `txid` | The dialect has no transaction-hash column |
+| `note` | No column; `note` is a local-owned field (ADR-0014) |
+| `counterparty` | No column |
+
+`Notes` fills `description`, trimmed; a blank `Notes` cell yields
+`description: null`. That is symmetric with Strike's `Description` column.
+
+## The export's currency
+
+The first `BTC` row carrying a non-blank `Price Currency` fixes the export's
+currency; every row is compared with it and every event's `settlementCurrency`
+is that currency.
+
+- A row whose `Asset` is not `BTC` is `unrecognisedAsset`.
+- A row whose `Price Currency` is blank — including one before the currency is
+  fixed — is `unrecognisedCurrency`.
+- A row whose `Price Currency` differs from the export's is
+  `unrecognisedCurrency`.
+- Neither produces an event. An export in which no `BTC` row carries a
+  non-blank `Price Currency` produces no events, and every body row is
+  unrecognised.
+
+The currency is never defaulted, guessed from the symbol printed in `Total`, or
+taken from the preference.
+
+## Parsing rules
+
+- **Amounts.** `Quantity Transacted` is a BTC decimal parsed to integer sats
+  (8 decimals, no binary floating point). A missing or unreadable cell is
+  `missingAmount` or `invalidAmount`, never `sats: 0`.
+- **`Total`.** The currency symbol and grouping separators are stripped, then
+  the value is rounded **half-up, away from zero**, to the settlement currency's
+  minor unit, in integer arithmetic. Never `Math.round(amount * 100)`. A tie is
+  reachable because the dialect prints five decimals: `€1.00572` → `101` and
+  `€1.005` → `101`. A missing or unreadable `Total` on a `Buy` or
+  `Advanced Trade Sell` is `missingAmount` or `invalidAmount`.
+- **Time.** `YYYY-MM-DD HH:MM:SS UTC` and a stamp carrying a numeric offset
+  (`2025-01-08 10:00:00 +00:00`) both become the same epoch milliseconds. The
+  stamp is never read in the host's local time. An unreadable stamp is an
+  `invalidDate` row, never an event at epoch 0.
+- **Status.** The dialect has no status column, so nothing is `skipped` and a
+  missing or unreadable `ID` is `missingTransactionId`.
+- **Unreadable rows** are never dropped silently: each gets a
+  `CsvImportUnrecognisedRow` with a line number, the raw text and a reason.
+
+## Mapping to `LedgerEvent`
+
+| `Transaction Type` | `type` | `amountMinor` | `sats` | `basisProvenance` | `pairingStatus` |
+| --- | --- | --- | --- | --- | --- |
+| `Buy`, `Advanced Trade Buy` | `acquisition` | `Total` in minor units | `abs(Quantity Transacted)` | `recorded` | — |
+| `Advanced Trade Sell` | `disposal` | `Total` in minor units | `abs(Quantity Transacted)` | `recorded` | — |
+| `Send` | `selfTransferOut` | — | `abs(Quantity Transacted)` | — | `pending` |
+| `Receive` | `selfTransferIn` | — | `abs(Quantity Transacted)` | — | `pending` |
+| anything else | — not a ledger event — | | | | |
+
+A transfer variant carries no `amountMinor` or `basisProvenance` (ADR-0012) and
+starts `pending`, because the export does not say who the other side is
+(ADR-0007). An inbound row is the mirror of a `Send`: any inbound BTC a
+statement reports is an inbound transfer, unresolved until it is paired or
+valued (ADR-0022). A `Send` and a `Receive` for the same sats are candidates in
+the existing pairing panel; `Receive` rows have no classify action.
+
+A `disposal` writes `basisProvenance: "recorded"`: the export records the
+consideration it received (ADR-0035).
+
+The import writes no `deposits` row: the dialect has no fiat-deposit type, and a
+deposit is a reconciliation record, not a ledger event (ADR-0003).
+
+## Identity
+
+`makeLedgerEventId(namespace, externalId)` = first 32 hex chars of
+`sha256("<namespace>:<externalId>")`. The namespace is the dedicated value
+`"coinbase-csv"` (ADR-0035, ADR-0027's `LEDGER_EVENT_ID_NAMESPACE` in its
+§Identity widened). It is not a source kind, so renaming a kind cannot change a
+stored event's id (ADR-0023).
+
+## Import report
+
+`CsvImportReport` counts rows:
+
+- `imported` — rows applied as ledger events. A single-file parse writes no
+  deposits, so `imported` equals the event count.
+- `skipped` — `0`: the dialect has no status column.
+- `updated` / `duplicated` — `0` from a single-file parse; the merge against the
+  existing log computes them (ADR-0014).
+- `unrecognisedRows` — rows that could not be read, with a reason code:
+  `missingTransactionId`, `invalidDate`, `unrecognisedAsset`,
+  `unrecognisedCurrency`, `unrecognisedType`, `missingAmount`, `invalidAmount`,
+  or `unrecognisedColumns` when no header row could be found.
+
+## Unknowns
+
+- No sample with a fee and spread printed separately from the total, a
+  non-EUR export, or an asset other than BTC. Those branches are implemented
+  (the first is simply not read) and unverified.
+- Whether one export can span more than one settlement currency. The dialect
+  prints a currency per row, so the reader refuses a mixed file rather than
+  restating it.

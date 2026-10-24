@@ -12,12 +12,15 @@ export const ImportReport = ({ reports }: Readonly<ImportReportProps>) => {
   const t = useTranslations("Sources");
 
   return (
-    <div data-testid="sources-import-report" className="flex flex-col gap-3">
+    <div
+      data-testid="sources-import-report"
+      className="flex min-w-0 flex-col gap-3"
+    >
       <p className="text-sm font-medium">{t("report.title")}</p>
       {reports.map((report) => (
-        <Card key={report.fileName}>
+        <Card key={report.fileName} className="min-w-0">
           <CardHeader>
-            <CardTitle className="truncate text-sm">
+            <CardTitle className="wrap-anywhere text-sm">
               {report.fileName}
             </CardTitle>
           </CardHeader>
@@ -48,13 +51,13 @@ export const ImportReport = ({ reports }: Readonly<ImportReportProps>) => {
                     <li
                       key={row.line}
                       data-testid="report-unrecognised-row"
-                      className="flex flex-col rounded-lg border px-2.5 py-1.5"
+                      className="flex min-w-0 flex-col rounded-lg border px-2.5 py-1.5"
                     >
                       <span className="text-xs text-muted-foreground">
                         {t("report.line", { line: row.line })} ·{" "}
                         {t(`report.reasons.${row.reason}`)}
                       </span>
-                      <span className="truncate font-mono text-xs">
+                      <span className="wrap-anywhere font-mono text-xs">
                         {row.raw}
                       </span>
                     </li>

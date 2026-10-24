@@ -4,12 +4,23 @@ import {
   type CsvImportUnrecognisedRow,
   type LedgerEvent,
   STRIKE_CSV_TRANSACTION_TYPES,
+  type StatementCsvParseOptions,
   type StrikeCsvDeposit,
   type StrikeCsvParseResult,
   type StrikeCsvTransactionType,
 } from "../contract";
-import { parseCsv } from "../csv";
-import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
+import {
+  buildEventBase,
+  type CsvRow,
+  findColumn,
+  isBlankRow,
+  parseCsv,
+  parseMinor,
+  readCell,
+  readRequiredMinor,
+  unrecognisedColumnRows,
+} from "../csv";
+import { LEDGER_EVENT_ID_NAMESPACE } from "../ledger";
 
 const FIAT_DECIMALS = 2;
 const SATS_DECIMALS = 8;
@@ -27,7 +38,6 @@ const COLUMNS = {
 const FIAT_AMOUNT_PATTERN = /^Amount (.+)$/;
 const TIMESTAMP_PATTERN =
   /^([A-Za-z]{3}) (\d{1,2}) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/;
-const DECIMAL_PATTERN = /^([+-]?)(\d+)(?:\.(\d*))?$/;
 
 const MONTHS: readonly string[] = [
   "jan",
@@ -44,12 +54,7 @@ const MONTHS: readonly string[] = [
   "dec",
 ];
 
-export type ParseStrikeCsvOptions = {
-  fileName: string;
-  sourceId: string;
-  sourceLabel: string | null;
-  now: number;
-};
+export type ParseStrikeCsvOptions = StatementCsvParseOptions;
 
 type ColumnMap = {
   transactionId: number;
@@ -61,12 +66,6 @@ type ColumnMap = {
   amountFiat: number;
   amountBtc: number;
   feeBtc: number;
-};
-
-type CsvRow = {
-  line: number;
-  cells: readonly string[];
-  raw: string;
 };
 
 type ResolvedColumns = {
@@ -85,15 +84,6 @@ type RowFacts = {
   occurredAt: number;
 };
 
-type MinorParse =
-  | { status: "ok"; value: number }
-  | { status: "empty" }
-  | { status: "invalid" };
-
-type MinorResult =
-  | { ok: true; value: number }
-  | { ok: false; reason: "missingAmount" | "invalidAmount" };
-
 type SatsResult =
   | { ok: true; sats: number; feeSats: number | null }
   | { ok: false; reason: "missingAmount" | "invalidAmount" };
@@ -103,28 +93,6 @@ type RowOutcome =
   | { kind: "deposit"; deposit: StrikeCsvDeposit }
   | { kind: "skip" }
   | { kind: "unrecognised"; reason: CsvImportRowReason };
-
-const parseDecimal = (raw: string, decimals: number): number | null => {
-  const match = DECIMAL_PATTERN.exec(raw.trim());
-
-  if (match === null) {
-    return null;
-  }
-
-  const [, sign, whole, fraction = ""] = match;
-
-  if (fraction.length > decimals) {
-    return null;
-  }
-
-  const magnitude = Number(`${whole}${fraction.padEnd(decimals, "0")}`);
-
-  if (!Number.isSafeInteger(magnitude)) {
-    return null;
-  }
-
-  return sign === "-" ? -magnitude : magnitude;
-};
 
 const parseTimestamp = (raw: string): number | null => {
   const match = TIMESTAMP_PATTERN.exec(raw.trim());
@@ -167,9 +135,6 @@ const mapTransactionType = (raw: string): StrikeCsvTransactionType | null => {
   return STRIKE_CSV_TRANSACTION_TYPES.find((type) => type === value) ?? null;
 };
 
-const findColumn = (header: readonly string[], name: string): number =>
-  header.findIndex((column) => column.trim() === name);
-
 const readSettlementCurrency = (header: readonly string[]): string | null => {
   for (const column of header) {
     const match = FIAT_AMOUNT_PATTERN.exec(column.trim());
@@ -186,41 +151,6 @@ const readSettlementCurrency = (header: readonly string[]): string | null => {
   }
 
   return null;
-};
-
-const readCell = (row: CsvRow, index: number): string =>
-  index < 0 ? "" : (row.cells[index] ?? "");
-
-const isBlankRow = (cells: readonly string[]): boolean =>
-  cells.every((cell) => cell.trim() === "");
-
-const parseMinor = (raw: string, decimals: number): MinorParse => {
-  const trimmed = raw.trim();
-
-  if (trimmed === "") {
-    return { status: "empty" };
-  }
-
-  const value = parseDecimal(trimmed, decimals);
-
-  return value === null ? { status: "invalid" } : { status: "ok", value };
-};
-
-const readRequiredMinor = (
-  row: CsvRow,
-  index: number,
-  decimals: number,
-): MinorResult => {
-  const parsed = parseMinor(readCell(row, index), decimals);
-
-  if (parsed.status === "ok") {
-    return { ok: true, value: parsed.value };
-  }
-
-  return {
-    ok: false,
-    reason: parsed.status === "empty" ? "missingAmount" : "invalidAmount",
-  };
 };
 
 const readSats = (row: CsvRow, columns: ColumnMap): SatsResult => {
@@ -273,34 +203,25 @@ const resolveColumns = (header: readonly string[]): ResolvedColumns | null => {
   return hasRequiredColumns ? { settlementCurrency, columns } : null;
 };
 
-const buildEventBase = (
+const eventBase = (
   row: CsvRow,
   context: RowContext,
   facts: RowFacts,
   amounts: { sats: number; feeSats: number | null },
-) => {
-  const transactionHash = readCell(row, context.columns.transactionHash).trim();
-  const description = readCell(row, context.columns.description).trim();
-
-  return {
-    id: makeLedgerEventId(
-      LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
-      facts.transactionId,
-    ),
-    updatedAt: context.now,
+) =>
+  buildEventBase({
+    namespace: LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+    externalId: facts.transactionId,
     occurredAt: facts.occurredAt,
     settlementCurrency: context.settlementCurrency,
     sats: amounts.sats,
     feeSats: amounts.feeSats,
-    description: description === "" ? null : description,
-    note: null,
+    description: readCell(row, context.columns.description),
+    txid: readCell(row, context.columns.transactionHash),
     sourceId: context.sourceId,
     sourceLabel: context.sourceLabel,
-    counterparty: null,
-    externalId: facts.transactionId,
-    txid: transactionHash === "" ? null : transactionHash,
-  };
-};
+    now: context.now,
+  });
 
 const mapDeposit = (
   row: CsvRow,
@@ -352,7 +273,7 @@ const mapPurchase = (
   return {
     kind: "event",
     event: {
-      ...buildEventBase(row, context, facts, sats),
+      ...eventBase(row, context, facts, sats),
       type: "acquisition",
       amountMinor: Math.abs(fiat.value),
       basisProvenance: "recorded",
@@ -392,7 +313,7 @@ const mapTransfer =
     return {
       kind: "event",
       event: {
-        ...buildEventBase(row, context, facts, sats),
+        ...eventBase(row, context, facts, sats),
         ...TRANSFER_VARIANTS[type],
       },
     };
@@ -470,25 +391,7 @@ export const parseStrikeCsv = (
   const resolved = resolveColumns(header);
 
   if (resolved === null) {
-    unrecognisedRows.push({
-      line: 1,
-      raw: header.join(","),
-      reason: "unrecognisedColumns",
-    });
-
-    for (let index = 1; index < rows.length; index += 1) {
-      const cells = rows[index];
-
-      if (isBlankRow(cells)) {
-        continue;
-      }
-
-      unrecognisedRows.push({
-        line: index + 1,
-        raw: cells.join(","),
-        reason: "unrecognisedColumns",
-      });
-    }
+    unrecognisedRows.push(...unrecognisedColumnRows(rows));
 
     return toResult(null);
   }

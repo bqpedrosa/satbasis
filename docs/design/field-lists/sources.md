@@ -36,7 +36,7 @@ consequences worth carrying into #43:
 | "Add source" button | label | static copy |
 | Column headers: source, type, status, last synced, actions | `Sources.columns.*` | static copy |
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
-| Row: type | `Source.kind` (`strike`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
+| Row: type | `Source.kind` (`strike`, `coinbase`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
 | Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its `utxos` rows, and the sum of their `valueSats` — confirmed and unconfirmed alike | derived from chain state (ADR-0026) |
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
@@ -51,15 +51,16 @@ consequences worth carrying into #43:
 
 ## Add-source dialog
 
-Shared, across all three intakes: API key, statements, wallet descriptor. The
-selector is `INTAKE_KINDS`, labelled from `Sources.intakes.*` — it names flows,
-not source kinds, and never reads `Sources.kinds.*`.
+Shared, across all four intakes: API key, Strike statements, Coinbase
+statements, wallet descriptor. The selector is `INTAKE_KINDS`, labelled from
+`Sources.intakes.*` — it names flows, not source kinds, and never reads
+`Sources.kinds.*`.
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Title, description | `Sources.addTitle`, `Sources.addDescription` | static copy |
-| Intake selector | `INTAKE_KINDS` — `strikeKey`, `strikeCsv`, `wallet` — labelled and described by `Sources.intakes.*` | static list + static copy |
-| Account selector (both Strike intakes) | the existing `strike` accounts plus "New account", defaulting to the newest account | fetched (`useSources`) |
+| Intake selector | `INTAKE_KINDS` — `strikeKey`, `strikeCsv`, `coinbaseCsv`, `wallet` — labelled and described by `Sources.intakes.*` | static list + static copy |
+| Account selector (both Strike intakes and the Coinbase intake) | the existing accounts of the intake's own kind — `strike` for the two Strike intakes, `coinbase` for the Coinbase one — plus "New account", defaulting to the newest account of that kind | fetched (`useSources`) |
 | Label field | `Source.label`; shown only when creating an account, required, stored trimmed | user input |
 | Label requirement | `Sources.labelRequired` | derived (non-empty after trim) |
 | Duplicate label refusal | `Sources.duplicateLabel` with the existing account's label | derived (creation-time check) |
@@ -118,6 +119,34 @@ the per-file report are saved, and the control reports its own refusal naming th
 wallets whose receipts are missing. Re-submitting the statement is a duplicate
 import rather than a repair, and the recovery is a later scan of the same wallet
 (ADR-0028, ADR-0032).
+
+### Coinbase CSV export
+
+The Coinbase transaction-history export is a second statements intake, built on
+the same control as the Strike one (ADR-0035). Its rows are parsed by
+`parseCoinbaseCsv`, merged by ADR-0014's identity and field ownership, and
+followed by the same wallet receipt pass (ADR-0032, extended to this import).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Field description | `Sources.intakes.coinbaseCsv.description` | static copy |
+| Dropzone label, choose-files button | `Sources.coinbaseCsv.dropzone`, `.chooseFiles` | static copy |
+| File input | real `<input type="file" multiple accept=".csv,text/csv">`, keyboard reachable | browser |
+| Chosen files | name and UTF-8 contents — the contents are parsed into events (no deposits) | user input |
+| File count | derived from the chosen names | derived |
+| Import report: per file name | `CsvImportReport.fileName` | parser output |
+| Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts; `skipped` is always `0` for this dialect | parser output |
+| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
+| Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*`, including `unrecognisedAsset` and `unrecognisedCurrency` | derived |
+| Receipts write failure | `Sources.coinbaseCsv.receiptsError`, shown beside the import report when the statement and the per-file report were saved but the wallets' receipts were not | derived |
+
+A Coinbase statements intake into an existing `coinbase` account adds no Sources
+row. Its events are attributed to that account and `Source.lastSyncedAt`
+advances to the submission's `now` after the import, even when every row was a
+duplicate. The same refusal rules as the Strike intake apply: a failed receipt
+write does not undo the import, and the control names the wallets whose
+receipts are missing rather than the shared storage message (ADR-0028,
+ADR-0032).
 
 ### Wallet descriptor
 
@@ -230,7 +259,7 @@ source, and an export/restore round trip cannot carry one (ADR-0023).
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | The account's intake model: `strike`, `wallet` or `manual`. An import never changes it. A stored legacy value (`strike-api`, `strike-csv`) is normalised to `strike` at the read projection only (ADR-0023). |
+| `kind` | The account's intake model: `strike`, `coinbase`, `wallet` or `manual`. An import never changes it. A stored legacy value (`strike-api`, `strike-csv`) is normalised to `strike` at the read projection only (ADR-0023). |
 | `label` | The account name the user supplied, stored trimmed, unique at creation. An import into an existing account never changes it. |
 | `lastSyncedAt` | The last time data arrived from this source. `null` at creation; a statements submission's `now` after its import (even all-duplicate); a completed wallet scan's completion time. Never `createdAt`, never backwards. `null` renders `Sources.neverSynced`. |
 | `status`, `lastError` | Unchanged by an import; an unreadable row is reported per file, not persisted here. |

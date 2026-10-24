@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { makeLedgerEventId, type Source } from "@zk-sats/core";
 import {
+  COINBASE_CSV_EXPORT,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
   makeDemoSource,
@@ -102,6 +103,10 @@ const IMPORT_NOW = 1_800_000_000_000;
 const COLD = { id: "src_cold", label: "Cold storage" };
 const PASSPORT = { id: "src_passport", label: "Passport" };
 const STRIKE_ACCOUNT = { id: "src_import", label: "Strike import" };
+const COINBASE_ACCOUNT = {
+  id: "src_coinbase_import",
+  label: "Coinbase import",
+};
 
 const submitStatement = async (result: {
   current: ReturnType<typeof useSourceIntake>;
@@ -1167,5 +1172,190 @@ describe("useSourceIntake", () => {
         label: "Ledger cold",
       });
     });
+  });
+});
+
+const COINBASE_SEND_BLOCK_TIME = Date.UTC(2024, 1, 5, 12, 0, 0);
+const COINBASE_SEND_VALUE_SATS = 50_000;
+
+const coinbaseFile = (name = "coinbase-transactions.csv"): File =>
+  statementFile(name, COINBASE_CSV_EXPORT);
+
+const submitCoinbaseStatement = async (
+  result: { current: ReturnType<typeof useSourceIntake> },
+  input: {
+    account?: Source | null;
+    label?: string;
+    files?: readonly File[];
+  } = {},
+) =>
+  await result.current.submitCoinbaseCsv({
+    account: input.account ?? null,
+    files: input.files ?? [coinbaseFile()],
+    label: input.label ?? "Coinbase",
+  });
+
+describe("useSourceIntake coinbase statements", () => {
+  it("creates a coinbase account, imports into it and stamps the delivery", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await act(async () => {
+      const submission = await submitCoinbaseStatement(result, {
+        label: "  Coinbase main  ",
+      });
+
+      expect(submission.ok && submission.reports[0]?.imported).toBe(5);
+      expect(submission.ok && submission.receiptFailures).toEqual([]);
+    });
+
+    const sources = await listSources();
+
+    expect(sources).toHaveLength(1);
+    expect(sources[0]).toMatchObject({
+      kind: "coinbase",
+      label: "Coinbase main",
+      status: "active",
+      lastError: null,
+      lastSyncedAt: IMPORT_NOW,
+    });
+    expect(await ledgerRepository.listEvents()).toHaveLength(5);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+  });
+
+  it("advances the stamp when every row of a second export is a duplicate", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    const { result } = renderIntake();
+    let account: Source | null = null;
+
+    await act(async () => {
+      const first = await submitCoinbaseStatement(result);
+      account = first.ok ? first.source : null;
+
+      expect(first.ok).toBe(true);
+    });
+
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW + 60_000);
+
+    await act(async () => {
+      const second = await submitCoinbaseStatement(result, {
+        account,
+        label: "",
+      });
+
+      expect(second.ok && second.reports[0]?.imported).toBe(0);
+      expect(second.ok && second.reports[0]?.duplicated).toBe(5);
+    });
+
+    expect((await listSources())[0]?.lastSyncedAt).toBe(IMPORT_NOW + 60_000);
+    expect(await ledgerRepository.listEvents()).toHaveLength(5);
+  });
+
+  it("refuses a duplicate label and writes nothing", async () => {
+    const { result } = renderIntake();
+
+    await act(async () => {
+      await submitCoinbaseStatement(result, { label: "Coinbase main" });
+    });
+    const eventsBefore = await ledgerRepository.listEvents();
+
+    await act(async () => {
+      const submission = await submitCoinbaseStatement(result, {
+        label: "  COINBASE MAIN ",
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Coinbase main",
+      });
+    });
+
+    expect(await listSources()).toHaveLength(1);
+    expect(await ledgerRepository.listEvents()).toEqual(eventsBefore);
+  });
+
+  it("pairs a Coinbase Send with a stored wallet output in the same import", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await seedWalletSources();
+    await seedWallet(COLD.id, [
+      makeUtxo(COLD.id, SEND_TXID, 0, {
+        blockTime: COINBASE_SEND_BLOCK_TIME,
+        valueSats: COINBASE_SEND_VALUE_SATS,
+      }),
+    ]);
+
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await submitCoinbaseStatement(result, {
+        account: makeDemoSource({
+          id: COINBASE_ACCOUNT.id,
+          kind: "coinbase",
+          label: COINBASE_ACCOUNT.label,
+        }),
+        label: "",
+      });
+
+      expect(submission.ok && submission.receiptFailures).toEqual([]);
+    });
+
+    const events = await ledgerRepository.listEvents();
+    const receiptId = makeLedgerEventId("wallet", `${SEND_TXID}:0`);
+    const outflow = events.find((event) => event.type === "selfTransferOut");
+    const receipt = events.find((event) => event.id === receiptId);
+
+    expect(outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: receiptId,
+      updatedAt: IMPORT_NOW,
+    });
+    expect(receipt).toMatchObject({
+      type: "selfTransferIn",
+      occurredAt: COINBASE_SEND_BLOCK_TIME,
+      updatedAt: IMPORT_NOW,
+      sourceId: COLD.id,
+      sourceLabel: COLD.label,
+      pairingStatus: "paired",
+      pairedEventId: outflow?.id,
+    });
+  });
+
+  it("keeps the import and names the wallet whose receipts failed", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await seedWalletSources();
+    await seedWallet(COLD.id, [
+      makeUtxo(COLD.id, SEND_TXID, 0, {
+        blockTime: COINBASE_SEND_BLOCK_TIME,
+        valueSats: COINBASE_SEND_VALUE_SATS,
+      }),
+    ]);
+    vi.spyOn(db.events, "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await submitCoinbaseStatement(result);
+
+      expect(submission.ok).toBe(true);
+      expect(submission.ok && submission.reports[0]?.imported).toBe(5);
+      expect(submission.ok && submission.receiptFailures).toEqual([
+        { sourceId: COLD.id, label: COLD.label },
+      ]);
+    });
+
+    expect(
+      (await ledgerRepository.listEvents()).filter(
+        (event) => event.sourceId === COLD.id,
+      ),
+    ).toEqual([]);
   });
 });

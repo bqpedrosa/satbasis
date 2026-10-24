@@ -11,9 +11,10 @@ export {
 } from "./chain-state-repository";
 export {
   type CsvImportFile,
+  type CsvImportOptions,
+  importCoinbaseCsv,
   importStrikeCsv,
   readCsvFile,
-  type StrikeCsvImportOptions,
 } from "./csv-import";
 export {
   depositRepository,

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  COINBASE_CSV_EXPORT,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
@@ -278,6 +279,24 @@ test.describe("sources screen", () => {
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+
+    const overflow = await page
+      .getByTestId("add-source-dialog")
+      .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("keeps a long rejected row inside the dialog", async ({ page }) => {
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Strike statements");
+    await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
+    await page.getByTestId("strike-csv-submit").click();
+
+    await expect(
+      page.getByTestId("report-unrecognised-row").first(),
+    ).toBeVisible();
 
     const overflow = await page
       .getByTestId("add-source-dialog")
@@ -653,6 +672,15 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
     await openAddFlow(page);
+    await chooseIntake(page, "Coinbase statements");
+    await page.getByTestId("source-label-input").fill("Coinbase export");
+    await addStatement(page, "coinbase-transactions.csv", COINBASE_CSV_EXPORT);
+    await page.getByTestId("coinbase-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await page.getByTestId("coinbase-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
@@ -661,14 +689,17 @@ test.describe("sources screen", () => {
     await page.getByTestId("wallet-scan-done-button").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
-    await expect(page.getByTestId("source-row")).toHaveCount(6);
+    await expect(page.getByTestId("source-row")).toHaveCount(7);
 
     await page.reload();
 
-    await expect(page.getByTestId("source-row")).toHaveCount(6);
+    await expect(page.getByTestId("source-row")).toHaveCount(7);
     await expect(page.getByText("Strike live", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Strike export", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Coinbase export", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Ledger", { exact: true })).toBeVisible();
   });

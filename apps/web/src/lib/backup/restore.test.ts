@@ -1,4 +1,6 @@
 import type { LedgerEvent, Source } from "@zk-sats/core";
+import { parseCoinbaseCsv } from "@zk-sats/core";
+import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import {
@@ -180,6 +182,33 @@ describe("restoreBackup away from the UI", () => {
       currency: "EUR",
       lastBackupAt: FILE_EXPORTED_AT,
     });
+  });
+
+  it("restores a coinbase source with its kind, label, stamp and events", async () => {
+    const account = makeSource({
+      id: "src_coinbase",
+      kind: "coinbase",
+      label: "Coinbase",
+      lastSyncedAt: FILE_EXPORTED_AT - 60_000,
+    });
+    const { events } = parseCoinbaseCsv(COINBASE_CSV_EXPORT, {
+      fileName: "coinbase-transactions.csv",
+      sourceId: account.id,
+      sourceLabel: account.label,
+      now: FILE_EXPORTED_AT,
+    });
+    await sourceRepository.upsertSources([account]);
+    await ledgerRepository.upsertEvents(events);
+
+    const bytes = await exportSeeded();
+    await wipe();
+    await restoreFile(bytes);
+
+    expect(await sourceRepository.listSources()).toEqual([account]);
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(events),
+    );
+    expect(readBackupHeader(bytes).version).toBe(BACKUP_FORMAT_VERSION);
   });
 
   it("keeps every event and key attached to a source the payload carries", async () => {

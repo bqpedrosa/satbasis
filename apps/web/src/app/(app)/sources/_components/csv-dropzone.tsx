@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib";
 
 type CsvDropzoneProps = {
+  copyPrefix: "strikeCsv" | "coinbaseCsv";
   files: File[];
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (file: File) => void;
@@ -17,6 +18,7 @@ const readFiles = (files: FileList | null): File[] =>
   files === null ? [] : Array.from(files);
 
 export const CsvDropzone = ({
+  copyPrefix,
   files,
   onAddFiles,
   onRemoveFile,
@@ -67,7 +69,7 @@ export const CsvDropzone = ({
           htmlFor={inputId}
           className="justify-center text-sm text-muted-foreground"
         >
-          {t("strikeCsv.dropzone")}
+          {t(`${copyPrefix}.dropzone`)}
         </Label>
         <Button
           type="button"
@@ -76,13 +78,13 @@ export const CsvDropzone = ({
           data-testid="sources-csv-choose"
           onClick={() => inputRef.current?.click()}
         >
-          {t("strikeCsv.chooseFiles")}
+          {t(`${copyPrefix}.chooseFiles`)}
         </Button>
       </fieldset>
       {files.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <p data-testid="sources-csv-count" className="text-sm">
-            {t("strikeCsv.fileCount", { count: files.length })}
+            {t(`${copyPrefix}.fileCount`, { count: files.length })}
           </p>
           <ul className="flex flex-col gap-1">
             {files.map((file) => (
@@ -95,7 +97,9 @@ export const CsvDropzone = ({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={t("strikeCsv.removeFile", { name: file.name })}
+                  aria-label={t(`${copyPrefix}.removeFile`, {
+                    name: file.name,
+                  })}
                   onClick={() => onRemoveFile(file)}
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />

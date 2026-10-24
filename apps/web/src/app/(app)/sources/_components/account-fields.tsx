@@ -1,30 +1,33 @@
 "use client";
 
-import type { useStrikeAccountSelection } from "../_lib/use-strike-account-selection";
+import type { useAccountSelection } from "../_lib/use-account-selection";
+import { AccountField } from "./account-field";
 import { SourceLabelField } from "./source-label-field";
-import { StrikeAccountField } from "./strike-account-field";
 
-type StrikeAccountSelection = ReturnType<typeof useStrikeAccountSelection>;
+type AccountSelection = ReturnType<typeof useAccountSelection>;
 
-type StrikeAccountFieldsProps = {
-  selection: StrikeAccountSelection;
+type AccountFieldsProps = {
+  selection: AccountSelection;
+  testId: string;
   labelId: string;
   label: string;
   labelError: string | null;
   onLabelChange: (value: string) => void;
 };
 
-export const StrikeAccountFields = ({
+export const AccountFields = ({
   selection,
+  testId,
   labelId,
   label,
   labelError,
   onLabelChange,
-}: Readonly<StrikeAccountFieldsProps>) => (
+}: Readonly<AccountFieldsProps>) => (
   <>
-    <StrikeAccountField
+    <AccountField
       accounts={selection.accounts}
       selectedId={selection.selectedId}
+      testId={testId}
       onChange={selection.chooseAccount}
     />
     {selection.isNewAccount ? (

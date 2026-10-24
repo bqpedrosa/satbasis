@@ -8,8 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useSourceIntake } from "@/hooks";
-import { useStrikeAccountSelection } from "../_lib/use-strike-account-selection";
-import { StrikeAccountFields } from "./strike-account-fields";
+import { useAccountSelection } from "../_lib/use-account-selection";
+import { AccountFields } from "./account-fields";
 
 type StrikeKeyFormProps = {
   onDone: () => void;
@@ -30,7 +30,7 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   const [isPending, setIsPending] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const { submitStrikeKey } = useSourceIntake();
-  const selection = useStrikeAccountSelection();
+  const selection = useAccountSelection("strike");
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -75,8 +75,9 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-      <StrikeAccountFields
+      <AccountFields
         selection={selection}
+        testId="strike-account-select"
         labelId={labelId}
         label={label}
         labelError={errors.label}

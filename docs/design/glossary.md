@@ -23,8 +23,9 @@ loss and consumes lots. A source-reported sale is a disposal; an unpaired
 **Self-transfer** — bitcoin moving between locations the same user controls. It
 never realises and never consumes a lot; basis moves with the sats. Split into
 `selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A Strike
-`Receive` or `Credit` row becomes a `selfTransferIn` left `pending`, because the
-statement proves sats arrived but not where from (ADR-0022).
+`Receive` or `Credit` row and a Coinbase `Receive` row become a
+`selfTransferIn` left `pending`, because the statement proves sats arrived but
+not where from (ADR-0022, ADR-0035).
 
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
@@ -76,9 +77,9 @@ consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
 ## Sources and custody
 
 **Source** — the account data comes from: one object with a `kind` of `strike`,
-`wallet` or `manual` (#30, ADR-0023). A Strike account may hold an API key,
-statements, or both; those are feeds, not kinds. A `Source` is not a
-discriminated union — the `kind` is a field.
+`coinbase`, `wallet` or `manual` (#30, ADR-0023, ADR-0035). A Strike account may
+hold an API key, statements, or both; those are feeds, not kinds. A `Source` is
+not a discriminated union — the `kind` is a field.
 
 **Feed** — one intake through which data reaches a source: an API key, an
 exchange statement, or a wallet descriptor. A feed is a property of what a
@@ -146,9 +147,10 @@ is excluded from a backup and recomputed after a restore.
 
 ## Ingestion
 
-**Exchange statement** — the monthly CSV a Strike account can export, and a
+**Exchange statement** — the CSV an exchange account can export: Strike's
+monthly account statement, or Coinbase's transaction-history export. It is a
 delivery into that account's source. For Strike it is the ledger of record
-(ADR-0002); importing a later statement adds no source (ADR-0023).
+(ADR-0002); importing a later statement adds no source (ADR-0023, ADR-0035).
 
 **Import report** — the result of parsing a statement: counts of imported,
 skipped, updated and duplicated rows, plus every row that could not be read. The
