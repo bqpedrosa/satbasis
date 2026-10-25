@@ -118,12 +118,12 @@ describe("a grouped movement", () => {
   });
 
   it("offers no pairing or grouping for a member", () => {
-    const { events, group, inflows, outflows } = grouped();
+    const { events, group, outflows } = grouped();
     const outflow = outflows[0];
 
+    expect(group.outflowEventIds).toContain(outflow?.id);
     expect(outflow && getPairCandidates(outflow, events, [group])).toEqual([]);
     expect(outflow && getGroupCandidates(outflow, events, [group])).toEqual([]);
-    expect(inflows[0]?.id).toBeDefined();
   });
 
   it("offers every unclaimed transfer and a re-decidable receipt as a group candidate", () => {
@@ -156,7 +156,7 @@ describe("a grouped movement", () => {
     ]);
   });
 
-  it("offers no candidate of a direction the pair rule already contains", () => {
+  it("offers both directions, which the pair rule would refuse", () => {
     const { events, outflows } = makeConsolidationChain();
     const outflow = outflows[0];
 
@@ -174,6 +174,30 @@ describe("a grouped movement", () => {
         (candidate) => candidate.type === "selfTransferIn",
       ),
     ).toBe(true);
+  });
+
+  it("offers nothing for a candidate another row already pairs by id", () => {
+    const { outflows, inflows } = makeConsolidationChain();
+    const outflow = outflows[0];
+    const open = inflows[0];
+
+    if (outflow === undefined || open === undefined) {
+      throw new Error("the fixture must carry an outflow and an inflow");
+    }
+
+    const claimed = {
+      ...open,
+      id: "evt_claimed_in",
+      pairedEventId: outflow.id,
+    };
+
+    expect(claimed.pairingStatus).toBe("pending");
+    expect(claimed.pairedEventId).not.toBeNull();
+    expect(
+      getGroupCandidates(outflow, [outflow, claimed, open]).map(
+        (candidate) => candidate.id,
+      ),
+    ).toEqual([open.id]);
   });
 
   it("offers nothing for an unpaired row, which is never a group member", () => {

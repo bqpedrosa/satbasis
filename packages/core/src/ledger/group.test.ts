@@ -160,11 +160,17 @@ describe("readMovement", () => {
     expect(oversized.outflowNetSats).toBe(0);
   });
 
-  it("is the rule pairLedgerEvents now consults", () => {
-    const { outflow, inflow, events } = makeExcessPair();
+  it("refuses the excess pair the fixtures build", () => {
+    const { outflow, inflow } = makeExcessPair();
 
-    expect(readMovement([outflow, inflow]).outcome).toBe("refused");
-    expect(events).toHaveLength(3);
+    expect(readMovement([outflow, inflow])).toEqual({
+      outcome: "refused",
+      outflowSats: 100_000,
+      outflowNetSats: 99_000,
+      inflowSats: 100_000,
+      excessSats: 1_000,
+      message: expect.stringContaining("1000 sats"),
+    });
   });
 });
 
@@ -286,19 +292,29 @@ describe("groupLedgerEvents", () => {
         continue;
       }
 
-      if (
-        !result.group.outflowEventIds.includes(event.id) &&
-        !result.group.inflowEventIds.includes(event.id)
-      ) {
-        expect(event.pairingStatus).toBe(
-          event.id.endsWith("_15") ? "pending" : event.pairingStatus,
-        );
-        continue;
-      }
-
       expect(event.pairingStatus).toBe("paired");
       expect(event.pairedEventId).toBeNull();
     }
+  });
+
+  it("leaves a transfer the group does not claim exactly as it was", () => {
+    const { events, outflows, inflows } = makeConsolidationChain();
+    const unclaimed = out("evt_unclaimed_out", T0 + 9_000, 50_000);
+    const result = groupOf(
+      [...events, unclaimed],
+      outflows.map((event) => event.id),
+      inflows.map((event) => event.id),
+    );
+
+    expect(result.outcome).toBe("written");
+
+    if (result.outcome !== "written") {
+      return;
+    }
+
+    expect(
+      result.events.find((event) => event.id === unclaimed.id),
+    ).toStrictEqual(unclaimed);
   });
 
   it("accepts a shortfall and refuses an excess without touching the log", () => {

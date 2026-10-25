@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { forgetPersistenceRequest, hasAskedForPersistence } from "@/lib";
 import { createQueryWrapper } from "../test/query-wrapper";
 import { useInvalidateLedger } from "./use-invalidate-ledger";
 
@@ -23,15 +24,19 @@ describe("useInvalidateLedger", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["ledger"] });
   });
 
-  it("works with the shared query wrapper", async () => {
+  it("asks the browser to persist storage on the same write", async () => {
+    forgetPersistenceRequest();
+
     const { result } = renderHook(() => useInvalidateLedger(), {
       wrapper: createQueryWrapper(),
     });
+
+    expect(hasAskedForPersistence()).toBe(false);
 
     await act(async () => {
       await result.current();
     });
 
-    expect(result.current).toBeTypeOf("function");
+    expect(hasAskedForPersistence()).toBe(true);
   });
 });
