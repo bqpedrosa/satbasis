@@ -203,7 +203,7 @@ export const HANDLERS = [
         : { spent: false },
     });
   }),
-  http.get("*/api/v1/chain/transaction", ({ request }) => {
+  http.get("*/api/v1/chain/transaction", () => {
     if (!isWalletSpendScenario()) {
       return HttpResponse.json(
         {

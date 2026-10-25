@@ -24,3 +24,4 @@ is a judgement call in review rather than a `Hard` finding.
 | [0008](0008-the-machinery-moved-to-the-factory.md) | The agent machinery moved to the factory |
 | [0009](0009-verify-requires-current-mutation-evidence.md) | Verify requires current mutation evidence — superseded by [0010](0010-the-loop-runs-no-mutation.md) |
 | [0010](0010-the-loop-runs-no-mutation.md) | The loop runs no mutation; the changed-files workflow is the oracle |
+| [0011](0011-an-oracle-runs-or-is-withdrawn.md) | An oracle either runs or is withdrawn in writing: lint fails on a warning, `pnpm security` stays weekly, and a test file's repetition is the review's |

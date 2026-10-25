@@ -27,6 +27,7 @@ For a pull request, mutate the changed files rather than the whole package: `pnp
 | Coverage thresholds | Lines and branches no test executes. | Whether anything is asserted. |
 | Playwright (`pnpm test:integration`) | User-visible flows. The oracle for `apps/web` rendering; mutation covers `apps/web`'s `hooks/`, `lib/` and every `app/**/_lib/`, so a route's own components are Playwright's and its `_lib` logic is mutation's. | Whether the interface is any good. |
 | Chrome DevTools MCP (a real browser) | The running app as the browser runs it: console errors, hydration warnings, failed requests, layout. The oracle for `apps/web` runtime the tests do not assert. | Whether the design intent is right, and non-web packages. It is evidence, not a gate. |
+| `pnpm security` (the weekly `security.yml`, [adr/0003](adr/0003-consolidated-pull-request-checks.md)) | Known advisories in the resolved dependency tree, Semgrep rule breaches, and secrets committed anywhere in the history. | An advisory nobody has published yet, a secret never committed, and anything about the diff: it judges the tree, so it cannot tell a regression this change caused from advisories older than it. It is never a `pnpm verify` gate, and `CONTRIBUTING.md` §3.2 says who runs it instead. |
 
 Mutation testing is bounded by the code's own structure: it mutates what exists. No mutation can express a requirement nobody implemented, which is why the design-context review is not a backup for it but the only oracle for that class of defect.
 

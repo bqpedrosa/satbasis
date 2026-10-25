@@ -4,7 +4,7 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "lint": "biome check . && pnpm check:boundaries && pnpm check:constants && pnpm check:duplication && pnpm check:hooks && pnpm test:scripts",
+    "lint": "biome check --error-on-warnings . && pnpm check:boundaries && pnpm check:constants && pnpm check:duplication && pnpm check:hooks && pnpm test:scripts",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:constants": "node scripts/check-constants.mjs",
     "check:duplication": "node scripts/check-duplication.mjs",
