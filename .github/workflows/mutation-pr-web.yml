@@ -26,5 +26,5 @@ jobs:
       dir: apps/web
       slug: web
       timeout: 40
-      includePattern: "^apps/web/src/(hooks|lib)/.*\\.tsx?$"
+      includePattern: "^apps/web/src/((hooks|lib)|app/.*/_lib)/.*\\.tsx?$"
       excludePattern: "^apps/web/src/lib/env\\.ts$"

@@ -17,7 +17,7 @@
     "package": "@zk-sats/web",
     "dir": "apps/web",
     "slug": "web",
-    "include": "^apps/web/src/(hooks|lib)/.*\\.tsx?$",
+    "include": "^apps/web/src/((hooks|lib)|app/.*/_lib)/.*\\.tsx?$",
     "exclude": "^apps/web/src/lib/env\\.ts$"
   }
 ]

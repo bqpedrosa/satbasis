@@ -9,6 +9,8 @@
     "src/hooks/**/*.tsx",
     "src/lib/**/*.ts",
     "src/lib/**/*.tsx",
+    "src/app/**/_lib/**/*.ts",
+    "src/app/**/_lib/**/*.tsx",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "!src/**/index.ts",

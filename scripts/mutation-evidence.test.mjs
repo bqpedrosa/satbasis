@@ -109,6 +109,24 @@ describe("selectChanged", () => {
 
     assert.deepEqual(selected, []);
   });
+
+  it("selects a web route's own logic and leaves its components alone", () => {
+    const selected = selectChanged(PACKAGES, [
+      "apps/web/src/app/(app)/activity/_lib/activity.ts",
+      "apps/web/src/app/(app)/_lib/use-backup-warnings.ts",
+      "apps/web/src/app/(app)/activity/_components/ledger-table.tsx",
+      "apps/web/src/app/(app)/_components/range-ticks.ts",
+      "apps/web/src/app/(app)/activity/page.tsx",
+      "apps/web/src/app/layout.tsx",
+    ]);
+
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].slug, "web");
+    assert.deepEqual(selected[0].files, [
+      "src/app/(app)/activity/_lib/activity.ts",
+      "src/app/(app)/_lib/use-backup-warnings.ts",
+    ]);
+  });
 });
 
 describe("the rules", () => {
