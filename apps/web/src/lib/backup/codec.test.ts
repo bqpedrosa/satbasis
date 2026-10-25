@@ -108,7 +108,7 @@ describe("readBackupVersion", () => {
       }),
     );
 
-    expect(readBackupVersion(bytes)).toBe(2);
+    expect(readBackupVersion(bytes)).toBe(3);
     await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toThrow();
   });
 

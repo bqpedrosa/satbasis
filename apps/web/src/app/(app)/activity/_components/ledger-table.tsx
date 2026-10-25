@@ -98,6 +98,9 @@ export const LedgerTable = ({
               <TableCell>
                 <span className="flex items-center gap-2">
                   {t(`types.${event.type}`)}
+                  {movement.group !== null ? (
+                    <Badge variant="secondary">{t("grouped")}</Badge>
+                  ) : null}
                   {movement.paired ? (
                     <Badge variant="secondary">{t("paired")}</Badge>
                   ) : null}

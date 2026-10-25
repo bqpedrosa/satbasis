@@ -1,44 +1,86 @@
-import { render, screen } from "@testing-library/react";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { MovementSummary, TransferGroup } from "@zk-sats/core";
+import {
+  makeDemoLedgerEvents,
+  makeExcessPair,
+  makeShortfallMovement,
+} from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../../../messages/en.json";
 import { LedgerEventDetail } from "./ledger-event-detail";
 
-const failing = vi.hoisted(() => ({ current: true }));
+const state = vi.hoisted(() => ({
+  failing: true,
+  summary: null as MovementSummary | null,
+}));
 
 vi.mock("@/hooks", () => {
   const mutation = () => ({
-    isError: failing.current,
+    isError: state.failing,
     isPending: false,
     mutate: vi.fn(),
   });
 
   return {
     useClassifyLedgerEvent: mutation,
+    useGroupLedgerEvents: mutation,
+    useGroupSummary: () => ({ summary: state.summary, isPending: false }),
     usePairLedgerEvents: mutation,
+    useUngroupLedgerEvent: mutation,
     useUnpairLedgerEvent: mutation,
   };
 });
 
-const events = makeDemoLedgerEvents();
-const eventById = (id: string) =>
-  events.find((event) => event.id === id) ?? null;
+const demoEvents = makeDemoLedgerEvents();
 
-const renderDetail = (id: string) => {
+const renderDetail = (
+  id: string,
+  events = demoEvents,
+  groups: readonly TransferGroup[] = [],
+) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <LedgerEventDetail
-        event={eventById(id)}
+        event={events.find((event) => event.id === id) ?? null}
         events={events}
+        groups={groups}
         onClose={vi.fn()}
       />
     </NextIntlClientProvider>,
   );
 };
 
+const selectEveryCandidate = () => {
+  for (const checkbox of screen.getAllByRole("checkbox")) {
+    fireEvent.click(checkbox);
+  }
+};
+
+type ShortfallMovement = ReturnType<typeof makeShortfallMovement>;
+
+const onlyOutflow = (movement: ShortfallMovement) => {
+  const outflow = movement.outflows[0];
+
+  if (outflow === undefined) {
+    throw new Error("the fixture must carry an outflow");
+  }
+
+  return outflow;
+};
+
+const shortfallGroup = (movement: ShortfallMovement): TransferGroup => ({
+  id: "grp_shortfall",
+  createdAt: 1,
+  updatedAt: 1,
+  outflowEventIds: movement.outflows.map((event) => event.id),
+  inflowEventIds: movement.inflows.map((event) => event.id),
+  redecidedInflowIds: [],
+});
+
 afterEach(() => {
-  failing.current = true;
+  state.failing = true;
+  state.summary = null;
 });
 
 describe("LedgerEventDetail storage write failures", () => {
@@ -67,12 +109,97 @@ describe("LedgerEventDetail storage write failures", () => {
   });
 
   it("says nothing when the write succeeded", () => {
-    failing.current = false;
+    state.failing = false;
 
     renderDetail("evt_receipt_unknown");
 
     expect(
       screen.queryByTestId("activity-classify-error"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("LedgerEventDetail grouping panel", () => {
+  it("names the excess and disables the save on a refused movement", () => {
+    const { events, outflow } = makeExcessPair();
+
+    renderDetail(outflow.id, events);
+    selectEveryCandidate();
+
+    expect(screen.getByTestId("activity-group-excess")).toHaveTextContent(
+      "The inflows exceed the outflows' net by 1,000 sats.",
+    );
+    expect(screen.getByTestId("activity-group-confirm")).toBeDisabled();
+  });
+
+  it("names the excess and disables the link on a refused pair", async () => {
+    const { events, outflow } = makeExcessPair();
+
+    renderDetail(outflow.id, events);
+    fireEvent.click(screen.getByTestId("activity-link-candidate"));
+    fireEvent.click(await screen.findByRole("option"));
+
+    expect(screen.getByTestId("activity-link-excess")).toHaveTextContent(
+      "This link would create 1,000 sats: the inflow exceeds the outflow's net.",
+    );
+    expect(screen.getByTestId("activity-link-confirm")).toBeDisabled();
+  });
+
+  it("reports the accepted shortfall as the unrecorded fee it consumes", () => {
+    const movement = makeShortfallMovement();
+    const outflow = onlyOutflow(movement);
+
+    renderDetail(outflow.id, movement.events);
+    selectEveryCandidate();
+
+    expect(screen.getByTestId("activity-group-sums")).toHaveTextContent(
+      "Outflows 297,000 sats · Inflows 290,000 sats",
+    );
+    expect(screen.getByTestId("activity-group-residual")).toHaveTextContent(
+      "The movement consumes 7,000 sats with no recorded fee.",
+    );
+    expect(
+      screen.queryByTestId("activity-group-excess"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("activity-group-confirm")).toBeEnabled();
+  });
+
+  it("reports a saved movement's residual and its basis", () => {
+    const movement = makeShortfallMovement();
+    const outflow = onlyOutflow(movement);
+
+    state.summary = {
+      groupId: "grp_shortfall",
+      outflowSats: 300_000,
+      outflowNetSats: 297_000,
+      inflowSats: 290_000,
+      feeResidualSats: 7_000,
+      feeResidualBasisMinor: 700,
+    };
+
+    renderDetail(outflow.id, movement.events, [shortfallGroup(movement)]);
+
+    expect(screen.getByTestId("activity-ungroup")).toBeVisible();
+    expect(screen.getByText("Unrecorded fee consumed")).toBeInTheDocument();
+    expect(screen.getByText("7,000 sats")).toBeInTheDocument();
+    expect(screen.getByText("€7.00")).toBeInTheDocument();
+  });
+
+  it("says a residual's basis was not recorded when the draw did not back it", () => {
+    const movement = makeShortfallMovement();
+    const outflow = onlyOutflow(movement);
+
+    state.summary = {
+      groupId: "grp_shortfall",
+      outflowSats: 300_000,
+      outflowNetSats: 297_000,
+      inflowSats: 290_000,
+      feeResidualSats: 7_000,
+      feeResidualBasisMinor: null,
+    };
+
+    renderDetail(outflow.id, movement.events, [shortfallGroup(movement)]);
+
+    expect(screen.getByText("Not recorded")).toBeInTheDocument();
   });
 });

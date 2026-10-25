@@ -83,6 +83,7 @@
     "unknownBasisSats": 2900,
     "pendingOutflowSats": 3000,
     "brokenPairEventIds": [],
-    "unbackedSats": 0
+    "unbackedSats": 0,
+    "movements": []
   }
 }

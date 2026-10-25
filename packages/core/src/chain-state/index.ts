@@ -17,12 +17,14 @@ export type ChainStateRepository = {
 export { makeAddressId, makeUtxoId } from "./identity";
 export { observeAddress, observeUtxo } from "./observe";
 export {
+  isReDecidableReceipt,
   type ProduceWalletOutputDecisionsOptions,
   type ProduceWalletPassDecisionsOptions,
   type ProduceWalletSpendOutflowsOptions,
   produceWalletOutputDecisions,
   produceWalletPassDecisions,
   produceWalletSpendOutflows,
+  redecideReceiptForGroup,
   type WalletOutputDecision,
   type WalletOutputDecisionAction,
   type WalletPassDecisions,

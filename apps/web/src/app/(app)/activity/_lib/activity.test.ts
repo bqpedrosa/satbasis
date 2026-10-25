@@ -1,9 +1,14 @@
+import { groupLedgerEvents } from "@zk-sats/core";
+import { makeConsolidationChain, makeExcessPair } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { makeDemoLedgerEvents } from "@/mocks";
 import {
+  balancesSingly,
   buildLedgerMovements,
   getFiatAmountMinor,
+  getGroupCandidates,
   getPairCandidates,
+  isOpenTransfer,
   isUnpairedTransfer,
 } from "./activity";
 
@@ -75,5 +80,119 @@ describe("isUnpairedTransfer", () => {
 
     expect(unpaired && isUnpairedTransfer(unpaired)).toBe(true);
     expect(paired && isUnpairedTransfer(paired)).toBe(false);
+  });
+});
+
+describe("a grouped movement", () => {
+  const grouped = () => {
+    const chain = makeConsolidationChain();
+    const result = groupLedgerEvents({
+      events: chain.events,
+      groups: [],
+      outflowIds: chain.outflows.map((event) => event.id),
+      inflowIds: chain.inflows.map((event) => event.id),
+      now: 1_700_000_000_000,
+    });
+
+    if (result.outcome !== "written") {
+      throw new Error("the fixture must group");
+    }
+
+    return { ...chain, group: result.group };
+  };
+
+  it("hides a member inflow and marks every row with its group", () => {
+    const { events, group, inflows, outflows } = grouped();
+    const movements = buildLedgerMovements(events, [group]);
+
+    expect(
+      movements.some((movement) => movement.event.id === inflows[0]?.id),
+    ).toBe(false);
+    expect(
+      movements.find((movement) => movement.event.id === outflows[0]?.id)
+        ?.group,
+    ).toEqual(group);
+    expect(
+      movements.every((movement) => movement.event.id !== inflows[0]?.id),
+    ).toBe(true);
+  });
+
+  it("offers no pairing or grouping for a member", () => {
+    const { events, group, inflows, outflows } = grouped();
+    const outflow = outflows[0];
+
+    expect(outflow && getPairCandidates(outflow, events, [group])).toEqual([]);
+    expect(outflow && getGroupCandidates(outflow, events, [group])).toEqual([]);
+    expect(inflows[0]?.id).toBeDefined();
+  });
+
+  it("offers every unclaimed transfer and a re-decidable receipt as a group candidate", () => {
+    const chain = makeConsolidationChain();
+    const outflow = chain.outflows[0];
+
+    if (outflow === undefined) {
+      throw new Error("the fixture must carry an outflow");
+    }
+
+    const receipt = {
+      ...chain.inflows[0],
+      id: "evt_receipt",
+      type: "unknownBasisAcquisition" as const,
+      amountMinor: null,
+      basisProvenance: "unknown" as const,
+      classification: null,
+    };
+    const valuedReceipt = {
+      ...receipt,
+      id: "evt_valued_receipt",
+      amountMinor: 10_000,
+      basisProvenance: "user" as const,
+    };
+    const events = [outflow, receipt, valuedReceipt];
+    const candidates = getGroupCandidates(outflow, events);
+
+    expect(candidates.map((candidate) => candidate.id)).toEqual([
+      "evt_receipt",
+    ]);
+  });
+
+  it("offers no candidate of a direction the pair rule already contains", () => {
+    const { events, outflows } = makeConsolidationChain();
+    const outflow = outflows[0];
+
+    if (outflow === undefined) {
+      throw new Error("the fixture must carry an outflow");
+    }
+
+    expect(
+      getGroupCandidates(outflow, events).some(
+        (candidate) => candidate.id === outflows[1]?.id,
+      ),
+    ).toBe(true);
+    expect(
+      getGroupCandidates(outflow, events).some(
+        (candidate) => candidate.type === "selfTransferIn",
+      ),
+    ).toBe(true);
+  });
+
+  it("offers nothing for an unpaired row, which is never a group member", () => {
+    const events = makeDemoLedgerEvents();
+    const transfer = events.find(
+      (event) => event.id === "evt_transfer_out_unpaired",
+    );
+
+    if (transfer === undefined) {
+      throw new Error("the fixture must carry an unpaired outflow");
+    }
+
+    expect(isOpenTransfer(transfer)).toBe(false);
+    expect(getGroupCandidates(transfer, events)).toEqual([]);
+  });
+
+  it("says a single counterpart cannot balance an excess pair", () => {
+    const { outflow, inflow } = makeExcessPair();
+
+    expect(balancesSingly(outflow, [inflow])).toBe(false);
   });
 });

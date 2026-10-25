@@ -4,6 +4,7 @@ import {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
   DEMO_CHAIN_SPEND,
+  DEMO_CONSOLIDATION_OUTPUTS,
   type DemoChainUtxo,
 } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
@@ -21,6 +22,7 @@ const PRICE_ERROR_SCENARIO = "priceError";
 const PORTFOLIO_ERROR_SCENARIO = "portfolioError";
 const EMPTY_SCENARIO = "empty";
 const WALLET_SPEND_SCENARIO = "walletSpend";
+const CONSOLIDATION_SCENARIO = "consolidation";
 
 const getScenarioParams = (): URLSearchParams => {
   if (typeof window === "undefined") {
@@ -41,6 +43,9 @@ const isEmptyScenario = (): boolean =>
 
 const isWalletSpendScenario = (): boolean =>
   getScenarioParams().get(WALLET_SPEND_SCENARIO) === "1";
+
+const isConsolidationScenario = (): boolean =>
+  getScenarioParams().get(CONSOLIDATION_SCENARIO) === "1";
 
 const priceErrorResponse = () =>
   HttpResponse.json(
@@ -94,6 +99,12 @@ const chainAnswerFor = (request: Request) => {
 const utxosFor = (request: Request): DemoChainUtxo[] => {
   const answer = chainAnswerFor(request);
   const utxos = answer?.utxos ?? [];
+
+  if (isConsolidationScenario()) {
+    return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
+      ? [...DEMO_CONSOLIDATION_OUTPUTS]
+      : [...utxos];
+  }
 
   if (!isWalletSpendScenario()) {
     return [...utxos];

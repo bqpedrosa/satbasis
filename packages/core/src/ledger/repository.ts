@@ -5,6 +5,7 @@ import type {
   LedgerOrder,
   StrikeCsvDeposit,
 } from "../contract";
+import type { TransferGroup } from "./group";
 
 export type LedgerEventQuery = {
   cursor?: string | null;
@@ -20,6 +21,9 @@ export type LedgerRepository = {
   queryEvents: (
     query?: LedgerEventQuery,
   ) => Promise<CursorPaginatedResponse<LedgerEvent>>;
+  upsertGroups: (groups: readonly TransferGroup[]) => Promise<void>;
+  listGroups: () => Promise<readonly TransferGroup[]>;
+  deleteGroups: (ids: readonly string[]) => Promise<void>;
   clear: () => Promise<void>;
 };
 

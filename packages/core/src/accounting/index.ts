@@ -6,7 +6,7 @@ export {
   resolveEstimatedBasis,
 } from "./basis";
 export { computeLots } from "./compute-lots";
-export type { Lot, Lots } from "./lots";
+export type { Lot, Lots, MovementSummary } from "./lots";
 export { type PriceReference, referenceTime } from "./prices";
 export { FIFO_LOT_STRATEGY, type LotStrategy } from "./strategy";
 export {

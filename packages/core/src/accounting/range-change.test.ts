@@ -94,7 +94,7 @@ describe("a value series reproduces its own range change", () => {
 
   for (const range of RANGE_OPTIONS) {
     it(`${range} change is the difference of its own endpoints`, () => {
-      const valuation = valueSeries(events, prices, range);
+      const valuation = valueSeries(events, prices, range, []);
       const points = valuation.series.points;
       const first = points[0] as PortfolioValuePoint;
       const last = points.at(-1) as PortfolioValuePoint;
@@ -112,7 +112,7 @@ describe("a value series reproduces its own range change", () => {
   }
 
   it("drops every point outside the range it was built for", () => {
-    const valuation = valueSeries(events, prices, "1W");
+    const valuation = valueSeries(events, prices, "1W", []);
     const head = valuation.series.points.at(-1)?.timestamp as number;
 
     for (const point of valuation.series.points) {
@@ -121,7 +121,7 @@ describe("a value series reproduces its own range change", () => {
   });
 
   it("keeps the head price point as the right edge", () => {
-    const valuation = valueSeries(events, prices, "1D");
+    const valuation = valueSeries(events, prices, "1D", []);
 
     expect(valuation.series.points.at(-1)?.timestamp).toBe(
       prices.points.at(-1)?.timestamp,
@@ -130,7 +130,7 @@ describe("a value series reproduces its own range change", () => {
   });
 
   it("reports no change when the log holds no event", () => {
-    const valuation = valueSeries([], priceAt(T0), "ALL");
+    const valuation = valueSeries([], priceAt(T0), "ALL", []);
 
     expect(valuation.change).toBeNull();
   });

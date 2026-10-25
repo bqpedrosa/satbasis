@@ -30,8 +30,8 @@ describe("golden valuation fixtures", () => {
       const events = ledgerEventSchema.array().parse(fixture.events);
       const prices = priceSeriesSchema.parse(fixture.prices);
       const range = parseRange(fixture.range);
-      const valuation = valueSeries(events, prices, range);
-      const gain = unrealisedGain(events, prices);
+      const valuation = valueSeries(events, prices, range, []);
+      const gain = unrealisedGain(events, prices, []);
 
       expect({
         series: valuation.series,

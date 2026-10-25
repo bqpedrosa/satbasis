@@ -18,6 +18,7 @@ const makeLots = (lots: Lot[]): Lots => ({
   pendingOutflowSats: 0,
   brokenPairEventIds: [],
   unbackedSats: 0,
+  movements: [],
 });
 
 const prices: PriceSeries = {
@@ -194,9 +195,9 @@ describe("the estimate and the value share one rule", () => {
       ],
     };
 
-    const point = valueSeries(events, series, "ALL").series.points.at(-1);
+    const point = valueSeries(events, series, "ALL", []).series.points.at(-1);
     const lot = resolveEstimatedBasis(
-      computeLots(events, FIFO_LOT_STRATEGY),
+      computeLots(events, FIFO_LOT_STRATEGY, []),
       series,
     ).lots[0];
 

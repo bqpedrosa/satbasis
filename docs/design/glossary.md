@@ -29,14 +29,27 @@ not where from (ADR-0022, ADR-0035). A spend that returns change to an address o
 the same wallet is neither a receipt nor a second movement: the spend is the
 movement, and the change's sats stay with the outflow, reported gross in
 `pendingOutflowSats` until it pairs. Separating the change from the payment is a
-partial pairing, which #244 owns (ADR-0027, ADR-0036).
+partial pairing, which #248 owns (ADR-0027, ADR-0036, ADR-0037).
+
+A self-transfer may be a **movement of many events**: n `selfTransferOut` rows and
+m `selfTransferIn` rows asserted by a person to be one movement, valid when
+`sum(inflow.sats) <= sum(outflow.sats − min(outflow.feeSats ?? 0, outflow.sats))`
+— equality is the ordinary case and a shortfall is accepted. A pair is the
+n = m = 1 case. When the inflows fall short, the group consumes the difference
+with its basis and reports it as `feeResidualSats`; the shortfall is never
+written onto an event's `feeSats`. The movement's allocation order is
+`occurredAt`, then id, so two machines derive the same lots (ADR-0037).
 
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
 
 **Fee** — a cost charged in sats (network fee) or fiat (exchange fee). It is an
 amount on the event that incurred it (`feeSats`), not a ledger event type. A
-sats fee is accounted as a disposal of that amount (#30, ADR-0010).
+sats fee is accounted as a disposal of that amount (#30, ADR-0010). A fee a source
+did not report stays `null` on the event and is never invented; a movement whose
+inflows fall short of its outflows' net reports the difference as
+**`feeResidualSats`** on the group's own summary, with the basis of the tail of the
+draw as its basis, and writes nothing to `feeSats` (ADR-0037).
 
 **Unknown-basis acquisition** — bitcoin received without a known reason or cost:
 a gift, a reward, a P2P purchase with no record. Held explicitly rather than
@@ -136,9 +149,11 @@ than carrying it across (ADR-0026).
 
 ## Backup
 
-**Backup file** — an encrypted `.zksats` v1 file holding the local ledger,
-deposits, sources (with their wallet descriptors), the opt-in exchange keys and
-the preferences, and never the price cache. The format version, KDF parameters
+**Backup file** — an encrypted `.zksats` file holding the local ledger, its
+transfer groups, deposits, sources (with their wallet descriptors), the opt-in
+exchange keys and the preferences, and never the price cache. The format version
+travels in the authenticated header, so a v1 file (no groups) still restores
+(ADR-0020, ADR-0037). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is
 self-describing and the KDF cannot be downgraded (ADR-0020).
 
@@ -146,8 +161,9 @@ self-describing and the KDF cannot be downgraded (ADR-0020).
 PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
 forgotten one cannot be recovered (ADR-0020).
 
-**Restore** — replacing the four local database stores (`events`, `deposits`,
-`sources`, `strike-keys`) from a `.zksats` file in one transaction that also
+**Restore** — replacing the five local database stores (`events`, `deposits`,
+`sources`, `strike-keys`, `transfer-groups`) from a `.zksats` file in one
+transaction that also
 clears the derived chain state, after exporting the current data encrypted under
 the passphrase that opened the file, and then applying the file's currency and
 export time as the preferences. A restore replaces rather than merges, and the
@@ -174,8 +190,9 @@ its line number, raw text and a reason code. Never dropped silently.
 that imports `papaparse` (ADR-0001).
 
 **Pairing** — matching a `selfTransferOut` to the `selfTransferIn` that receives
-it. Persisted, not inferred at read time, so a later import cannot re-pair a
-movement the user corrected (#30, ADR-0007).
+it, or asserting that a set of outflows and inflows is one movement (a **transfer
+group**). Persisted, not inferred at read time, so a later import cannot re-pair a
+movement the user corrected (#30, ADR-0007, ADR-0037).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
 `unpaired` (searched, no match). An imported transfer row is written `pending`,
@@ -183,7 +200,10 @@ because the import runs no counterparty search; it may become `paired` in the
 same import when the statement supplies the wallet output's single candidate,
 through ADR-0027's producer, and an import never writes `unpaired`. `paired` is
 also written when a person pairs the two; `unpaired` is written when a completed
-search finds no match (#200). See ADR-0007, ADR-0022, ADR-0027 and ADR-0032.
+search finds no match (#200). A **group member** reads `paired` with a null
+`pairedEventId`, and the group carries the membership; that row is read as part of
+its movement, not as a broken pair (ADR-0037). See ADR-0007, ADR-0022, ADR-0027,
+ADR-0032 and ADR-0037.
 
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a

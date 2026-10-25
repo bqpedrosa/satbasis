@@ -1,20 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
-
-const skipDemoSeed = async (page: Page) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("zk-sats.demo-seeded", "1");
-  });
-};
-
-const seedPreferences = async (page: Page) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      "zk-sats.preferences",
-      JSON.stringify({ currency: "EUR", lastBackupAt: null }),
-    );
-  });
-};
+import { seedPreferences, skipDemoSeed } from "./ledger-helpers";
 
 const importCoinbaseExport = async (page: Page) => {
   await page.goto("/sources");

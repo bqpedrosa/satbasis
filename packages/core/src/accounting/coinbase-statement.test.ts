@@ -25,7 +25,7 @@ describe("the Coinbase export in the accounting engine", () => {
 
     expect(receive).toHaveLength(1);
 
-    const lots = computeLots(receive, FIFO_LOT_STRATEGY);
+    const lots = computeLots(receive, FIFO_LOT_STRATEGY, []);
 
     expect(lots.unknownBasisSats).toBe(100_000);
     expect(lots.totalBasisMinor).toBe(0);
@@ -42,7 +42,7 @@ describe("the Coinbase export in the accounting engine", () => {
     const receive = parseExport().events.filter(
       (event) => event.type === "selfTransferIn",
     );
-    const lots = computeLots(receive, FIFO_LOT_STRATEGY);
+    const lots = computeLots(receive, FIFO_LOT_STRATEGY, []);
     const prices = makePrices([[RECEIVE_AT - 86_400_000, 90_000]], "EUR");
 
     expect(resolveEstimatedBasis(lots, prices).coverage).toEqual({
@@ -58,7 +58,7 @@ describe("the Coinbase export in the accounting engine", () => {
     const receive = parseExport().events.filter(
       (event) => event.type === "selfTransferIn",
     );
-    const lots = computeLots(receive, FIFO_LOT_STRATEGY);
+    const lots = computeLots(receive, FIFO_LOT_STRATEGY, []);
 
     expect(resolveEstimatedBasis(lots, makePrices([], "EUR")).coverage).toEqual(
       {
@@ -73,7 +73,7 @@ describe("the Coinbase export in the accounting engine", () => {
 
   it("leaves no null-basis sats when a later disposal consumes the receipt's lot", () => {
     const { events } = parseExport();
-    const lots = computeLots(events, FIFO_LOT_STRATEGY);
+    const lots = computeLots(events, FIFO_LOT_STRATEGY, []);
     const basis = resolveEstimatedBasis(
       lots,
       makePrices([[RECEIVE_AT - 86_400_000, 90_000]], "EUR"),

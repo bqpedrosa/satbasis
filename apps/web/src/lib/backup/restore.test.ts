@@ -31,6 +31,7 @@ import {
   makeDeposit,
   makeLedgerEvents,
   makeSource,
+  makeTransferGroup,
   replaceHeaderText,
   tamperExportedAt,
   tamperHeaderValue,
@@ -54,6 +55,68 @@ const LOCALE_VALUE = "en";
 const THEME_KEY = "theme";
 const THEME_VALUE = "dark";
 
+const V1_SALT = new Uint8Array(16).fill(7);
+const V1_IV = new Uint8Array(12).fill(9);
+const ENCODER = new TextEncoder();
+
+const base64 = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes));
+
+const frameVersionOneHeader = (headerBytes: Uint8Array): Uint8Array => {
+  const frame = new Uint8Array(4 + headerBytes.length);
+
+  new DataView(frame.buffer).setUint32(0, headerBytes.length, false);
+  frame.set(headerBytes, 4);
+
+  return frame;
+};
+
+const makeVersionOneBackup = async (
+  payload: Omit<BackupPayload, "groups">,
+): Promise<Uint8Array> => {
+  const headerBytes = ENCODER.encode(
+    JSON.stringify({
+      version: 1,
+      kdf: { id: "PBKDF2-HMAC-SHA256", iterations: ITERATIONS },
+      salt: base64(V1_SALT),
+      iv: base64(V1_IV),
+      exportedAt: FILE_EXPORTED_AT,
+    }),
+  );
+  const material = await crypto.subtle.importKey(
+    "raw",
+    ENCODER.encode(PASSPHRASE),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: V1_SALT, iterations: ITERATIONS, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      {
+        name: "AES-GCM",
+        iv: V1_IV,
+        additionalData: headerBytes,
+      },
+      key,
+      ENCODER.encode(JSON.stringify(payload)),
+    ),
+  );
+  const framed = frameVersionOneHeader(headerBytes);
+  const bytes = new Uint8Array(framed.length + ciphertext.length);
+
+  bytes.set(framed, 0);
+  bytes.set(ciphertext, framed.length);
+
+  return bytes;
+};
+
 const byId = <T extends { id: string }>(left: T, right: T): number =>
   left.id.localeCompare(right.id);
 
@@ -74,6 +137,7 @@ const normalize = (payload: BackupPayload): BackupPayload => ({
   strikeKeys: [...payload.strikeKeys].sort((left, right) =>
     left.sourceId.localeCompare(right.sourceId),
   ),
+  groups: payload.groups,
   preferences: payload.preferences,
 });
 
@@ -299,8 +363,8 @@ describe("restoreBackup away from the UI", () => {
     });
     const payload = await decryptBackup(reexport.bytes, PASSPHRASE);
 
-    expect(readBackupHeader(reexport.bytes).version).toBe(1);
-    expect(BACKUP_FORMAT_VERSION).toBe(1);
+    expect(readBackupHeader(reexport.bytes).version).toBe(2);
+    expect(BACKUP_FORMAT_VERSION).toBe(2);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -312,6 +376,61 @@ describe("restoreBackup away from the UI", () => {
         { sourceId: "src_csv", key: "legacy-csv-key" },
       ]),
     );
+  });
+
+  it("restores a version-1 file with no groups", async () => {
+    await seedStores();
+    const { groups: _groups, ...versionOnePayload } = makeBackupPayload();
+    const bytes = await makeVersionOneBackup(versionOnePayload);
+
+    expect(readBackupHeader(bytes).version).toBe(1);
+
+    await restoreFile(bytes);
+
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(versionOnePayload.events),
+    );
+    expect(await ledgerRepository.listGroups()).toEqual([]);
+  });
+
+  it("carries groups through the .zksats round trip", async () => {
+    await seedStores();
+    const group = makeTransferGroup();
+
+    await ledgerRepository.upsertGroups([group]);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.groups).toEqual([group]);
+    expect(readBackupHeader(bytes).version).toBe(2);
+
+    await ledgerRepository.clear();
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listGroups()).toEqual([group]);
+  });
+
+  it("drops a group whose members the file does not carry", async () => {
+    await seedStores();
+
+    const bytes = await encryptPayload(
+      makeBackupPayload({
+        groups: [
+          makeTransferGroup({ id: "grp_missing_member" }),
+          makeTransferGroup({
+            id: "grp_orphan",
+            outflowEventIds: ["evt_not_in_the_file"],
+          }),
+        ],
+      }),
+    );
+
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listGroups()).toEqual([
+      makeTransferGroup({ id: "grp_missing_member" }),
+    ]);
   });
 
   it("derives with the iteration count the header records", async () => {
@@ -505,6 +624,7 @@ describe("restoreBackup side effects", () => {
           makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
         ],
         strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
+        groups: [],
         preferences: {
           currency: "EUR",
           lastBackupAt: PRE_RESTORE_BACKUP_AT,
@@ -585,6 +705,9 @@ describe("restoreBackup side effects", () => {
                   hasNextPage: false,
                 },
               }),
+              upsertGroups: async () => {},
+              listGroups: async () => [],
+              deleteGroups: async () => {},
               clear: async () => {},
             },
           },
@@ -635,6 +758,7 @@ describe("restoreBackup side effects", () => {
         }),
       ],
       strikeKeys: [{ sourceId: "src_file_strike", key: "file-strike-key" }],
+      groups: [],
       preferences: { currency: "USD", lastBackupAt: null },
     } satisfies BackupPayload;
     const bytes = await encryptPayload(file);

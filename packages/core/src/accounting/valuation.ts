@@ -5,6 +5,7 @@ import type {
   PortfolioValueSeries,
   PriceSeries,
 } from "../contract";
+import type { TransferGroup } from "../ledger";
 import { computeValueChange } from "../portfolio";
 import { type Change, filterByRange, type RangeValue } from "../range";
 import { type BasisCoverage, resolveEstimatedBasis } from "./basis";
@@ -16,6 +17,7 @@ import {
   advanceTo,
   createLotState,
   holdingsSats,
+  initialMovements,
   orderLog,
   summariseLots,
 } from "./walk";
@@ -87,11 +89,12 @@ export const valueSeries = (
   events: readonly LedgerEvent[],
   prices: PriceSeries,
   range: RangeValue,
+  groups: readonly TransferGroup[],
 ): PortfolioValuation => {
   const comparability = compareCurrencies(events, prices.currency);
   const points = usablePrices(prices.points);
   const head = headPrice(points);
-  const walk = orderLog(events, FIFO_LOT_STRATEGY);
+  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
   const firstEvent = walk.ordered[0];
 
   if (head === null || firstEvent === undefined) {
@@ -104,7 +107,7 @@ export const valueSeries = (
     };
   }
 
-  const state = createLotState();
+  const state = createLotState(initialMovements(walk));
   const window = filterByRange(points, range, head.timestamp).filter(
     (point) => point.timestamp >= firstEvent.occurredAt,
   );
@@ -141,11 +144,12 @@ export const valueSeries = (
 export const unrealisedGain = (
   events: readonly LedgerEvent[],
   prices: PriceSeries,
+  groups: readonly TransferGroup[],
 ): UnrealisedGain => {
   const comparability = compareCurrencies(events, prices.currency);
   const head = headPrice(usablePrices(prices.points));
-  const walk = orderLog(events, FIFO_LOT_STRATEGY);
-  const state = createLotState();
+  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
+  const state = createLotState(initialMovements(walk));
 
   advanceTo(
     state,

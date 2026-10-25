@@ -37,7 +37,7 @@ describe("the unrealised gain", () => {
       [T0 + DAY_MS, 24_000],
     ]);
 
-    const result = unrealisedGain(events, prices);
+    const result = unrealisedGain(events, prices, []);
 
     expect(result.referenceTimestamp).toBe(T0 + DAY_MS);
     expect(result.gain).toEqual({
@@ -60,13 +60,15 @@ describe("the unrealised gain", () => {
       }),
     ];
 
-    expect(unrealisedGain(events, makePrices([[T0, 30_000]])).gain).toEqual({
-      valueMinor: 30,
-      costBasisMinor: 0,
-      estimatedBasisMinor: 0,
-      gainMinor: 30,
-      percent: 0,
-    });
+    expect(unrealisedGain(events, makePrices([[T0, 30_000]]), []).gain).toEqual(
+      {
+        valueMinor: 30,
+        costBasisMinor: 0,
+        estimatedBasisMinor: 0,
+        gainMinor: 30,
+        percent: 0,
+      },
+    );
   });
 
   it("reports no gain at all without a usable price", () => {
@@ -83,7 +85,7 @@ describe("the unrealised gain", () => {
       [T0 + DAY_MS, -1],
     ]);
 
-    const result = unrealisedGain(events, prices);
+    const result = unrealisedGain(events, prices, []);
 
     expect(result.referenceTimestamp).toBeNull();
     expect(result.gain).toBeNull();
@@ -118,9 +120,9 @@ describe("the unrealised gain", () => {
       [T0 + 3 * DAY_MS, 36_000],
     ]);
 
-    const result = unrealisedGain(events, prices);
+    const result = unrealisedGain(events, prices, []);
     const basis = resolveEstimatedBasis(
-      computeLots(events, FIFO_LOT_STRATEGY),
+      computeLots(events, FIFO_LOT_STRATEGY, []),
       prices,
     );
 
@@ -164,10 +166,10 @@ describe("the comparability verdict", () => {
   ]);
 
   it("is log-wide, not limited to the open lots' currencies", () => {
-    const open = computeLots(mixed, FIFO_LOT_STRATEGY);
+    const open = computeLots(mixed, FIFO_LOT_STRATEGY, []);
 
     expect(open.lots.map((lot) => lot.acquisitionEventId)).toEqual(["evt_usd"]);
-    expect(unrealisedGain(mixed, prices).comparability).toEqual({
+    expect(unrealisedGain(mixed, prices, []).comparability).toEqual({
       kind: "notComparable",
       displayCurrency: "USD",
       currenciesPresent: ["EUR", "USD"],
@@ -175,15 +177,15 @@ describe("the comparability verdict", () => {
   });
 
   it("refuses the gain and names the currencies present", () => {
-    const result = unrealisedGain(mixed, prices);
+    const result = unrealisedGain(mixed, prices, []);
 
     expect(result.gain).toBeNull();
     expect(result.coverage.knownBasisMinor).toBe(30_000);
   });
 
   it("keeps the series, the change, the holdings and the coverage reporting", () => {
-    const valuation = valueSeries(mixed, prices, "ALL");
-    const result = unrealisedGain(mixed, prices);
+    const valuation = valueSeries(mixed, prices, "ALL", []);
+    const result = unrealisedGain(mixed, prices, []);
 
     expect(valuation.series.points.map((point) => point.valueMinor)).toEqual([
       10_000, 20_000, 20_000,
@@ -210,7 +212,7 @@ describe("the comparability verdict", () => {
     ];
 
     expect(
-      unrealisedGain(events, makePrices([[T0, 30_000]])).comparability,
+      unrealisedGain(events, makePrices([[T0, 30_000]]), []).comparability,
     ).toEqual({ kind: "comparable" });
   });
 
@@ -225,7 +227,7 @@ describe("the comparability verdict", () => {
     ];
 
     expect(
-      unrealisedGain(events, makePrices([[T0, 30_000]])).comparability,
+      unrealisedGain(events, makePrices([[T0, 30_000]]), []).comparability,
     ).toEqual({
       kind: "notComparable",
       displayCurrency: "USD",
@@ -251,7 +253,7 @@ describe("the comparability verdict", () => {
       "USD",
     );
 
-    const result = unrealisedGain(events, series);
+    const result = unrealisedGain(events, series, []);
 
     expect(result.comparability.kind).toBe("notComparable");
     expect(result.gain).toBeNull();
@@ -284,8 +286,8 @@ describe("the two figures stay apart", () => {
   ]);
 
   it("differ when a purchase falls inside the window", () => {
-    const valuation = valueSeries(events, prices, "1D");
-    const gain = unrealisedGain(events, prices).gain;
+    const valuation = valueSeries(events, prices, "1D", []);
+    const gain = unrealisedGain(events, prices, []).gain;
 
     expect(valuation.change).toEqual({ absolute: 600_000, percent: 0.2 });
     expect(gain).toEqual({

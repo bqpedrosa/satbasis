@@ -7,6 +7,7 @@ export {
   type Lot,
   type LotStrategy,
   type Lots,
+  type MovementSummary,
   type PortfolioValuation,
   type PriceReference,
   type ResolvedBasis,
@@ -31,6 +32,7 @@ export {
   type ChainStateRepository,
   type ChainStateUtxo,
   chainStateUtxoSchema,
+  isReDecidableReceipt,
   makeAddressId,
   makeUtxoId,
   observeAddress,
@@ -38,6 +40,7 @@ export {
   produceWalletOutputDecisions,
   produceWalletPassDecisions,
   produceWalletSpendOutflows,
+  redecideReceiptForGroup,
 } from "./chain-state";
 export { parseCoinbaseCsv } from "./coinbase-csv";
 export type {
@@ -142,17 +145,31 @@ export type {
   LedgerMergeOutcome,
   LedgerMergeResult,
   LedgerRepository,
+  TransferGroup,
 } from "./ledger";
 export {
+  claimedEventIds,
   classifyLedgerReceipt,
+  compareLedgerEvents,
   decodeLedgerEventCursor,
+  effectiveFeeSats,
   encodeLedgerEventCursor,
+  groupIdOfMembers,
+  groupLedgerEvents,
+  isOpenInflow,
+  isOpenOutflow,
   isTransfer,
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   mergeImportedEvent,
   mergeImportedEvents,
+  movedSatsOf,
   pairLedgerEvents,
+  planMovement,
+  readMovement,
+  resolveGroups,
+  transferGroupSchema,
+  ungroupLedgerEvents,
   unpairLedgerEvent,
 } from "./ledger";
 export { paginateByCursor } from "./pagination";

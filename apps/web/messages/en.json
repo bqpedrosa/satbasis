@@ -160,6 +160,7 @@
       "paired": "Paired transfer"
     },
     "paired": "Paired",
+    "grouped": "Grouped",
     "unpaired": "Unpaired",
     "notProvided": "Not provided",
     "noAmount": "—",
@@ -192,9 +193,27 @@
       "title": "Link to a transfer",
       "select": "Counterpart",
       "placeholder": "Select a counterpart",
-      "confirm": "Link"
+      "confirm": "Link",
+      "excess": "This link would create {sats} sats: the inflow exceeds the outflow's net."
+    },
+    "group": {
+      "title": "Group a movement",
+      "description": "Select every transfer and receipt that is one movement.",
+      "saved": "One movement",
+      "members": "{outflows} outflows, {inflows} inflows",
+      "outflows": "Outflows, net of fees",
+      "inflows": "Inflows",
+      "sums": "Outflows {outflows} sats · Inflows {inflows} sats",
+      "excess": "The inflows exceed the outflows' net by {sats} sats.",
+      "residual": "The movement consumes {sats} sats with no recorded fee.",
+      "feeResidual": "Unrecorded fee consumed",
+      "residualBasis": "Residual basis",
+      "noResidual": "Balanced",
+      "basisUnknown": "Not recorded",
+      "confirm": "Group movement"
     },
     "unlink": "Unlink",
+    "ungroup": "Ungroup",
     "classify": {
       "title": "Classify receipt and set basis",
       "reasonLabel": "Reason",

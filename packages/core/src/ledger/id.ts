@@ -8,6 +8,7 @@ export const LEDGER_EVENT_ID_NAMESPACE = {
   coinbaseCsv: "coinbase-csv",
   wallet: "wallet",
   walletSpend: "wallet-spend",
+  transferGroup: "transfer-group",
 } as const;
 
 export type LedgerEventIdNamespace =

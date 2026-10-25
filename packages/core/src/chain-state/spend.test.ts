@@ -626,7 +626,11 @@ describe("produceWalletPassDecisions", () => {
         events: [acquisition],
       }),
     );
-    const pending = computeLots([acquisition, ...outflows], FIFO_LOT_STRATEGY);
+    const pending = computeLots(
+      [acquisition, ...outflows],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
 
     expect(outflows[0]?.sats).toBe(120_000);
     expect(pending.pendingOutflowSats).toBe(120_000);

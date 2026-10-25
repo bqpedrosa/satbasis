@@ -95,6 +95,7 @@
       "evt_out_missing",
       "evt_out_acquisition"
     ],
-    "unbackedSats": 0
+    "unbackedSats": 0,
+    "movements": []
   }
 }

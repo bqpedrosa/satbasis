@@ -8,6 +8,7 @@ import {
   type LedgerEventType,
   type LedgerOrder,
   type LedgerRepository,
+  type TransferGroup,
 } from "@zk-sats/core";
 import {
   type Collection,
@@ -88,8 +89,24 @@ export const listEvents = async (): Promise<readonly LedgerEvent[]> =>
 
 export const countEvents = async (): Promise<number> => db.events.count();
 
+export const upsertGroups = async (
+  groups: readonly TransferGroup[],
+): Promise<void> => {
+  await db["transfer-groups"].bulkPut([...groups]);
+};
+
+export const listGroups = async (): Promise<readonly TransferGroup[]> =>
+  db["transfer-groups"].toArray();
+
+export const deleteGroups = async (ids: readonly string[]): Promise<void> => {
+  await db["transfer-groups"].bulkDelete([...ids]);
+};
+
 export const clear = async (): Promise<void> => {
-  await db.events.clear();
+  await db.transaction("rw", [db.events, db["transfer-groups"]], async () => {
+    await db.events.clear();
+    await db["transfer-groups"].clear();
+  });
 };
 
 export const queryEvents = async ({
@@ -137,5 +154,8 @@ export const ledgerRepository: LedgerRepository = {
   upsertEvents,
   listEvents,
   queryEvents,
+  upsertGroups,
+  listGroups,
+  deleteGroups,
   clear,
 };

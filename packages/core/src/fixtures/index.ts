@@ -21,6 +21,11 @@ export {
   COINBASE_CSV_OTHER_ASSET,
   COINBASE_CSV_PREAMBLE,
 } from "./coinbase-csv";
+export {
+  CONSOLIDATION_STATEMENT_ONE,
+  CONSOLIDATION_STATEMENT_TWO,
+  DEMO_CONSOLIDATION_OUTPUTS,
+} from "./consolidation";
 export { makeDemoLedgerEvents } from "./ledger";
 export {
   DEMO_CORRUPTED_DESCRIPTOR,
@@ -35,6 +40,18 @@ export {
   makeDemoSources,
   makeDemoWalletScan,
 } from "./sources";
+export {
+  CONSOLIDATION_DESTINATION_ID,
+  CONSOLIDATION_SOURCE_ID,
+  type ConsolidationChain,
+  type ExcessPair,
+  makeConsolidationChain,
+  makeExcessPair,
+  makeShortfallMovement,
+  makeUnbackedShortfallMovement,
+  type ShortfallMovement,
+  type UnbackedShortfallMovement,
+} from "./transfer-groups";
 export {
   DEMO_WALLET_SPEND_CHANGE,
   DEMO_WALLET_SPEND_SELF,

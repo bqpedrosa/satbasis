@@ -6,6 +6,7 @@ import type {
   SelfTransferOutEvent,
   Source,
   StrikeCsvDeposit,
+  TransferGroup,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import type { BackupDeps, BackupPayload } from "@/lib/backup";
@@ -67,7 +68,7 @@ export const tamperExportedAt = (bytes: Uint8Array): Uint8Array =>
 
 export const tamperVersion = (bytes: Uint8Array): Uint8Array =>
   replaceHeaderText(bytes, (header) =>
-    header.replace('"version":1', '"version":2'),
+    header.replace('"version":2', '"version":3'),
   );
 
 export const tamperIterations = (
@@ -193,6 +194,18 @@ export const makeDeposit = (
   ...overrides,
 });
 
+export const makeTransferGroup = (
+  overrides: Partial<TransferGroup> = {},
+): TransferGroup => ({
+  id: "grp_backup",
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  outflowEventIds: ["evt_self_transfer_out"],
+  inflowEventIds: ["evt_self_transfer_in"],
+  redecidedInflowIds: [],
+  ...overrides,
+});
+
 export const makeSource = (overrides: Partial<Source> = {}): Source => ({
   id: "src_wallet",
   createdAt: 1_700_000_000_000,
@@ -212,6 +225,7 @@ export const makeBackupPayload = (
   deposits: [makeDeposit()],
   sources: [{ ...makeSource(), descriptor: "zpub-test-descriptor" }],
   strikeKeys: [],
+  groups: [],
   preferences: { currency: "USD", lastBackupAt: null },
   ...overrides,
 });
@@ -226,6 +240,9 @@ export const makeBackupDeps = (
       data: [],
       pagination: { nextCursor: null, prevCursor: null, hasNextPage: false },
     }),
+    upsertGroups: async () => {},
+    listGroups: async () => [],
+    deleteGroups: async () => {},
     clear: async () => {},
   },
   deposits: { upsertDeposits: async () => {}, listDeposits: async () => [] },

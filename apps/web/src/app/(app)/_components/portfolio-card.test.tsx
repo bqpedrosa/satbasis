@@ -63,7 +63,7 @@ const renderCard = (
     catalogue = messages,
   }: RenderOptions = {},
 ) => {
-  const snapshot = derivePortfolioSnapshot(events, prices);
+  const snapshot = derivePortfolioSnapshot(events, prices, []);
 
   const tree = (nextRange: RangeValue) => (
     <NextIntlClientProvider locale="en" messages={catalogue}>

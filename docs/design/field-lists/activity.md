@@ -11,7 +11,9 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 #39 builds the screen against MSW handlers. The events come from one paginated
 endpoint; pairing, unpairing and classification are mutations. The screen also
 builds a **movement** view: a paired `selfTransferIn` is folded into its
-`selfTransferOut` so a transfer renders as one row.
+`selfTransferOut` so a transfer renders as one row, and a transfer that belongs to
+a **transfer group** (ADR-0037) is shown with its group and its member inflows are
+folded away.
 
 ## URL state
 
@@ -43,6 +45,7 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 | Date sort button | toggles `order`; label `Activity.sort.toggle` | user input |
 | Type cell | event `type` translated `Activity.types.*` | fetched |
 | Paired badge | `movement.paired` (`pairedEventId !== null`) | derived |
+| Grouped badge | `movement.group !== null` (the event belongs to a stored group) | derived |
 | Unpaired badge | `isUnpairedTransfer(event)` (`selfTransfer*` and `pairedEventId === null`) | derived |
 | Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat; `Activity.noAmount` when null | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
@@ -54,10 +57,12 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Rows | events filtered so a paired `selfTransferIn` is hidden, then mapped to a movement | derived |
+| Rows | events filtered so a paired `selfTransferIn` and a group-member `selfTransferIn` are hidden, then mapped to a movement | derived (`_lib/activity.ts`) |
 | Row key | event `id` | derived |
 | Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
-| Pair candidates | events of the opposite transfer type with `pairedEventId === null` | derived |
+| Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
+| Pair candidates | events of the opposite transfer type with `pairedEventId === null` and no group claim | derived |
+| Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037) | derived |
 
 ### Pagination
 
@@ -93,8 +98,9 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 | Title | `Activity.link.title` | static copy |
 | Candidate select | candidates rendered as `date · sourceLabel · signed BTC` | derived |
 | Candidate placeholder / aria label | `Activity.link.placeholder`, `.select` | static copy |
-| Confirm button | `Activity.link.confirm`; disabled until a candidate is chosen or while pending | static copy + internal |
-| Effect | writes the reciprocal `pairedEventId` and `pairingStatus: "paired"` to the local ledger through `pairStoredLedgerEvents` | user input |
+| Confirm button | `Activity.link.confirm`; disabled until a candidate is chosen, while pending, or when the pair would create sats | static copy + derived |
+| Excess message | `Activity.link.excess` with the difference `readMovement` names; shown and the save disabled when `sum(inflow.sats) > sum(outflow.sats − feeSats)` | derived |
+| Effect | writes the reciprocal `pairedEventId` and `pairingStatus: "paired"` to the local ledger through `pairStoredLedgerEvents`; a refused assertion writes nothing | user input |
 
 ### Classification panel (shown only for `unknownBasisAcquisition`)
 
@@ -106,12 +112,37 @@ builds a **movement** view: a paired `selfTransferIn` is folded into its
 | Confirm button | `Activity.classify.confirm`; disabled until reason and a finite non-negative basis are entered | static copy + derived |
 | Effect | writes `classification` and the basis as `amountMinor` to the local ledger through `classifyStoredLedgerEvent` | user input |
 
+### Grouping panel (shown only where a single counterpart cannot balance the row)
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Offered when | the row is an open transfer (`isOpenTransfer`), no pair candidate is accepted by `readMovement`, and at least one group candidate exists | derived |
+| Title / description | `Activity.group.title`, `.description` | static copy |
+| Candidate checkbox | one per group candidate, labelled `date · sourceLabel · signed BTC`; no new copy | derived |
+| Sums | `Activity.group.sums` with `sum(outflow.sats − feeSats)` and `sum(inflow.sats)` from `readMovement` | derived |
+| Excess message | `Activity.group.excess` with the difference; shown and the save disabled on an excess | derived |
+| Shortfall | `Activity.group.residual` with `sum(outflow.sats − feeSats) − sum(inflow.sats)`; shown only once the selection carries both an outflow and an inflow, the accepted direction, never an error | derived |
+| Confirm button | `Activity.group.confirm`; disabled until a selection makes a valid movement, while pending, or on an excess | static copy + derived |
+| Effect | re-decides the selected receipts in place, marks every member `paired` with `pairedEventId: null`, and writes the group in one transaction through `groupStoredLedgerEvents` | user input |
+| Refusal | writes nothing: no event, no group, no partial pairing | derived |
+
+### Saved movement (shown when the event belongs to a group)
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Title | `Activity.group.saved` | static copy |
+| Members | `Activity.group.members` with the group's outflow and inflow counts | derived |
+| Outflows / inflows | `Activity.group.outflows`, `.inflows` from the group's `MovementSummary` | derived (`computeLots`) |
+| Fee residual | `Activity.group.feeResidual` (`feeResidualSats`) | derived (`computeLots`) |
+| Residual basis | `Activity.group.residualBasis` (`feeResidualBasisMinor`), `Activity.group.noResidual` when the movement balances, `Activity.group.basisUnknown` when the residual was not drawn or the tail carries no recorded basis | derived (`computeLots`) |
+| Ungroup button | `Activity.ungroup`; deletes the group and returns its members to `pending`, restoring re-decided receipts | user input |
+
 ### Unlink
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Button | `Activity.unlink`, shown when `pairedEventId !== null` | derived |
-| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents` | user input |
+| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents`; a group member has no `pairedEventId`, so its affordance is **Ungroup** above | user input |
 
 ## Contract additions this screen forced
 
@@ -149,9 +180,10 @@ drive #30's variant field sets.
   no match".** The unpaired badge and the pairing panel both fire on `null`.
   ADR-0007 adds `pairingStatus`; this screen must adopt it and show `pending`
   differently from `unpaired`.
-- **Pairing candidates are unfiltered.** `getPairCandidates` offers every
-  unpaired opposite transfer. #30 requires an amount tolerance net of fees and a
-  time window; the heuristic is not implemented.
+- **Pairing candidates are unfiltered by the automatic heuristic.** `getPairCandidates`
+  offers every unpaired opposite transfer, and the panel now refuses the ones
+  `readMovement` rejects (an excess), but #30's amount tolerance and time window
+  remain the automatic producer's (ADR-0027), unchanged here.
 - **`prevCursor` is ignored.** The hook derives "previous" from a local page
   index, not from `pagination.prevCursor`. Either wire it or remove it from the
   envelope.

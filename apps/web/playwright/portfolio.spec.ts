@@ -4,27 +4,13 @@ import type {
   LedgerEvent,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
+import { seedPreferences, skipDemoSeed } from "./ledger-helpers";
 
 const DAY_MS = 86_400_000;
 const DECEMBER_1 = Date.UTC(2023, 11, 1);
 const JANUARY_10 = Date.UTC(2024, 0, 10);
 const JANUARY_20 = Date.UTC(2024, 0, 20);
 const FEBRUARY_20 = Date.UTC(2024, 1, 20);
-
-const seedPreferences = async (page: Page, lastBackupAt: number | null) => {
-  await page.addInitScript((backupAt) => {
-    window.localStorage.setItem(
-      "zk-sats.preferences",
-      JSON.stringify({ currency: "USD", lastBackupAt: backupAt }),
-    );
-  }, lastBackupAt);
-};
-
-const skipDemoSeed = async (page: Page) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("zk-sats.demo-seeded", "1");
-  });
-};
 
 const acquisition = (
   id: string,
@@ -129,7 +115,7 @@ test.describe("portfolio card", () => {
   }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
-    await seedPreferences(page, null);
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
     await seedLedger(page, [
       acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
       acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
@@ -185,7 +171,7 @@ test.describe("portfolio card", () => {
   }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
-    await seedPreferences(page, null);
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
     await seedLedger(page, [
       acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
       unknownBasis("evt_estimated", JANUARY_20, 200_000),
@@ -206,7 +192,7 @@ test.describe("portfolio card", () => {
   test("names the recorded currency instead of a gain", async ({ page }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
-    await seedPreferences(page, null);
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
     await seedLedger(page, [
       acquisition("evt_eur", JANUARY_10, 1_000_000, 20_000, "EUR"),
     ]);
@@ -231,7 +217,10 @@ test.describe("portfolio card", () => {
   test("warns when the last backup is three days old and links to settings", async ({
     page,
   }) => {
-    await seedPreferences(page, Date.now() - 3 * DAY_MS);
+    await seedPreferences(page, {
+      currency: "USD",
+      lastBackupAt: Date.now() - 3 * DAY_MS,
+    });
 
     await page.goto("/");
 
@@ -250,7 +239,7 @@ test.describe("portfolio card", () => {
   test("names a missing backup instead of counting zero days", async ({
     page,
   }) => {
-    await seedPreferences(page, null);
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
 
     await page.goto("/");
 

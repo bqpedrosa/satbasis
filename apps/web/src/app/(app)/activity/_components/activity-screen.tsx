@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
+import { useLedgerGroups } from "@/hooks";
 import { useLedgerEvents } from "@/hooks/use-ledger-events";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { buildLedgerMovements } from "../_lib/activity";
@@ -35,6 +36,7 @@ export const ActivityScreen = () => {
     goToNextPage,
     goToPreviousPage,
   } = useLedgerEvents({ type, order });
+  const { groups } = useLedgerGroups();
 
   if (isPending) {
     return <LedgerTableSkeleton />;
@@ -64,7 +66,7 @@ export const ActivityScreen = () => {
   }
 
   const events = data.data;
-  const movements = buildLedgerMovements(events);
+  const movements = buildLedgerMovements(events, groups);
   const selected = events.find((event) => event.id === selectedId) ?? null;
 
   return (
@@ -124,6 +126,7 @@ export const ActivityScreen = () => {
         key={selectedId ?? "none"}
         event={selected}
         events={events}
+        groups={groups}
         onClose={() => setSelectedId(null)}
       />
     </div>

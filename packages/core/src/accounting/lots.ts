@@ -11,6 +11,15 @@ export type Lot = {
   basisProvenance: BasisProvenance;
 };
 
+export type MovementSummary = {
+  groupId: string;
+  outflowSats: number;
+  outflowNetSats: number;
+  inflowSats: number;
+  feeResidualSats: number;
+  feeResidualBasisMinor: number | null;
+};
+
 export type Lots = {
   lots: Lot[];
   totalBasisMinor: number;
@@ -18,6 +27,7 @@ export type Lots = {
   pendingOutflowSats: number;
   brokenPairEventIds: string[];
   unbackedSats: number;
+  movements: MovementSummary[];
 };
 
 export type LotOpening = {

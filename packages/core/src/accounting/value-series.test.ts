@@ -23,7 +23,7 @@ const DAY_MS = 86_400_000;
 const T0 = 1_700_000_000_000;
 
 const sumOpenSats = (events: readonly LedgerEvent[]): number =>
-  computeLots(events, FIFO_LOT_STRATEGY).lots.reduce(
+  computeLots(events, FIFO_LOT_STRATEGY, []).lots.reduce(
     (total, lot) => total + lot.satsRemaining,
     0,
   );
@@ -79,7 +79,7 @@ describe("valueSeries holdings over time", () => {
       [T0 + 4 * DAY_MS, 1_000_000],
     ]);
 
-    const { series } = valueSeries(events, prices, "ALL");
+    const { series } = valueSeries(events, prices, "ALL", []);
 
     expect(series.points.map((point) => point.valueMinor)).toEqual([
       1_000, 1_000, 1_500, 1_400, 1_200,
@@ -105,7 +105,7 @@ describe("valueSeries holdings over time", () => {
         [last + 1, 30_000],
       ]);
 
-      expect(valueSeries(events, prices, "ALL").holdingsSats).toBe(
+      expect(valueSeries(events, prices, "ALL", []).holdingsSats).toBe(
         sumOpenSats(events),
       );
     }
@@ -120,7 +120,7 @@ describe("valueSeries holdings over time", () => {
         [last + 1, 30_000],
       ]);
 
-      expect(valueSeries(events, prices, "ALL").holdingsSats).toBe(
+      expect(valueSeries(events, prices, "ALL", []).holdingsSats).toBe(
         sumOpenSats(events),
       );
     }
@@ -153,7 +153,7 @@ describe("valueSeries points", () => {
       }),
     ];
 
-    const { series } = valueSeries(events, prices, "ALL");
+    const { series } = valueSeries(events, prices, "ALL", []);
 
     expect(series.points.map((point) => point.timestamp)).toEqual([
       T0,
@@ -171,7 +171,7 @@ describe("valueSeries points", () => {
       [T0 + 2 * DAY_MS, 20_000],
     ]);
 
-    const { series } = valueSeries(log, prices, "ALL");
+    const { series } = valueSeries(log, prices, "ALL", []);
 
     expect(series.points.map((point) => point.timestamp)).toEqual([
       T0 + DAY_MS,
@@ -189,13 +189,13 @@ describe("valueSeries points", () => {
     ]);
 
     expect(
-      valueSeries(log, prices, "1W").series.points.map(
+      valueSeries(log, prices, "1W", []).series.points.map(
         (point) => point.timestamp,
       ),
     ).toEqual([T0 + DAY_MS, T0 + 2 * DAY_MS, T0 + 5 * DAY_MS, T0 + 6 * DAY_MS]);
 
     expect(
-      valueSeries(log, prices, "1D").series.points.map(
+      valueSeries(log, prices, "1D", []).series.points.map(
         (point) => point.timestamp,
       ),
     ).toEqual([T0 + 5 * DAY_MS, T0 + 6 * DAY_MS]);
@@ -207,7 +207,7 @@ describe("valueSeries points", () => {
       [T0 + DAY_MS, 30_000],
     ]);
 
-    expect(valueSeries([], prices, "ALL")).toEqual({
+    expect(valueSeries([], prices, "ALL", [])).toEqual({
       series: { currency: "USD", points: [] },
       referenceTimestamp: null,
       holdingsSats: null,
@@ -223,8 +223,8 @@ describe("valueSeries points", () => {
       [T0 + 40 * DAY_MS, 30_000],
       [T0 + 400 * DAY_MS, 40_000],
     ]);
-    const short = valueSeries(log, prices, "1Y");
-    const all = valueSeries(log, prices, "ALL");
+    const short = valueSeries(log, prices, "1Y", []);
+    const all = valueSeries(log, prices, "ALL", []);
 
     for (const point of short.series.points) {
       expect(all.series.points).toContainEqual(point);
@@ -239,7 +239,7 @@ describe("valueSeries shape", () => {
       makeAcquisition({ id: "evt_buy", occurredAt: T0, sats: 1_000 }),
     ];
 
-    const valuation = valueSeries(events, prices, "ALL");
+    const valuation = valueSeries(events, prices, "ALL", []);
 
     expect(valuation.series.currency).toBe("EUR");
     expect(portfolioValueSeriesSchema.parse(valuation.series)).toEqual(

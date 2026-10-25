@@ -245,6 +245,7 @@ describe("readBackupPayload chain-state exclusion", () => {
     expect(Object.keys(payload).sort()).toEqual([
       "deposits",
       "events",
+      "groups",
       "preferences",
       "sources",
       "strikeKeys",

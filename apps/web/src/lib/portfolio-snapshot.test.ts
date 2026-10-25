@@ -40,22 +40,32 @@ describe("derivePortfolioSnapshot", () => {
   it("mirrors the engine for the same log and series", () => {
     const events = inWindowLog();
     const prices = makePriceSeries();
-    const snapshot = derivePortfolioSnapshot(events, prices);
+    const snapshot = derivePortfolioSnapshot(events, prices, []);
 
     expect(snapshot.sats).toBe(1_500_000);
     expect(snapshot.gain?.gainMinor).toBe(57_250);
     expect(snapshot.gain?.costBasisMinor).toBe(35_000);
-    expect(snapshot.sats).toBe(valueSeries(events, prices, "ALL").holdingsSats);
-    expect(snapshot.gain).toEqual(unrealisedGain(events, prices).gain);
-    expect(snapshot.coverage).toEqual(unrealisedGain(events, prices).coverage);
-    expect(snapshot.comparability).toEqual(
-      unrealisedGain(events, prices).comparability,
+    expect(snapshot.sats).toBe(
+      valueSeries(events, prices, "ALL", []).holdingsSats,
     );
-    expect(derivePortfolioSnapshot(events, prices).sats).toBe(snapshot.sats);
+    expect(snapshot.gain).toEqual(unrealisedGain(events, prices, []).gain);
+    expect(snapshot.coverage).toEqual(
+      unrealisedGain(events, prices, []).coverage,
+    );
+    expect(snapshot.comparability).toEqual(
+      unrealisedGain(events, prices, []).comparability,
+    );
+    expect(derivePortfolioSnapshot(events, prices, []).sats).toBe(
+      snapshot.sats,
+    );
   });
 
   it("carries the ALL series from the first event to the head", () => {
-    const snapshot = derivePortfolioSnapshot(inWindowLog(), makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(
+      inWindowLog(),
+      makePriceSeries(),
+      [],
+    );
 
     expect(snapshot.points).toHaveLength(51);
     expect(snapshot.points[0]).toEqual({
@@ -69,14 +79,22 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("withholds the holdings when no price point is usable", () => {
-    const snapshot = derivePortfolioSnapshot(inWindowLog(), noUsablePrices());
+    const snapshot = derivePortfolioSnapshot(
+      inWindowLog(),
+      noUsablePrices(),
+      [],
+    );
 
     expect(snapshot.sats).toBeNull();
     expect(snapshot.points).toEqual([]);
   });
 
   it("reads the cost basis from the gain figure", () => {
-    const snapshot = derivePortfolioSnapshot(inWindowLog(), makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(
+      inWindowLog(),
+      makePriceSeries(),
+      [],
+    );
 
     expect(snapshot.costBasisMinor).toBe(35_000);
     expect(snapshot.costBasisMinor).toBe(snapshot.gain?.costBasisMinor);
@@ -103,7 +121,7 @@ describe("derivePortfolioSnapshot", () => {
         basisProvenance: "unknown" as const,
       },
     ];
-    const snapshot = derivePortfolioSnapshot(events, makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(events, makePriceSeries(), []);
 
     expect(snapshot.coverage.unknownSats).toBe(400_000);
     expect(snapshot.costBasisMinor).toBe(20_000);
@@ -112,7 +130,7 @@ describe("derivePortfolioSnapshot", () => {
 
   it("withholds the gain and its basis when the currencies differ", () => {
     const events = [makeLedgerEvent({ occurredAt: JANUARY_10 })];
-    const snapshot = derivePortfolioSnapshot(events, makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(events, makePriceSeries(), []);
 
     expect(events[0]?.settlementCurrency).toBe("EUR");
     expect(snapshot.gain).toBeNull();
@@ -138,7 +156,7 @@ describe("derivePortfolioSnapshot", () => {
         basisProvenance: "estimated",
       }),
     ];
-    const snapshot = derivePortfolioSnapshot(events, makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(events, makePriceSeries(), []);
 
     expect(snapshot.coverage).toEqual({
       knownSats: 1_000_000,
@@ -153,10 +171,12 @@ describe("derivePortfolioSnapshot", () => {
     const comparable = derivePortfolioSnapshot(
       inWindowLog(),
       makePriceSeries(),
+      [],
     );
     const notComparable = derivePortfolioSnapshot(
       [makeLedgerEvent({ occurredAt: JANUARY_10 })],
       makePriceSeries(),
+      [],
     );
 
     expect(comparable.comparability).toEqual({ kind: "comparable" });
@@ -176,7 +196,7 @@ describe("derivePortfolioSnapshot", () => {
         amountMinor: 20_000,
       }),
     ];
-    const snapshot = derivePortfolioSnapshot(events, makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(events, makePriceSeries(), []);
 
     expect(snapshot.points).toEqual([]);
   });
@@ -185,6 +205,7 @@ describe("derivePortfolioSnapshot", () => {
     const snapshot = derivePortfolioSnapshot(
       [makeLedgerEvent({ occurredAt: JANUARY_10 })],
       makePriceSeries({ currency: "EUR" }),
+      [],
     );
 
     expect(snapshot.currency).toBe("EUR");
@@ -222,13 +243,17 @@ describe("derivePortfolioSnapshot", () => {
     ]);
     expect(
       Object.keys(
-        derivePortfolioSnapshot(inWindowLog(), makePriceSeries()),
+        derivePortfolioSnapshot(inWindowLog(), makePriceSeries(), []),
       ).sort(),
     ).toEqual(Object.keys(snapshot).sort());
   });
 
   it("keeps the breakdown and warnings empty until #230", () => {
-    const snapshot = derivePortfolioSnapshot(inWindowLog(), makePriceSeries());
+    const snapshot = derivePortfolioSnapshot(
+      inWindowLog(),
+      makePriceSeries(),
+      [],
+    );
 
     expect(snapshot.breakdown).toEqual([]);
     expect(snapshot.warnings).toEqual([]);

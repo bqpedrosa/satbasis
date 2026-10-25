@@ -3,12 +3,39 @@ import type {
   ReceiptClassification,
   TransferEvent,
 } from "../contract";
+import { readMovement } from "./group";
 
 export {
   decodeLedgerEventCursor,
   encodeLedgerEventCursor,
   type LedgerEventCursor,
 } from "./cursor";
+export {
+  type ApplicableGroup,
+  claimedEventIds,
+  compareLedgerEvents,
+  effectiveFeeSats,
+  type GroupLedgerEventsInput,
+  type GroupWriteResult,
+  groupIdOfMembers,
+  groupLedgerEvents,
+  isOpenInflow,
+  isOpenOutflow,
+  type Movement,
+  type MovementEntry,
+  type MovementPlan,
+  type MovementReading,
+  type MovementRefusal,
+  type MovementSegment,
+  movedSatsOf,
+  planMovement,
+  readMovement,
+  resolveGroups,
+  type TransferGroup,
+  transferGroupSchema,
+  type UngroupLedgerEventsInput,
+  ungroupLedgerEvents,
+} from "./group";
 export {
   LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEventIdNamespace,
@@ -47,9 +74,14 @@ export const pairLedgerEvents = (
     counterpart === undefined ||
     !isTransfer(target) ||
     !isTransfer(counterpart) ||
+    target.type === counterpart.type ||
     target.pairedEventId !== null ||
     counterpart.pairedEventId !== null
   ) {
+    return [...events];
+  }
+
+  if (readMovement([target, counterpart]).outcome === "refused") {
     return [...events];
   }
 

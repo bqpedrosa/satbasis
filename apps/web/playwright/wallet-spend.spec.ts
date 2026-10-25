@@ -1,25 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
-
-const skipDemoSeed = async (page: Page) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("zk-sats.demo-seeded", "1");
-  });
-};
-
-const addWallet = async (page: Page) => {
-  await page.getByTestId("sources-add").click();
-  await page.getByTestId("add-source-intake").click();
-  await page.getByRole("option", { name: "Wallet descriptor" }).click();
-  await page.getByTestId("source-label-input").fill("Ledger");
-  await page
-    .getByTestId("wallet-descriptor-input")
-    .fill(DEMO_WALLET_DESCRIPTOR);
-  await page.getByTestId("wallet-descriptor-submit").click();
-  await expect(page.getByTestId("wallet-scan-done")).toBeVisible();
-  await page.getByTestId("wallet-scan-done-button").click();
-  await expect(page.getByTestId("add-source-dialog")).toBeHidden();
-};
+import { addWallet, skipDemoSeed } from "./ledger-helpers";
 
 const classifySpentReceipt = async (page: Page) => {
   await page

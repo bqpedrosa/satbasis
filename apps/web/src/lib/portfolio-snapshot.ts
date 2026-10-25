@@ -8,6 +8,7 @@ import {
   type PortfolioValuePoint,
   type PortfolioWarning,
   type PriceSeries,
+  type TransferGroup,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
@@ -27,9 +28,10 @@ export type DerivedPortfolioSnapshot = {
 export const derivePortfolioSnapshot = (
   events: readonly LedgerEvent[],
   prices: PriceSeries,
+  groups: readonly TransferGroup[],
 ): DerivedPortfolioSnapshot => {
-  const valuation = valueSeries(events, prices, "ALL");
-  const result = unrealisedGain(events, prices);
+  const valuation = valueSeries(events, prices, "ALL", groups);
+  const result = unrealisedGain(events, prices, groups);
 
   return {
     currency: valuation.series.currency,

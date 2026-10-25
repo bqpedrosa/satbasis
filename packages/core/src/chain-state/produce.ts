@@ -98,7 +98,7 @@ const isCandidate = (
   Math.abs(event.sats - (event.feeSats ?? 0) - output.valueSats) <=
     options.toleranceSats;
 
-const isReDecidable = (
+export const isReDecidableReceipt = (
   event: LedgerEvent,
 ): event is UnknownBasisAcquisitionEvent =>
   event.type === "unknownBasisAcquisition" &&
@@ -166,6 +166,19 @@ const makePairedTransferIn = (
   pairedEventId: outflow.id,
 });
 
+export const redecideReceiptForGroup = (
+  receipt: UnknownBasisAcquisitionEvent,
+  now: number,
+): SelfTransferInEvent | null =>
+  isReDecidableReceipt(receipt)
+    ? {
+        ...makeCarriedBase(receipt, now),
+        type: "selfTransferIn",
+        pairingStatus: "paired",
+        pairedEventId: null,
+      }
+    : null;
+
 const makePairedTransferOut = (
   outflow: SelfTransferOutEvent,
   receiptId: string,
@@ -223,7 +236,7 @@ const decideOutput = (
     };
   }
 
-  if (!isReDecidable(stored) || outflow === undefined) {
+  if (!isReDecidableReceipt(stored) || outflow === undefined) {
     return undefined;
   }
 

@@ -17,6 +17,9 @@ const LEDGER_KEYS = {
   eventCount: ["ledger", "event-count"] as const,
   sourceEventCount: (sourceId: string) =>
     [...LEDGER_KEYS.all, "source-event-count", sourceId] as const,
+  groups: ["ledger", "groups"] as const,
+  groupSummary: (groupId: string) =>
+    [...LEDGER_KEYS.all, "group-summary", groupId] as const,
   events: ({
     type,
     order,

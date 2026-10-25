@@ -30,7 +30,9 @@ describe("golden lots fixtures", () => {
     it(`${name} matches its committed lots`, () => {
       const events = ledgerEventSchema.array().parse(fixture.events);
 
-      expect(computeLots(events, FIFO_LOT_STRATEGY)).toEqual(fixture.expected);
+      expect(computeLots(events, FIFO_LOT_STRATEGY, [])).toEqual(
+        fixture.expected,
+      );
     });
   }
 });

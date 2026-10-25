@@ -18,11 +18,12 @@ const emptyLots = (): Lots => ({
   pendingOutflowSats: 0,
   brokenPairEventIds: [],
   unbackedSats: 0,
+  movements: [],
 });
 
 describe("computeLots", () => {
   it("returns every member and nothing else for an empty log", () => {
-    expect(computeLots([], FIFO_LOT_STRATEGY)).toEqual(emptyLots());
+    expect(computeLots([], FIFO_LOT_STRATEGY, [])).toEqual(emptyLots());
   });
 
   it("reads no clock", () => {
@@ -33,9 +34,9 @@ describe("computeLots", () => {
 
     vi.useFakeTimers();
     vi.setSystemTime(new Date(1_000_000));
-    const early = computeLots(events, FIFO_LOT_STRATEGY);
+    const early = computeLots(events, FIFO_LOT_STRATEGY, []);
     vi.setSystemTime(new Date(9_000_000));
-    const late = computeLots(events, FIFO_LOT_STRATEGY);
+    const late = computeLots(events, FIFO_LOT_STRATEGY, []);
     vi.useRealTimers();
 
     expect(late).toEqual(early);
@@ -54,7 +55,7 @@ describe("computeLots", () => {
     const before = structuredClone(events);
     const strategy = FIFO_LOT_STRATEGY;
 
-    const result = computeLots(events, strategy);
+    const result = computeLots(events, strategy, []);
 
     expect(events).toEqual(before);
     expect(strategy).toBe(FIFO_LOT_STRATEGY);
@@ -82,7 +83,7 @@ describe("computeLots", () => {
       makeAcquisition({ id: "evt_á", occurredAt: 2_000 }),
     ];
 
-    const ids = computeLots(events, FIFO_LOT_STRATEGY).lots.map(
+    const ids = computeLots(events, FIFO_LOT_STRATEGY, []).lots.map(
       (openLot) => openLot.acquisitionEventId,
     );
 
@@ -91,12 +92,12 @@ describe("computeLots", () => {
 
   it("yields a deeply equal result for a permutation of its input", () => {
     const events = makeRandomLog(7, 40);
-    const expected = computeLots(events, FIFO_LOT_STRATEGY);
+    const expected = computeLots(events, FIFO_LOT_STRATEGY, []);
 
     for (let seed = 1; seed <= 10; seed += 1) {
-      expect(computeLots(shuffled(events, seed), FIFO_LOT_STRATEGY)).toEqual(
-        expected,
-      );
+      expect(
+        computeLots(shuffled(events, seed), FIFO_LOT_STRATEGY, []),
+      ).toEqual(expected);
     }
   });
 
@@ -133,12 +134,12 @@ describe("computeLots", () => {
       }),
       makeInflow({ id: "evt_in_pending", occurredAt: 3_500, sats: 200 }),
     ];
-    const expected = computeLots(events, FIFO_LOT_STRATEGY);
+    const expected = computeLots(events, FIFO_LOT_STRATEGY, []);
 
     for (let seed = 1; seed <= 5; seed += 1) {
-      expect(computeLots(shuffled(events, seed), FIFO_LOT_STRATEGY)).toEqual(
-        expected,
-      );
+      expect(
+        computeLots(shuffled(events, seed), FIFO_LOT_STRATEGY, []),
+      ).toEqual(expected);
     }
   });
 
@@ -154,6 +155,7 @@ describe("computeLots", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([lot({ basisProvenance: "user" })]);
@@ -173,6 +175,7 @@ describe("computeLots", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -202,6 +205,7 @@ describe("computeLots", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -223,6 +227,7 @@ describe("computeLots", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -251,6 +256,7 @@ describe("computeLots", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots[0]?.sourceId).toBeNull();
@@ -261,6 +267,7 @@ describe("computeLots", () => {
     const result = computeLots(
       [makeAcquisition({ id: "evt_buy", occurredAt: 1_000, sats: 0 })],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([]);
@@ -287,6 +294,7 @@ describe("computeLots lot selection", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 3_000, sats: 1_500 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -323,6 +331,7 @@ describe("computeLots lot selection", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 3_000, sats: 1_500 }),
       ],
       latestFirst,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -362,6 +371,7 @@ describe("computeLots consumption", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -381,6 +391,7 @@ describe("computeLots consumption", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 2_000, sats: 1_000 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([]);
@@ -405,6 +416,7 @@ describe("computeLots consumption", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 3_000, sats: 250 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -443,6 +455,7 @@ describe("computeLots consumption", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 3_000, sats: 2_500 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     const established = 5_000 + 20_000;
@@ -464,6 +477,7 @@ describe("computeLots consumption", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 2_000, sats: 1_500 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([]);
@@ -482,6 +496,7 @@ describe("computeLots consumption", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 2_000, sats: 250 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     const [openLot] = result.lots;
@@ -514,6 +529,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -546,6 +562,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -588,6 +605,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -635,6 +653,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -670,6 +689,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -710,6 +730,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -758,6 +779,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -794,6 +816,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -834,6 +857,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -880,6 +904,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -926,6 +951,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -954,8 +980,8 @@ describe("computeLots transfers", () => {
       }),
     ];
 
-    expect(computeLots(makeLog(null), FIFO_LOT_STRATEGY)).toEqual(
-      computeLots(makeLog(0), FIFO_LOT_STRATEGY),
+    expect(computeLots(makeLog(null), FIFO_LOT_STRATEGY, [])).toEqual(
+      computeLots(makeLog(0), FIFO_LOT_STRATEGY, []),
     );
   });
 
@@ -972,6 +998,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([lot()]);
@@ -990,6 +1017,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
     const disposed = computeLots(
       [
@@ -997,6 +1025,7 @@ describe("computeLots transfers", () => {
         makeDisposal({ id: "evt_sale", occurredAt: 2_000, sats: 400 }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(unpaired.lots).toEqual(disposed.lots);
@@ -1017,6 +1046,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -1047,6 +1077,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([lot()]);
@@ -1079,6 +1110,7 @@ describe("computeLots transfers", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -1123,6 +1155,7 @@ describe("computeLots broken pairs", () => {
         nonTransferCounterpart(),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([lot()]);
@@ -1154,6 +1187,7 @@ describe("computeLots broken pairs", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.lots).toEqual([
@@ -1193,6 +1227,7 @@ describe("computeLots broken pairs", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.brokenPairEventIds).toEqual(["evt_out"]);
@@ -1220,6 +1255,7 @@ describe("computeLots broken pairs", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.brokenPairEventIds).toEqual(["evt_out_a", "evt_out_b"]);
@@ -1245,6 +1281,7 @@ describe("computeLots broken pairs", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.brokenPairEventIds).toEqual([]);
@@ -1261,6 +1298,7 @@ describe("computeLots broken pairs", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     expect(result.pendingOutflowSats).toBe(750);
@@ -1293,6 +1331,7 @@ describe("computeLots totals", () => {
         }),
       ],
       FIFO_LOT_STRATEGY,
+      [],
     );
 
     const summed = result.lots.reduce(
@@ -1316,7 +1355,7 @@ describe("computeLots over generated logs", () => {
   it("is total, keeps its invariants and conserves sats", () => {
     for (let seed = 1; seed <= 20; seed += 1) {
       const events = makeRandomLog(seed, 30);
-      const result = computeLots(events, FIFO_LOT_STRATEGY);
+      const result = computeLots(events, FIFO_LOT_STRATEGY, []);
 
       for (const openLot of result.lots) {
         expect(openLot.satsRemaining).toBeGreaterThan(0);
@@ -1375,7 +1414,7 @@ describe("computeLots over generated logs", () => {
         requestedSats - result.unbackedSats,
       );
       expect(
-        computeLots(shuffled(events, seed + 100), FIFO_LOT_STRATEGY),
+        computeLots(shuffled(events, seed + 100), FIFO_LOT_STRATEGY, []),
       ).toEqual(result);
     }
   });

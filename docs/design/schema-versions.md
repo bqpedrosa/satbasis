@@ -16,6 +16,7 @@ consumes a version. The ADR is a dated decision and is not edited.
 | 2 | `sources` | #138 |
 | 3 | `strike-keys` | #147 |
 | 4 | `addresses`, `utxos` | #182 |
+| 5 | `transfer-groups` | #244 |
 
 A version is declared once. A change that has to change what a *declared* version
 holds is a data migration, not a bump — see ADR-0019.

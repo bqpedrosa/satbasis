@@ -9,6 +9,7 @@ export {
   recordUtxos,
   removeWalletChainState,
 } from "./chain-state-repository";
+export { TRANSFER_GROUPS_STORE } from "./client";
 export {
   type CsvImportFile,
   type CsvImportOptions,
@@ -23,16 +24,24 @@ export {
 } from "./deposit-repository";
 export {
   classifyStoredLedgerEvent,
+  type GroupRefusal,
+  type GroupStoredOutcome,
+  type GroupWritten,
+  groupStoredLedgerEvents,
   pairStoredLedgerEvents,
+  ungroupStoredLedgerEvents,
   unpairStoredLedgerEvents,
 } from "./ledger-mutations";
 export {
   clear,
   countEvents,
+  deleteGroups,
   ledgerRepository,
   listEvents,
+  listGroups,
   queryEvents,
   upsertEvents,
+  upsertGroups,
 } from "./ledger-repository";
 export {
   type ReplaceStoresInput,
