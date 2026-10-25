@@ -18,6 +18,7 @@ import {
   type ChainTipResponse,
   type ChainTransactionResponse,
   type ChainUtxosResponse,
+  chainHistoryQuerySchema,
   chainOutspendQuerySchema,
   chainQuerySchema,
   chainTipQuerySchema,
@@ -38,6 +39,21 @@ const validateChainQuery = zValidator(
     if (!result.success) {
       return c.json(
         apiResponseError("VALIDATION_ERROR", "Invalid chain query", {
+          issues: result.error.issues,
+        }),
+        400,
+      );
+    }
+  },
+);
+
+const validateHistoryQuery = zValidator(
+  "query",
+  chainHistoryQuerySchema,
+  (result, c) => {
+    if (!result.success) {
+      return c.json(
+        apiResponseError("VALIDATION_ERROR", "Invalid chain history query", {
           issues: result.error.issues,
         }),
         400,
@@ -109,11 +125,12 @@ export const createChainRoutes = (
 
       return c.json(apiResponseSuccess(utxos), 200);
     })
-    .get("/history", validateChainQuery, async (c) => {
-      const { address } = c.req.valid("query");
+    .get("/history", validateHistoryQuery, async (c) => {
+      const { address, afterTxid } = c.req.valid("query");
       const history: ChainHistoryResponse = await fetchChainHistory(
         port,
         address,
+        afterTxid,
       );
 
       return c.json(apiResponseSuccess(history), 200);

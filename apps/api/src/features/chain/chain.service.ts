@@ -65,11 +65,12 @@ export const fetchChainUtxos = async (
 export const fetchChainHistory = async (
   port: ChainPort,
   address: string,
+  afterTxid?: string,
 ): Promise<ChainHistoryResponse> => {
-  const result = await port.fetchTransactionCount(address);
+  const result = await port.fetchHistory(address, afterTxid);
 
   return result.ok
-    ? { transactionCount: result.data }
+    ? result.data
     : raiseFailure(
         result.failure,
         () =>

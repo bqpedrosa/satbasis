@@ -22,8 +22,29 @@ export type ChainObservedTransaction = {
   feeSats: number;
 };
 
+export type ChainHistoryOutpoint =
+  | { txid: string; vout: number }
+  | { txid: null; vout: null };
+
+export type ChainHistoryOutput = {
+  n: number;
+  valueSats: number;
+  address: string | null;
+};
+
+export type ChainHistoryTransaction = {
+  txid: string;
+  blockHeight: number | null;
+  blockTime: number | null;
+  vin: readonly ChainHistoryOutpoint[];
+  vout: readonly ChainHistoryOutput[];
+};
+
 export type ChainQueryPort = {
-  transactionCount: (address: string) => Promise<number>;
+  history: (
+    address: string,
+    afterTxid?: string,
+  ) => Promise<readonly ChainHistoryTransaction[]>;
   utxos: (address: string) => Promise<readonly ChainObservedUtxo[]>;
   outspend: (txid: string, vout: number) => Promise<ChainObservedOutspend>;
   transaction: (txid: string) => Promise<ChainObservedTransaction>;

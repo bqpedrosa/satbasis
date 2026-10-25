@@ -1,7 +1,13 @@
-import type { ChainOutspendResponse, ChainUtxoResponse } from "@zk-sats/api";
+import type {
+  ChainHistoryResponse,
+  ChainOutspendResponse,
+  ChainUtxoResponse,
+} from "@zk-sats/api";
 import { isChainRelayFailureCode } from "@zk-sats/core";
 import { ApiError, apiClient, unwrapApi } from "../api-client";
 import {
+  type ChainHistoryOutpoint,
+  type ChainHistoryTransaction,
   type ChainObservedOutspend,
   type ChainObservedUtxo,
   ChainQueryFailure,
@@ -30,9 +36,10 @@ const toChainQueryFailure = (error: unknown): ChainQueryFailure => {
   return new ChainQueryFailure(RELAY_UNREACHABLE);
 };
 
-const toBlock = (
-  status: ChainUtxoResponse["status"],
-): { blockHeight: number | null; blockTime: number | null } => {
+const toBlock = (status: {
+  block_height: number | null;
+  block_time: number | null;
+}): { blockHeight: number | null; blockTime: number | null } => {
   const height = status.block_height;
   const time = status.block_time;
 
@@ -69,14 +76,39 @@ const toObservedOutspend = (
   };
 };
 
+const toHistoryOutpoint = (
+  vin: ChainHistoryResponse[number]["vin"][number],
+): ChainHistoryOutpoint =>
+  vin.txid === null || vin.vout === null
+    ? { txid: null, vout: null }
+    : { txid: vin.txid, vout: vin.vout };
+
+const toObservedHistory = (
+  page: ChainHistoryResponse,
+): ChainHistoryTransaction[] =>
+  page.map((transaction) => ({
+    txid: transaction.txid,
+    ...toBlock(transaction.status),
+    vin: transaction.vin.map(toHistoryOutpoint),
+    vout: transaction.vout.map((output) => ({
+      n: output.n,
+      valueSats: output.value,
+      address: output.scriptpubkey_address,
+    })),
+  }));
+
 export const createChainQueryPort = (): ChainQueryPort => ({
-  transactionCount: async (address) => {
+  history: async (address, afterTxid) => {
     try {
       const answer = await unwrapApi(
-        apiClient.api.v1.chain.history.$get({ query: { address } }),
+        afterTxid === undefined
+          ? apiClient.api.v1.chain.history.$get({ query: { address } })
+          : apiClient.api.v1.chain.history.$get({
+              query: { address, afterTxid },
+            }),
       );
 
-      return answer.transactionCount;
+      return toObservedHistory(answer);
     } catch (error) {
       throw toChainQueryFailure(error);
     }

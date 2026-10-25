@@ -50,12 +50,80 @@ const failureOf = async (
 };
 
 describe("the chain-query adapter", () => {
-  it("answers the history count for one address", async () => {
-    answerHistory({ success: true, data: { transactionCount: 7 } });
+  it("C1 — answers a page of one address's history", async () => {
+    answerHistory({
+      success: true,
+      data: [
+        {
+          txid: TXID,
+          status: {
+            block_height: 800_000,
+            block_hash: "hash",
+            block_time: 1_700_000_000,
+          },
+          vin: [{ txid: "e".repeat(64), vout: 1 }],
+          vout: [{ n: 0, value: 54_321, scriptpubkey_address: ADDRESS }],
+        },
+      ],
+    });
 
-    await expect(
-      createChainQueryPort().transactionCount(ADDRESS),
-    ).resolves.toBe(7);
+    await expect(createChainQueryPort().history(ADDRESS)).resolves.toEqual([
+      {
+        txid: TXID,
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        vin: [{ txid: "e".repeat(64), vout: 1 }],
+        vout: [{ n: 0, valueSats: 54_321, address: ADDRESS }],
+      },
+    ]);
+  });
+
+  it("C1, C28 — carries a coinbase input through as an absent outpoint", async () => {
+    answerHistory({
+      success: true,
+      data: [
+        {
+          txid: TXID,
+          status: {
+            block_height: null,
+            block_hash: null,
+            block_time: null,
+          },
+          vin: [{ txid: null, vout: null }],
+          vout: [{ n: 0, value: 1_000, scriptpubkey_address: ADDRESS }],
+        },
+      ],
+    });
+
+    await expect(createChainQueryPort().history(ADDRESS)).resolves.toEqual([
+      {
+        txid: TXID,
+        blockHeight: null,
+        blockTime: null,
+        vin: [{ txid: null, vout: null }],
+        vout: [{ n: 0, valueSats: 1_000, address: ADDRESS }],
+      },
+    ]);
+  });
+
+  it("C2 — refuses a half-confirmed history transaction rather than inventing a field", async () => {
+    answerHistory({
+      success: true,
+      data: [
+        {
+          txid: TXID,
+          status: { block_height: 800_000, block_hash: null, block_time: null },
+          vin: [],
+          vout: [],
+        },
+      ],
+    });
+
+    const failure = await failureOf(() =>
+      createChainQueryPort().history(ADDRESS),
+    );
+
+    expect(failure.code).toBe("CHAIN_UPSTREAM_INVALID_PAYLOAD");
   });
 
   it("converts the relay's output into the observed shape", async () => {
@@ -139,7 +207,7 @@ describe("the chain-query adapter", () => {
     );
 
     const failure = await failureOf(() =>
-      createChainQueryPort().transactionCount(ADDRESS),
+      createChainQueryPort().history(ADDRESS),
     );
 
     expect(failure.code).toBe("CHAIN_RATE_LIMITED");
@@ -160,7 +228,7 @@ describe("the chain-query adapter", () => {
     );
 
     const failure = await failureOf(() =>
-      createChainQueryPort().transactionCount(ADDRESS),
+      createChainQueryPort().history(ADDRESS),
     );
 
     expect(failure.retryAfterMs).toBe(4500);
@@ -188,7 +256,7 @@ describe("the chain-query adapter", () => {
     );
 
     const failure = await failureOf(() =>
-      createChainQueryPort().transactionCount(ADDRESS),
+      createChainQueryPort().history(ADDRESS),
     );
 
     expect(failure.code).toBe("CHAIN_RATE_LIMITED");
@@ -205,7 +273,7 @@ describe("the chain-query adapter", () => {
     );
 
     const failure = await failureOf(() =>
-      createChainQueryPort().transactionCount(ADDRESS),
+      createChainQueryPort().history(ADDRESS),
     );
 
     expect(failure.code).toBe("CHAIN_QUERY_FAILED");
@@ -230,7 +298,7 @@ describe("the chain-query adapter", () => {
     );
 
     const failure = await failureOf(() =>
-      createChainQueryPort().transactionCount(ADDRESS),
+      createChainQueryPort().history(ADDRESS),
     );
 
     expect(failure.code).toBe("CHAIN_RELAY_UNREACHABLE");

@@ -21,13 +21,13 @@ test.describe("wallet spend", () => {
     page,
   }) => {
     await skipDemoSeed(page);
-    await page.goto("/sources");
+    await page.goto("/sources?walletSpend=1");
     await addWallet(page);
 
-    await page.goto("/activity");
+    await page.goto("/activity?walletSpend=1");
     await classifySpentReceipt(page);
 
-    await page.goto("/sources?walletSpend=1");
+    await page.goto("/sources?walletSpend=2");
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
@@ -37,7 +37,7 @@ test.describe("wallet spend", () => {
       timeout: 15_000,
     });
 
-    await page.goto("/activity?walletSpend=1");
+    await page.goto("/activity?walletSpend=2");
 
     const movement = page
       .getByTestId("activity-row")
@@ -47,7 +47,7 @@ test.describe("wallet spend", () => {
     await expect(movement).toContainText("Transfer out");
     await expect(movement).toContainText("Paired");
 
-    await page.goto("/?walletSpend=1");
+    await page.goto("/?walletSpend=2");
 
     const holdings = page.getByTestId("portfolio-holdings");
 

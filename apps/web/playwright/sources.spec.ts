@@ -206,7 +206,7 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("wallet-scan")).toBeVisible();
     await expect(page.getByTestId("wallet-results")).toBeVisible();
     await expect(page.getByTestId("wallet-scan-done")).toContainText(
-      "2 UTXOs found",
+      "4 UTXOs found",
     );
     await expect(page.getByTestId("wallet-chain-external")).toContainText(
       "2 used",
@@ -249,8 +249,8 @@ test.describe("sources screen", () => {
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
     await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
     await expect(row.getByTestId("wallet-scan-deeper")).toBeVisible();
 
     await row.getByTestId("wallet-scan-now").click();
@@ -258,7 +258,7 @@ test.describe("sources screen", () => {
       timeout: 15_000,
     });
     await expect(row).toContainText("Active");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
 
     await row.getByTestId("wallet-scan-deeper").click();
 
@@ -270,8 +270,8 @@ test.describe("sources screen", () => {
       "60 addresses",
       { timeout: 15_000 },
     );
-    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
   });
 
   test("keeps a long account key inside the dialog", async ({ page }) => {

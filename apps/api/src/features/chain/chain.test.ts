@@ -75,6 +75,17 @@ const stubHangingFetch = () => {
 
 const codeOf = async (res: Response) => (await expectError(res)).code;
 
+const expectRefusalWithoutOutboundCall = async (path: string) => {
+  const fetchMock = stubFetch(() => jsonResponse([]));
+  const { application } = setup();
+
+  const res = await request(application, path);
+
+  expect(res.status).toBe(400);
+  expect(await codeOf(res)).toBe("VALIDATION_ERROR");
+  expect(fetchMock).not.toHaveBeenCalled();
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -185,30 +196,15 @@ describe("GET /api/v1/chain/utxos", () => {
       `/api/v1/chain/utxos?address=${OTHER_ADDRESS}%3Cscript%3E`,
     ],
   ])("refuses %s before any outbound request", async (_label, path) => {
-    const fetchMock = stubFetch(() => jsonResponse([]));
-    const { application } = setup();
-
-    const res = await request(application, path);
-
-    expect(res.status).toBe(400);
-    expect(await codeOf(res)).toBe("VALIDATION_ERROR");
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expectRefusalWithoutOutboundCall(path);
   });
 
   it.each(["upstream", "host", "baseUrl"])(
     "refuses a request that names an upstream through %s",
     async (parameter) => {
-      const fetchMock = stubFetch(() => jsonResponse([]));
-      const { application } = setup();
-
-      const res = await request(
-        application,
+      await expectRefusalWithoutOutboundCall(
         `/api/v1/chain/utxos?address=${ADDRESS}&${parameter}=https%3A%2F%2Fevil.test`,
       );
-
-      expect(res.status).toBe(400);
-      expect(await codeOf(res)).toBe("VALIDATION_ERROR");
-      expect(fetchMock).not.toHaveBeenCalled();
     },
   );
 
@@ -301,10 +297,37 @@ describe("GET /api/v1/chain/utxos", () => {
 });
 
 describe("GET /api/v1/chain/history", () => {
-  it("returns the transaction count of the history page", async () => {
-    stubFetch(() =>
-      jsonResponse([{ txid: "a" }, { txid: "b" }, { txid: "c" }]),
-    );
+  const HISTORY_TXID = "4c".repeat(32);
+
+  const upstreamPage = () => [
+    {
+      txid: HISTORY_TXID,
+      status: {
+        confirmed: true,
+        block_height: 800_000,
+        block_hash: "hash",
+        block_time: 1_700_000_000,
+      },
+      vin: [{ txid: "4d".repeat(32), vout: 0, is_coinbase: false }],
+      vout: [{ scriptpubkey_address: ADDRESS, value: 150_000 }],
+    },
+  ];
+
+  const relayPage = () => [
+    {
+      txid: HISTORY_TXID,
+      status: {
+        block_height: 800_000,
+        block_hash: "hash",
+        block_time: 1_700_000_000,
+      },
+      vin: [{ txid: "4d".repeat(32), vout: 0 }],
+      vout: [{ n: 0, value: 150_000, scriptpubkey_address: ADDRESS }],
+    },
+  ];
+
+  it("C1 — answers one page of the address's transactions", async () => {
+    const fetchMock = stubFetch(() => jsonResponse(upstreamPage()));
     const { application } = setup();
 
     const res = await request(
@@ -313,12 +336,50 @@ describe("GET /api/v1/chain/history", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual({
-      transactionCount: 3,
-    });
+    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual(relayPage());
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/address/${ADDRESS}/txs`,
+      expect.anything(),
+    );
   });
 
-  it("surfaces a history cap refusal as a code distinct from the utxo cap", async () => {
+  it("C3, C4 — asks for the page after the cursor the caller supplied", async () => {
+    const fetchMock = stubFetch(() => jsonResponse([]));
+    const { application } = setup();
+
+    const res = await request(
+      application,
+      `/api/v1/chain/history?address=${ADDRESS}&afterTxid=${HISTORY_TXID}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/address/${ADDRESS}/txs/chain/${HISTORY_TXID}`,
+      expect.anything(),
+    );
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("after_txid");
+  });
+
+  it.each([
+    ["a cursor that is not a txid", "not-a-txid"],
+    ["an address set", `${ADDRESS},${OTHER_ADDRESS}`],
+  ])("C3 — refuses %s before any outbound request", async (_label, cursor) => {
+    await expectRefusalWithoutOutboundCall(
+      `/api/v1/chain/history?address=${ADDRESS}&afterTxid=${cursor}`,
+    );
+  });
+
+  it.each(["upstream", "host", "baseUrl", "descriptor", "txid"])(
+    "C3 — refuses an extra %s parameter before any outbound request",
+    async (parameter) => {
+      await expectRefusalWithoutOutboundCall(
+        `/api/v1/chain/history?address=${ADDRESS}&${parameter}=x`,
+      );
+    },
+  );
+
+  it("C6 — surfaces a history cap refusal as a code distinct from the utxo cap", async () => {
     stubFetch(() => new Response("history page too deep", { status: 400 }));
     const { application } = setup();
 
@@ -331,7 +392,7 @@ describe("GET /api/v1/chain/history", () => {
     expect(await codeOf(res)).toBe("CHAIN_HISTORY_LIMIT_EXCEEDED");
   });
 
-  it("surfaces a throttled history page as the relay's own rate limit, not a cap", async () => {
+  it("C6 — surfaces a throttled history page as the relay's own rate limit, not a cap", async () => {
     stubFetch(() => new Response("429 Too Many Requests", { status: 429 }));
     const { application } = setup({ CHAIN_UPSTREAM_RETRY_AFTER_MS: 1_500 });
 
@@ -344,6 +405,19 @@ describe("GET /api/v1/chain/history", () => {
     const refusal = await expectError(res);
     expect(refusal.code).toBe("CHAIN_RATE_LIMITED");
     expect(refusal.details).toEqual({ retryAfterMs: 1_500 });
+  });
+
+  it("C5 — surfaces a wrong-shaped page as the invalid-payload code", async () => {
+    stubFetch(() => jsonResponse([{ txid: "a" }]));
+    const { application } = setup();
+
+    const res = await request(
+      application,
+      `/api/v1/chain/history?address=${ADDRESS}`,
+    );
+
+    expect(res.status).toBe(502);
+    expect(await codeOf(res)).toBe("CHAIN_UPSTREAM_INVALID_PAYLOAD");
   });
 
   it("refuses a descriptor on the history route too", async () => {

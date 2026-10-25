@@ -44,7 +44,7 @@ export type ChainUtxosResponse = z.infer<typeof chainUtxosResponseSchema>;
 
 const TXID_PATTERN = /^[0-9a-f]{64}$/i;
 
-const chainTxidSchema = z.string().regex(TXID_PATTERN);
+export const chainTxidSchema = z.string().regex(TXID_PATTERN);
 
 export const chainOutspendQuerySchema = z.strictObject({
   txid: chainTxidSchema,
@@ -93,11 +93,47 @@ export type ChainTransactionResponse = z.infer<
   typeof chainTransactionResponseSchema
 >;
 
-export const chainHistoryResponseSchema = z.object({
-  transactionCount: z.number().int().nonnegative(),
+export const chainHistoryVinSchema = z.union([
+  z.object({
+    txid: z.string().min(1),
+    vout: z.number().int().nonnegative(),
+  }),
+  z.object({ txid: z.literal(null), vout: z.literal(null) }),
+]);
+
+export type ChainHistoryVin = z.infer<typeof chainHistoryVinSchema>;
+
+export const chainHistoryVoutSchema = z.object({
+  n: z.number().int().nonnegative(),
+  value: z.number().int().nonnegative(),
+  scriptpubkey_address: z.string().min(1).nullable(),
 });
 
+export type ChainHistoryVout = z.infer<typeof chainHistoryVoutSchema>;
+
+export const chainHistoryTransactionSchema = z.object({
+  txid: z.string().min(1),
+  status: chainBlockStatusSchema,
+  vin: z.array(chainHistoryVinSchema),
+  vout: z.array(chainHistoryVoutSchema),
+});
+
+export type ChainHistoryTransaction = z.infer<
+  typeof chainHistoryTransactionSchema
+>;
+
+export const chainHistoryResponseSchema = z.array(
+  chainHistoryTransactionSchema,
+);
+
 export type ChainHistoryResponse = z.infer<typeof chainHistoryResponseSchema>;
+
+export const chainHistoryQuerySchema = z.strictObject({
+  address: chainAddressSchema,
+  afterTxid: chainTxidSchema.optional(),
+});
+
+export type ChainHistoryQuery = z.infer<typeof chainHistoryQuerySchema>;
 
 export const chainTipResponseSchema = z.object({
   height: z.number().int().nonnegative(),

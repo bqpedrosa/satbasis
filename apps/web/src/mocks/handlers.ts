@@ -3,8 +3,12 @@ import { SUPPORTED_CURRENCIES } from "@zk-sats/core";
 import {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
+  DEMO_CHAIN_FIRST_ADDRESS,
+  DEMO_CHAIN_LATE_IMPORT_HISTORY,
   DEMO_CHAIN_SPEND,
+  DEMO_CHAIN_SPEND_TRANSACTION,
   DEMO_CONSOLIDATION_OUTPUTS,
+  type DemoChainTransaction,
   type DemoChainUtxo,
 } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
@@ -22,6 +26,7 @@ const PRICE_ERROR_SCENARIO = "priceError";
 const PORTFOLIO_ERROR_SCENARIO = "portfolioError";
 const EMPTY_SCENARIO = "empty";
 const WALLET_SPEND_SCENARIO = "walletSpend";
+const WALLET_HISTORY_SCENARIO = "walletHistory";
 const CONSOLIDATION_SCENARIO = "consolidation";
 
 const getScenarioParams = (): URLSearchParams => {
@@ -42,10 +47,16 @@ const isEmptyScenario = (): boolean =>
   getScenarioParams().get(EMPTY_SCENARIO) === "1";
 
 const isWalletSpendScenario = (): boolean =>
-  getScenarioParams().get(WALLET_SPEND_SCENARIO) === "1";
+  ["1", "2"].includes(getScenarioParams().get(WALLET_SPEND_SCENARIO) ?? "");
+
+const isWalletSpendRecordedScenario = (): boolean =>
+  getScenarioParams().get(WALLET_SPEND_SCENARIO) === "2";
 
 const isConsolidationScenario = (): boolean =>
   getScenarioParams().get(CONSOLIDATION_SCENARIO) === "1";
+
+const isWalletHistoryScenario = (): boolean =>
+  getScenarioParams().get(WALLET_HISTORY_SCENARIO) === "1";
 
 const priceErrorResponse = () =>
   HttpResponse.json(
@@ -96,9 +107,95 @@ const chainAnswerFor = (request: Request) => {
   return DEMO_CHAIN_ANSWERS.find((answer) => answer.address === address);
 };
 
+const consolidationHistory = (): DemoChainTransaction[] =>
+  [...DEMO_CONSOLIDATION_OUTPUTS].reverse().map((output) => ({
+    txid: output.txid,
+    blockHeight: output.blockHeight,
+    blockTime: output.blockTime,
+    feeSats: 0,
+    vin: [
+      {
+        spentOutpoint: { txid: `${output.txid.slice(0, 61)}000`, vout: 0 },
+      },
+    ],
+    vout: Array.from({ length: output.vout + 1 }, (_, n) =>
+      n === output.vout
+        ? { valueSats: output.valueSats, address: DEMO_CHAIN_BOUNDARY_ADDRESS }
+        : { valueSats: 0, address: null },
+    ),
+  }));
+
+const historyFor = (request: Request): readonly DemoChainTransaction[] => {
+  const answer = chainAnswerFor(request);
+
+  if (isWalletHistoryScenario()) {
+    return answer?.address === DEMO_CHAIN_FIRST_ADDRESS
+      ? DEMO_CHAIN_LATE_IMPORT_HISTORY
+      : [];
+  }
+
+  if (isConsolidationScenario()) {
+    return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
+      ? consolidationHistory()
+      : [];
+  }
+
+  if (isWalletSpendScenario()) {
+    if (answer?.address !== DEMO_CHAIN_BOUNDARY_ADDRESS) {
+      return [];
+    }
+
+    return [
+      ...(isWalletSpendRecordedScenario()
+        ? [DEMO_CHAIN_SPEND_TRANSACTION]
+        : []),
+      ...(answer.history ?? []),
+    ];
+  }
+
+  return answer?.history ?? [];
+};
+
+const toHistoryTransaction = (transaction: DemoChainTransaction) => ({
+  txid: transaction.txid,
+  status: {
+    block_height: transaction.blockHeight,
+    block_hash: transaction.blockHeight === null ? null : "demo-block-hash",
+    block_time:
+      transaction.blockTime === null
+        ? null
+        : transaction.blockTime / MS_PER_SECOND,
+  },
+  vin: transaction.vin.map(({ spentOutpoint }) =>
+    spentOutpoint === null
+      ? { txid: null, vout: null }
+      : { txid: spentOutpoint.txid, vout: spentOutpoint.vout },
+  ),
+  vout: transaction.vout.map((output, n) => ({
+    n,
+    value: output.valueSats,
+    scriptpubkey_address: output.address,
+  })),
+});
+
+const DEMO_CHAIN_TRANSACTIONS = [
+  ...DEMO_CHAIN_ANSWERS.flatMap((answer) => answer.history),
+  DEMO_CHAIN_SPEND_TRANSACTION,
+];
+
+const feesByTxid = new Map(
+  DEMO_CHAIN_TRANSACTIONS.map(
+    (transaction) => [transaction.txid, transaction.feeSats] as const,
+  ),
+);
+
 const utxosFor = (request: Request): DemoChainUtxo[] => {
   const answer = chainAnswerFor(request);
   const utxos = answer?.utxos ?? [];
+
+  if (isWalletHistoryScenario()) {
+    return [];
+  }
 
   if (isConsolidationScenario()) {
     return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
@@ -107,6 +204,10 @@ const utxosFor = (request: Request): DemoChainUtxo[] => {
   }
 
   if (!isWalletSpendScenario()) {
+    return [...utxos];
+  }
+
+  if (!isWalletSpendRecordedScenario()) {
     return [...utxos];
   }
 
@@ -165,11 +266,17 @@ export const HANDLERS = [
     });
   }),
   http.get("*/api/v1/chain/history", ({ request }) => {
-    const answer = chainAnswerFor(request);
+    const page = historyFor(request);
+    const afterTxid = new URL(request.url).searchParams.get("afterTxid");
+    const position =
+      afterTxid === null
+        ? -1
+        : page.findIndex((transaction) => transaction.txid === afterTxid);
+    const rest = afterTxid === null ? page : page.slice(position + 1);
 
     return HttpResponse.json({
       success: true,
-      data: { transactionCount: answer?.transactionCount ?? 0 },
+      data: rest.map(toHistoryTransaction),
     });
   }),
   http.get("*/api/v1/chain/utxos", ({ request }) => {
@@ -183,7 +290,7 @@ export const HANDLERS = [
     const txid = params.get("txid");
     const vout = Number(params.get("vout"));
     const spent =
-      isWalletSpendScenario() &&
+      isWalletSpendRecordedScenario() &&
       txid === DEMO_CHAIN_SPEND.spentOutpoint.txid &&
       vout === DEMO_CHAIN_SPEND.spentOutpoint.vout;
 
@@ -203,8 +310,14 @@ export const HANDLERS = [
         : { spent: false },
     });
   }),
-  http.get("*/api/v1/chain/transaction", () => {
-    if (!isWalletSpendScenario()) {
+  http.get("*/api/v1/chain/transaction", ({ request }) => {
+    const txid = new URL(request.url).searchParams.get("txid") ?? "";
+    const fee = feesByTxid.get(txid);
+    const transaction = DEMO_CHAIN_TRANSACTIONS.find(
+      (candidate) => candidate.txid === txid,
+    );
+
+    if (fee === undefined || transaction === undefined) {
       return HttpResponse.json(
         {
           success: false,
@@ -220,13 +333,16 @@ export const HANDLERS = [
     return HttpResponse.json({
       success: true,
       data: {
-        txid: DEMO_CHAIN_SPEND.spendTxid,
-        fee: DEMO_CHAIN_SPEND.feeSats,
-        status: {
-          block_height: DEMO_CHAIN_SPEND.blockHeight,
-          block_hash: "demo-block-hash",
-          block_time: DEMO_CHAIN_SPEND.blockTime / MS_PER_SECOND,
-        },
+        txid,
+        fee,
+        status:
+          transaction.blockHeight === null || transaction.blockTime === null
+            ? { block_height: null, block_hash: null, block_time: null }
+            : {
+                block_height: transaction.blockHeight,
+                block_hash: "demo-block-hash",
+                block_time: transaction.blockTime / MS_PER_SECOND,
+              },
       },
     });
   }),

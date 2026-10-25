@@ -11,6 +11,7 @@ import {
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
+  type ChainHistoryTransaction,
   type ChainObservedUtxo,
   ChainQueryFailure,
   type ChainQueryPort,
@@ -37,6 +38,17 @@ const DEEP_EXTERNAL = deriveWalletChains(ACCOUNT, {
 }).external.addresses;
 
 const TXID = "a".repeat(64);
+const EXTERNAL_ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+
+const page = (): ChainHistoryTransaction[] => [
+  {
+    txid: TXID,
+    blockHeight: 900_000,
+    blockTime: 1_800_000_000_000,
+    vin: [{ txid: "f0".repeat(32), vout: 0 }],
+    vout: [{ n: 0, valueSats: 1_000, address: EXTERNAL_ADDRESS }],
+  },
+];
 
 type PortOptions = {
   used?: readonly string[];
@@ -62,7 +74,7 @@ const makePort = (options: PortOptions = {}) => {
   };
 
   const port: ChainQueryPort = {
-    transactionCount: async (address) => {
+    history: async (address, afterTxid) => {
       record("history", address);
 
       if (address === options.refuseWithoutWait) {
@@ -75,7 +87,7 @@ const makePort = (options: PortOptions = {}) => {
         );
       }
 
-      return used.has(address) ? 1 : 0;
+      return afterTxid === undefined && used.has(address) ? page() : [];
     },
     utxos: async (address) => {
       record("utxos", address);

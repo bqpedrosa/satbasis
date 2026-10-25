@@ -11,16 +11,27 @@ import {
   deriveAddress,
   initialGapWalk,
   observeGapWalk,
+  observeUtxo,
   type ScanFailureCode,
   type WalletChain,
   type WalletScan,
   type WalletWalk,
 } from "@zk-sats/core";
-import { type ChainQueryPort, isChainQueryFailure } from "./chain-query";
 import {
+  type ChainHistoryTransaction,
+  ChainQueryFailure,
+  type ChainQueryPort,
+  isChainQueryFailure,
+} from "./chain-query";
+import {
+  applyFees,
+  applySpends,
+  emptyHistory,
+  foldHistoryPage,
+  historyOutpoints,
   makeAddressRows,
+  makeHistoryRows,
   makeUtxoRows,
-  mergeObservedSpends,
   type ObservedOutpointSpend,
   type ObservedWalletUtxo,
   outpointKey,
@@ -64,10 +75,16 @@ type ObservedWalk = {
   account: DescriptorAccount;
   chain: WalletChain;
   limit: number;
-  query: (address: string) => Promise<number>;
+  query: (address: string) => Promise<readonly ChainHistoryTransaction[]>;
   wait: (ms: number) => Promise<void>;
   shouldStop: () => boolean;
   onObserved: (chain: WalletChain, index: number, used: boolean) => void;
+  onPage: (
+    chain: WalletChain,
+    index: number,
+    page: readonly ChainHistoryTransaction[],
+  ) => void;
+  cursors: Map<string, string>;
 };
 
 const chainScan = (
@@ -188,6 +205,8 @@ const observedWalk = async ({
   wait,
   shouldStop,
   onObserved,
+  onPage,
+  cursors,
 }: ObservedWalk): Promise<ChainWalk | null> => {
   const addresses: DerivedAddress[] = [];
   let state = initialGapWalk();
@@ -199,7 +218,18 @@ const observedWalk = async ({
 
     const index = addresses.length;
     const point = deriveAddress(account, chain, index);
-    const used = (await paced(() => query(point.address), wait)) > 0;
+    const page = await paced(() => query(point.address), wait);
+    const used = page.length > 0;
+
+    if (used) {
+      onPage(chain, index, page);
+
+      const cursor = chainCursor(page);
+
+      if (cursor !== null) {
+        cursors.set(point.address, cursor);
+      }
+    }
 
     addresses.push({ ...point, used });
     onObserved(chain, index, used);
@@ -279,50 +309,33 @@ const observedSpends = async (
 };
 
 const rowsOfSpendTxid = (
-  stored: readonly ChainStateUtxo[],
-  spends: readonly ObservedOutpointSpend[],
+  rows: readonly ChainStateUtxo[],
 ): Map<string, ChainStateUtxo[]> => {
-  const storedByOutpoint = new Map(
-    stored.map((row) => [outpointKey(row), row] as const),
-  );
   const rowsByTxid = new Map<string, ChainStateUtxo[]>();
-  const add = (txid: string, row: ChainStateUtxo): void => {
-    const rows = rowsByTxid.get(txid) ?? [];
-    rows.push(row);
-    rowsByTxid.set(txid, rows);
-  };
 
-  for (const row of stored) {
-    if (typeof row.spentByTxid === "string") {
-      add(row.spentByTxid, row);
+  for (const row of rows) {
+    if (row.spentByTxid === null) {
+      continue;
     }
-  }
 
-  for (const spend of spends) {
-    const row = storedByOutpoint.get(outpointKey(spend));
-
-    if (row !== undefined) {
-      add(spend.spentByTxid, row);
-    }
+    const spending = rowsByTxid.get(row.spentByTxid) ?? [];
+    spending.push(row);
+    rowsByTxid.set(row.spentByTxid, spending);
   }
 
   return rowsByTxid;
 };
 
 const observedSpendFees = async (
-  stored: readonly ChainStateUtxo[],
-  spends: readonly ObservedOutpointSpend[],
+  rows: readonly ChainStateUtxo[],
   port: ChainQueryPort,
   wait: (ms: number) => Promise<void>,
 ): Promise<Map<string, number>> => {
   const fees = new Map<string, number>();
-  const rowsByTxid = rowsOfSpendTxid(stored, spends);
-  const txids = [...rowsByTxid.keys()]
-    .filter((txid) =>
-      (rowsByTxid.get(txid) ?? []).some(
-        (row) => row.spentFeeSats === null || row.spentFeeSats === undefined,
-      ),
-    )
+  const rowsByTxid = rowsOfSpendTxid(rows);
+  const txids = [...rowsByTxid.entries()]
+    .filter(([, spending]) => spending.some((row) => row.spentFeeSats == null))
+    .map(([txid]) => txid)
     .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 
   for (const txid of txids) {
@@ -332,6 +345,49 @@ const observedSpendFees = async (
   }
 
   return fees;
+};
+
+const invalidPayload = (): ChainQueryFailure =>
+  new ChainQueryFailure("CHAIN_UPSTREAM_INVALID_PAYLOAD");
+
+const chainCursor = (
+  page: readonly ChainHistoryTransaction[],
+): string | null => {
+  for (let index = page.length - 1; index >= 0; index -= 1) {
+    const transaction = page[index];
+
+    if (transaction !== undefined && transaction.blockHeight !== null) {
+      return transaction.txid;
+    }
+  }
+
+  return null;
+};
+
+const walkHistoryTail = async (
+  port: ChainQueryPort,
+  wait: (ms: number) => Promise<void>,
+  address: string,
+  cursor: string,
+  onPage: (page: readonly ChainHistoryTransaction[]) => void,
+): Promise<void> => {
+  let afterTxid = cursor;
+
+  while (true) {
+    const page = await paced(() => port.history(address, afterTxid), wait);
+    const last = page[page.length - 1];
+
+    if (last === undefined) {
+      return;
+    }
+
+    if (last.txid === afterTxid) {
+      throw invalidPayload();
+    }
+
+    onPage(page);
+    afterTxid = last.txid;
+  }
 };
 
 export const scanWallet = async ({
@@ -359,6 +415,8 @@ export const scanWallet = async ({
   try {
     let failure: unknown = null;
     const walks: Record<WalletChain, ChainWalk | null> = { 0: null, 1: null };
+    const history = emptyHistory();
+    const cursors = new Map<string, string>();
 
     const walk = async (chain: WalletChain): Promise<void> => {
       try {
@@ -366,7 +424,7 @@ export const scanWallet = async ({
           account,
           chain,
           limit,
-          query: (address) => port.transactionCount(address),
+          query: (address) => port.history(address),
           wait,
           shouldStop: () => failure !== null,
           onObserved: (_chain, index, used) => {
@@ -378,6 +436,10 @@ export const scanWallet = async ({
 
             onProgress?.(snapshot(0));
           },
+          onPage: (_chain, _index, page) => {
+            foldHistoryPage(history, page);
+          },
+          cursors,
         });
       } catch (error) {
         failure = failure ?? error;
@@ -400,6 +462,14 @@ export const scanWallet = async ({
       usedTargets(walkResult),
       DEFAULT_POOL_WIDTH,
       async (target) => {
+        const cursor = cursors.get(target.address);
+
+        if (cursor !== undefined) {
+          await walkHistoryTail(port, wait, target.address, cursor, (page) => {
+            foldHistoryPage(history, page);
+          });
+        }
+
         const utxos = await paced(() => port.utxos(target.address), wait);
 
         observations.push(
@@ -416,32 +486,48 @@ export const scanWallet = async ({
     observations.sort(byChainThenVout);
 
     const addressRows = makeAddressRows(walletId, walkResult);
+    const historyRows = makeHistoryRows(walletId, addressRows, history);
     const utxoRows = makeUtxoRows(observations);
 
     stage = "write";
 
     await repository.recordAddresses(addressRows);
 
-    stage = "write";
-
-    const stored = await repository.listUtxos(walletId);
-    const observedOutpoints = new Set(
-      observations.map((observation) => outpointKey(observation.utxo)),
-    );
-
     stage = "query";
 
+    const stored = await repository.listUtxos(walletId);
+    const observedOutpoints = new Set([
+      ...observations.map((observation) => outpointKey(observation.utxo)),
+      ...historyOutpoints(history),
+    ]);
     const spends = await observedSpends(stored, observedOutpoints, port, wait);
-    const fees = await observedSpendFees(stored, spends, port, wait);
-    const merged = mergeObservedSpends(stored, spends, fees);
+    const rowsById = new Map<string, ChainStateUtxo>();
+
+    for (const row of applySpends(stored, spends)) {
+      rowsById.set(row.id, row);
+    }
+
+    for (const row of [...historyRows, ...utxoRows]) {
+      const storedRow = rowsById.get(row.id);
+
+      rowsById.set(
+        row.id,
+        storedRow === undefined ? row : observeUtxo(storedRow, row),
+      );
+    }
+
+    const observedRows = [...rowsById.values()];
+    const fees = await observedSpendFees(observedRows, port, wait);
 
     stage = "write";
 
-    await repository.recordUtxos([...utxoRows, ...merged]);
+    await repository.recordUtxos(applyFees(observedRows, fees));
+
+    const written = await repository.listUtxos(walletId);
 
     return {
       ok: true,
-      scan: completedScan(walkResult, utxoRows.length, limit),
+      scan: completedScan(walkResult, written.length, limit),
       walk: walkResult,
     };
   } catch (error) {

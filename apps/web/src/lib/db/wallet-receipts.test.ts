@@ -149,6 +149,94 @@ describe("recordWalletReceipts", () => {
     });
   });
 
+  it("C15 — writes the outpoint's own id for a history-discovered output", async () => {
+    await seedWallet(WALLET.id, [
+      makeUtxo(WALLET.id, TXID, 0, {
+        blockHeight: 700_000,
+        blockTime: 1_690_000_000_000,
+      }),
+    ]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      id: makeLedgerEventId("wallet", `${TXID}:0`),
+      externalId: `${TXID}:0`,
+      txid: TXID,
+      occurredAt: 1_690_000_000_000,
+    });
+  });
+
+  it("C16 — writes one wallet-scoped outflow per spending transaction", async () => {
+    const SPENDING_TXID = "cc".repeat(32);
+    const spend = {
+      spentByTxid: SPENDING_TXID,
+      spentBlockHeight: 700_030,
+      spentBlockTime: 1_690_000_300_000,
+      spentFeeSats: 1_000,
+    };
+
+    await seedWallet(WALLET.id, [
+      makeUtxo(WALLET.id, TXID, 0, spend),
+      makeUtxo(WALLET.id, OTHER_TXID, 1, spend),
+    ]);
+    await record();
+
+    const events = await listEvents();
+    const outflows = events.filter((event) => event.type === "selfTransferOut");
+
+    expect(outflows).toEqual([
+      expect.objectContaining({
+        id: makeLedgerEventId(
+          LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+          `${WALLET.id}:${SPENDING_TXID}`,
+        ),
+        sats: VALUE_SATS * 2,
+        feeSats: 1_000,
+        occurredAt: 1_690_000_300_000,
+        txid: SPENDING_TXID,
+        sourceId: WALLET.id,
+        sourceLabel: WALLET.label,
+        pairingStatus: "pending",
+        pairedEventId: null,
+      }),
+    ]);
+  });
+
+  it("C17 — writes no receipt for a change output of the wallet's own spend", async () => {
+    const SPENDING_TXID = "cc".repeat(32);
+
+    await seedWallet(WALLET.id, [
+      makeUtxo(WALLET.id, TXID, 0, {
+        spentByTxid: SPENDING_TXID,
+        spentBlockHeight: 700_030,
+        spentBlockTime: 1_690_000_300_000,
+        spentFeeSats: 1_000,
+      }),
+      makeUtxo(WALLET.id, SPENDING_TXID, 1, {
+        valueSats: 69_000,
+        blockHeight: 700_030,
+        blockTime: 1_690_000_300_000,
+      }),
+    ]);
+    await record();
+
+    const events = await listEvents();
+    const change = (await listUtxos(WALLET.id)).find(
+      (row) => row.txid === SPENDING_TXID,
+    );
+
+    expect(
+      events.filter(
+        (event) =>
+          event.id === makeLedgerEventId("wallet", `${SPENDING_TXID}:1`),
+      ),
+    ).toEqual([]);
+    expect(change?.linkedEventId).toBeNull();
+  });
+
   it("returns the number of decisions it wrote, and zero for a repeat scan", async () => {
     await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
 

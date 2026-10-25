@@ -6,14 +6,37 @@ export type DemoChainUtxo = {
   blockTime: number | null;
 };
 
+export type DemoChainOutpoint = {
+  txid: string;
+  vout: number;
+};
+
+export type DemoChainVin = {
+  spentOutpoint: DemoChainOutpoint | null;
+};
+
+export type DemoChainVout = {
+  valueSats: number;
+  address: string | null;
+};
+
+export type DemoChainTransaction = {
+  txid: string;
+  blockHeight: number | null;
+  blockTime: number | null;
+  feeSats: number;
+  vin: readonly DemoChainVin[];
+  vout: readonly DemoChainVout[];
+};
+
 export type DemoChainAnswer = {
   address: string;
-  transactionCount: number;
+  history: readonly DemoChainTransaction[];
   utxos: readonly DemoChainUtxo[];
 };
 
 export type DemoChainSpend = {
-  spentOutpoint: { txid: string; vout: number };
+  spentOutpoint: DemoChainOutpoint;
   spendTxid: string;
   destination: DemoChainUtxo;
   blockHeight: number;
@@ -27,6 +50,19 @@ export const DEMO_CHAIN_FIRST_ADDRESS =
 export const DEMO_CHAIN_BOUNDARY_ADDRESS =
   "bc1q27yd7vz8m5kz230wuyncfe3pyazez6ah58yzy0";
 
+export const DEMO_CHAIN_DESTINATION_ADDRESS =
+  "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+
+const EXTERNAL_TXID =
+  "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0";
+const FUND_ONE_TXID =
+  "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+const FUND_TWO_TXID =
+  "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2";
+const SPEND_ONE_TXID =
+  "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3";
+const SPEND_TWO_TXID =
+  "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4";
 const CONFIRMED_TXID =
   "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
 const UNCONFIRMED_TXID =
@@ -37,15 +73,83 @@ const SPEND_BLOCK_HEIGHT = 800_001;
 const SPEND_BLOCK_TIME = 1_700_000_060_000;
 const SPEND_FEE_SATS = 1_000;
 
+const outsideInput: DemoChainVin = {
+  spentOutpoint: { txid: EXTERNAL_TXID, vout: 0 },
+};
+
+const SPEND_ONE_TRANSACTION: DemoChainTransaction = {
+  txid: SPEND_ONE_TXID,
+  blockHeight: 700_020,
+  blockTime: 1_690_000_200_000,
+  feeSats: 1_000,
+  vin: [{ spentOutpoint: { txid: FUND_ONE_TXID, vout: 0 } }],
+  vout: [{ valueSats: 99_000, address: DEMO_CHAIN_DESTINATION_ADDRESS }],
+};
+
+const SPEND_TWO_TRANSACTION: DemoChainTransaction = {
+  txid: SPEND_TWO_TXID,
+  blockHeight: 700_030,
+  blockTime: 1_690_000_300_000,
+  feeSats: 500,
+  vin: [{ spentOutpoint: { txid: FUND_TWO_TXID, vout: 0 } }],
+  vout: [{ valueSats: 19_500, address: DEMO_CHAIN_DESTINATION_ADDRESS }],
+};
+
+const FUND_ONE_TRANSACTION: DemoChainTransaction = {
+  txid: FUND_ONE_TXID,
+  blockHeight: 700_000,
+  blockTime: 1_690_000_000_000,
+  feeSats: 0,
+  vin: [outsideInput],
+  vout: [{ valueSats: 100_000, address: DEMO_CHAIN_FIRST_ADDRESS }],
+};
+
+const FUND_TWO_TRANSACTION: DemoChainTransaction = {
+  txid: FUND_TWO_TXID,
+  blockHeight: 700_010,
+  blockTime: 1_690_000_100_000,
+  feeSats: 0,
+  vin: [outsideInput],
+  vout: [{ valueSats: 20_000, address: DEMO_CHAIN_FIRST_ADDRESS }],
+};
+
+export const DEMO_CHAIN_LATE_IMPORT_HISTORY: readonly DemoChainTransaction[] = [
+  SPEND_ONE_TRANSACTION,
+  FUND_TWO_TRANSACTION,
+  FUND_ONE_TRANSACTION,
+];
+
 export const DEMO_CHAIN_ANSWERS: readonly DemoChainAnswer[] = [
   {
     address: DEMO_CHAIN_FIRST_ADDRESS,
-    transactionCount: 4,
+    history: [
+      SPEND_TWO_TRANSACTION,
+      SPEND_ONE_TRANSACTION,
+      FUND_TWO_TRANSACTION,
+      FUND_ONE_TRANSACTION,
+    ],
     utxos: [],
   },
   {
     address: DEMO_CHAIN_BOUNDARY_ADDRESS,
-    transactionCount: 2,
+    history: [
+      {
+        txid: UNCONFIRMED_TXID,
+        blockHeight: null,
+        blockTime: null,
+        feeSats: 0,
+        vin: [outsideInput],
+        vout: [{ valueSats: 15_000, address: DEMO_CHAIN_BOUNDARY_ADDRESS }],
+      },
+      {
+        txid: CONFIRMED_TXID,
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        feeSats: 0,
+        vin: [outsideInput],
+        vout: [{ valueSats: 120_000, address: DEMO_CHAIN_BOUNDARY_ADDRESS }],
+      },
+    ],
     utxos: [
       {
         txid: CONFIRMED_TXID,
@@ -56,7 +160,7 @@ export const DEMO_CHAIN_ANSWERS: readonly DemoChainAnswer[] = [
       },
       {
         txid: UNCONFIRMED_TXID,
-        vout: 1,
+        vout: 0,
         valueSats: 15_000,
         blockHeight: null,
         blockTime: null,
@@ -72,7 +176,7 @@ export const DEMO_CHAIN_SPEND: DemoChainSpend = {
   spendTxid: DEMO_CHAIN_SPEND_TXID,
   destination: {
     txid: DEMO_CHAIN_SPEND_TXID,
-    vout: 1,
+    vout: 0,
     valueSats: 119_000,
     blockHeight: SPEND_BLOCK_HEIGHT,
     blockTime: SPEND_BLOCK_TIME,
@@ -80,4 +184,18 @@ export const DEMO_CHAIN_SPEND: DemoChainSpend = {
   blockHeight: SPEND_BLOCK_HEIGHT,
   blockTime: SPEND_BLOCK_TIME,
   feeSats: SPEND_FEE_SATS,
+};
+
+export const DEMO_CHAIN_SPEND_TRANSACTION: DemoChainTransaction = {
+  txid: DEMO_CHAIN_SPEND_TXID,
+  blockHeight: SPEND_BLOCK_HEIGHT,
+  blockTime: SPEND_BLOCK_TIME,
+  feeSats: SPEND_FEE_SATS,
+  vin: [{ spentOutpoint: DEMO_CHAIN_SPEND.spentOutpoint }],
+  vout: [
+    {
+      valueSats: DEMO_CHAIN_SPEND.destination.valueSats,
+      address: DEMO_CHAIN_BOUNDARY_ADDRESS,
+    },
+  ],
 };

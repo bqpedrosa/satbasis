@@ -14,6 +14,7 @@ import {
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
+  type ChainHistoryTransaction,
   type ChainObservedUtxo,
   ChainQueryFailure,
   type ChainQueryPort,
@@ -34,6 +35,24 @@ const DERIVED = [...EXTERNAL, ...INTERNAL];
 
 const TXID_A = "a".repeat(64);
 const TXID_B = "b".repeat(64);
+const TXID_C = "c".repeat(64);
+const TXID_D = "d".repeat(64);
+
+const EXTERNAL_ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+const EXTERNAL_TXID = "f0".repeat(32);
+
+const externalTransaction = (
+  txid: string = TXID_C,
+  valueSats = 1_000,
+): ChainHistoryTransaction => ({
+  txid,
+  blockHeight: 900_000,
+  blockTime: 1_800_000_000_000,
+  vin: [{ txid: EXTERNAL_TXID, vout: 0 }],
+  vout: [{ n: 0, valueSats, address: EXTERNAL_ADDRESS }],
+});
+
+type HistoryPage = readonly ChainHistoryTransaction[];
 
 const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -49,6 +68,7 @@ type RateLimit = {
 
 type PortOptions = {
   used?: readonly string[];
+  pages?: Record<string, readonly HistoryPage[]>;
   utxos?: Record<string, readonly ChainObservedUtxo[]>;
   failAt?: string;
   failCode?: ScanFailureCode;
@@ -104,12 +124,39 @@ const makePort = (options: PortOptions = {}) => {
     }
   };
 
+  const pageFor = (
+    address: string,
+    afterTxid: string | undefined,
+  ): HistoryPage => {
+    const pages = options.pages?.[address];
+
+    if (pages === undefined) {
+      return afterTxid === undefined && used.has(address)
+        ? [externalTransaction()]
+        : [];
+    }
+
+    if (afterTxid === undefined) {
+      return pages[0] ?? [];
+    }
+
+    const position = pages.findIndex(
+      (page) => page[page.length - 1]?.txid === afterTxid,
+    );
+
+    return pages[position + 1] ?? [];
+  };
+
   const port: ChainQueryPort = {
-    transactionCount: (address) =>
+    history: (address, afterTxid) =>
       track(async () => {
         const position = call;
         call += 1;
-        calls.push(`history:${address}`);
+        calls.push(
+          afterTxid === undefined
+            ? `history:${address}`
+            : `tail:${address}:${afterTxid}`,
+        );
         await delay(options.delayFor?.(position) ?? 0);
         refuse("history", address);
 
@@ -119,7 +166,7 @@ const makePort = (options: PortOptions = {}) => {
           );
         }
 
-        return used.has(address) ? 1 : 0;
+        return pageFor(address, afterTxid);
       }),
     utxos: (address) =>
       track(async () => {
@@ -253,19 +300,60 @@ describe("scanWallet: the walk and its cost", () => {
     ).toBe(true);
   });
 
-  it("costs at most the gap per chain and never asks twice", async () => {
+  it("C9 — costs the gap per chain plus the empty page that ends a used address", async () => {
     const { port, calls } = makePort({ used: [EXTERNAL[0].address] });
     const { repository } = makeRepository();
 
     await scan(port, repository);
 
     const history = calls.filter((call) => call.startsWith("history:"));
+    const tails = calls.filter((call) => call.startsWith("tail:"));
     const utxos = calls.filter((call) => call.startsWith("utxos:"));
 
     expect(history).toHaveLength(UNUSED_ADDRESS_GAP * 2);
+    expect(tails).toEqual([`tail:${EXTERNAL[0].address}:${TXID_C}`]);
     expect(utxos).toEqual([`utxos:${EXTERNAL[0].address}`]);
-    expect(calls).toHaveLength(41);
+    expect(calls).toHaveLength(42);
     expect(new Set(calls).size).toBe(calls.length);
+  });
+
+  it("C4 — continues from the last confirmed transaction when the page ends on a pending one", async () => {
+    const address = EXTERNAL[0].address;
+    const pending: ChainHistoryTransaction = {
+      ...externalTransaction(TXID_D),
+      blockHeight: null,
+      blockTime: null,
+    };
+    const { port, calls } = makePort({
+      used: [address],
+      pages: { [address]: [[externalTransaction(TXID_B), pending]] },
+    });
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository);
+    const tails = calls.filter((call) => call.startsWith("tail:"));
+
+    expect(result.ok).toBe(true);
+    expect(tails[0]).toBe(`tail:${address}:${TXID_B}`);
+  });
+
+  it("C4 — reads no tail for a page that carries only pending transactions", async () => {
+    const address = EXTERNAL[0].address;
+    const pending: ChainHistoryTransaction = {
+      ...externalTransaction(TXID_D),
+      blockHeight: null,
+      blockTime: null,
+    };
+    const { port, calls } = makePort({
+      used: [address],
+      pages: { [address]: [[pending]] },
+    });
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository);
+
+    expect(result.ok).toBe(true);
+    expect(calls.filter((call) => call.startsWith("tail:"))).toEqual([]);
   });
 
   it("keeps more than one request in flight", async () => {
@@ -590,7 +678,7 @@ describe("scanWallet: what a failure leaves behind", () => {
     const { repository } = makeRepository();
     const failing: ChainQueryPort = {
       ...port,
-      transactionCount: async () => {
+      history: async () => {
         throw new Error("upstream body with an address in it");
       },
     };
@@ -1210,5 +1298,303 @@ describe("scanWallet: the spends of stored outputs", () => {
     });
     expect(state.removed).toEqual([WALLET_ID]);
     expect(calls).toContain(`transaction:${SPEND_TXID}`);
+  });
+});
+
+describe("scanWallet: a history that spans more than one page", () => {
+  const ADDRESS = EXTERNAL[0].address;
+
+  const funding = (
+    txid: string,
+    valueSats: number,
+    blockHeight: number | null,
+    blockTime: number | null,
+    address: string = ADDRESS,
+  ): ChainHistoryTransaction => ({
+    txid,
+    blockHeight,
+    blockTime,
+    vin: [{ txid: EXTERNAL_TXID, vout: 0 }],
+    vout: [{ n: 0, valueSats, address }],
+  });
+
+  const spending = (
+    txid: string,
+    spentTxid: string,
+    blockHeight: number | null,
+    blockTime: number | null,
+  ): ChainHistoryTransaction => ({
+    txid,
+    blockHeight,
+    blockTime,
+    vin: [{ txid: spentTxid, vout: 0 }],
+    vout: [{ n: 0, valueSats: 30_000, address: EXTERNAL_ADDRESS }],
+  });
+
+  it("C7, C8, C9, C11 — reads every page to the empty one and stores every output", async () => {
+    const pages = [
+      [
+        spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
+        funding(TXID_B, 50_000, 700_020, 1_690_000_200_000),
+      ],
+      [funding(TXID_D, 30_000, 700_000, 1_690_000_000_000)],
+    ];
+    const { port, calls } = makePort({ pages: { [ADDRESS]: pages } });
+    const { repository, utxos } = makeRepository();
+    const result = await scan(port, repository);
+
+    expect(result.ok && result.scan.utxoCount).toBe(2);
+    expect(utxos).toHaveLength(2);
+    expect(utxos[0]).toMatchObject({
+      id: makeUtxoId({ walletId: WALLET_ID, txid: TXID_B, vout: 0 }),
+      valueSats: 50_000,
+      blockHeight: 700_020,
+      blockTime: 1_690_000_200_000,
+      spentByTxid: TXID_A,
+      spentBlockHeight: 700_030,
+      spentBlockTime: 1_690_000_300_000,
+    });
+    expect(utxos[1]).toMatchObject({
+      id: makeUtxoId({ walletId: WALLET_ID, txid: TXID_D, vout: 0 }),
+      valueSats: 30_000,
+      blockHeight: 700_000,
+      spentByTxid: null,
+    });
+
+    expect(calls.filter((call) => call === `history:${ADDRESS}`)).toHaveLength(
+      1,
+    );
+    expect(calls.filter((call) => call.startsWith("tail:"))).toEqual([
+      `tail:${ADDRESS}:${TXID_B}`,
+      `tail:${ADDRESS}:${TXID_D}`,
+    ]);
+    expect(
+      utxos.some((row) => row.txid === TXID_A || row.txid === TXID_B),
+    ).toBe(true);
+    expect(utxos.map((row) => row.txid)).not.toContain(EXTERNAL_TXID);
+  });
+
+  it("C9, C14 — reads the spending transaction's fee once and never computes it", async () => {
+    const pages = [
+      [
+        spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
+        funding(TXID_B, 50_000, 700_020, 1_690_000_200_000),
+      ],
+    ];
+    const { port, calls } = makePort({
+      pages: { [ADDRESS]: pages },
+      fees: { [TXID_A]: 1_000 },
+    });
+    const { repository, utxos } = makeRepository();
+
+    await scan(port, repository);
+
+    expect(
+      calls.filter((call) => call === `transaction:${TXID_A}`),
+    ).toHaveLength(1);
+    expect(utxos[0]?.spentFeeSats).toBe(1_000);
+  });
+
+  it("C27 — a mempool-only page marks the address used with null block fields", async () => {
+    const pages = [
+      [
+        spending(TXID_A, TXID_B, null, null),
+        funding(TXID_B, 50_000, null, null),
+      ],
+    ];
+    const { port } = makePort({ pages: { [ADDRESS]: pages } });
+    const { repository, addresses, utxos } = makeRepository();
+    const result = await scan(port, repository);
+
+    expect(addresses.find((row) => row.address === ADDRESS)?.used).toBe(true);
+    expect(utxos[0]).toMatchObject({
+      blockHeight: null,
+      blockTime: null,
+      spentByTxid: TXID_A,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+    });
+    expect(result.ok && result.scan.chains.external.usedAddresses).toBe(1);
+  });
+
+  it("C12, C28 — a coinbase transaction's outputs are stored and its input records no spend", async () => {
+    const coinbase: ChainHistoryTransaction = {
+      txid: TXID_A,
+      blockHeight: 800_100,
+      blockTime: 1_700_100_000_000,
+      vin: [{ txid: null, vout: null }],
+      vout: [{ n: 0, valueSats: 312_500_000, address: ADDRESS }],
+    };
+    const { port, calls } = makePort({ pages: { [ADDRESS]: [[coinbase]] } });
+    const { repository, utxos } = makeRepository();
+    const result = await scan(port, repository);
+
+    expect(utxos).toEqual([
+      expect.objectContaining({
+        id: makeUtxoId({ walletId: WALLET_ID, txid: TXID_A, vout: 0 }),
+        valueSats: 312_500_000,
+        spentByTxid: null,
+        spentBlockHeight: null,
+        spentBlockTime: null,
+        spentFeeSats: null,
+      }),
+    ]);
+    expect(calls.some((call) => call.startsWith("outspend:"))).toBe(false);
+    expect(calls.some((call) => call.startsWith("transaction:"))).toBe(false);
+    expect(result.ok && result.scan.utxoCount).toBe(1);
+  });
+
+  it("C10 — fails the scan with the existing invalid-payload code when a page repeats the cursor", async () => {
+    const page = [externalTransaction()];
+    const { port } = makePort({ used: [ADDRESS] });
+    const repeating: ChainQueryPort = {
+      ...port,
+      history: async () => page,
+    };
+    const { repository, addresses, utxos, removed } = makeRepository();
+
+    const result = await scan(repeating, repository);
+
+    expect(result).toMatchObject({
+      ok: false,
+      code: "CHAIN_UPSTREAM_INVALID_PAYLOAD",
+    });
+    expect(addresses).toEqual([]);
+    expect(utxos).toEqual([]);
+    expect(removed).toEqual([WALLET_ID]);
+  });
+
+  it("C19 — reports the boundary state the address walk alone reached", async () => {
+    const multiPage = makePort({
+      pages: {
+        [ADDRESS]: [
+          [
+            spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
+            funding(TXID_B, 50_000, 700_020, 1_690_000_200_000),
+          ],
+          [funding(TXID_D, 30_000, 700_000, 1_690_000_000_000)],
+        ],
+      },
+    });
+    const singlePage = makePort({ used: [ADDRESS] });
+    const multi = makeRepository();
+    const single = makeRepository();
+
+    const first = await scan(multiPage.port, multi.repository);
+    const second = await scan(singlePage.port, single.repository);
+
+    expect(first.ok && first.scan.chains).toEqual(
+      second.ok && second.scan.chains,
+    );
+    expect(first.ok && first.scan.chains.external.boundaryState).toBe(
+      "limitReachedBoundaryUnused",
+    );
+  });
+
+  it("C15 — writes one row for an outpoint both reads name", async () => {
+    const output = {
+      txid: TXID_A,
+      vout: 0,
+      valueSats: 120_000,
+      blockHeight: 800_000,
+      blockTime: 1_700_000_000_000,
+    };
+    const page = [funding(TXID_A, 120_000, 800_000, 1_700_000_000_000)];
+    const { port, calls } = makePort({
+      pages: { [ADDRESS]: [page] },
+      utxos: { [ADDRESS]: [output] },
+    });
+    const { repository, utxos } = makeRepository();
+
+    const result = await scan(port, repository);
+
+    expect(calls).toContain(`utxos:${ADDRESS}`);
+    expect(utxos).toHaveLength(1);
+    expect(utxos[0]?.id).toBe(
+      makeUtxoId({ walletId: WALLET_ID, txid: TXID_A, vout: 0 }),
+    );
+    expect(result.ok && result.scan.utxoCount).toBe(1);
+  });
+
+  it("C14 — a later scan keeps the recorded link and spend", async () => {
+    const page = [funding(TXID_A, 120_000, 800_000, 1_700_000_000_000)];
+    const first = makePort({ pages: { [ADDRESS]: [page] } });
+    const state = makeRepository();
+
+    await scan(first.port, state.repository);
+
+    const [stored] = state.utxos;
+    state.utxos[0] = {
+      ...(stored as ChainStateUtxo),
+      linkedEventId: "evt_receipt",
+      spentByTxid: TXID_B,
+      spentBlockHeight: 800_010,
+      spentBlockTime: 1_700_000_060_000,
+      spentFeeSats: 1_000,
+    };
+
+    const second = makePort({ pages: { [ADDRESS]: [page] } });
+
+    await scan(second.port, state.repository);
+
+    expect(state.utxos).toHaveLength(1);
+    expect(state.utxos[0]).toMatchObject({
+      linkedEventId: "evt_receipt",
+      spentByTxid: TXID_B,
+      spentBlockHeight: 800_010,
+      spentBlockTime: 1_700_000_060_000,
+      spentFeeSats: 1_000,
+    });
+  });
+
+  it("C18 — reports every stored row, not only what this scan observed", async () => {
+    const output = {
+      txid: TXID_A,
+      vout: 0,
+      valueSats: 120_000,
+      blockHeight: 800_000,
+      blockTime: 1_700_000_000_000,
+    };
+    const first = makePort({ used: [ADDRESS], utxos: { [ADDRESS]: [output] } });
+    const state = makeRepository();
+
+    await scan(first.port, state.repository);
+
+    const narrower = makePort({ used: [ADDRESS] });
+
+    const result = await scan(narrower.port, state.repository);
+
+    expect(state.utxos).toHaveLength(1);
+    expect(result.ok && result.scan.utxoCount).toBe(1);
+    expect(result.ok && result.scan.utxoCount).toBe(state.utxos.length);
+  });
+
+  it("C21 — pauses a refused page and continues the same walk", async () => {
+    const pages = [
+      [
+        spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
+        funding(TXID_B, 50_000, 700_020, 1_690_000_200_000),
+      ],
+      [funding(TXID_D, 30_000, 700_000, 1_690_000_000_000)],
+    ];
+    const paced = makePort({
+      pages: { [ADDRESS]: pages },
+      rateLimit: { address: ADDRESS, retryAfterMs: 500, times: 2 },
+    });
+    const unpaced = makePort({ pages: { [ADDRESS]: pages } });
+    const pacedState = makeRepository();
+    const unpacedState = makeRepository();
+    const waits: number[] = [];
+
+    const result = await scan(paced.port, pacedState.repository, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    const control = await scan(unpaced.port, unpacedState.repository);
+
+    expect(waits).toEqual([500, 500]);
+    expect(result).toEqual(control);
+    expect(pacedState.utxos).toEqual(unpacedState.utxos);
   });
 });

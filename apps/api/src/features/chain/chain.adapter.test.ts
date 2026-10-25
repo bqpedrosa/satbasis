@@ -379,34 +379,187 @@ describe("Esplora chain adapter transaction", () => {
   });
 });
 
-describe("Esplora chain adapter history and tip", () => {
-  it("counts the transactions the history page carries", async () => {
-    stubJson([{ txid: "a" }, { txid: "b" }, { txid: "c" }]);
+describe("Esplora chain adapter history", () => {
+  const HISTORY_TXID = "5a".repeat(32);
+  const SPENT_TXID = "5b".repeat(32);
 
-    expect(await port().fetchTransactionCount(ADDRESS)).toEqual({
+  const page = (overrides: Record<string, unknown> = {}) => [
+    {
+      txid: HISTORY_TXID,
+      status: {
+        confirmed: true,
+        block_height: 800_000,
+        block_hash: "hash",
+        block_time: 1_700_000_000,
+      },
+      vin: [{ txid: SPENT_TXID, vout: 1 }],
+      vout: [
+        {
+          scriptpubkey_address: ADDRESS,
+          value: 150_000,
+        },
+        { scriptpubkey_address: null, value: 4_000 },
+      ],
+      ...overrides,
+    },
+  ];
+
+  it("C1 — mirrors a history page, numbering outputs by their position", async () => {
+    const fetchMock = stubJson(page());
+
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
       ok: true,
-      data: 3,
+      data: [
+        {
+          txid: HISTORY_TXID,
+          status: {
+            block_height: 800_000,
+            block_hash: "hash",
+            block_time: 1_700_000_000,
+          },
+          vin: [{ txid: SPENT_TXID, vout: 1 }],
+          vout: [
+            { n: 0, value: 150_000, scriptpubkey_address: ADDRESS },
+            { n: 1, value: 4_000, scriptpubkey_address: null },
+          ],
+        },
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/address/${ADDRESS}/txs`,
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("C1 — nulls an unconfirmed transaction's block fields", async () => {
+    stubJson(page({ status: { confirmed: false } }));
+
+    const result = await port().fetchHistory(ADDRESS);
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        expect.objectContaining({
+          status: { block_height: null, block_hash: null, block_time: null },
+        }),
+      ],
     });
   });
 
-  it("reports a history refusal as a refusal rather than a zero count", async () => {
-    stubJson({}, 400);
+  it("C2 — refuses a confirmed transaction that omits a block field", async () => {
+    stubJson(
+      page({
+        status: { confirmed: true, block_height: 800_000, block_hash: "hash" },
+      }),
+    );
 
-    expect(await port().fetchTransactionCount(ADDRESS)).toEqual({
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
+  });
+
+  it("C4 — pages with the documented chain route, never a query parameter", async () => {
+    const fetchMock = stubJson([]);
+
+    await port().fetchHistory(ADDRESS, HISTORY_TXID);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/address/${ADDRESS}/txs/chain/${HISTORY_TXID}`,
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("after_txid");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("C5 — reads a genuine empty page as the end of the history", async () => {
+    stubJson([]);
+
+    expect(await port().fetchHistory(ADDRESS, HISTORY_TXID)).toEqual({
+      ok: true,
+      data: [],
+    });
+  });
+
+  it.each([
+    ["an object instead of a page", { txid: HISTORY_TXID }],
+    ["a page of bare txids", [{ txid: HISTORY_TXID }]],
+    [
+      "a page whose transaction has no vout",
+      [{ ...page()[0], vout: undefined }],
+    ],
+  ])("C5 — refuses %s as an invalid payload", async (_label, payload) => {
+    stubJson(payload);
+
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
+  });
+
+  it("C6 — reports a history refusal as a refusal without retrying", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response("last seen txid not found", { status: 400 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await port().fetchHistory(ADDRESS, HISTORY_TXID)).toEqual({
       ok: false,
       failure: { reason: "refused", status: 400 },
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a throttled history page as a rate-limit refusal, not a refusal", async () => {
+  it("C6 — reports a throttled history page as a rate-limit refusal", async () => {
     stubJson({}, 429);
 
-    expect(await port().fetchTransactionCount(ADDRESS)).toEqual({
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
       ok: false,
       failure: { reason: "rate-limited", retryAfterMs: 2_000 },
     });
   });
 
+  it("C28 — reads a coinbase input's zero outpoint as an absent outpoint", async () => {
+    stubJson(
+      page({
+        vin: [
+          {
+            txid: "0".repeat(64),
+            vout: 4_294_967_295,
+            is_coinbase: true,
+            prevout: null,
+          },
+        ],
+      }),
+    );
+
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
+      ok: true,
+      data: [expect.objectContaining({ vin: [{ txid: null, vout: null }] })],
+    });
+  });
+
+  it("C28 — reads a coinbase input that omits the outpoint as an absent outpoint", async () => {
+    stubJson(page({ vin: [{ is_coinbase: true }] }));
+
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
+      ok: true,
+      data: [expect.objectContaining({ vin: [{ txid: null, vout: null }] })],
+    });
+  });
+
+  it("C28 — refuses an input that names no outpoint and is not coinbase", async () => {
+    stubJson(page({ vin: [{ is_coinbase: false, prevout: null }] }));
+
+    expect(await port().fetchHistory(ADDRESS)).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
+  });
+});
+
+describe("Esplora chain adapter tip", () => {
   it("reads the tip height from the upstream's text payload", async () => {
     const fetchMock = vi.fn(
       async () => new Response("972230", { status: 200 }),

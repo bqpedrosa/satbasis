@@ -1,6 +1,7 @@
 import type { ChainConfig } from "./chain.config";
 import { createEsploraChainPort } from "./chain.esplora-adapter";
 import type {
+  ChainHistoryResponse,
   ChainOutspendResponse,
   ChainTransactionResponse,
   ChainUtxoResponse,
@@ -21,7 +22,10 @@ export type ChainPort = {
   fetchUtxos: (
     address: string,
   ) => Promise<ChainQueryResult<ChainUtxoResponse[]>>;
-  fetchTransactionCount: (address: string) => Promise<ChainQueryResult<number>>;
+  fetchHistory: (
+    address: string,
+    afterTxid?: string,
+  ) => Promise<ChainQueryResult<ChainHistoryResponse>>;
   fetchTipHeight: () => Promise<ChainQueryResult<number>>;
   fetchOutspend: (
     txid: string,

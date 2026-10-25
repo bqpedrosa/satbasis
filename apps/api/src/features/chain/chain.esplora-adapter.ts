@@ -7,6 +7,9 @@ import type {
   ChainQueryResult,
 } from "./chain.port";
 import type {
+  ChainHistoryResponse,
+  ChainHistoryTransaction,
+  ChainHistoryVin,
   ChainOutspendResponse,
   ChainTransactionResponse,
   ChainUtxoResponse,
@@ -29,9 +32,25 @@ const esploraUtxoSchema = z.object({
 
 const esploraUtxosSchema = z.array(esploraUtxoSchema);
 
-const esploraTransactionsSchema = z.array(
-  z.object({ txid: z.string().min(1) }),
-);
+const esploraHistoryVinSchema = z.object({
+  txid: z.string().nullish(),
+  vout: z.number().int().nonnegative().nullish(),
+  is_coinbase: z.boolean().nullish(),
+});
+
+const esploraHistoryVoutSchema = z.object({
+  scriptpubkey_address: z.string().nullish(),
+  value: z.number().int().nonnegative(),
+});
+
+const esploraHistoryTransactionSchema = z.object({
+  txid: z.string().min(1),
+  status: esploraUtxoStatusSchema,
+  vin: z.array(esploraHistoryVinSchema),
+  vout: z.array(esploraHistoryVoutSchema),
+});
+
+const esploraHistorySchema = z.array(esploraHistoryTransactionSchema);
 
 const esploraTipHeightSchema = z.number().int().nonnegative();
 
@@ -94,6 +113,51 @@ const toTransaction = (
   const status = normaliseStatus(data.status);
 
   return status === null ? null : { txid: data.txid, fee: data.fee, status };
+};
+
+const toHistoryVin = (
+  vin: z.infer<typeof esploraHistoryVinSchema>,
+): ChainHistoryVin | null => {
+  if (vin.is_coinbase === true) {
+    return { txid: null, vout: null };
+  }
+
+  return vin.txid == null || vin.vout == null
+    ? null
+    : { txid: vin.txid, vout: vin.vout };
+};
+
+const toHistoryTransaction = (
+  data: z.infer<typeof esploraHistoryTransactionSchema>,
+): ChainHistoryTransaction | null => {
+  const status = normaliseStatus(data.status);
+
+  if (status === null) {
+    return null;
+  }
+
+  const vin: ChainHistoryVin[] = [];
+
+  for (const input of data.vin) {
+    const outpoint = toHistoryVin(input);
+
+    if (outpoint === null) {
+      return null;
+    }
+
+    vin.push(outpoint);
+  }
+
+  return {
+    txid: data.txid,
+    status,
+    vin,
+    vout: data.vout.map((output, n) => ({
+      n,
+      value: output.value,
+      scriptpubkey_address: output.scriptpubkey_address ?? null,
+    })),
+  };
 };
 
 const RATE_LIMITED_STATUS = 429;
@@ -181,15 +245,33 @@ export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
 
       return { ok: true, data: utxos };
     },
-    fetchTransactionCount: async (address) => {
+    fetchHistory: async (address, afterTxid) => {
       const result = await requestJson(
-        esploraTransactionsSchema,
-        addressUrl(address, "txs"),
+        esploraHistorySchema,
+        afterTxid === undefined
+          ? addressUrl(address, "txs")
+          : `${addressUrl(address, "txs")}/chain/${encodeURIComponent(afterTxid)}`,
         config.timeoutMs,
         classify,
       );
 
-      return result.ok ? { ok: true, data: result.data.length } : result;
+      if (!result.ok) {
+        return result;
+      }
+
+      const page: ChainHistoryResponse = [];
+
+      for (const transaction of result.data) {
+        const mapped = toHistoryTransaction(transaction);
+
+        if (mapped === null) {
+          return { ok: false, failure: { reason: "invalid-payload" } };
+        }
+
+        page.push(mapped);
+      }
+
+      return { ok: true, data: page };
     },
     fetchTipHeight: async () => {
       const result = await requestJson(

@@ -1,4 +1,7 @@
 export {
+  type ChainHistoryOutpoint,
+  type ChainHistoryOutput,
+  type ChainHistoryTransaction,
   type ChainObservedOutspend,
   type ChainObservedTransaction,
   type ChainObservedUtxo,
@@ -8,14 +11,6 @@ export {
   parseRetryAfterMs,
 } from "./chain-query";
 export { createChainQueryPort } from "./chain-query.adapter";
-export {
-  makeAddressRows,
-  makeUtxoRows,
-  mergeObservedSpends,
-  type ObservedOutpointSpend,
-  type ObservedWalletUtxo,
-  outpointKey,
-} from "./scan-rows";
 export {
   type ChainStateWriter,
   type ScanWalletOptions,

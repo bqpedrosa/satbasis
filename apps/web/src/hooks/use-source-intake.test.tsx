@@ -836,7 +836,7 @@ describe("useSourceIntake", () => {
       expect(submission.ok).toBe(true);
       expect(submission.ok && submission.scan).toMatchObject({
         status: "complete",
-        utxoCount: 2,
+        utxoCount: 4,
         chains: {
           external: {
             scannedAddresses: 20,
@@ -864,16 +864,23 @@ describe("useSourceIntake", () => {
     });
     expect(source.lastSyncedAt).toBeGreaterThanOrEqual(source.createdAt);
     expect(await listAddresses(source.id)).toHaveLength(40);
-    expect(await listUtxos(source.id)).toHaveLength(2);
+    expect(await listUtxos(source.id)).toHaveLength(4);
     expect((await db.sources.get(source.id))?.descriptor).toBe(
       DEMO_WALLET_DESCRIPTOR,
     );
 
     const events = await ledgerRepository.listEvents();
     const receiptId = makeLedgerEventId("wallet", `${CONFIRMED_TXID}:0`);
+    const receipt = events.find((event) => event.id === receiptId);
 
-    expect(events).toHaveLength(1);
-    expect(events[0]).toEqual({
+    expect(events).toHaveLength(5);
+    expect(
+      events.filter((event) => event.type === "unknownBasisAcquisition"),
+    ).toHaveLength(3);
+    expect(
+      events.filter((event) => event.type === "selfTransferOut"),
+    ).toHaveLength(2);
+    expect(receipt).toEqual({
       id: receiptId,
       type: "unknownBasisAcquisition",
       occurredAt: CONFIRMED_BLOCK_TIME,
@@ -906,7 +913,7 @@ describe("useSourceIntake", () => {
   it("stamps the completion time for a completed scan that found nothing", async () => {
     server.use(
       http.get("*/api/v1/chain/history", () =>
-        HttpResponse.json({ success: true, data: { transactionCount: 0 } }),
+        HttpResponse.json({ success: true, data: [] }),
       ),
     );
     const { result } = renderIntake();
@@ -1113,7 +1120,7 @@ describe("useSourceIntake", () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: QUERY_KEYS.sources.all,
     });
-    expect(await ledgerRepository.listEvents()).toHaveLength(1);
+    expect(await ledgerRepository.listEvents()).toHaveLength(5);
   });
 
   it("surfaces a failed receipt write without discarding the recorded wallet", async () => {
@@ -1148,7 +1155,7 @@ describe("useSourceIntake", () => {
       DEMO_WALLET_DESCRIPTOR,
     );
     expect(await listAddresses(source.id)).toHaveLength(40);
-    expect(await listUtxos(source.id)).toHaveLength(2);
+    expect(await listUtxos(source.id)).toHaveLength(4);
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(hasAskedForPersistence()).toBe(true);
     expect(invalidate).toHaveBeenCalledWith({

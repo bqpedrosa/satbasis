@@ -151,11 +151,18 @@ test.describe("activity screen", () => {
 
     await page.goto("/activity?order=asc");
 
-    const row = page.getByTestId("activity-row").filter({ hasText: "Ledger" });
+    const rows = page.getByTestId("activity-row").filter({ hasText: "Ledger" });
 
-    await expect(row).toHaveCount(1);
-    await expect(row).toContainText("Unclassified receipt");
-    await expect(row).toContainText("+₿0.00120000");
+    await expect(rows).toHaveCount(5);
+    await expect(rows.filter({ hasText: "Unclassified receipt" })).toHaveCount(
+      3,
+    );
+    await expect(rows.filter({ hasText: "Transfer out" })).toHaveCount(2);
+    await expect(rows.filter({ hasText: "+₿0.00120000" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "+₿0.00100000" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "+₿0.00020000" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "-₿0.00100000" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "-₿0.00020000" })).toHaveCount(1);
     await expect(
       page.getByTestId("activity-row").filter({ hasText: "0.00015000" }),
     ).toHaveCount(0);

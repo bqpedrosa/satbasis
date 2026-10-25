@@ -6,12 +6,19 @@ export {
 export {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
+  DEMO_CHAIN_DESTINATION_ADDRESS,
   DEMO_CHAIN_FIRST_ADDRESS,
+  DEMO_CHAIN_LATE_IMPORT_HISTORY,
   DEMO_CHAIN_SPEND,
+  DEMO_CHAIN_SPEND_TRANSACTION,
   DEMO_CHAIN_SPEND_TXID,
   type DemoChainAnswer,
+  type DemoChainOutpoint,
   type DemoChainSpend,
+  type DemoChainTransaction,
   type DemoChainUtxo,
+  type DemoChainVin,
+  type DemoChainVout,
 } from "./chain";
 export {
   COINBASE_CSV_EXPORT,
