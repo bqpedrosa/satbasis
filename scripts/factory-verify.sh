@@ -17,23 +17,12 @@
 # not say which checks were green, and the review re-ran them (dark-factory #91).
 #
 # A gate that passes prints one PASS line and a gate that fails prints its FAIL
-# lines, never both. Nothing prints a PASS for the mutation check below: it does
-# not run here.
+# lines, never both.
 #
-# The Stryker run is deliberately not here, and neither is the evidence for it.
-# A changed-files run costs most of the stage's bound, and a run that asks a stage
-# to produce the report is a run that spends its budget on the audit instead of
-# the change: run 186 was killed at the bound with Stryker instrumenting 16
-# sources in place, and run 225 spent 1,680 s of its 2,400 s the same way. The
-# `mutation-pr-<package>` workflows own both halves — the changed-files run and
-# `check-mutation-no-coverage` over its report — and they start on the draft, so
-# the report is read before the pull request leaves draft. They are disabled by
-# hand in the repository settings as this is written, which the record says
-# outright. `docs/agents/adr/0010` is the decision, and supersedes the record
-# that put the evidence check here.
-#
-# `pnpm check:mutation-evidence` remains a command a person may run against their
-# own tree. Nothing in the loop calls it.
+# The Stryker run is deliberately not here, and neither is the evidence for it:
+# docs/agents/adr/0010 is the decision, the cost it accepts, and the workflows it
+# depends on being enabled. `pnpm check:mutation-evidence` remains a command a
+# person may run against their own tree.
 #
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with

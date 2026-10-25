@@ -11,22 +11,27 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 # Working in this repository
 
-`CONTRIBUTING.md` is the coding standard, and every rule it states names the oracle that decides it. The machinery that produces and judges work — the pipeline, the stage procedures, the review and the agent roles — is the factory's: [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory). This repository supplies its configuration, standards and oracles; [docs/agents/README.md](docs/agents/README.md) says what stays here.
+This repository is delivered through the **dark factory** — [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory) — which owns the pipeline, the stages, the review that certifies a pull request, the git work and the run's state. Its [README](https://github.com/bqpedrosa/dark-factory/blob/master/README.md) is the contract a driver composes, and its [decision records](https://github.com/bqpedrosa/dark-factory/blob/master/docs/adr/README.md) say why it has that shape.
 
-Start with the design context: the factory assembles it in its `gather-context` stage, ranked against the paths the change names. The decision records and specification documents it prints are standards sources alongside `CONTRIBUTING.md`, and the review is judged against the same context. Outside a factory run, [`docs/design/adr/README.md`](docs/design/adr/README.md) is the same index: read it, then open the one or two records that govern the change.
+What this repository owns is what the work is judged against: its standard, its decision records and its oracles. [ADR-0008](docs/agents/adr/0008-the-machinery-moved-to-the-factory.md) is that split, and [docs/agents/README.md](docs/agents/README.md) states the test that decides which side of it a fact falls on.
 
-A run is driven with `factory run <id> --json` in a loop until `nextAction` is `none` — a draft pull request the run's own `review` stage certified. A `gate` and a `stop-human` wait on a person: approve or send back, and answer. A `stop-mechanical` is an escalation, not a question. `factory review <pr>` is not part of the loop. A driver stops at `nextAction` `none`: it reports the verdict, the judgement findings and the issues it filed, and changes nothing on the branch. Fixing a judgement finding is a person's instruction, not a driver's initiative.
+Nothing here restates the factory. A sentence in this file, or in `CONTRIBUTING.md`, that would become false when the factory releases is a review finding, not a description to keep in sync.
 
-The tests a change must satisfy, and the oracle responsible for each, are in [docs/agents/test-strategy.md](docs/agents/test-strategy.md). What certifies a pull request, and when a change is ready to leave draft, is `CONTRIBUTING.md` §3.3.
+- **Standard.** [`CONTRIBUTING.md`](CONTRIBUTING.md), whose every rule names the oracle that decides it. §3.3 says when a change is ready to merge.
+- **Decisions.** [`docs/design/adr/README.md`](docs/design/adr/README.md) indexes the decision records and the specification. Read it, then open the one or two that govern the change.
+- **Tests.** [docs/agents/test-strategy.md](docs/agents/test-strategy.md) names which oracle decides what.
+- **Labels.** [docs/agents/triage-labels.md](docs/agents/triage-labels.md) maps this repository's issue labels onto the roles the stages speak in.
 
-The files that judge a change are listed in `.github/CODEOWNERS` — tests, `.github/**`, `packages/core/stryker.config.json`, `scripts/check-boundaries.mjs`, `biome.json`, `docs/design/adr/**`, `CONTRIBUTING.md` and `.agents/skills/**`. Changing them needs a maintainer's approval.
+## A driver decides nothing a person owns
+
+A driver composes a run and brings its decisions to a person; it does not make one. That includes the findings a review decided: the engine asks a person where each one went, and refuses a home that is not there ([dark-factory ADR-0070](https://github.com/bqpedrosa/dark-factory/blob/master/docs/adr/0070-a-decided-judgement-finding-is-disposed-of-before-the-run-ends.md)). Which findings count, and what a home is, is this repository's, and §3.3 states it.
 
 ## Where a fix goes
 
-A defect in the dark factory is fixed in [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory), not worked around here. When a lesson, a review or a run names behaviour the engine owns — how it commits, pushes, routes or prompts — the remedy lands in that repository, and this one keeps only the operational lesson.
+A defect in the factory is fixed in [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory), not worked around here. When a lesson, a review or a run names behaviour the engine owns — how it commits, pushes, routes or prompts — the remedy lands in that repository, and this one keeps only the operational lesson.
 
-A gap a change finds is fixed in that change, and the decision the fix took is recorded in `docs/design/adr/` alongside it. The ADR travels with the change; a decision already taken is not deferred work.
+A gap a change finds is fixed in that change, and the decision the fix took is recorded with it, in the log that owns it: [`docs/design/adr/`](docs/design/adr/) for a decision about the product, [`docs/agents/adr/`](docs/agents/adr/) for one about how work is produced and judged. Each log's index states how a decision is superseded. A decision already taken is not deferred work.
 
 A gap the change defers is a GitHub issue carrying the acceptance criteria, the out-of-scope section and the readiness marker [docs/agents/triage-labels.md](docs/agents/triage-labels.md) names — an issue without one is a gap nothing picks up. Deferring the work is a decision; losing the gap is not.
 
-`docs/design/adr/` is in `factory.toml`'s `protectedPaths`, so a change that writes one is approved by a maintainer on the diff rather than on a description of it ([dark-factory ADR-0009](https://github.com/bqpedrosa/dark-factory/blob/master/docs/adr/0009-a-protected-path-pauses-the-run.md)). A deferral touches no file and blocks nothing, so it is a named non-goal the review reports. A change that contradicts an accepted ADR awaits the decision itself: the log is append-only, so it supersedes in a new ADR naming the one it replaces.
+A change that writes a decision record is approved by a maintainer on the diff rather than on a description of it; `factory.toml` and `.github/CODEOWNERS` name the paths that need that approval.
