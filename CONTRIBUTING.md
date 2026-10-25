@@ -437,14 +437,15 @@ Oracle: `scripts/check-boundaries.mjs` for the `@/mocks` ban; review for the res
 
 ### 8.4 Test Code Conventions
 
-Oracle: review, with the barrel rule enforced by `scripts/check-boundaries.mjs`.
+Oracle: review, with the barrel rule enforced by `scripts/check-boundaries.mjs` and a test's assertion strength by `scripts/check-test-assertions.mjs`.
 
-Tests are code and are held to the same naming (§4.4), formatting (§9.1) and type-checking (§9.2) standards as application code. Four rules differ.
+Tests are code and are held to the same naming (§4.4), formatting (§9.1) and type-checking (§9.2) standards as application code. Five rules differ.
 
 - **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. A test does not import a sibling module's internals when a barrel already exposes them: take every symbol you can from the barrel and keep an internal path only for one it withholds, such as `resetSourcesStore`.
 - **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string keeps the weekly scan red until it is out of the history, not only on the change that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
 - **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times, where one repetition is four or more consecutive lines after whitespace is normalised. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup. **In a test file the oracle is `review`, not `check-duplication`.** §4.11's check reads production source, and its own test pins that it leaves `.test.`, `.spec.`, `playwright/`, `mocks/` and `fixtures/` alone — a test's arrange block repeats on purpose, and the check's eight-line floor sits above the three- and four-line guards this rule is about. So this threshold binds the test lines a change touches: a test a change adds or repairs, whose copy appears a third time, gets the helper in that change. The arrange blocks the tree already carries are not this rule's work.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
+- **Assertions.** A test asserts something that can fail. `scripts/check-test-assertions.mjs` rejects three shapes and nothing else: an expectation computed from its own subject — `expect(event.pairingStatus).toBe(event.id.endsWith("_15") ? "pending" : event.pairingStatus)`, where the expectation is read off the actual — a case whose every assertion is a shape check (`toBeDefined`, `toBeUndefined`, `toBeTruthy`, `toBeFalsy`, `toBeTypeOf`), and a case that asserts nothing. It leaves alone what no line can decide: a title that contradicts its body, an assertion made only about a local fixture (the premise is load-bearing — #256 added two so the negative assertions beside them cannot pass vacuously), and a recomputed call, which is a determinism claim rather than a tautology. Those stay with the review, and the check's own header records the measurements behind the rules it does not carry.
 
 ### 8.5 Deriving Tests from the Design Context
 
@@ -470,7 +471,7 @@ A test is derived from the design, never from the implementation. A test written
 
 Oracle: `pnpm lint`.
 
-`pnpm lint` runs Biome (`biome check --error-on-warnings .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`, then `scripts/check-hooks.mjs`, then the scripts' own tests. Format with `pnpm biome check --write .`.
+`pnpm lint` runs Biome (`biome check --error-on-warnings .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`, then `scripts/check-duplication.mjs`, then `scripts/check-hooks.mjs`, then `scripts/check-test-assertions.mjs`, then the scripts' own tests. Format with `pnpm biome check --write .`.
 
 `--error-on-warnings` is what makes §9.1 a rule rather than a report: a warning the tree carries is a rule nobody keeps, and two runs of carried warnings is what [#253](https://github.com/bqpedrosa/zk-sats/issues/253) was filed for. A warning a change introduces is fixed in the change, or turned off where it is wrong about the line — and §4.10 decides which of the two ways, because it leaves nowhere to write a reason inline in `apps/*/src` or `packages/*/src`. In `scripts/`, `// biome-ignore <rule>: <reason>` on the line; `scripts/check-constants.test.mjs` carries one, for the literal template string that is the checker's own input. In application and package source, a named path in `biome.json`'s `overrides`: `apps/web/src/lib/formatters.test.ts` carries one, for a spy whose implementation replaces `Intl.NumberFormat`, which the code under test constructs with `new`, so it cannot be the arrow the rule suggests. The vendored `components/ui` primitives are §4.10's third case: a rule they ship with is turned off for their paths, never suppressed line by line.
 
@@ -484,6 +485,8 @@ Oracle: `pnpm lint`.
 `biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, and `.semgrep/rules/` enforces §5.2, §5.4 and §5.5. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
 
 `check-hooks.mjs` mechanically enforces the colocated test §7.3.3 requires: a `use-*.ts(x)` module that imports TanStack Query must sit beside a `.test.ts(x)`. It judges nothing else in that section. `pnpm test:scripts` pins it too, and `pnpm check:hooks` runs it alone.
+
+`check-test-assertions.mjs` mechanically enforces the assertion strength §8.4 requires: an expectation computed from its own subject, a case whose every assertion is a shape check, and a case that asserts nothing each fail `pnpm check:test-assertions`. It judges no other part of a test's claim — a title that contradicts its body, and an assertion about a local fixture, stay with the review — and its header records the two rules it withdrew, with the measurement behind each. `pnpm test:scripts` pins the shapes it accepts and rejects, and `pnpm check:test-assertions` runs it alone.
 
 ### 9.2 Type Checking
 

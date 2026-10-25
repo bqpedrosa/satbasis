@@ -188,7 +188,10 @@ describe("recordDelivery", () => {
 
   it("does nothing for a source that no longer exists", async () => {
     await expect(recordDelivery("src_missing", 1_000)).resolves.toBeUndefined();
-    expect(await db.sources.get("src_missing")).toBeUndefined();
+
+    expect(await db.sources.toCollection().primaryKeys()).not.toContain(
+      "src_missing",
+    );
   });
 
   it("reads a stored legacy kind as strike without writing it back", async () => {
