@@ -102,6 +102,7 @@ const makeOptions = (
   outputs: [],
   events: [],
   wallet: { id: "wallet_a", label: "Cold wallet" },
+  walletSources: [],
   settlementCurrency: "USD",
   windowMs: WINDOW_MS,
   toleranceSats: TOLERANCE_SATS,

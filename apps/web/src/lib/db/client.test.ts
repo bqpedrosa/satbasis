@@ -1,5 +1,11 @@
 import "fake-indexeddb/auto";
-import type { AcquisitionEvent, Source, StrikeCsvDeposit } from "@zk-sats/core";
+import {
+  type AcquisitionEvent,
+  LEDGER_EVENT_ID_NAMESPACE,
+  makeLedgerEventId,
+  type Source,
+  type StrikeCsvDeposit,
+} from "@zk-sats/core";
 import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
 import {
@@ -52,9 +58,53 @@ const makeSource = (id: string): Source => ({
   lastError: null,
 });
 
+const STORE_LADDER: readonly Record<string, string>[] = [
+  { events: EVENTS_STORE, deposits: DEPOSITS_STORE },
+  {
+    events: EVENTS_STORE,
+    deposits: DEPOSITS_STORE,
+    sources: SOURCES_STORE,
+  },
+  {
+    events: EVENTS_STORE,
+    deposits: DEPOSITS_STORE,
+    sources: SOURCES_STORE,
+    "strike-keys": STRIKE_KEYS_STORE,
+  },
+  {
+    events: EVENTS_STORE,
+    deposits: DEPOSITS_STORE,
+    sources: SOURCES_STORE,
+    "strike-keys": STRIKE_KEYS_STORE,
+    addresses: ADDRESSES_STORE,
+    utxos: UTXOS_STORE,
+  },
+  {
+    events: EVENTS_STORE,
+    deposits: DEPOSITS_STORE,
+    sources: SOURCES_STORE,
+    "strike-keys": STRIKE_KEYS_STORE,
+    addresses: ADDRESSES_STORE,
+    utxos: UTXOS_STORE,
+    "transfer-groups": TRANSFER_GROUPS_STORE,
+  },
+];
+
+const openAtVersion = async (throughVersion: number): Promise<Dexie> => {
+  const database = new Dexie(DATABASE_NAME);
+
+  for (let version = 1; version <= throughVersion; version += 1) {
+    database.version(version).stores(STORE_LADDER[version - 1]);
+  }
+
+  await database.open();
+
+  return database;
+};
+
 describe("ledger database schema", () => {
-  it("declares version 5 with the events, deposits, sources, strike-keys, addresses, utxos and transfer-groups stores", () => {
-    expect(db.verno).toBe(5);
+  it("declares version 6 with the events, deposits, sources, strike-keys, addresses, utxos and transfer-groups stores", () => {
+    expect(db.verno).toBe(6);
     expect(db.events.schema.primKey.name).toBe("id");
     expect(db.deposits.schema.primKey.name).toBe("transactionId");
     expect(db.sources.schema.primKey.name).toBe("id");
@@ -120,12 +170,7 @@ describe("ledger database schema", () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
-    const versionOne = new Dexie(DATABASE_NAME);
-    versionOne.version(1).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-    });
-    await versionOne.open();
+    const versionOne = await openAtVersion(1);
 
     const event = makeAcquisition("evt_version_one");
     const deposit = makeDeposit("txn_version_one");
@@ -136,7 +181,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.toArray()).toEqual([]);
@@ -150,31 +195,10 @@ describe("ledger database schema", () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
-    const versionOne = new Dexie(DATABASE_NAME);
-    versionOne.version(1).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-    });
-    await versionOne.open();
+    const versionOne = await openAtVersion(1);
     versionOne.close();
 
-    const versionThree = new Dexie(DATABASE_NAME);
-    versionThree.version(1).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-    });
-    versionThree.version(2).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-    });
-    versionThree.version(3).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-    });
-    await versionThree.open();
+    const versionThree = await openAtVersion(3);
 
     expect(versionThree.verno).toBe(3);
 
@@ -191,7 +215,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -205,17 +229,7 @@ describe("ledger database schema", () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
-    const versionTwo = new Dexie(DATABASE_NAME);
-    versionTwo.version(1).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-    });
-    versionTwo.version(2).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-    });
-    await versionTwo.open();
+    const versionTwo = await openAtVersion(2);
 
     const event = makeAcquisition("evt_version_two");
     const deposit = makeDeposit("txn_version_two");
@@ -228,7 +242,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -242,23 +256,7 @@ describe("ledger database schema", () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
-    const versionThree = new Dexie(DATABASE_NAME);
-    versionThree.version(1).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-    });
-    versionThree.version(2).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-    });
-    versionThree.version(3).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-    });
-    await versionThree.open();
+    const versionThree = await openAtVersion(3);
 
     const event = makeAcquisition("evt_version_three");
     const deposit = makeDeposit("txn_version_three");
@@ -273,7 +271,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -287,31 +285,7 @@ describe("ledger database schema", () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
-    const versionFour = new Dexie(DATABASE_NAME);
-    versionFour.version(1).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-    });
-    versionFour.version(2).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-    });
-    versionFour.version(3).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-    });
-    versionFour.version(4).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-      addresses: ADDRESSES_STORE,
-      utxos: UTXOS_STORE,
-    });
-    await versionFour.open();
+    const versionFour = await openAtVersion(4);
 
     const event = makeAcquisition("evt_version_four");
     const deposit = makeDeposit("txn_version_four");
@@ -352,7 +326,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -361,5 +335,119 @@ describe("ledger database schema", () => {
     expect(await db.utxos.get(utxo.id)).toEqual(utxo);
     expect(db.table("transfer-groups")).toBeDefined();
     expect(await db["transfer-groups"].toArray()).toEqual([]);
+  });
+
+  it("upgrades a version-5 database, rewriting the sats of its unpaired wallet-spend outflow", async () => {
+    db.close();
+    await Dexie.delete(DATABASE_NAME);
+
+    const versionFive = await openAtVersion(5);
+
+    const walletId = "src_version_five";
+    const spendTxid = "e5".repeat(32);
+    const event = makeAcquisition("evt_version_five");
+    const deposit = makeDeposit("txn_version_five");
+    const source = makeSource(walletId);
+    const strikeKey = { sourceId: walletId, key: "v5-exchange-key" };
+    const address = {
+      id: "addr_version_five",
+      walletId,
+      chain: 0 as const,
+      index: 0,
+      address: "bc1qversionfive",
+      derivationPath: "m/84'/0'/0'/0/0",
+      used: false,
+    };
+    const spentRow = {
+      id: "utxo_version_five_spent",
+      walletId,
+      addressId: address.id,
+      txid: "e6".repeat(32),
+      vout: 0,
+      valueSats: 120_000,
+      blockHeight: 800_000,
+      blockTime: 1_700_000_000_000,
+      linkedEventId: null,
+      spentByTxid: spendTxid,
+      spentBlockHeight: 800_010,
+      spentBlockTime: 1_700_000_060_000,
+      spentFeeSats: 1_000,
+    };
+    const changeRow = {
+      id: "utxo_version_five_change",
+      walletId,
+      addressId: address.id,
+      txid: spendTxid,
+      vout: 1,
+      valueSats: 69_000,
+      blockHeight: 800_010,
+      blockTime: 1_700_000_060_000,
+      linkedEventId: null,
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    };
+    const group = {
+      id: "grp_version_five",
+      createdAt: 100,
+      updatedAt: 100,
+      outflowEventIds: ["evt_self_transfer_out"],
+      inflowEventIds: ["evt_self_transfer_in"],
+      redecidedInflowIds: [],
+    };
+    const externalId = `${walletId}:${spendTxid}`;
+    const outflow = {
+      id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+      type: "selfTransferOut" as const,
+      occurredAt: 1_700_000_060_000,
+      updatedAt: 1_600_000_000_000,
+      settlementCurrency: "USD" as const,
+      sats: 120_000,
+      feeSats: 1_000,
+      description: null,
+      note: null,
+      sourceId: walletId,
+      sourceLabel: "Version five wallet",
+      counterparty: null,
+      externalId,
+      txid: spendTxid,
+      pairingStatus: "pending" as const,
+      pairedEventId: null,
+    };
+
+    await versionFive.table("events").bulkPut([event, outflow]);
+    await versionFive.table("deposits").put(deposit);
+    await versionFive.table("sources").put(source);
+    await versionFive.table("strike-keys").put(strikeKey);
+    await versionFive.table("addresses").put(address);
+    await versionFive.table("utxos").bulkPut([spentRow, changeRow]);
+    await versionFive.table("transfer-groups").put(group);
+    versionFive.close();
+
+    await db.open();
+
+    expect(db.verno).toBe(6);
+    expect(await db.events.get(event.id)).toEqual(event);
+    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
+    expect(await db.sources.get(source.id)).toEqual(source);
+    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
+    expect(await db.addresses.get(address.id)).toEqual(address);
+    expect(await db.utxos.get(spentRow.id)).toEqual(spentRow);
+    expect(await db.utxos.get(changeRow.id)).toEqual(changeRow);
+    expect(await db["transfer-groups"].get(group.id)).toEqual(group);
+    expect(await db.events.get(outflow.id)).toEqual({
+      ...outflow,
+      sats: 51_000,
+    });
+    expect(await db.events.count()).toBe(2);
+
+    db.close();
+    await db.open();
+
+    expect(await db.events.get(outflow.id)).toEqual({
+      ...outflow,
+      sats: 51_000,
+    });
   });
 });

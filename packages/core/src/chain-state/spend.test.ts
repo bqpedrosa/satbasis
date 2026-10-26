@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeLots, FIFO_LOT_STRATEGY } from "../accounting";
 import {
+  type AcquisitionEvent,
   type SelfTransferInEvent,
   type SelfTransferOutEvent,
   selfTransferInEventSchema,
@@ -14,6 +15,7 @@ import {
   produceWalletPassDecisions,
   produceWalletSpendOutflows,
 } from "./produce";
+import type { ChainStateUtxo } from "./row";
 
 const NOW = 1_800_000_000_000;
 const BLOCK_TIME = 1_700_000_000_000;
@@ -42,6 +44,34 @@ const makeChange = (overrides: UtxoOverrides = {}) =>
     blockHeight: SPEND_HEIGHT,
     blockTime: SPEND_TIME,
     ...overrides,
+  });
+
+const IN_BAND_CHANGE_SATS = 64_000;
+const IN_BAND_DESTINATION_SATS = 55_000;
+const IN_BAND_SATS = 56_000;
+const RECEIVING_SOURCE = { id: "wallet_paper", label: "Paper wallet" };
+const RECEIVING_DESCRIPTOR = "descriptor_paper";
+
+const makeInBandChange = (walletId = "wallet_a") =>
+  makeUtxo({
+    id: `${walletId}:${SPEND_TXID}:2`,
+    walletId,
+    txid: SPEND_TXID,
+    vout: 2,
+    valueSats: IN_BAND_CHANGE_SATS,
+    blockHeight: SPEND_HEIGHT,
+    blockTime: SPEND_TIME,
+  });
+
+const makeReceivingOutput = (valueSats: number) =>
+  makeUtxo({
+    id: `${RECEIVING_SOURCE.id}:${SPEND_TXID}:0`,
+    walletId: RECEIVING_SOURCE.id,
+    txid: SPEND_TXID,
+    vout: 0,
+    valueSats,
+    blockHeight: SPEND_HEIGHT,
+    blockTime: SPEND_TIME,
   });
 
 const makeDestination = (overrides: UtxoOverrides = {}) =>
@@ -131,6 +161,7 @@ const outputOptions = (
   outputs: [],
   events: [],
   wallet: { id: "wallet_a", label: "Cold wallet" },
+  walletSources: [],
   settlementCurrency: "USD",
   windowMs: 86_400_000,
   toleranceSats: 10_000,
@@ -145,6 +176,39 @@ const passOptions = (
   walletSources: [],
   ...overrides,
 });
+
+const spendingPassOutflow = (): SelfTransferOutEvent => {
+  const { outflows } = produceWalletPassDecisions(
+    passOptions({
+      outputs: [makeSpentRow({ valueSats: 120_000 }), makeInBandChange()],
+    }),
+  );
+  const [outflow] = outflows;
+
+  if (outflow === undefined) {
+    throw new Error("expected the spending pass to write an outflow");
+  }
+
+  return outflow;
+};
+
+const receivingPass = (
+  outflow: SelfTransferOutEvent,
+  outputs: readonly ChainStateUtxo[],
+) =>
+  produceWalletPassDecisions(
+    passOptions({
+      outputs,
+      events: [outflow],
+      wallet: RECEIVING_SOURCE,
+      walletSources: makeWalletSources([
+        {
+          sourceId: RECEIVING_SOURCE.id,
+          descriptor: RECEIVING_DESCRIPTOR,
+        },
+      ]),
+    }),
+  );
 
 const transferInOf = (
   receipt: SelfTransferInEvent | UnknownBasisAcquisitionEvent | undefined,
@@ -610,7 +674,7 @@ describe("produceWalletPassDecisions", () => {
     expect(written?.sourceId).toBe("wallet_a");
   });
 
-  it("C13, C33 — a pending outflow consumes nothing and reports its gross sats", () => {
+  it("C20 — a pending spend with change consumes nothing and reports the sats that left the wallet", () => {
     const acquisition = makeStoredReceipt({
       id: "evt_funding",
       sourceId: "wallet_a",
@@ -632,8 +696,8 @@ describe("produceWalletPassDecisions", () => {
       [],
     );
 
-    expect(outflows[0]?.sats).toBe(120_000);
-    expect(pending.pendingOutflowSats).toBe(120_000);
+    expect(outflows[0]?.sats).toBe(51_000);
+    expect(pending.pendingOutflowSats).toBe(51_000);
     expect(pending.lots[0]?.satsRemaining).toBe(120_000);
     expect(pending.unknownBasisSats).toBe(120_000);
   });
@@ -653,6 +717,200 @@ describe("produceWalletPassDecisions", () => {
     expect(rows).toEqual(rowsSnapshot);
     expect(events).toEqual(eventsSnapshot);
     expect(sources).toEqual(sourcesSnapshot);
+  });
+});
+
+describe("a spend with change", () => {
+  it("C1, C30 — writes the destination plus the fee and nothing for the in-band change", () => {
+    const change = makeInBandChange();
+    const { receipts, outflows } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 120_000 }), change],
+      }),
+    );
+
+    expect(outflows).toHaveLength(1);
+    expect(outflows[0]?.sats).toBe(IN_BAND_SATS);
+    expect(outflows[0]?.feeSats).toBe(SPEND_FEE_SATS);
+    expect(outflows[0]?.pairingStatus).toBe("pending");
+    expect(receipts.some((decision) => decision.output.id === change.id)).toBe(
+      false,
+    );
+  });
+
+  it("C30 — rejects the in-band change against a stored pre-version-6 gross row", () => {
+    const change = makeInBandChange();
+    const externalId = `wallet_a:${SPEND_TXID}`;
+    const stored = makeOutflow({
+      id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+      sats: 120_000,
+      feeSats: SPEND_FEE_SATS,
+      occurredAt: SPEND_TIME,
+      sourceId: "wallet_a",
+      sourceLabel: "Cold wallet",
+      externalId,
+      txid: SPEND_TXID,
+    });
+    const { receipts } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 120_000 }), change],
+        events: [stored],
+      }),
+    );
+
+    expect(receipts.some((decision) => decision.output.id === change.id)).toBe(
+      false,
+    );
+  });
+
+  it("C30 — rejects the in-band change on a pass with no descriptor record for its wallet", () => {
+    const change = makeInBandChange();
+    const { receipts } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 120_000 }), change],
+        walletSources: makeWalletSources([
+          { sourceId: "wallet_b", descriptor: "descriptor_b" },
+        ]),
+      }),
+    );
+
+    expect(receipts.some((decision) => decision.output.id === change.id)).toBe(
+      false,
+    );
+  });
+
+  it("C31 — the receiving source's pass pairs the destination at zero distance", () => {
+    const pending = spendingPassOutflow();
+    const destination = makeReceivingOutput(IN_BAND_DESTINATION_SATS);
+    const { receipts, outflows } = receivingPass(pending, [destination]);
+    const receipt = transferInOf(
+      receipts.find((decision) => decision.output.id === destination.id)
+        ?.receipt,
+    );
+
+    expect(receipt.type).toBe("selfTransferIn");
+    expect(receipt.pairingStatus).toBe("paired");
+    expect(receipt.pairedEventId).toBe(pending.id);
+    expect(outflows).toHaveLength(1);
+    expect(outflows[0]?.pairedEventId).toBe(receipt.id);
+    expect(outflows[0]?.sats).toBe(IN_BAND_SATS);
+  });
+
+  it("C33 — a sibling source writes nothing for the change while the receiving source still pairs", () => {
+    const pending = spendingPassOutflow();
+    const siblingChange = makeInBandChange("wallet_sibling");
+    const sibling = produceWalletPassDecisions(
+      passOptions({
+        outputs: [
+          makeSpentRow({
+            id: "wallet_sibling:tx1:0",
+            walletId: "wallet_sibling",
+            valueSats: 120_000,
+          }),
+          siblingChange,
+        ],
+        events: [pending],
+        wallet: { id: "wallet_sibling", label: "Sibling" },
+        walletSources: makeWalletSources([
+          { sourceId: "wallet_a", descriptor: "descriptor_a", createdAt: 1 },
+          {
+            sourceId: "wallet_sibling",
+            descriptor: "descriptor_a",
+            createdAt: 2,
+          },
+        ]),
+      }),
+    );
+    const destination = makeReceivingOutput(IN_BAND_DESTINATION_SATS);
+    const receiving = receivingPass(pending, [destination]);
+    const receipt = transferInOf(
+      receiving.receipts.find(
+        (decision) => decision.output.id === destination.id,
+      )?.receipt,
+    );
+
+    expect(
+      sibling.receipts.some(
+        (decision) => decision.output.id === siblingChange.id,
+      ),
+    ).toBe(false);
+    expect(sibling.outflows).toEqual([]);
+    expect(pending.pairingStatus).toBe("pending");
+    expect(receipt.pairedEventId).toBe(pending.id);
+    expect(receiving.outflows[0]?.pairedEventId).toBe(receipt.id);
+  });
+
+  it("C3 — holds the change's sats and basis while the paired outflow consumes the fee", () => {
+    const acquisition: AcquisitionEvent = {
+      id: "evt_funding",
+      type: "acquisition",
+      occurredAt: BLOCK_TIME - 1_000,
+      updatedAt: 1_600_000_000_000,
+      settlementCurrency: "USD",
+      sats: 120_000,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: "wallet_a",
+      sourceLabel: "Cold wallet",
+      counterparty: null,
+      externalId: "funding:0",
+      txid: "funding",
+      amountMinor: 6_000_000,
+      basisProvenance: "recorded",
+      classification: null,
+    };
+    const spending = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 120_000 }), makeChange()],
+        events: [acquisition],
+      }),
+    );
+    const [pending] = spending.outflows;
+
+    if (pending === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    const receiving = receivingPass(pending, [makeReceivingOutput(50_000)]);
+    const lots = computeLots(
+      [
+        acquisition,
+        ...receiving.receipts.map((decision) => decision.receipt),
+        ...receiving.outflows,
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+    const [retained, moved] = lots.lots;
+
+    expect(retained?.satsRemaining).toBe(69_000);
+    expect(retained?.basisMinor).toBe(3_450_000);
+    expect(moved?.satsRemaining).toBe(50_000);
+    expect(moved?.basisMinor).toBe(2_500_000);
+    expect(moved?.sourceId).toBe(RECEIVING_SOURCE.id);
+    expect(lots.pendingOutflowSats).toBe(0);
+  });
+
+  it("C32 — the floor shape keeps today's candidacy and pairs its own output", () => {
+    const own = makeChange({ valueSats: 125_000 });
+    const { receipts, outflows } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 120_000 }), own],
+      }),
+    );
+    const [outflow] = outflows;
+
+    if (outflow === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    const receipt = transferInOf(
+      receipts.find((decision) => decision.output.id === own.id)?.receipt,
+    );
+
+    expect(outflow.sats).toBe(120_000);
+    expect(receipt.pairedEventId).toBe(outflow.id);
   });
 });
 

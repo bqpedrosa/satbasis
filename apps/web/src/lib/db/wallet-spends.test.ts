@@ -252,9 +252,65 @@ describe("recordWalletReceipts: a wallet's spend", () => {
       (event) => event.id === spendOutflowId(WALLET.id, SPEND_TXID),
     );
 
-    expect(outflow?.sats).toBe(120_000);
+    expect(outflow?.sats).toBe(51_000);
     expect(events.map((event) => event.id)).not.toContain(
       receiptIdFor(SPEND_TXID, 1),
+    );
+  });
+
+  it("C1, C2 — records the sats that left the wallet and pairs the destination", async () => {
+    const change = makeUtxo(WALLET.id, SPEND_TXID, 1, {
+      valueSats: 69_000,
+      blockHeight: 800_010,
+      blockTime: 1_700_000_060_000,
+    });
+    const destination = destinationRow(OTHER_WALLET.id, 50_000);
+    const sources = walletSources(
+      { id: WALLET.id, descriptor: OWN, createdAt: 1 },
+      { id: OTHER_WALLET.id, descriptor: SHARED, createdAt: 2 },
+    );
+
+    await seedPriorScanWallet(WALLET.id, [spentRow(WALLET.id), change]);
+    await seedPriorScanWallet(OTHER_WALLET.id, [destination]);
+    await recordFor(WALLET.id, WALLET.label, sources);
+    await recordFor(OTHER_WALLET.id, OTHER_WALLET.label, sources);
+
+    const events = await listEvents();
+    const outflow = events.find(
+      (event) => event.id === spendOutflowId(WALLET.id, SPEND_TXID),
+    );
+    const receipt = events.find(
+      (event) => event.id === receiptIdFor(SPEND_TXID, 0),
+    );
+
+    expect(outflow).toMatchObject({
+      sats: 51_000,
+      feeSats: 1_000,
+      pairingStatus: "paired",
+      pairedEventId: receipt?.id,
+    });
+    expect(receipt).toMatchObject({
+      type: "selfTransferIn",
+      pairingStatus: "paired",
+      pairedEventId: outflow?.id,
+    });
+    expect(await listUtxos(OTHER_WALLET.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          txid: SPEND_TXID,
+          vout: 0,
+          linkedEventId: receipt?.id,
+        }),
+      ]),
+    );
+    expect(await listUtxos(WALLET.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          txid: SPEND_TXID,
+          vout: 1,
+          linkedEventId: null,
+        }),
+      ]),
     );
   });
 

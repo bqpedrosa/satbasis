@@ -30,3 +30,9 @@ export {
   type WalletPassDecisions,
 } from "./produce";
 export { type ChainStateUtxo, chainStateUtxoSchema } from "./row";
+export {
+  deriveWalletSpendFigure,
+  isWalletSpendOutflow,
+  type WalletSpendFigure,
+  type WalletSpendShape,
+} from "./wallet-spend";

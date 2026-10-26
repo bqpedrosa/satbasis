@@ -9,11 +9,13 @@ import type {
 } from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
 import type { StoredSourceKind } from "./source-kind";
+import { spendFigureUpdates } from "./spend-figure-upgrade";
 
 export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_THE_SPEND_FIGURE = 6;
 const SCHEMA_VERSION_WITH_TRANSFER_GROUPS = 5;
 const SCHEMA_VERSION_WITH_CHAIN_STATE = 4;
 const SCHEMA_VERSION_WITH_STRIKE_KEYS = 3;
@@ -81,6 +83,30 @@ export class LedgerDatabase extends Dexie {
       utxos: UTXOS_STORE,
       "transfer-groups": TRANSFER_GROUPS_STORE,
     });
+    this.version(SCHEMA_VERSION_WITH_THE_SPEND_FIGURE)
+      .stores({
+        events: EVENTS_STORE,
+        deposits: DEPOSITS_STORE,
+        sources: SOURCES_STORE,
+        "strike-keys": STRIKE_KEYS_STORE,
+        addresses: ADDRESSES_STORE,
+        utxos: UTXOS_STORE,
+        "transfer-groups": TRANSFER_GROUPS_STORE,
+      })
+      .upgrade(async (transaction) => {
+        const events = (await transaction
+          .table("events")
+          .toArray()) as LedgerEvent[];
+        const utxos = (await transaction
+          .table("utxos")
+          .toArray()) as ChainStateUtxo[];
+
+        for (const update of spendFigureUpdates(events, utxos)) {
+          await transaction
+            .table("events")
+            .update(update.id, { sats: update.sats });
+        }
+      });
   }
 }
 

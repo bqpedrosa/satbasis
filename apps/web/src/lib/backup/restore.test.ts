@@ -1,5 +1,9 @@
 import type { LedgerEvent, Source } from "@zk-sats/core";
-import { parseCoinbaseCsv } from "@zk-sats/core";
+import {
+  LEDGER_EVENT_ID_NAMESPACE,
+  makeLedgerEventId,
+  parseCoinbaseCsv,
+} from "@zk-sats/core";
 import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
@@ -30,6 +34,7 @@ import {
   makeBackupPayload,
   makeDeposit,
   makeLedgerEvents,
+  makeSelfTransferOutEvent,
   makeSource,
   makeTransferGroup,
   replaceHeaderText,
@@ -409,6 +414,37 @@ describe("restoreBackup away from the UI", () => {
     await restoreFile(bytes);
 
     expect(await ledgerRepository.listGroups()).toEqual([group]);
+  });
+
+  it("C21 — carries a migrated wallet-spend outflow through the .zksats round trip", async () => {
+    await seedStores();
+    const txid = "a1".repeat(32);
+    const externalId = `src_wallet:${txid}`;
+    const outflow = makeSelfTransferOutEvent({
+      id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+      occurredAt: 1_700_000_000_000,
+      sats: 51_000,
+      feeSats: 1_000,
+      sourceId: "src_wallet",
+      sourceLabel: "Ledger",
+      externalId,
+      txid,
+    });
+
+    await ledgerRepository.upsertEvents([outflow]);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.events).toEqual(expect.arrayContaining([outflow]));
+    expect(readBackupHeader(bytes).version).toBe(2);
+
+    await wipe();
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listEvents()).toEqual(
+      expect.arrayContaining([outflow]),
+    );
   });
 
   it("drops a group whose members the file does not carry", async () => {

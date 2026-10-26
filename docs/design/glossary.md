@@ -27,9 +27,14 @@ never realises and never consumes a lot; basis moves with the sats. Split into
 `selfTransferIn` left `pending`, because the statement proves sats arrived but
 not where from (ADR-0022, ADR-0035). A spend that returns change to an address of
 the same wallet is neither a receipt nor a second movement: the spend is the
-movement, and the change's sats stay with the outflow, reported gross in
-`pendingOutflowSats` until it pairs. Separating the change from the payment is a
-partial pairing, which #248 owns (ADR-0027, ADR-0036, ADR-0037).
+movement, its outflow reports the sats that left the wallet — the destination
+plus the fee — and the change's sats stay held at the spending wallet, with their
+basis, and write no receipt (`pendingOutflowSats` reads that recorded figure
+until the outflow pairs). A pure self-spend, whose every output is an address of
+the same wallet, keeps the gross figure, because the gross figure *is* its
+destination receipt's pair by the identity `sum(own outputs) = sum(spent rows) −
+feeSats`. Separating the change from the payment is a
+partial pairing, which #248 owns (ADR-0027, ADR-0036, ADR-0037, ADR-0040).
 
 A self-transfer may be a **movement of many events**: n `selfTransferOut` rows and
 m `selfTransferIn` rows asserted by a person to be one movement, valid when

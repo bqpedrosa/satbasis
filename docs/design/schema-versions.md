@@ -17,9 +17,16 @@ consumes a version. The ADR is a dated decision and is not edited.
 | 3 | `strike-keys` | #147 |
 | 4 | `addresses`, `utxos` | #182 |
 | 5 | `transfer-groups` | #244 |
+| 6 | none — version 5's seven stores repeated, plus a transform of a stored `wallet-spend` outflow's `sats` | #264 |
 
-A version is declared once. A change that has to change what a *declared* version
-holds is a data migration, not a bump — see ADR-0019.
+A version is declared once. A rename, a key change or a transform of existing
+rows is a different decision from adding a store: ADR-0019 puts it on an
+`upgrade()` callback at the version that carries it, recorded by an ADR of its
+own. Version 6 is both at once: it declares a version and adds no store —
+version 5's seven stores are repeated unchanged — and its `upgrade()` rewrites one
+field, on ADR-0040's predicate — every stored `wallet-spend` outflow whose stored
+`pairingStatus` is not `paired` takes the derived figure, `sats` is the only field
+written, and `updatedAt` is left as stored.
 
 ## Adding a store
 
@@ -32,4 +39,6 @@ holds is a data migration, not a bump — see ADR-0019.
 4. Ship a migration test: open a database at the previous version, write a row to
    each store that version declares, reopen at the current schema, and assert
    every row survives, the new store exists, and it is empty —
-   `apps/web/src/lib/db/client.test.ts` holds the three that exist.
+   `apps/web/src/lib/db/client.test.ts` holds one for each version a database can
+   be opened at (versions 1 to 5 today), plus one that upgrades a version-1
+   database through version 3.

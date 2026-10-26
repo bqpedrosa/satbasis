@@ -32,7 +32,9 @@ export {
   type ChainStateRepository,
   type ChainStateUtxo,
   chainStateUtxoSchema,
+  deriveWalletSpendFigure,
   isReDecidableReceipt,
+  isWalletSpendOutflow,
   makeAddressId,
   makeUtxoId,
   observeAddress,
@@ -41,6 +43,8 @@ export {
   produceWalletPassDecisions,
   produceWalletSpendOutflows,
   redecideReceiptForGroup,
+  type WalletSpendFigure,
+  type WalletSpendShape,
 } from "./chain-state";
 export { parseCoinbaseCsv } from "./coinbase-csv";
 export type {
