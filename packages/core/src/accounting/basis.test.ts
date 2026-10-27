@@ -16,6 +16,7 @@ const makeLots = (lots: Lot[]): Lots => ({
   totalBasisMinor: 0,
   unknownBasisSats: 0,
   pendingOutflowSats: 0,
+  pendingOutflowEventIds: [],
   brokenPairEventIds: [],
   unbackedSats: 0,
   movements: [],

@@ -7,8 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 
 const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   unknownBasis: "/activity",
+  pendingOutflow: "/activity",
   backupAge: "/settings",
-  syncError: "/sources",
 };
 
 type PortfolioWarningsProps = {

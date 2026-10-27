@@ -1,0 +1,90 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import {
+  type LedgerEvent,
+  PORTFOLIO_WARNING_KINDS,
+  type PortfolioWarningKind,
+  type SelfTransferOutEvent,
+} from "@zk-sats/core";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  derivePortfolioSnapshot,
+  resetPreferences,
+  setLastBackupAt,
+} from "@/lib";
+import { ledgerRepository } from "@/lib/db";
+import { makeLedgerEvent, makePriceSeries } from "@/mocks";
+import { createQueryWrapper } from "../../../test/query-wrapper";
+import { useBackupWarnings } from "./use-backup-warnings";
+
+const DAY_MS = 86_400_000;
+const JANUARY_10 = Date.UTC(2024, 0, 10);
+const JANUARY_20 = Date.UTC(2024, 0, 20);
+
+const unpricedReceipt = () => ({
+  ...makeLedgerEvent({
+    id: "evt_unpriced",
+    occurredAt: JANUARY_10,
+    settlementCurrency: "USD",
+  }),
+  type: "unknownBasisAcquisition" as const,
+  amountMinor: null,
+  basisProvenance: "unknown" as const,
+});
+
+const pendingOutflow = (): SelfTransferOutEvent => ({
+  id: "evt_pending",
+  type: "selfTransferOut",
+  occurredAt: JANUARY_20,
+  updatedAt: JANUARY_20,
+  settlementCurrency: "USD",
+  sats: 300_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+});
+
+const producerLog = (): LedgerEvent[] => [unpricedReceipt(), pendingOutflow()];
+
+beforeEach(async () => {
+  resetPreferences();
+  await ledgerRepository.clear();
+  await ledgerRepository.upsertEvents(producerLog());
+});
+
+describe("portfolio warning producers", () => {
+  it("produces every warning kind the contract declares", async () => {
+    const produced = new Set<PortfolioWarningKind>(
+      derivePortfolioSnapshot({
+        events: producerLog(),
+        prices: makePriceSeries(),
+        groups: [],
+        sources: [],
+      }).warnings.map((warning) => warning.kind),
+    );
+
+    setLastBackupAt(Date.now() - 3 * DAY_MS);
+
+    const { result } = renderHook(() => useBackupWarnings(), {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current).toHaveLength(1);
+    });
+
+    for (const warning of result.current) {
+      produced.add(warning.kind);
+    }
+
+    expect(
+      PORTFOLIO_WARNING_KINDS.filter((kind) => !produced.has(kind)),
+    ).toEqual([]);
+  });
+});

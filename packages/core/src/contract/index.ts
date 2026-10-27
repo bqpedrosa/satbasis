@@ -380,7 +380,11 @@ export const portfolioValueSeriesSchema = z.object({
 
 export type PortfolioValueSeries = z.infer<typeof portfolioValueSeriesSchema>;
 
-export const PORTFOLIO_BUCKET_KINDS = [...SOURCE_KINDS, "unknown"] as const;
+export const PORTFOLIO_BUCKET_KINDS = [
+  ...SOURCE_KINDS,
+  "unknownBasis",
+  "unknownSource",
+] as const;
 
 export type PortfolioBucketKind = (typeof PORTFOLIO_BUCKET_KINDS)[number];
 
@@ -398,8 +402,8 @@ export type PortfolioSourceBreakdown = z.infer<
 
 export const PORTFOLIO_WARNING_KINDS = [
   "unknownBasis",
+  "pendingOutflow",
   "backupAge",
-  "syncError",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

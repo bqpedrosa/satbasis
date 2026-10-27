@@ -1,6 +1,7 @@
 export {
   type BasisCoverage,
   type Comparability,
+  composePortfolio,
   computeLots,
   FIFO_LOT_STRATEGY,
   type GainFigure,
@@ -8,6 +9,8 @@ export {
   type LotStrategy,
   type Lots,
   type MovementSummary,
+  type PortfolioComposition,
+  type PortfolioInputs,
   type PortfolioValuation,
   type PriceReference,
   type ResolvedBasis,

@@ -54,7 +54,7 @@ describe("GET /api/v1/portfolio", () => {
     expect(data.points.at(-1)?.valueMinor).toBe(234_360);
   });
 
-  it("breaks the stack down by source and marks the unknown basis", async () => {
+  it("breaks the stack down by source and marks the unknown source", async () => {
     stubProvider(SERIES_PAYLOAD);
 
     const res = await app.request("/api/v1/portfolio?currency=USD");
@@ -62,27 +62,23 @@ describe("GET /api/v1/portfolio", () => {
     const data = await expectSuccess<PortfolioSnapshotResponse>(res);
     expect(data.breakdown.map((entry) => entry.kind).sort()).toEqual([
       "strike",
-      "unknown",
+      "unknownSource",
       "wallet",
     ]);
-    const unknown = data.breakdown.find((entry) => entry.kind === "unknown");
+    const unknown = data.breakdown.find(
+      (entry) => entry.kind === "unknownSource",
+    );
     expect(unknown?.sourceId).toBeNull();
     expect(unknown?.sats).toBe(320_000);
   });
 
-  it("reports the unknown-basis and sync warnings", async () => {
+  it("reports no warning the demo rows do not produce", async () => {
     stubProvider(SERIES_PAYLOAD);
 
     const res = await app.request("/api/v1/portfolio?currency=USD");
 
     const data = await expectSuccess<PortfolioSnapshotResponse>(res);
-    expect(data.warnings.map((warning) => warning.kind).sort()).toEqual([
-      "syncError",
-      "unknownBasis",
-    ]);
-    expect(
-      data.warnings.find((warning) => warning.kind === "unknownBasis")?.count,
-    ).toBe(1);
+    expect(data.warnings).toEqual([]);
   });
 
   it("defaults to USD when the currency is omitted", async () => {

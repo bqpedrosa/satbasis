@@ -82,6 +82,7 @@
     "totalBasisMinor": 10000,
     "unknownBasisSats": 2900,
     "pendingOutflowSats": 3000,
+    "pendingOutflowEventIds": ["evt_out"],
     "brokenPairEventIds": [],
     "unbackedSats": 0,
     "movements": []

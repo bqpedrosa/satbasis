@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type Currency, derivePortfolioSnapshot, QUERY_KEYS } from "@/lib";
 import { listEvents, listGroups } from "@/lib/db";
+import { listSources } from "@/lib/sources-store";
 import { usePriceSeries } from "./use-price-series";
 
 export const usePortfolio = (currency: Currency) => {
@@ -13,24 +14,44 @@ export const usePortfolio = (currency: Currency) => {
     queryKey: QUERY_KEYS.ledger.groups,
     queryFn: listGroups,
   });
+  const sources = useQuery({
+    queryKey: QUERY_KEYS.sources.all,
+    queryFn: async () => listSources(),
+  });
   const prices = usePriceSeries(currency);
   const data = useMemo(
     () =>
       events.data === undefined ||
       prices.data === undefined ||
-      groups.data === undefined
+      groups.data === undefined ||
+      sources.data === undefined
         ? undefined
-        : derivePortfolioSnapshot(events.data, prices.data, groups.data),
-    [events.data, prices.data, groups.data],
+        : derivePortfolioSnapshot({
+            events: events.data,
+            prices: prices.data,
+            groups: groups.data,
+            sources: sources.data,
+          }),
+    [events.data, prices.data, groups.data, sources.data],
   );
 
   return {
     data,
     isEmpty: events.data !== undefined && events.data.length === 0,
-    isPending: events.isPending || prices.isPending || groups.isPending,
-    isError: events.isError || prices.isError || groups.isError,
+    isPending:
+      events.isPending ||
+      prices.isPending ||
+      groups.isPending ||
+      sources.isPending,
+    isError:
+      events.isError || prices.isError || groups.isError || sources.isError,
     refetch: async () => {
-      await Promise.all([events.refetch(), prices.refetch(), groups.refetch()]);
+      await Promise.all([
+        events.refetch(),
+        prices.refetch(),
+        groups.refetch(),
+        sources.refetch(),
+      ]);
     },
   };
 };

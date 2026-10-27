@@ -1,0 +1,82 @@
+import { render, screen } from "@testing-library/react";
+import type { PortfolioWarning, PortfolioWarningKind } from "@zk-sats/core";
+import { NextIntlClientProvider } from "next-intl";
+import { describe, expect, it } from "vitest";
+import messages from "../../../../messages/en.json";
+import { PortfolioWarnings } from "./portfolio-warnings";
+
+const warning = (
+  kind: PortfolioWarningKind,
+  count: number | null,
+): PortfolioWarning => ({
+  id: `${kind}-warning`,
+  kind,
+  sourceId: null,
+  label: null,
+  count,
+});
+
+const WARNING_CASES: {
+  kind: PortfolioWarningKind;
+  warning: PortfolioWarning;
+  name: string;
+  href: string;
+}[] = [
+  {
+    kind: "unknownBasis",
+    warning: warning("unknownBasis", 2),
+    name: "2 lots have no known cost basis",
+    href: "/activity",
+  },
+  {
+    kind: "pendingOutflow",
+    warning: warning("pendingOutflow", 3),
+    name: "3 outgoing transfers are still counted as yours",
+    href: "/activity",
+  },
+  {
+    kind: "backupAge",
+    warning: warning("backupAge", 5),
+    name: "Last backup was 5 days ago",
+    href: "/settings",
+  },
+];
+
+const renderWarnings = (warnings: PortfolioWarning[]) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PortfolioWarnings warnings={warnings} />
+    </NextIntlClientProvider>,
+  );
+
+describe("PortfolioWarnings", () => {
+  it.each(WARNING_CASES)(
+    "links $kind to the screen that resolves it",
+    ({ warning: entry, name, href }) => {
+      renderWarnings([entry]);
+
+      expect(screen.getAllByRole("link", { name })).toHaveLength(1);
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    },
+  );
+
+  it("renders exactly one link per warning", () => {
+    renderWarnings(WARNING_CASES.map(({ warning: entry }) => entry));
+
+    const links = screen.getAllByRole("link");
+
+    expect(links).toHaveLength(WARNING_CASES.length);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/activity",
+      "/activity",
+      "/settings",
+    ]);
+  });
+
+  it("renders nothing when nothing warns", () => {
+    renderWarnings([]);
+
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByTestId("portfolio-warnings")).toBeNull();
+  });
+});

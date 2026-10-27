@@ -25,6 +25,7 @@ export type MovementAccumulator = MovementSummary & {
 export type LotState = {
   lots: Lot[];
   pendingOutflowSats: number;
+  pendingOutflowEventIds: string[];
   brokenPairEventIds: string[];
   unbackedSats: number;
   movements: MovementAccumulator[];
@@ -330,6 +331,7 @@ const applyOutflow = (
   }
 
   state.pendingOutflowSats += event.sats;
+  state.pendingOutflowEventIds.push(event.id);
 };
 
 const applyInflow = (
@@ -357,6 +359,7 @@ export const createLotState = (
 ): LotState => ({
   lots: [],
   pendingOutflowSats: 0,
+  pendingOutflowEventIds: [],
   brokenPairEventIds: [],
   unbackedSats: 0,
   movements: movements.map((movement) => ({ ...movement })),
@@ -491,6 +494,7 @@ export const summariseLots = (state: LotState): Lots => {
       0,
     ),
     pendingOutflowSats: state.pendingOutflowSats,
+    pendingOutflowEventIds: state.pendingOutflowEventIds,
     brokenPairEventIds: state.brokenPairEventIds,
     unbackedSats: state.unbackedSats,
     movements: state.movements.map((movement) => ({

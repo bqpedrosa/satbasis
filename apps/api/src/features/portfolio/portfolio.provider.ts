@@ -3,7 +3,6 @@ import type {
   PortfolioSnapshot,
   PortfolioSourceBreakdown,
   PortfolioValuePoint,
-  PortfolioWarning,
   PriceSeries,
 } from "@zk-sats/core";
 
@@ -59,7 +58,7 @@ const DEMO_ACQUISITIONS: readonly DemoAcquisition[] = [
     costMinor: 0,
     sourceId: null,
     label: null,
-    kind: "unknown",
+    kind: "unknownSource",
   },
 ];
 
@@ -91,25 +90,6 @@ const toBreakdown = (
     valueMinor: toValueMinor(bucket.sats, lastPrice),
   }));
 };
-
-const toWarnings = (): PortfolioWarning[] => [
-  {
-    id: "unknown-basis",
-    kind: "unknownBasis",
-    sourceId: null,
-    label: null,
-    count: DEMO_ACQUISITIONS.filter(
-      (acquisition) => acquisition.kind === "unknown",
-    ).length,
-  },
-  {
-    id: "sync-error",
-    kind: "syncError",
-    sourceId: "src_strike",
-    label: "Strike",
-    count: null,
-  },
-];
 
 export const toPortfolioSnapshot = (series: PriceSeries): PortfolioSnapshot => {
   const lastPoint = series.points.at(-1);
@@ -147,6 +127,6 @@ export const toPortfolioSnapshot = (series: PriceSeries): PortfolioSnapshot => {
     costBasisMinor,
     points,
     breakdown: toBreakdown(acquisitions, lastPrice),
-    warnings: toWarnings(),
+    warnings: [],
   };
 };

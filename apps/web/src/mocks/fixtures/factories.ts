@@ -134,7 +134,7 @@ const PORTFOLIO_FIXTURE_ACQUISITIONS: readonly PortfolioFixtureAcquisition[] = [
     costMinor: 0,
     sourceId: null,
     label: null,
-    kind: "unknown",
+    kind: "unknownSource",
   },
 ];
 
@@ -176,13 +176,6 @@ const makeWarnings = (): PortfolioWarning[] => [
     sourceId: null,
     label: null,
     count: 1,
-  },
-  {
-    id: "sync-error",
-    kind: "syncError",
-    sourceId: "src_strike",
-    label: "Strike",
-    count: null,
   },
 ];
 

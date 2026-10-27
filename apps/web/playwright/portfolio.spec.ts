@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type {
   AcquisitionEvent,
   LedgerEvent,
+  SelfTransferOutEvent,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import { seedPreferences, skipDemoSeed } from "./ledger-helpers";
@@ -60,6 +61,29 @@ const unknownBasis = (
   amountMinor: null,
   basisProvenance: "unknown",
   classification: null,
+});
+
+const pendingOutflow = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): SelfTransferOutEvent => ({
+  id,
+  type: "selfTransferOut",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
 });
 
 const seedLedger = async (page: Page, events: readonly LedgerEvent[]) => {
@@ -210,6 +234,37 @@ test.describe("portfolio card", () => {
     );
     await expect(page.getByTestId("portfolio-value")).toHaveText("$615.00");
 
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("breaks down lots that name no stored source and links the pending outflow", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
+      pendingOutflow("evt_pending", JANUARY_20, 300_000),
+    ]);
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(breakdown).toBeVisible();
+    await expect(breakdown).toContainText("Unknown source");
+    await expect(breakdown).toContainText("1,000,000 sats");
+
+    const warning = page.getByRole("link", {
+      name: "1 outgoing transfer is still counted as yours",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/activity");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/activity$/);
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

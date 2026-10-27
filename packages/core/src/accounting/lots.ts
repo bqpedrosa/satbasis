@@ -25,6 +25,7 @@ export type Lots = {
   totalBasisMinor: number;
   unknownBasisSats: number;
   pendingOutflowSats: number;
+  pendingOutflowEventIds: string[];
   brokenPairEventIds: string[];
   unbackedSats: number;
   movements: MovementSummary[];

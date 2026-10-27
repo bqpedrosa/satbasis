@@ -1,14 +1,39 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Currency, QUERY_KEYS } from "@/lib";
-import { ledgerRepository } from "@/lib/db";
+import { clearSources, ledgerRepository, upsertSources } from "@/lib/db";
 import { makeLedgerEvent, makePortfolioSnapshot, server } from "@/mocks";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
 import { usePortfolio } from "./use-portfolio";
 
 const JANUARY_10 = Date.UTC(2024, 0, 10);
 const FEBRUARY_20 = Date.UTC(2024, 1, 20);
+
+const sourcesRead = vi.hoisted(() => ({
+  failure: null as null | "error" | "pending",
+  pending: new Promise<never>(() => undefined),
+}));
+
+vi.mock("@/lib/sources-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/sources-store")>();
+
+  return {
+    ...actual,
+    listSources: () => {
+      if (sourcesRead.failure === "error") {
+        return Promise.reject(new Error("SOURCES_UNAVAILABLE"));
+      }
+
+      if (sourcesRead.failure === "pending") {
+        return sourcesRead.pending;
+      }
+
+      return actual.listSources();
+    },
+  };
+});
 
 const inWindowLog = () => [
   makeLedgerEvent({
@@ -27,6 +52,9 @@ const inWindowLog = () => [
   }),
 ];
 
+const storedStrike = () =>
+  makeDemoSource({ id: "src_1", kind: "strike", label: "Strike" });
+
 const renderPortfolio = (currency: Currency = "USD") => {
   const queryClient = createQueryClient();
   const view = renderHook(() => usePortfolio(currency), {
@@ -38,6 +66,11 @@ const renderPortfolio = (currency: Currency = "USD") => {
 
 beforeEach(async () => {
   await ledgerRepository.clear();
+  await clearSources();
+});
+
+afterEach(() => {
+  sourcesRead.failure = null;
 });
 
 describe("usePortfolio", () => {
@@ -52,8 +85,37 @@ describe("usePortfolio", () => {
 
     expect(result.current.data?.points.at(-1)?.valueMinor).toBe(92_250);
     expect(result.current.data?.gain?.gainMinor).toBe(57_250);
-    expect(result.current.data?.breakdown).toEqual([]);
+    expect(result.current.data?.breakdown).toEqual([
+      {
+        kind: "unknownSource",
+        sourceId: "src_1",
+        label: null,
+        sats: 1_500_000,
+        valueMinor: 92_250,
+      },
+    ]);
     expect(result.current.isEmpty).toBe(false);
+  });
+
+  it("turns a stored source's lots into its own row", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    await upsertSources([storedStrike()]);
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.data?.breakdown).toHaveLength(1);
+    });
+
+    expect(result.current.data?.breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_1",
+        label: "Strike",
+        sats: 1_500_000,
+        valueMinor: 92_250,
+      },
+    ]);
   });
 
   it("makes no portfolio request", async () => {
@@ -160,5 +222,52 @@ describe("usePortfolio", () => {
     rerender();
 
     expect(result.current.data).toBe(first);
+  });
+
+  it("withholds the snapshot while the sources read is pending", async () => {
+    sourcesRead.failure = "pending";
+    await ledgerRepository.upsertEvents(inWindowLog());
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.isPending).toBe(true);
+    });
+
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isError).toBe(false);
+  });
+
+  it("reports a failing sources read as an error", async () => {
+    sourcesRead.failure = "error";
+    await ledgerRepository.upsertEvents(inWindowLog());
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("re-reads the sources when the snapshot is refetched", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.data?.breakdown[0]?.kind).toBe("unknownSource");
+    });
+
+    await upsertSources([storedStrike()]);
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    await waitFor(() => {
+      expect(result.current.data?.breakdown[0]?.kind).toBe("strike");
+    });
   });
 });

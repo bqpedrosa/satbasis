@@ -28,9 +28,10 @@ removal is recorded here. No `apps/web` response type is hand-written.
 ## How to read the verdicts
 
 - **rendered** — an element displays it; a survivor handed to #30.
-- **domain** — no element renders it, so it is a removal candidate; a named epic
-  consumes it, so it is retained until that epic lands.
-- **remove** — no element renders it and no epic names it; a removal candidate.
+- **domain** — no element renders it; a named epic or a landed decision consumes
+  it, so it is retained until that consumer drops it.
+- **remove** — no element renders it and neither a named epic nor a landed
+  decision consumes it; a removal candidate.
 - **unknown** — rendered or named, but its producer or semantics are unresolved.
 
 ## `LedgerEvent`
@@ -48,7 +49,7 @@ removal is recorded here. No `apps/web` response type is hand-written.
 | `feeSats` | Activity detail fee | rendered |
 | `description` | Activity description | rendered |
 | `note` | Activity detail note; never written | unknown |
-| `sourceId` | nothing | remove |
+| `sourceId` | the lot's source, and the breakdown groups the lots by it | domain (ADR-0041) |
 | `sourceLabel` | Activity source cell | rendered |
 | `counterparty` | Activity detail; never populated | unknown |
 | `externalId` | Activity detail reference | rendered |
@@ -92,7 +93,7 @@ the main rewrite the union forces.
 | `PortfolioSnapshot.breakdown` | breakdown | rendered |
 | `PortfolioSnapshot.warnings` | warnings | rendered |
 | `PortfolioValuePoint.timestamp`, `.valueMinor` | chart and change endpoints | rendered |
-| `PortfolioSourceBreakdown.sourceId` | React key only | remove |
+| `PortfolioSourceBreakdown.sourceId` | the row's identity and the removed-source label; never shown | domain (ADR-0041) |
 | `PortfolioSourceBreakdown.label`, `.kind` | breakdown row | rendered |
 | `PortfolioSourceBreakdown.sats`, `.valueMinor` | breakdown row | rendered |
 | `PortfolioWarning.id` | React key only | remove |
@@ -120,25 +121,29 @@ included for contrast: they *are* rendered, on Sources.
 
 ## Removal candidates (aggregated)
 
-Every field below has no rendering element, so every one is a removal candidate.
-The retained group is kept only for the named epic and is removed if that epic
-drops it.
+Every field below has no rendering element, so every one is either retained by
+the consumer named below or a removal candidate. The retained groups are kept
+only for their consumer and are removed if it drops them.
 
 Retained by a named epic:
 
 - `LedgerEvent.txid` — #33 pairing.
 - `StrikeCsvDeposit` — #31 reconciliation.
 
+Retained by a landed decision:
+
+- `LedgerEvent.sourceId` — ADR-0041 groups the open lots by it.
+- `PortfolioSourceBreakdown.sourceId` — ADR-0041 keys the row and decides the
+  removed-source qualification.
+
 Unclaimed:
 
 - `LedgerEvent.createdAt`, `LedgerEvent.updatedAt`
-- `LedgerEvent.sourceId`
 - `Source.createdAt`, `Source.updatedAt`
 - `Wallet.scriptType`
 - `DescriptorValidation` valid branch
 - `PortfolioSnapshot.currency`
 - `PriceSeries.currency`
-- `PortfolioSourceBreakdown.sourceId`
 - `PortfolioWarning.id`, `PortfolioWarning.sourceId`
 - `CursorPagination.prevCursor`
 - `LedgerEventsQuery.direction`
@@ -175,8 +180,11 @@ moment the response is declared the source of truth for the display currency.
    units) coexist; state the rule or unify.
 8. **`points.at(-1)` is treated as "now".** Define what the last point means and
    how a stale series is surfaced.
-9. **`PortfolioWarning` has no producer.** `backupAge` (#31), `syncError` (#33)
-   and `unknownBasis` (#32) are all future.
+9. **`PortfolioWarning` has producers.** Resolved in #230: `unknownBasis` and
+   `pendingOutflow` are produced by the snapshot's `composePortfolio` from the
+   open lots and `backupAge` by Home from the preferences store (#100).
+   `syncError` left `PORTFOLIO_WARNING_KINDS` and returns with its producer in
+   #271.
 10. **`Source.lastError` was free prose.** Resolved in #184: it is one of
     `SCAN_FAILURE_CODES` — the relay's nine refusal codes plus
     `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
@@ -195,4 +203,5 @@ moment the response is declared the source of truth for the display currency.
 fields), 2 (`pairingStatus`), 5 (`sourceId` and `sourceLabel` both stay), 6
 (sync metadata) and 13 (`Address` and `Utxo`). `txid` vs `vout` (3), the missing
 `note`/`counterparty` producers (4) and the envelope, portfolio and price
-unknowns (7–12) stay open.
+unknowns (7, 8, 11, 12) stay open. #230 resolves unknown 9, and 5's `sourceId`
+now groups the breakdown (ADR-0041).

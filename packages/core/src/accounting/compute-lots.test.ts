@@ -16,6 +16,7 @@ const emptyLots = (): Lots => ({
   totalBasisMinor: 0,
   unknownBasisSats: 0,
   pendingOutflowSats: 0,
+  pendingOutflowEventIds: [],
   brokenPairEventIds: [],
   unbackedSats: 0,
   movements: [],
@@ -1003,6 +1004,7 @@ describe("computeLots transfers", () => {
 
     expect(result.lots).toEqual([lot()]);
     expect(result.pendingOutflowSats).toBe(400);
+    expect(result.pendingOutflowEventIds).toEqual(["evt_out"]);
   });
 
   it("consumes an unpaired outflow exactly as a disposal of the same sats", () => {
@@ -1031,6 +1033,7 @@ describe("computeLots transfers", () => {
     expect(unpaired.lots).toEqual(disposed.lots);
     expect(unpaired.totalBasisMinor).toBe(disposed.totalBasisMinor);
     expect(unpaired.pendingOutflowSats).toBe(0);
+    expect(unpaired.pendingOutflowEventIds).toEqual([]);
   });
 
   it("opens a no-basis lot for an unresolved inbound and consumes nothing", () => {
@@ -1165,6 +1168,11 @@ describe("computeLots broken pairs", () => {
       "evt_out_acquisition",
     ]);
     expect(result.pendingOutflowSats).toBe(1_900);
+    expect(result.pendingOutflowEventIds).toEqual([
+      "evt_out_null",
+      "evt_out_absent",
+      "evt_out_acquisition",
+    ]);
   });
 
   it("requires the counterpart to point back at the event", () => {

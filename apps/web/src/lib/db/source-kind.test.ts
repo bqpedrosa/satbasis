@@ -28,6 +28,8 @@ describe("stored source kinds", () => {
 
   it("puts the kind in the portfolio buckets through the same list", () => {
     expect(PORTFOLIO_BUCKET_KINDS).toContain("coinbase");
-    expect(PORTFOLIO_BUCKET_KINDS).toContain("unknown");
+    expect(PORTFOLIO_BUCKET_KINDS).toContain("unknownBasis");
+    expect(PORTFOLIO_BUCKET_KINDS).toContain("unknownSource");
+    expect(PORTFOLIO_BUCKET_KINDS).not.toContain("unknown");
   });
 });

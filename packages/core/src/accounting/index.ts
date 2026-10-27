@@ -5,6 +5,11 @@ export {
   type ResolvedLotBasis,
   resolveEstimatedBasis,
 } from "./basis";
+export {
+  composePortfolio,
+  type PortfolioComposition,
+  type PortfolioInputs,
+} from "./composition";
 export { computeLots } from "./compute-lots";
 export type { Lot, Lots, MovementSummary } from "./lots";
 export { type PriceReference, referenceTime } from "./prices";

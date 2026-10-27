@@ -463,13 +463,15 @@
     "chartSeries": "Portfolio value",
     "breakdownTitle": "Breakdown by source",
     "breakdownUnknownBasis": "Unknown basis",
+    "breakdownUnknownSource": "Unknown source",
+    "breakdownRemovedSource": "{label} (removed source)",
     "breakdownSats": "{sats} sats",
     "warningsTitle": "Warnings",
     "warnings": {
       "unknownBasis": "{count, plural, one {# lot has no known cost basis} other {# lots have no known cost basis}}",
+      "pendingOutflow": "{count, plural, one {# outgoing transfer is still counted as yours} other {# outgoing transfers are still counted as yours}}",
       "backupAge": "Last backup was {count} days ago",
-      "backupAgeNever": "No backup yet — export one to keep your ledger",
-      "syncError": "{label} could not be synced"
+      "backupAgeNever": "No backup yet — export one to keep your ledger"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",
