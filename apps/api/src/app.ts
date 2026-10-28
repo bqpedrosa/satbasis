@@ -4,7 +4,6 @@ import {
   createChainConfig,
   createChainRoutes,
   healthRoutes,
-  portfolioRoutes,
   priceRoutes,
 } from "./features";
 import {
@@ -47,7 +46,6 @@ export const createApp = ({
     .use(cors({ origin: config.CORS_ORIGIN }))
     .route("/", healthRoutes)
     .route("/price", priceRoutes)
-    .route("/portfolio", portfolioRoutes)
     .route("/chain", createChainRoutes(createChainConfig(config), limiter))
     .notFound((c) =>
       c.json(

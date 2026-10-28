@@ -14,8 +14,6 @@ export type {
   ChainUtxosResponse,
   HealthQuery,
   HealthResponse,
-  PortfolioQuery,
-  PortfolioSnapshotResponse,
   PriceQuery,
   PriceSeriesResponse,
 } from "./features";

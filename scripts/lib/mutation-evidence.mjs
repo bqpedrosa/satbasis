@@ -2,9 +2,11 @@
  * The rules a changed-files mutation report is judged by, with no filesystem
  * or git access, so each one is a unit a test can pin.
  *
- * `.github/scripts/check-mutation-no-coverage.mjs` runs the coverage rule in CI
- * and `scripts/mutation-evidence.mjs` runs all three where the factory's verify
- * stage does. Both read them here, so a report cannot be judged two ways.
+ * `.github/scripts/check-mutation-no-coverage.mjs` runs the coverage rule in CI,
+ * `.github/scripts/select-changed-mutation-files.mjs` runs the selection rule to
+ * choose what the pull request's mutation run mutates, and
+ * `scripts/mutation-evidence.mjs` runs all three where the factory's verify stage
+ * does. All three read them here, so a report cannot be judged two ways.
  */
 
 /** The changed source files a package's mutation report must cover. */

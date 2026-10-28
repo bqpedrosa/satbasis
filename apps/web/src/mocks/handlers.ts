@@ -13,7 +13,7 @@ import {
 } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
-import { makePortfolioSnapshot, makePriceSeries } from "./fixtures";
+import { makePriceSeries } from "./fixtures";
 
 export const MOCK_HEALTH: HealthResponse = {
   status: "ok",
@@ -23,8 +23,6 @@ export const MOCK_HEALTH: HealthResponse = {
 };
 
 const PRICE_ERROR_SCENARIO = "priceError";
-const PORTFOLIO_ERROR_SCENARIO = "portfolioError";
-const EMPTY_SCENARIO = "empty";
 const WALLET_SPEND_SCENARIO = "walletSpend";
 const WALLET_HISTORY_SCENARIO = "walletHistory";
 const CONSOLIDATION_SCENARIO = "consolidation";
@@ -39,12 +37,6 @@ const getScenarioParams = (): URLSearchParams => {
 
 const isPriceErrorScenario = (): boolean =>
   getScenarioParams().get(PRICE_ERROR_SCENARIO) === "1";
-
-const isPortfolioErrorScenario = (): boolean =>
-  getScenarioParams().get(PORTFOLIO_ERROR_SCENARIO) === "1";
-
-const isEmptyScenario = (): boolean =>
-  getScenarioParams().get(EMPTY_SCENARIO) === "1";
 
 const isWalletSpendScenario = (): boolean =>
   ["1", "2"].includes(getScenarioParams().get(WALLET_SPEND_SCENARIO) ?? "");
@@ -63,18 +55,6 @@ const priceErrorResponse = () =>
     {
       success: false,
       error: { code: "PRICE_PROVIDER_ERROR", message: "Price request failed" },
-    },
-    { status: 502 },
-  );
-
-const portfolioErrorResponse = () =>
-  HttpResponse.json(
-    {
-      success: false,
-      error: {
-        code: "PORTFOLIO_UNAVAILABLE",
-        message: "Portfolio request failed",
-      },
     },
     { status: 502 },
   );
@@ -239,30 +219,6 @@ export const HANDLERS = [
     return HttpResponse.json({
       success: true,
       data: makePriceSeries({ currency: getCurrency(request) }),
-    });
-  }),
-  http.get("*/api/v1/portfolio", ({ request }) => {
-    if (isPortfolioErrorScenario()) {
-      return portfolioErrorResponse();
-    }
-
-    if (isEmptyScenario()) {
-      return HttpResponse.json({
-        success: true,
-        data: makePortfolioSnapshot({
-          currency: getCurrency(request),
-          sats: 0,
-          costBasisMinor: 0,
-          points: [],
-          breakdown: [],
-          warnings: [],
-        }),
-      });
-    }
-
-    return HttpResponse.json({
-      success: true,
-      data: makePortfolioSnapshot({ currency: getCurrency(request) }),
     });
   }),
   http.get("*/api/v1/chain/history", ({ request }) => {

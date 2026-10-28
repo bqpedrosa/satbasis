@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { selectChanged } from "../../scripts/lib/mutation-evidence.mjs";
 
 const [baseSha, packageDir, includePattern, excludePattern] =
   process.argv.slice(2);
@@ -10,35 +11,27 @@ if (!baseSha || !packageDir || !includePattern) {
   process.exit(2);
 }
 
-const include = new RegExp(includePattern);
-const exclude = excludePattern ? new RegExp(excludePattern) : null;
-
-const changed = execFileSync("git", ["diff", "--name-only", baseSha, "HEAD"], {
-  encoding: "utf8",
-})
+// A removed path is not a source this tree can mutate or a report can cover.
+const changed = execFileSync(
+  "git",
+  ["diff", "--name-only", "--diff-filter=ACMR", baseSha, "HEAD"],
+  { encoding: "utf8" },
+)
   .split("\n")
-  .map((line) => line.replace(/\\/g, "/").trim())
+  .map((line) => line.trim())
   .filter(Boolean);
 
-const selected = changed.filter((path) => {
-  if (!path.startsWith(`${packageDir}/`)) {
-    return false;
-  }
-  if (!/\.tsx?$/.test(path) || /\.d\.ts$/.test(path)) {
-    return false;
-  }
-  if (/\.(test|spec)\.tsx?$/.test(path) || /(^|\/)index\.tsx?$/.test(path)) {
-    return false;
-  }
-  if (!include.test(path)) {
-    return false;
-  }
-  if (exclude?.test(path)) {
-    return false;
-  }
-  return true;
-});
-
-process.stdout.write(
-  selected.map((path) => path.slice(packageDir.length + 1)).join(","),
+// The selection rules live in the library every other caller reads, so this
+// copy cannot drift from the one the local check applies.
+const [entry] = selectChanged(
+  [
+    {
+      dir: packageDir,
+      include: includePattern,
+      exclude: excludePattern === "" ? undefined : excludePattern,
+    },
+  ],
+  changed,
 );
+
+process.stdout.write((entry?.files ?? []).join(","));

@@ -4,7 +4,7 @@ import { env } from "./lib";
 import { completedEntries, createCapturedLogger } from "./test/captured-logger";
 import { expectError } from "./test/json-response";
 
-const LEDGER_REQUESTS = [
+const REMOVED_ROUTES = [
   { method: "GET", path: "/api/v1/ledger/events" },
   { method: "POST", path: "/api/v1/ledger/events/evt_missing/pair" },
   { method: "DELETE", path: "/api/v1/ledger/events/evt_missing/pair" },
@@ -12,6 +12,7 @@ const LEDGER_REQUESTS = [
     method: "PATCH",
     path: "/api/v1/ledger/events/evt_missing/classification",
   },
+  { method: "GET", path: "/api/v1/portfolio" },
 ];
 
 const FORBIDDEN_LOG_FIELDS = [
@@ -26,8 +27,8 @@ const FORBIDDEN_LOG_FIELDS = [
   "xForwardedFor",
 ];
 
-describe("removed ledger routes", () => {
-  it.each(LEDGER_REQUESTS)(
+describe("removed routes", () => {
+  it.each(REMOVED_ROUTES)(
     "returns a not found error envelope for $method $path",
     async ({ method, path }) => {
       const res = await app.request(path, { method });

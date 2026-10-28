@@ -249,6 +249,41 @@ describe("the check", () => {
     );
   });
 
+  it("asks for nothing when the change only deletes a mutated source", () => {
+    const { root, base } = repository({ [SOURCE]: "export const a = 1;\n" });
+    rmSync(join(root, SOURCE));
+
+    const result = run(root, [base]);
+
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /no changed sources to cover/);
+  });
+
+  it("reports a report recorded against a deleted source as stale", () => {
+    const source = "export const a = 2;\n";
+    const gone = "packages/core/src/wallet/gone.ts";
+    const { root, base, write } = repository(
+      { [SOURCE]: "export const a = 1;\n", [gone]: "export const b = 1;\n" },
+      { [SOURCE]: source },
+    );
+    rmSync(join(root, gone));
+    write(
+      REPORT,
+      JSON.stringify({
+        files: {
+          "src/wallet/thing.ts": { source, mutants: [] },
+          "src/wallet/gone.ts": { source: "export const b = 1;\n" },
+        },
+      }),
+    );
+
+    const result = run(root, [base]);
+
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /src\/wallet\/gone\.ts is not the source/);
+    assert.doesNotMatch(result.stderr, /ENOENT/);
+  });
+
   it("asks for nothing when the change touches no mutated source", () => {
     const { root, base } = repository(
       { [SOURCE]: "export const a = 1;\n" },
@@ -283,4 +318,43 @@ describe("the pull-request workflows", () => {
       assert.equal(value(text, "excludePattern"), entry.exclude);
     });
   }
+
+  it("select through the shared rule, so a removed source is mutated by nobody", () => {
+    const { root, base, write } = repository({
+      "apps/api/src/features/portfolio/portfolio.route.ts":
+        "export const route = 1;\n",
+      "apps/api/src/features/portfolio/portfolio.service.ts":
+        "export const service = 1;\n",
+    });
+    const api = PACKAGES.find((candidate) => candidate.slug === "api");
+
+    rmSync(join(root, "apps/api/src/features/portfolio/portfolio.route.ts"));
+    write(
+      "apps/api/src/features/portfolio/portfolio.service.ts",
+      "export const service = 2;\n",
+    );
+    git(root, [
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "user.name=test",
+      "commit",
+      "-qam",
+      "delete the route and change the service",
+    ]);
+
+    const stdout = execFileSync(
+      process.execPath,
+      [
+        join(ROOT, ".github/scripts/select-changed-mutation-files.mjs"),
+        base,
+        api.dir,
+        api.include,
+        api.exclude,
+      ],
+      { cwd: root, encoding: "utf8", stdio: "pipe" },
+    );
+
+    assert.equal(stdout, "src/features/portfolio/portfolio.service.ts");
+  });
 });

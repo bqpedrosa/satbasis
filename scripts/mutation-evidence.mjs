@@ -52,7 +52,13 @@ const mergeBase = () => {
 };
 
 const changedPaths = (base) => {
-  const tracked = git(["diff", "--name-only", base]).split("\n");
+  // A removed path is not a source this tree can mutate or a report can cover.
+  const tracked = git([
+    "diff",
+    "--name-only",
+    "--diff-filter=ACMR",
+    base,
+  ]).split("\n");
   const untracked = git(["ls-files", "--others", "--exclude-standard"]).split(
     "\n",
   );
@@ -85,7 +91,14 @@ for (const entry of selected) {
 
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   const recorded = Object.keys(report.files ?? {});
-  const readSource = (file) => readFileSync(join(entry.dir, file), "utf8");
+  const readSource = (file) => {
+    try {
+      return readFileSync(join(entry.dir, file), "utf8");
+    } catch {
+      // A report that names a file this tree no longer has is stale evidence.
+      return null;
+    }
+  };
 
   for (const file of missingFromReport(report, entry.files)) {
     failures.push(

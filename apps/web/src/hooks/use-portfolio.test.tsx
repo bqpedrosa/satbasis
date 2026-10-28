@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Currency, QUERY_KEYS } from "@/lib";
 import { clearSources, ledgerRepository, upsertSources } from "@/lib/db";
-import { makeLedgerEvent, makePortfolioSnapshot, server } from "@/mocks";
+import { makeLedgerEvent, server } from "@/mocks";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
 import { usePortfolio } from "./use-portfolio";
 
@@ -123,10 +123,16 @@ describe("usePortfolio", () => {
     server.use(
       http.get("*/api/v1/portfolio", ({ request }) => {
         requests.push(request.url);
-        return HttpResponse.json({
-          success: true,
-          data: makePortfolioSnapshot(),
-        });
+        return HttpResponse.json(
+          {
+            success: false,
+            error: {
+              code: "NOT_FOUND",
+              message: "Route not found: /api/v1/portfolio",
+            },
+          },
+          { status: 404 },
+        );
       }),
     );
     await ledgerRepository.upsertEvents(inWindowLog());
