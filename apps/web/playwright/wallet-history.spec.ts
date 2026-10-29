@@ -27,7 +27,7 @@ const spentMovement = (page: Page) =>
   page
     .getByTestId("activity-row")
     .filter({ hasText: "-₿0.00100000" })
-    .filter({ hasText: "Unpaired" });
+    .filter({ hasText: "Awaiting pairing" });
 
 test.describe("a wallet imported after its past was spent", () => {
   test("lists the history's received and spent movements and values the paired sats from the original acquisition", async ({

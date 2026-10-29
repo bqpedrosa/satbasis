@@ -475,7 +475,7 @@ test.describe("sources screen", () => {
 
       await expect(row).toHaveCount(1);
       await expect(row).toContainText("Transfer in");
-      await expect(row).toContainText("Unpaired");
+      await expect(row).toContainText("Awaiting pairing");
       await expect(row).toContainText("Strike");
     }
 

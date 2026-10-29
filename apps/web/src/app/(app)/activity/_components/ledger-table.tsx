@@ -17,7 +17,6 @@ import {
   formatSignedBtc,
   getFiatAmountMinor,
   isIncoming,
-  isUnpairedTransfer,
   type LedgerMovement,
 } from "../_lib/activity";
 
@@ -101,11 +100,16 @@ export const LedgerTable = ({
                   {movement.group !== null ? (
                     <Badge variant="secondary">{t("grouped")}</Badge>
                   ) : null}
-                  {movement.paired ? (
-                    <Badge variant="secondary">{t("paired")}</Badge>
-                  ) : null}
-                  {isUnpairedTransfer(event) ? (
-                    <Badge variant="outline">{t("unpaired")}</Badge>
+                  {movement.pairingStatus !== null ? (
+                    <Badge
+                      variant={
+                        movement.pairingStatus === "paired"
+                          ? "secondary"
+                          : "outline"
+                      }
+                    >
+                      {t(movement.pairingStatus)}
+                    </Badge>
                   ) : null}
                 </span>
               </TableCell>

@@ -1,29 +1,19 @@
 import { act, renderHook } from "@testing-library/react";
-import { groupLedgerEvents, type LedgerEvent } from "@zk-sats/core";
+import type { LedgerEvent } from "@zk-sats/core";
 import { makeShortfallMovement } from "@zk-sats/core/fixtures";
 import { afterEach, describe, expect, it } from "vitest";
 import { ledgerRepository, listGroups } from "@/lib/db";
+import { groupMovement } from "../test/ledger-helpers";
 import { createQueryWrapper } from "../test/query-wrapper";
 import { useUngroupLedgerEvent } from "./use-ungroup-ledger-event";
 
 const seed = async () => {
-  const movement = makeShortfallMovement();
-  const result = groupLedgerEvents({
-    events: movement.events,
-    groups: [],
-    outflowIds: movement.outflows.map((event) => event.id),
-    inflowIds: movement.inflows.map((event) => event.id),
-    now: 1_700_000_000_000,
-  });
+  const { events, group } = groupMovement(makeShortfallMovement());
 
-  if (result.outcome !== "written") {
-    throw new Error("the fixture must group");
-  }
+  await ledgerRepository.upsertEvents(events);
+  await ledgerRepository.upsertGroups([group]);
 
-  await ledgerRepository.upsertEvents(result.events);
-  await ledgerRepository.upsertGroups([result.group]);
-
-  return result.group;
+  return group;
 };
 
 afterEach(async () => {

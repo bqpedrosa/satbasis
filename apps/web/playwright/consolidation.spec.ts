@@ -48,7 +48,7 @@ test.describe("a consolidation grouped by hand", () => {
       .first();
 
     await expect(outflow).toHaveCount(1);
-    await expect(outflow).toContainText("Unpaired");
+    await expect(outflow).toContainText("Awaiting pairing");
 
     await outflow.getByTestId("activity-row-open").click();
 
@@ -70,12 +70,14 @@ test.describe("a consolidation grouped by hand", () => {
 
     await page.getByRole("button", { name: "Close" }).click();
 
-    await expect(
-      page
-        .getByTestId("activity-row")
-        .filter({ hasText: "-₿0.00100000" })
-        .first(),
-    ).toContainText("Grouped");
+    const groupedRow = page
+      .getByTestId("activity-row")
+      .filter({ hasText: "-₿0.00100000" })
+      .first();
+
+    await expect(groupedRow).toContainText("Grouped");
+    await expect(groupedRow).toContainText("Paired");
+    await expect(groupedRow).not.toContainText("Unpaired");
 
     await page.goto("/?consolidation=1");
 

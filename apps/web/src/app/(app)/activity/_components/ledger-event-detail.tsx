@@ -47,7 +47,7 @@ import {
   groupMembership,
   isIncoming,
   isOpenTransfer,
-  isUnpairedTransfer,
+  isTransferWithoutRecordedCounterpart,
 } from "../_lib/activity";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -290,7 +290,8 @@ export const LedgerEventDetail = ({
             </div>
           )}
 
-          {isUnpairedTransfer(event) && pairCandidates.length > 0 ? (
+          {isTransferWithoutRecordedCounterpart(event) &&
+          pairCandidates.length > 0 ? (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
               <p className="text-sm font-medium">{t("link.title")}</p>
               <Select

@@ -5,6 +5,7 @@ import {
   isReDecidableReceipt,
   isTransfer,
   type LedgerEvent,
+  type PairingStatus,
   readMovement,
   type TransferEvent,
   type TransferGroup,
@@ -15,7 +16,7 @@ export type LedgerMovement = {
   key: string;
   event: LedgerEvent;
   counterpart: LedgerEvent | null;
-  paired: boolean;
+  pairingStatus: PairingStatus | null;
   group: TransferGroup | null;
 };
 
@@ -24,7 +25,7 @@ export const isIncoming = (event: LedgerEvent): boolean =>
   event.type === "selfTransferIn" ||
   event.type === "unknownBasisAcquisition";
 
-export const isUnpairedTransfer = (
+export const isTransferWithoutRecordedCounterpart = (
   event: LedgerEvent,
 ): event is TransferEvent => isTransfer(event) && event.pairedEventId === null;
 
@@ -69,7 +70,7 @@ export const buildLedgerMovements = (
         event,
         counterpart:
           pairedEventId === null ? null : (byId.get(pairedEventId) ?? null),
-        paired: pairedEventId !== null,
+        pairingStatus: isTransfer(event) ? event.pairingStatus : null,
         group: membership.get(event.id) ?? null,
       };
     });
@@ -96,10 +97,11 @@ export const getPairCandidates = (
   events: LedgerEvent[],
   groups: readonly TransferGroup[] = [],
 ): TransferEvent[] =>
-  isUnpairedTransfer(event)
+  isTransferWithoutRecordedCounterpart(event)
     ? unclaimedCandidates(event, events, groups).filter(
         (candidate): candidate is TransferEvent =>
-          isUnpairedTransfer(candidate) && candidate.type !== event.type,
+          isTransferWithoutRecordedCounterpart(candidate) &&
+          candidate.type !== event.type,
       )
     : [];
 

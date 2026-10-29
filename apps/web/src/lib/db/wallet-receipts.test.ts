@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLedgerMovements,
-  isUnpairedTransfer,
+  isTransferWithoutRecordedCounterpart,
 } from "../../app/(app)/activity/_lib/activity";
 import {
   BLOCK_TIME,
@@ -427,8 +427,10 @@ describe("recordWalletReceipts", () => {
     expect(movements).toHaveLength(1);
     expect(movements[0]?.key).toBe(outflow.id);
     expect(movements[0]?.counterpart?.id).toBe(receiptIdFor(output));
-    expect(movements[0]?.paired).toBe(true);
-    expect(isUnpairedTransfer(byId(events, outflow.id))).toBe(false);
+    expect(movements[0]?.pairingStatus).toBe("paired");
+    expect(isTransferWithoutRecordedCounterpart(byId(events, outflow.id))).toBe(
+      false,
+    );
   });
 
   it("C16 — replaces a producer receipt in place once its withdrawal arrives", async () => {

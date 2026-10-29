@@ -160,6 +160,7 @@
       "paired": "Paired transfer"
     },
     "paired": "Paired",
+    "pending": "Awaiting pairing",
     "grouped": "Grouped",
     "unpaired": "Unpaired",
     "notProvided": "Not provided",

@@ -1,7 +1,7 @@
-import { groupLedgerEvents } from "@zk-sats/core";
 import { makeConsolidationChain, makeExcessPair } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { makeDemoLedgerEvents } from "@/mocks";
+import { groupMovement, transferAt } from "../../../../test/ledger-helpers";
 import {
   balancesSingly,
   buildLedgerMovements,
@@ -9,7 +9,7 @@ import {
   getGroupCandidates,
   getPairCandidates,
   isOpenTransfer,
-  isUnpairedTransfer,
+  isTransferWithoutRecordedCounterpart,
 } from "./activity";
 
 describe("buildLedgerMovements", () => {
@@ -48,6 +48,42 @@ describe("getPairCandidates", () => {
 
     expect(acquisition && getPairCandidates(acquisition, events)).toEqual([]);
   });
+
+  it("returns nothing for a transfer that records a counterpart", () => {
+    const events = makeDemoLedgerEvents();
+    const paired = transferAt(events, "evt_transfer_out_paired");
+
+    expect(paired?.pairedEventId).not.toBeNull();
+    expect(paired && getPairCandidates(paired, events)).toEqual([]);
+  });
+
+  it("offers a pending transfer that has no counterpart", () => {
+    const events = makeDemoLedgerEvents();
+    const unpairedOut = events.find(
+      (event) => event.id === "evt_transfer_out_unpaired",
+    );
+
+    if (unpairedOut?.type !== "selfTransferOut") {
+      throw new Error("the fixture must carry an unpaired outflow");
+    }
+
+    const pendingOut = {
+      ...unpairedOut,
+      id: "evt_transfer_out_pending",
+      pairingStatus: "pending" as const,
+    };
+    const pendingIn = {
+      ...unpairedOut,
+      id: "evt_transfer_in_pending",
+      type: "selfTransferIn" as const,
+      pairingStatus: "pending" as const,
+    };
+    const withPending = [...events, pendingOut, pendingIn];
+
+    expect(getPairCandidates(pendingOut, withPending).map((c) => c.id)).toEqual(
+      ["evt_transfer_in_unpaired", "evt_transfer_in_pending"],
+    );
+  });
 });
 
 describe("getFiatAmountMinor", () => {
@@ -68,8 +104,8 @@ describe("getFiatAmountMinor", () => {
   });
 });
 
-describe("isUnpairedTransfer", () => {
-  it("is true only for a transfer without a counterpart", () => {
+describe("isTransferWithoutRecordedCounterpart", () => {
+  it("is true for a transfer without a counterpart, whether or not it was searched", () => {
     const events = makeDemoLedgerEvents();
     const unpaired = events.find(
       (event) => event.id === "evt_transfer_out_unpaired",
@@ -77,28 +113,24 @@ describe("isUnpairedTransfer", () => {
     const paired = events.find(
       (event) => event.id === "evt_transfer_out_paired",
     );
+    const pending =
+      unpaired === undefined
+        ? undefined
+        : { ...unpaired, pairingStatus: "pending" as const };
 
-    expect(unpaired && isUnpairedTransfer(unpaired)).toBe(true);
-    expect(paired && isUnpairedTransfer(paired)).toBe(false);
+    expect(unpaired && isTransferWithoutRecordedCounterpart(unpaired)).toBe(
+      true,
+    );
+    expect(pending && isTransferWithoutRecordedCounterpart(pending)).toBe(true);
+    expect(paired && isTransferWithoutRecordedCounterpart(paired)).toBe(false);
   });
 });
 
 describe("a grouped movement", () => {
   const grouped = () => {
     const chain = makeConsolidationChain();
-    const result = groupLedgerEvents({
-      events: chain.events,
-      groups: [],
-      outflowIds: chain.outflows.map((event) => event.id),
-      inflowIds: chain.inflows.map((event) => event.id),
-      now: 1_700_000_000_000,
-    });
 
-    if (result.outcome !== "written") {
-      throw new Error("the fixture must group");
-    }
-
-    return { ...chain, group: result.group };
+    return { ...chain, ...groupMovement(chain) };
   };
 
   it("hides a member inflow and marks every row with its group", () => {
@@ -115,6 +147,17 @@ describe("a grouped movement", () => {
     expect(
       movements.every((movement) => movement.event.id !== inflows[0]?.id),
     ).toBe(true);
+  });
+
+  it("reads a member's status as paired, which the group explains", () => {
+    const { events, group, outflows } = grouped();
+    const movement = buildLedgerMovements(events, [group]).find(
+      (candidate) => candidate.event.id === outflows[0]?.id,
+    );
+
+    expect(movement?.event).toMatchObject({ pairedEventId: null });
+    expect(movement?.pairingStatus).toBe("paired");
+    expect(movement?.group).toEqual(group);
   });
 
   it("offers no pairing or grouping for a member", () => {

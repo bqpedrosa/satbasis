@@ -154,9 +154,14 @@ test.describe("activity screen", () => {
     const rows = page.getByTestId("activity-row").filter({ hasText: "Ledger" });
 
     await expect(rows).toHaveCount(5);
-    await expect(rows.filter({ hasText: "Unclassified receipt" })).toHaveCount(
-      3,
+    const receipts = rows.filter({ hasText: "Unclassified receipt" });
+
+    await expect(receipts).toHaveCount(3);
+    await expect(receipts.filter({ hasText: "Awaiting pairing" })).toHaveCount(
+      0,
     );
+    await expect(receipts.filter({ hasText: "Paired" })).toHaveCount(0);
+    await expect(receipts.filter({ hasText: "Unpaired" })).toHaveCount(0);
     await expect(rows.filter({ hasText: "Transfer out" })).toHaveCount(2);
     await expect(rows.filter({ hasText: "+₿0.00120000" })).toHaveCount(1);
     await expect(rows.filter({ hasText: "+₿0.00100000" })).toHaveCount(1);

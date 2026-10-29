@@ -44,14 +44,20 @@ folded away.
 | Date cell | movement event's `occurredAt`, formatted `Mon D` | fetched |
 | Date sort button | toggles `order`; label `Activity.sort.toggle` | user input |
 | Type cell | event `type` translated `Activity.types.*` | fetched |
-| Paired badge | `movement.paired` (`pairedEventId !== null`) | derived |
+| Paired badge | `movement.pairingStatus === "paired"`; `Activity.paired` ("Paired") | derived |
 | Grouped badge | `movement.group !== null` (the event belongs to a stored group) | derived |
-| Unpaired badge | `isUnpairedTransfer(event)` (`selfTransfer*` and `pairedEventId === null`) | derived |
+| Pending badge | `movement.pairingStatus === "pending"`; `Activity.pending` ("Awaiting pairing") | derived |
+| Unpaired badge | `movement.pairingStatus === "unpaired"`; `Activity.unpaired` ("Unpaired") | derived |
 | Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat; `Activity.noAmount` when null | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
 | Source cell | event `sourceLabel`; for a pair, `Activity.pairedSource` with both labels; `Activity.notProvided` when null | fetched + derived |
 | Row open button | selects the event id | internal |
+
+A row claimed by a stored group shows both badges: `Grouped`, and the member's
+own `Paired` — never `Unpaired`. ADR-0037 makes a member `paired` with a null
+`pairedEventId`, and ADR-0007 reads that status as a completed pairing, so the
+two badges say different things and neither replaces the other.
 
 ### Movement construction (`_lib/activity.ts`)
 
@@ -60,8 +66,9 @@ folded away.
 | Rows | events filtered so a paired `selfTransferIn` and a group-member `selfTransferIn` are hidden, then mapped to a movement | derived (`_lib/activity.ts`) |
 | Row key | event `id` | derived |
 | Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
+| Pairing status | the event's own `pairingStatus` (ADR-0007), or null for a row that is not a transfer | derived |
 | Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
-| Pair candidates | events of the opposite transfer type with `pairedEventId === null` and no group claim | derived |
+| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, and a group member's `paired`, which the group claim has already excluded) and that no group claims | derived |
 | Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037) | derived |
 
 ### Pagination
@@ -91,7 +98,7 @@ folded away.
 | Basis provenance | event `basisProvenance` translated | fetched |
 | Close control | `Activity.close` | static copy |
 
-### Pairing panel (shown for an unpaired transfer with candidates)
+### Pairing panel (shown for a transfer without a counterpart that has candidates)
 
 | Element | Value | Source |
 | --- | --- | --- |
@@ -176,12 +183,11 @@ drive #30's variant field sets.
 
 ## Unknowns
 
-- **`pairedEventId === null` cannot distinguish "not searched" from "searched,
-  no match".** The unpaired badge and the pairing panel both fire on `null`.
-  ADR-0007 adds `pairingStatus`; this screen must adopt it and show `pending`
-  differently from `unpaired`.
 - **Pairing candidates are unfiltered by the automatic heuristic.** `getPairCandidates`
-  offers every unpaired opposite transfer, and the panel now refuses the ones
+  offers every opposite transfer that records no counterpart
+  (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired` and a
+  group member's `paired`, the last already excluded by the group claim), and
+  the panel now refuses the ones
   `readMovement` rejects (an excess), but #30's amount tolerance and time window
   remain the automatic producer's (ADR-0027), unchanged here.
 - **`prevCursor` is ignored.** The hook derives "previous" from a local page

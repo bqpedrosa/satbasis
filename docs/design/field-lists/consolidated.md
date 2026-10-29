@@ -54,10 +54,10 @@ removal is recorded here. No `apps/web` response type is hand-written.
 | `counterparty` | Activity detail; never populated | unknown |
 | `externalId` | Activity detail reference | rendered |
 | `txid` | nothing | domain (#33 pairing) |
-| `pairedEventId` | Activity movement derivation, unpaired badge | rendered, extended by `pairingStatus` |
+| `pairedEventId` | Activity movement derivation (fold and counterpart), `Unlink` | rendered |
 | `classification` | Activity detail, classify panel | rendered |
 | `basisProvenance` | Activity detail | rendered |
-| `pairingStatus` | not in code yet (ADR-0007) | pending addition |
+| `pairingStatus` | Activity status badge (`Activity.paired`, `Activity.pending`, `Activity.unpaired`) | rendered (ADR-0007) |
 
 The union (ADR-0005, ADR-0011) means each variant carries a subset of the above.
 The Activity detail sheet currently reads all of it for every event, which is
@@ -165,8 +165,10 @@ moment the response is declared the source of truth for the display currency.
 1. **Variant fields.** With ADR-0005/0011, which fields belong to each of the
    five variants, and does the detail sheet branch per variant or is there a
    shared base?
-2. **`pairingStatus`.** Replace the `pairedEventId === null` test with the
-   three-state field from ADR-0007.
+2. **`pairingStatus`.** Resolved in #165: the Activity status badge reads
+   ADR-0007's three-state field, not the `pairedEventId === null` test. That test
+   still decides pairing candidacy and the `Unlink` offer, where it asks for a
+   *recorded* counterpart — a group member is `paired` and records none.
 3. **`txid` vs `vout`.** A transaction has multiple outputs; pairing by `txid`
    alone may not identify a counterparty. #33 must confirm.
 4. **`note` and `counterparty` have no producer.** Either an edit path or a
@@ -203,5 +205,5 @@ moment the response is declared the source of truth for the display currency.
 fields), 2 (`pairingStatus`), 5 (`sourceId` and `sourceLabel` both stay), 6
 (sync metadata) and 13 (`Address` and `Utxo`). `txid` vs `vout` (3), the missing
 `note`/`counterparty` producers (4) and the envelope, portfolio and price
-unknowns (7, 8, 11, 12) stay open. #230 resolves unknown 9, and 5's `sourceId`
+unknowns (7, 8, 11, 12) stay open. #230 resolves unknown 9, #165 implements 2, and 5's `sourceId`
 now groups the breakdown (ADR-0041).

@@ -88,7 +88,7 @@ test.describe("coinbase export", () => {
 
     await expect(receive).toHaveCount(1);
     await expect(receive).toContainText("Transfer in");
-    await expect(receive).toContainText("Unpaired");
+    await expect(receive).toContainText("Awaiting pairing");
     await expect(receive).toContainText("Coinbase");
 
     await openRow(page, "+₿0.00100000");

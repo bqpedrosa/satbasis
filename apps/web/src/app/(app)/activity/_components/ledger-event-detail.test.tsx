@@ -8,6 +8,7 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../../../messages/en.json";
+import { pendingOutflowEvent } from "../../../../test/ledger-helpers";
 import { LedgerEventDetail } from "./ledger-event-detail";
 
 const state = vi.hoisted(() => ({
@@ -81,6 +82,17 @@ const shortfallGroup = (movement: ShortfallMovement): TransferGroup => ({
 afterEach(() => {
   state.failing = true;
   state.summary = null;
+});
+
+describe("LedgerEventDetail offer on a pending transfer", () => {
+  it("offers a link without offering an unlink", () => {
+    const events = [...demoEvents, pendingOutflowEvent(demoEvents)];
+
+    renderDetail("evt_transfer_out_pending", events);
+
+    expect(screen.getByTestId("activity-link-candidate")).toBeInTheDocument();
+    expect(screen.queryByTestId("activity-unlink")).not.toBeInTheDocument();
+  });
 });
 
 describe("LedgerEventDetail storage write failures", () => {
