@@ -24,6 +24,17 @@ protectedPaths = [
   "docs/design/adr/",
 ]
 
+# The four paths AGENTS.md's contract section names, and the only variable in it
+# (dark-factory ADR-0090): the engine owns the section's sentences and renders
+# these into it. A pointer left unset is dropped from the block rather than
+# defaulted, because a path the engine supplied would be a fact about this
+# repository that this repository never stated.
+[agents]
+standard = "CONTRIBUTING.md"
+decisions = "docs/design/adr/README.md"
+tests = "docs/agents/test-strategy.md"
+labels = "docs/agents/triage-labels.md"
+
 # A diff that reaches one of these paths is read twice per axis, and the stricter
 # reading decides (dark-factory ADR-0028). They are named here rather than
 # inherited from `protectedPaths`, which answers a different question: whether a
