@@ -2,14 +2,19 @@ import "fake-indexeddb/auto";
 import {
   type AcquisitionEvent,
   type ChainStateUtxo,
+  computeLots,
+  FIFO_LOT_STRATEGY,
   LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEvent,
   makeLedgerEventId,
+  type PriceSeries,
+  resolveEstimatedBasis,
   type Source,
   type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { derivePortfolioSnapshot } from "@/lib";
 import {
   buildLedgerMovements,
   isTransferWithoutRecordedCounterpart,
@@ -30,6 +35,7 @@ import {
   clearChainState,
   clearSources,
   listEvents,
+  listGroups,
   listSources,
   listUtxos,
   queryEvents,
@@ -44,6 +50,13 @@ const OTHER_WALLET = { id: "src_ledger_cold_two", label: "Ledger cold two" };
 const TXID = "aa".repeat(32);
 const OTHER_TXID = "bb".repeat(32);
 const NOW = 1_700_100_000_000;
+const prices: PriceSeries = {
+  currency: "USD",
+  points: [
+    { timestamp: BLOCK_TIME - 60_000, price: 60_000 },
+    { timestamp: BLOCK_TIME + 86_400_000, price: 61_000 },
+  ],
+};
 
 const receiptIdFor = (utxo: ChainStateUtxo): string =>
   makeLedgerEventId(
@@ -853,5 +866,111 @@ describe("recordWalletReceipts", () => {
         `the ${testCase.id} case`,
       ).toBe(testCase.pairs ? "selfTransferIn" : "unknownBasisAcquisition");
     }
+  });
+
+  it("C24 — derives an estimate for a stored receipt and writes nothing", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const stored = makeStoredReceipt(output, { settlementCurrency: "USD" });
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([stored]);
+
+    const events = await listEvents();
+    const eventsBefore = structuredClone(events);
+    const rows = structuredClone(await listUtxos(WALLET.id));
+    const groups = await listGroups();
+    const lots = computeLots(events, FIFO_LOT_STRATEGY, groups);
+    const lotsBefore = structuredClone(lots);
+    const resolved = resolveEstimatedBasis(lots, prices);
+
+    const snapshot = derivePortfolioSnapshot({
+      events,
+      prices,
+      groups,
+      sources: await listSources(),
+    });
+
+    expect(snapshot.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: VALUE_SATS,
+      unknownSats: 0,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 7_200,
+    });
+    expect(resolved.lots).toEqual([
+      {
+        acquisitionEventId: stored.id,
+        acquiredAt: BLOCK_TIME,
+        satsRemaining: VALUE_SATS,
+        basis: { kind: "estimated", basisMinor: 7_200 },
+      },
+    ]);
+    expect(await listEvents()).toEqual(eventsBefore);
+    expect(await listUtxos(WALLET.id)).toEqual(rows);
+    expect(events).toEqual(eventsBefore);
+    expect(lots).toEqual(lotsBefore);
+  });
+
+  it("C25 — still re-decides the receipt once the portfolio was derived", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const stored = makeStoredReceipt(output, { settlementCurrency: "USD" });
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([stored]);
+
+    const events = await listEvents();
+    const derived = derivePortfolioSnapshot({
+      events,
+      prices,
+      groups: await listGroups(),
+      sources: await listSources(),
+    });
+
+    expect(derived.coverage.estimatedSats).toBe(VALUE_SATS);
+
+    await upsertEvents([outflow]);
+    await record();
+
+    const repaired = await listEvents();
+    const replaced = byId(repaired, stored.id);
+
+    expect(replaced).toEqual({
+      id: stored.id,
+      type: "selfTransferIn",
+      occurredAt: stored.occurredAt,
+      updatedAt: NOW,
+      settlementCurrency: stored.settlementCurrency,
+      sats: VALUE_SATS,
+      feeSats: stored.feeSats,
+      description: stored.description,
+      note: stored.note,
+      sourceId: WALLET.id,
+      sourceLabel: WALLET.label,
+      counterparty: stored.counterparty,
+      externalId: stored.externalId,
+      txid: stored.txid,
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+    });
+    expect(replaced).not.toHaveProperty("amountMinor");
+    expect(replaced).not.toHaveProperty("basisProvenance");
+    expect(replaced).not.toHaveProperty("classification");
+    expect(byId(repaired, outflow.id)).toEqual({
+      ...outflow,
+      pairingStatus: "paired",
+      pairedEventId: stored.id,
+      updatedAt: NOW,
+    });
+
+    const after = resolveEstimatedBasis(
+      computeLots(repaired, FIFO_LOT_STRATEGY, []),
+      prices,
+    );
+
+    expect(
+      after.lots.filter((lot) => lot.acquisitionEventId === stored.id),
+    ).toEqual([]);
+    expect(after.coverage.estimatedSats).toBe(0);
   });
 });

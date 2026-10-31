@@ -93,6 +93,14 @@ it), `paired` (carried across a self-transfer), `estimated` (fair-market value
 at receipt), `user` (entered by the user), or `unknown` (no value). The engine
 never silently promotes an estimated basis to a known one (#30, #32).
 
+**Derived estimate** — fair-market value the valuation strikes at read time for
+a lot with no recorded basis: the nearest usable price-series point at or before
+the lot's receipt, applied to its remaining sats, in the series' currency. It is
+a value and never a provenance — no `LedgerEvent` is produced, no field on an
+event is written, and nothing is persisted — so a receipt the producer wrote
+keeps its `unknown` provenance and stays re-decidable, and a later pairing still
+replaces it (ADR-0034, ADR-0027, #232).
+
 **Lot** — a parcel of sats with a single basis, created by an acquisition and
 consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
 

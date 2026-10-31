@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { LedgerEvent, PriceSeries } from "../contract";
+import {
+  type LedgerEvent,
+  ledgerEventSchema,
+  type PriceSeries,
+} from "../contract";
 import { makeUnknownBasisAcquisition } from "../test/ledger-events";
 import { makeLotFixture } from "../test/lots";
-import { resolveEstimatedBasis } from "./basis";
+import { type ResolvedBasis, resolveEstimatedBasis } from "./basis";
 import { computeLots } from "./compute-lots";
 import type { Lot, Lots } from "./lots";
 import { FIFO_LOT_STRATEGY } from "./strategy";
@@ -174,6 +178,35 @@ describe("resolveEstimatedBasis", () => {
 
     expect(result.lots[0]).not.toBe(lots.lots[0]);
     expect(result.lots).not.toBe(lots.lots);
+  });
+
+  it("returns a value with no event identity, so it cannot be written as one", () => {
+    const events: LedgerEvent[] = [
+      makeUnknownBasisAcquisition({
+        id: "evt_unknown",
+        occurredAt: T0 + DAY_MS,
+        sats: 12_345,
+        amountMinor: null,
+        basisProvenance: "unknown",
+      }),
+    ];
+    const result = resolveEstimatedBasis(
+      computeLots(events, FIFO_LOT_STRATEGY, []),
+      prices,
+    );
+    const notAnEvent: [Extract<ResolvedBasis, LedgerEvent>] extends [never]
+      ? true
+      : never = true;
+
+    expect(result.lots.map((lot) => Object.keys(lot).sort())).toEqual([
+      ["acquiredAt", "acquisitionEventId", "basis", "satsRemaining"],
+    ]);
+    expect(
+      [result.lots[0], result.coverage].map(
+        (member) => ledgerEventSchema.safeParse(member).success,
+      ),
+    ).toEqual([false, false]);
+    expect(notAnEvent).toBe(true);
   });
 });
 
