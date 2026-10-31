@@ -24,9 +24,11 @@ export {
   valueSeries,
 } from "./accounting";
 export type {
+  ProduceUnpairedOutflowDecisionsOptions,
   ProduceWalletOutputDecisionsOptions,
   ProduceWalletPassDecisionsOptions,
   ProduceWalletSpendOutflowsOptions,
+  WalletEvidence,
   WalletOutputDecision,
   WalletOutputDecisionAction,
   WalletPassDecisions,
@@ -42,6 +44,7 @@ export {
   makeUtxoId,
   observeAddress,
   observeUtxo,
+  produceUnpairedOutflowDecisions,
   produceWalletOutputDecisions,
   produceWalletPassDecisions,
   produceWalletSpendOutflows,

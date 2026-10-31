@@ -34,12 +34,21 @@ export const importStatement = async (
   csv: string,
   label: string,
   imported: number,
+  {
+    asNewAccount = false,
+    timeout = 30_000,
+  }: { asNewAccount?: boolean; timeout?: number } = {},
 ): Promise<void> => {
   await page.getByTestId("sources-add").click();
   await expect(page.getByTestId("add-source-dialog")).toBeVisible();
 
   await page.getByTestId("add-source-intake").click();
   await page.getByRole("option", { name: "Strike statements" }).click();
+
+  if (asNewAccount) {
+    await page.getByLabel("Account").click();
+    await page.getByRole("option", { name: "New account" }).click();
+  }
 
   const labelInput = page.getByTestId("source-label-input");
 
@@ -58,6 +67,7 @@ export const importStatement = async (
 
   await expect(page.getByTestId("report-counts")).toContainText(
     `${imported} imported`,
+    { timeout },
   );
   await expect(page.getByTestId("report-unrecognised")).toHaveCount(0);
 

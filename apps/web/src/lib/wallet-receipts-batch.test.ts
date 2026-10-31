@@ -12,6 +12,7 @@ import {
   makeOutflow,
   makeUtxo,
   OLD_NOW,
+  seedProvenGap,
   seedWallet,
   VALUE_SATS,
 } from "../test/wallet-fixtures";
@@ -200,6 +201,22 @@ describe("runWalletReceiptsBatch", () => {
           "pairingStatus" in event && event.pairingStatus === "unpaired",
       ),
     ).toBe(false);
+  });
+
+  it("#200 C12 — applies the unpaired pass from the statement-import batch", async () => {
+    const outflow = makeOutflow();
+
+    await seedProvenGap(COLD.id);
+    await seedSources([walletSource(COLD, { lastSyncedAt: NOW })]);
+    await upsertEvents([outflow]);
+
+    await runWalletReceiptsBatch({ wallets: [COLD], now: NOW });
+
+    expect(await listEvents()).toContainEqual({
+      ...outflow,
+      pairingStatus: "unpaired",
+      updatedAt: NOW,
+    });
   });
 
   it("C10, C12 — isolates a failed pass, keeps its ledger and runs the next wallet", async () => {

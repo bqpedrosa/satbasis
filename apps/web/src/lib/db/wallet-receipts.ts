@@ -1,12 +1,17 @@
 import {
   type Currency,
+  produceUnpairedOutflowDecisions,
   produceWalletPassDecisions,
+  type Source,
+  UNUSED_ADDRESS_GAP,
   type WalletDescriptorRecord,
+  type WalletEvidence,
   type WalletOutputDecision,
 } from "@zk-sats/core";
-import { listUtxos } from "./chain-state-repository";
+import { listAddresses, listUtxos } from "./chain-state-repository";
 import { db } from "./client";
 import { listEvents } from "./ledger-repository";
+import { listSources } from "./source-repository";
 
 const WALLET_PAIRING_WINDOW_MS = 86_400_000;
 const WALLET_PAIRING_TOLERANCE_SATS = 10_000;
@@ -40,6 +45,19 @@ const applyDecision = async (
   });
 };
 
+const readWalletEvidence = async (
+  sources: readonly Source[],
+): Promise<WalletEvidence[]> =>
+  Promise.all(
+    sources
+      .filter((source) => source.kind === "wallet")
+      .map(async (source) => ({
+        walletId: source.id,
+        addresses: await listAddresses(source.id),
+        outputs: await listUtxos(source.id),
+      })),
+  );
+
 export const recordWalletReceipts = async ({
   sourceId,
   sourceLabel,
@@ -58,19 +76,37 @@ export const recordWalletReceipts = async ({
     walletSources,
   });
 
-  if (receipts.length === 0 && outflows.length === 0) {
-    return 0;
+  if (receipts.length > 0 || outflows.length > 0) {
+    await db.transaction("rw", db.events, db.utxos, async () => {
+      for (const decision of receipts) {
+        await applyDecision(decision, sourceId);
+      }
+
+      for (const outflow of outflows) {
+        await db.events.put(outflow);
+      }
+    });
   }
 
-  await db.transaction("rw", db.events, db.utxos, async () => {
-    for (const decision of receipts) {
-      await applyDecision(decision, sourceId);
-    }
-
-    for (const outflow of outflows) {
-      await db.events.put(outflow);
-    }
+  const [events, sources] = await Promise.all([listEvents(), listSources()]);
+  const unpaired = produceUnpairedOutflowDecisions({
+    events,
+    sources,
+    wallets: await readWalletEvidence(sources),
+    walletSources,
+    windowMs: WALLET_PAIRING_WINDOW_MS,
+    toleranceSats: WALLET_PAIRING_TOLERANCE_SATS,
+    gapLimit: UNUSED_ADDRESS_GAP,
+    now,
   });
+
+  if (unpaired.length > 0) {
+    await db.transaction("rw", db.events, async () => {
+      for (const outflow of unpaired) {
+        await db.events.put(outflow);
+      }
+    });
+  }
 
   return receipts.length;
 };

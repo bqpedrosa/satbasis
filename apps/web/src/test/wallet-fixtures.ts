@@ -4,6 +4,7 @@ import {
   makeAddressId,
   makeUtxoId,
   type SelfTransferOutEvent,
+  UNUSED_ADDRESS_GAP,
 } from "@zk-sats/core";
 import { recordAddresses, recordUtxos } from "@/lib/db";
 
@@ -43,6 +44,27 @@ export const makeUtxo = (
   spentFeeSats: null,
   ...overrides,
 });
+
+const CHAINS = [0, 1] as const;
+
+export const seedProvenGap = async (
+  walletId: string,
+  chains: readonly Address["chain"][] = CHAINS,
+): Promise<void> => {
+  await recordAddresses(
+    chains.flatMap((chain) =>
+      Array.from({ length: UNUSED_ADDRESS_GAP }, (_unused, index) => ({
+        id: makeAddressId({ walletId, chain, index }),
+        walletId,
+        chain,
+        index,
+        address: `bc1q${walletId}x${chain}x${index}`,
+        derivationPath: `m/84'/0'/0'/${chain}/${index}`,
+        used: false,
+      })),
+    ),
+  );
+};
 
 export const seedWallet = async (
   walletId: string,

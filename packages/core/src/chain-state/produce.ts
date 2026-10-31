@@ -1,4 +1,5 @@
 import type {
+  Address,
   Currency,
   LedgerEvent,
   SelfTransferInEvent,
@@ -37,6 +38,23 @@ export type ProduceWalletSpendOutflowsOptions = {
 
 export type ProduceWalletPassDecisionsOptions =
   ProduceWalletOutputDecisionsOptions;
+
+export type WalletEvidence = {
+  walletId: string;
+  addresses: readonly Address[];
+  outputs: readonly ChainStateUtxo[];
+};
+
+export type ProduceUnpairedOutflowDecisionsOptions = {
+  events: readonly LedgerEvent[];
+  sources: readonly Source[];
+  wallets: readonly WalletEvidence[];
+  walletSources: readonly WalletDescriptorRecord[];
+  windowMs: number;
+  toleranceSats: number;
+  gapLimit: number;
+  now: number;
+};
 
 export type WalletPassDecisions = {
   receipts: WalletOutputDecision[];
@@ -119,6 +137,53 @@ const isCandidate = (
   Math.abs(event.occurredAt - output.blockTime) <= options.windowMs &&
   Math.abs(event.sats - (event.feeSats ?? 0) - output.valueSats) <=
     options.toleranceSats;
+
+const makeCandidacy = (
+  walletId: string,
+  outputs: readonly ChainStateUtxo[],
+  walletSources: readonly WalletDescriptorRecord[],
+): WalletSpendCandidacy => {
+  const spentRowsByTxid = new Map<string, ChainStateUtxo[]>();
+  const ownOutputsByTxid = new Map<string, ChainStateUtxo[]>();
+
+  for (const output of outputs) {
+    if (output.walletId !== walletId) {
+      continue;
+    }
+
+    if (typeof output.spentByTxid === "string") {
+      const spent = spentRowsByTxid.get(output.spentByTxid) ?? [];
+      spent.push(output);
+      spentRowsByTxid.set(output.spentByTxid, spent);
+    }
+
+    const own = ownOutputsByTxid.get(output.txid) ?? [];
+    own.push(output);
+    ownOutputsByTxid.set(output.txid, own);
+  }
+
+  const figures = new Map<string, WalletSpendFigure | null>();
+
+  return {
+    walletIdsOverTheDescriptor: descriptorGroupIdsOf(walletId, walletSources),
+    figureOf: (txid) => {
+      const memo = figures.get(txid);
+
+      if (memo !== undefined) {
+        return memo;
+      }
+
+      const figure = deriveWalletSpendFigure({
+        spentRows: spentRowsByTxid.get(txid) ?? [],
+        ownOutputs: ownOutputsByTxid.get(txid) ?? [],
+      });
+
+      figures.set(txid, figure);
+
+      return figure;
+    },
+  };
+};
 
 export const isReDecidableReceipt = (
   event: LedgerEvent,
@@ -287,48 +352,11 @@ export const produceWalletOutputDecisions = (
     ),
   );
   const outputs = options.outputs.filter(isConfirmed).sort(byBlockTimeThenId);
-  const spentRowsByTxid = new Map<string, ChainStateUtxo[]>();
-  const ownOutputsByTxid = new Map<string, ChainStateUtxo[]>();
-
-  for (const output of options.outputs) {
-    if (output.walletId !== options.wallet.id) {
-      continue;
-    }
-
-    if (typeof output.spentByTxid === "string") {
-      const spent = spentRowsByTxid.get(output.spentByTxid) ?? [];
-      spent.push(output);
-      spentRowsByTxid.set(output.spentByTxid, spent);
-    }
-
-    const own = ownOutputsByTxid.get(output.txid) ?? [];
-    own.push(output);
-    ownOutputsByTxid.set(output.txid, own);
-  }
-
-  const figures = new Map<string, WalletSpendFigure | null>();
-  const candidacy: WalletSpendCandidacy = {
-    walletIdsOverTheDescriptor: descriptorGroupIdsOf(
-      options.wallet.id,
-      options.walletSources,
-    ),
-    figureOf: (txid) => {
-      const memo = figures.get(txid);
-
-      if (memo !== undefined) {
-        return memo;
-      }
-
-      const figure = deriveWalletSpendFigure({
-        spentRows: spentRowsByTxid.get(txid) ?? [],
-        ownOutputs: ownOutputsByTxid.get(txid) ?? [],
-      });
-
-      figures.set(txid, figure);
-
-      return figure;
-    },
-  };
+  const candidacy = makeCandidacy(
+    options.wallet.id,
+    options.outputs,
+    options.walletSources,
+  );
 
   for (const output of outputs) {
     const eventId = makeEventId(output);
@@ -552,4 +580,208 @@ export const produceWalletPassDecisions = (
   }
 
   return { receipts, outflows: [...outflows.values()] };
+};
+
+const PROVEN_CHAINS = [0, 1] as const;
+
+const isPendingOutflow = (event: LedgerEvent): event is SelfTransferOutEvent =>
+  event.type === "selfTransferOut" &&
+  event.pairingStatus === "pending" &&
+  event.pairedEventId === null;
+
+const chainProvesGap = (
+  addresses: readonly Address[],
+  chain: Address["chain"],
+  gapLimit: number,
+): boolean => {
+  if (!Number.isSafeInteger(gapLimit) || gapLimit < 1) {
+    return false;
+  }
+
+  const rows = addresses
+    .filter((address) => address.chain === chain)
+    .sort((left, right) => left.index - right.index);
+  const top = rows[rows.length - 1];
+
+  if (top === undefined) {
+    return false;
+  }
+
+  let expected = top.index;
+  let unusedRun = 0;
+
+  for (let position = rows.length - 1; position >= 0; position -= 1) {
+    const row = rows[position];
+
+    if (row === undefined || row.index !== expected || row.used) {
+      return false;
+    }
+
+    unusedRun += 1;
+    expected -= 1;
+
+    if (unusedRun >= gapLimit) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const walletProvesGap = (evidence: WalletEvidence, gapLimit: number): boolean =>
+  PROVEN_CHAINS.every((chain) =>
+    chainProvesGap(evidence.addresses, chain, gapLimit),
+  );
+
+const newestOccurrenceAt = (
+  sourceId: string,
+  events: readonly LedgerEvent[],
+): number | null =>
+  events.reduce<number | null>(
+    (newest, event) =>
+      event.sourceId === sourceId &&
+      (newest === null || event.occurredAt > newest)
+        ? event.occurredAt
+        : newest,
+    null,
+  );
+
+const isAccounted = (
+  source: Source,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+  evidenceOf: ReadonlyMap<string, WalletEvidence>,
+  bound: number,
+): boolean => {
+  if (source.kind === "wallet") {
+    const evidence = evidenceOf.get(source.id);
+
+    return (
+      source.lastSyncedAt !== null &&
+      source.lastSyncedAt >= bound &&
+      evidence !== undefined &&
+      walletProvesGap(evidence, options.gapLimit)
+    );
+  }
+
+  if (source.kind === "strike" || source.kind === "coinbase") {
+    const newest = newestOccurrenceAt(source.id, options.events);
+
+    return newest !== null && newest >= bound;
+  }
+
+  return false;
+};
+
+const accountsForTheWindow = (
+  outflow: SelfTransferOutEvent,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+  evidenceOf: ReadonlyMap<string, WalletEvidence>,
+): boolean => {
+  const bound = outflow.occurredAt + options.windowMs;
+  const accountingSet = options.sources.filter(
+    (source) => source.kind !== "manual" && source.id !== outflow.sourceId,
+  );
+
+  return (
+    accountingSet.length > 0 &&
+    accountingSet.every((source) =>
+      isAccounted(source, options, evidenceOf, bound),
+    )
+  );
+};
+
+const isInsideWindow = (
+  occurredAt: number,
+  outflow: SelfTransferOutEvent,
+  windowMs: number,
+): boolean => Math.abs(occurredAt - outflow.occurredAt) <= windowMs;
+
+const isInsideTolerance = (
+  outflow: SelfTransferOutEvent,
+  sats: number,
+  toleranceSats: number,
+): boolean =>
+  Math.abs(outflow.sats - (outflow.feeSats ?? 0) - sats) <= toleranceSats;
+
+const isInboundCandidate = (
+  outflow: SelfTransferOutEvent,
+  event: LedgerEvent,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+): boolean =>
+  event.type === "selfTransferIn" &&
+  event.sourceId !== outflow.sourceId &&
+  isInsideWindow(event.occurredAt, outflow, options.windowMs) &&
+  isInsideTolerance(outflow, event.sats, options.toleranceSats);
+
+const isOutputCandidate = (
+  outflow: SelfTransferOutEvent,
+  output: ConfirmedOutput,
+  candidacy: WalletSpendCandidacy,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+): boolean =>
+  (outflow.txid === null || output.spentByTxid !== outflow.txid) &&
+  !isOwnOutputOfTheNetShape(outflow, output, candidacy) &&
+  isInsideWindow(output.blockTime, outflow, options.windowMs) &&
+  isInsideTolerance(outflow, output.valueSats, options.toleranceSats);
+
+const hasCandidate = (
+  outflow: SelfTransferOutEvent,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+  candidacies: ReadonlyMap<string, WalletSpendCandidacy>,
+): boolean => {
+  if (
+    options.events.some((event) => isInboundCandidate(outflow, event, options))
+  ) {
+    return true;
+  }
+
+  return options.wallets.some((wallet) => {
+    const candidacy = candidacies.get(wallet.walletId);
+
+    return (
+      candidacy !== undefined &&
+      wallet.outputs.some(
+        (output) =>
+          isConfirmed(output) &&
+          isOutputCandidate(outflow, output, candidacy, options),
+      )
+    );
+  });
+};
+
+export const produceUnpairedOutflowDecisions = (
+  options: ProduceUnpairedOutflowDecisionsOptions,
+): SelfTransferOutEvent[] => {
+  const evidenceOf = new Map<string, WalletEvidence>(
+    options.wallets.map((wallet) => [wallet.walletId, wallet]),
+  );
+  const candidacies = new Map<string, WalletSpendCandidacy>(
+    options.wallets.map((wallet) => [
+      wallet.walletId,
+      makeCandidacy(wallet.walletId, wallet.outputs, options.walletSources),
+    ]),
+  );
+  const decisions: SelfTransferOutEvent[] = [];
+
+  for (const event of options.events) {
+    if (!isPendingOutflow(event)) {
+      continue;
+    }
+
+    if (!accountsForTheWindow(event, options, evidenceOf)) {
+      continue;
+    }
+
+    if (hasCandidate(event, options, candidacies)) {
+      continue;
+    }
+
+    decisions.push({
+      ...event,
+      pairingStatus: "unpaired",
+      updatedAt: options.now,
+    });
+  }
+
+  return decisions.sort((left, right) => compareCodeUnits(left.id, right.id));
 };

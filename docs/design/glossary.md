@@ -125,8 +125,13 @@ an unknown-basis acquisition; one that matches resolves the transfer pair,
 decided by `produceWalletOutputDecisions` (ADR-0027). An output of a transaction
 in which the wallet spent its own stored outputs is a receipt only when the
 candidate rule accepts one, so a change output writes nothing (ADR-0036). The
-`unpaired` verdict for an outflow no completed search matches belongs to #200,
-and the window and tolerance stay provisional until #33 calibrates them.
+`unpaired` verdict for an outflow no completed search matches is ADR-0042's: the
+accounting set — every non-`manual` source other than the outflow's own — is not
+empty, and each of its members has reached past the outflow's window, an exchange
+by its newest row and a wallet by stored address rows whose unused tails prove the
+20-address gap on both chains, with its completion stamp at or after the window's
+end; any candidate at all leaves it `pending`. The window and tolerance stay
+provisional until #33 calibrates them.
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
@@ -201,14 +206,16 @@ movement the user corrected (#30, ADR-0007, ADR-0037).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
 `unpaired` (searched, no match). An imported transfer row is written `pending`,
-because the import runs no counterparty search; it may become `paired` in the
+because the mapping runs no counterparty search; it may become `paired` in the
 same import when the statement supplies the wallet output's single candidate,
-through ADR-0027's producer, and an import never writes `unpaired`. `paired` is
-also written when a person pairs the two; `unpaired` is written when a completed
-search finds no match (#200). A **group member** reads `paired` with a null
-`pairedEventId`, and the group carries the membership; that row is read as part of
-its movement, not as a broken pair (ADR-0037). See ADR-0007, ADR-0022, ADR-0027,
-ADR-0032 and ADR-0037.
+through ADR-0027's producer. The mapping writes no `unpaired`, while the wallet
+receipt pass an import runs after the merge may, on any stored `selfTransferOut`
+still `pending` with no recorded counterpart (`pairedEventId: null`) — including
+one that import just wrote (ADR-0032, ADR-0042) — exactly as a scan's pass does. `paired` is also written when a person pairs the two; `unpaired` is
+written when a completed search finds no match (#200). A **group member** reads
+`paired` with a null `pairedEventId`, and the group carries the membership; that
+row is read as part of its movement, not as a broken pair (ADR-0037). See
+ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037 and ADR-0042.
 
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a

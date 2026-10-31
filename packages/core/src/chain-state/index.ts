@@ -18,13 +18,16 @@ export { makeAddressId, makeUtxoId } from "./identity";
 export { observeAddress, observeUtxo } from "./observe";
 export {
   isReDecidableReceipt,
+  type ProduceUnpairedOutflowDecisionsOptions,
   type ProduceWalletOutputDecisionsOptions,
   type ProduceWalletPassDecisionsOptions,
   type ProduceWalletSpendOutflowsOptions,
+  produceUnpairedOutflowDecisions,
   produceWalletOutputDecisions,
   produceWalletPassDecisions,
   produceWalletSpendOutflows,
   redecideReceiptForGroup,
+  type WalletEvidence,
   type WalletOutputDecision,
   type WalletOutputDecisionAction,
   type WalletPassDecisions,

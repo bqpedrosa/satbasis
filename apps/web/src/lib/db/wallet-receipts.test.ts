@@ -5,8 +5,10 @@ import {
   LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEvent,
   makeLedgerEventId,
+  type Source,
   type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
+import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLedgerMovements,
@@ -17,6 +19,7 @@ import {
   makeOutflow,
   makeUtxo,
   OLD_NOW,
+  seedProvenGap,
   seedWallet,
   VALUE_SATS,
 } from "../../test/wallet-fixtures";
@@ -25,12 +28,15 @@ import {
   classifyStoredLedgerEvent,
   clear,
   clearChainState,
+  clearSources,
   listEvents,
+  listSources,
   listUtxos,
   queryEvents,
   recordUtxos,
   recordWalletReceipts,
   upsertEvents,
+  upsertSources,
 } from "./index";
 
 const WALLET = { id: "src_ledger_cold", label: "Ledger cold" };
@@ -111,10 +117,20 @@ const record = (
     ...overrides,
   });
 
+const makeWalletSource = (overrides: Partial<Source> = {}): Source =>
+  makeDemoSource({
+    id: WALLET.id,
+    kind: "wallet",
+    label: WALLET.label,
+    lastSyncedAt: NOW,
+    ...overrides,
+  });
+
 beforeEach(async () => {
   await db.open();
   await clear();
   await clearChainState();
+  await clearSources();
 });
 
 afterEach(() => {
@@ -393,13 +409,81 @@ describe("recordWalletReceipts", () => {
     expect(await listEvents()).toEqual([first, second]);
   });
 
-  it("C14 — leaves an unmatched outflow pending and writes no unpaired status", async () => {
+  it("#200 C3 — marks a pending outflow unpaired once the stored walk proves both gaps", async () => {
+    const outflow = makeOutflow({ occurredAt: BLOCK_TIME - 86_400_000 - 1 });
+
+    await seedProvenGap(WALLET.id);
+    await upsertSources([makeWalletSource()]);
+    await upsertEvents([outflow]);
+
+    expect(await record()).toBe(0);
+    expect(byId(await listEvents(), outflow.id)).toEqual({
+      ...outflow,
+      pairingStatus: "unpaired",
+      updatedAt: NOW,
+    });
+  });
+
+  it("#200 C3 — leaves the outflow pending while either chain is short of its gap", async () => {
+    const outflow = makeOutflow({ occurredAt: BLOCK_TIME - 86_400_000 - 1 });
+
+    await seedProvenGap(WALLET.id, [0]);
+    await upsertSources([makeWalletSource()]);
+    await upsertEvents([outflow]);
+    await record();
+
+    expect(byId(await listEvents(), outflow.id)).toEqual(outflow);
+  });
+
+  it("#200 C3 — leaves the outflow pending when the wallet has no stored rows", async () => {
+    const outflow = makeOutflow({ occurredAt: BLOCK_TIME - 86_400_000 - 1 });
+
+    await upsertSources([makeWalletSource()]);
+    await upsertEvents([outflow]);
+    await record();
+
+    expect(byId(await listEvents(), outflow.id)).toEqual(outflow);
+  });
+
+  it("#200 C3 — leaves the outflow pending when the completion stamp precedes the bound", async () => {
+    const outflow = makeOutflow({ occurredAt: BLOCK_TIME - 86_400_000 - 1 });
+
+    await seedProvenGap(WALLET.id);
+    await upsertSources([
+      makeWalletSource({ lastSyncedAt: BLOCK_TIME - 86_400_000 - 2 }),
+    ]);
+    await upsertEvents([outflow]);
+    await record();
+
+    expect(byId(await listEvents(), outflow.id)).toEqual(outflow);
+  });
+
+  it("#200 C12 — applies the pass after the receipt write and counts receipts only", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [output]);
+    await seedProvenGap(WALLET.id);
+    await upsertSources([makeWalletSource()]);
+    await upsertEvents([outflow]);
+
+    expect(await record()).toBe(1);
+    expect(byId(await listEvents(), outflow.id)).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: receiptIdFor(output),
+    });
+  });
+
+  it("#200 C6 — leaves the outflow pending and writes no unpaired status when no source is stored", async () => {
     const outflow = makeOutflow({
       occurredAt: BLOCK_TIME - 86_400_000 - 1,
     });
 
     await seedWallet(WALLET.id, [makeUtxo(WALLET.id, TXID, 0)]);
     await upsertEvents([outflow]);
+
+    expect(await listSources()).toEqual([]);
+
     await record();
 
     const events = await listEvents();
