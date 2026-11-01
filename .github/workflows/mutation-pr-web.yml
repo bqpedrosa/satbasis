@@ -3,9 +3,11 @@ name: Mutation (web)
 # The trigger and the package data. The steps and the gate live in
 # mutation-pr-run.yml, so the three packages cannot drift apart. This file
 # exists only so that `paths` can select the package before a runner is
-# allocated; see mutation-pr-run.yml.
+# allocated, and the job below is skipped while the pull request is a draft;
+# see mutation-pr-run.yml for why `types` names `ready_for_review`.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/web/src/**"
       - "apps/web/stryker.pull-request.config.json"
@@ -20,6 +22,7 @@ permissions:
 
 jobs:
   changed:
+    if: github.event.pull_request.draft == false
     uses: ./.github/workflows/mutation-pr-run.yml
     with:
       package: "@zk-sats/web"

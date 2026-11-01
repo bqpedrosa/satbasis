@@ -2,9 +2,12 @@ name: Mutation (changed files)
 
 # The body of the changed-files mutation pass. Each package has its own caller
 # with its own `paths` filter, so the trigger picks the package and no job is
-# started to discover it has nothing to mutate. `paths` is the only filter
+# started to discover it has nothing to mutate. `paths` is the only path filter
 # GitHub evaluates before it allocates a runner, and a job that starts bills a
-# whole minute however little it does, so the selection has to live there.
+# whole minute however little it does, so the selection has to live there. A
+# caller's job is guarded on `draft` for the same reason, and its `types` names
+# `ready_for_review`, which the default event set does not: marking a draft ready
+# fires that event and nothing else.
 #
 # The steps and the gate live here rather than in the callers so that the three
 # packages cannot drift apart.
