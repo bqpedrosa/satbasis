@@ -48,7 +48,7 @@ folded away.
 | Grouped badge | `movement.group !== null` (the event belongs to a stored group) | derived |
 | Pending badge | `movement.pairingStatus === "pending"`; `Activity.pending` ("Awaiting pairing") | derived |
 | Unpaired badge | `movement.pairingStatus === "unpaired"`; `Activity.unpaired` ("Unpaired") | derived |
-| Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat; `Activity.noAmount` when null | derived |
+| Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat; `Activity.noAmount` ("—") when it is null — a transfer, whose variant carries no `amountMinor` (ADR-0012), or any event whose recorded amount is `null` or zero: `null` is the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) and a zero is the recorded-zero residue **#286** separates from an absent amount | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
 | Source cell | event `sourceLabel`; for a pair, `Activity.pairedSource` with both labels; `Activity.notProvided` when null | fetched + derived |
@@ -85,7 +85,7 @@ two badges say different things and neither replaces the other.
 | Element | Value | Source |
 | --- | --- | --- |
 | Sheet title | event `type` translated | fetched |
-| Amount | `fiatMinor` absolute, formatted; hidden when null | derived |
+| Amount | `fiatMinor` absolute, formatted in minor scale, where `getFiatAmountMinor(event)` gives one; `Activity.detail.amountNotRecorded` in the same slot where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or any event whose recorded amount is `null` or zero (the `null` a wallet receipt's ordinary shape, the zero **#286**'s) | derived |
 | BTC | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Date | `occurredAt`, formatted long with time | fetched |
 | Description | event `description`, else `Activity.notProvided` | fetched |
@@ -93,10 +93,17 @@ two badges say different things and neither replaces the other.
 | Counterparty | event `counterparty`, else `Activity.notProvided` | fetched |
 | Reference | event `externalId`, else `Activity.notProvided` | fetched |
 | Source | event `sourceLabel`, else `Activity.notProvided` | fetched |
-| Fee | event `feeSats`, formatted sats; else `Activity.notProvided` | fetched |
-| Classification | event `classification` translated, else `Activity.notProvided` | fetched |
-| Basis provenance | event `basisProvenance` translated | fetched |
+| Fee | event `feeSats`, formatted sats with the literal ` sats` suffix; `Activity.notProvided` when null | fetched |
+| Classification | event `classification` translated, read only on an `acquisition` or `unknownBasisAcquisition`; `Activity.notProvided` when null | fetched |
+| Basis provenance | event `basisProvenance` translated; a transfer carries none (ADR-0012, ADR-0007), so the row reads `Activity.notProvided` there | fetched |
 | Close control | `Activity.close` | static copy |
+
+The amount line is the copy #233 asks for — "Add the one line of detail-sheet
+copy that explains the empty cell" — so this field list states the line the
+ticket asked for rather than reading one back from the component (§8.5). It is
+one line in the slot the figure would occupy, and it names no event kind: the
+guard returns `null` for a transfer by shape (ADR-0012), for an `amountMinor`
+that is `null`, and for one that is `0` — only the zero is **#286**'s residue.
 
 ### Pairing panel (shown for a transfer without a counterpart that has candidates)
 
@@ -159,7 +166,7 @@ two badges say different things and neither replaces the other.
 | `POST /ledger/events/:id/pair` with `PairLedgerEventRequestBody` | Manual pairing must be overridable (#30), and a persisted link stops a later import re-pairing a corrected movement. | Design decision. |
 | `DELETE /ledger/events/:id/pair` | Unpairing is the other half of an overridable link. | Design decision. |
 | `PATCH /ledger/events/:id/classification` with `ClassifyLedgerEventRequestBody` | An unknown-basis acquisition needs a user-supplied reason and basis (#30, #39). | Design decision. |
-| `LedgerEvent.pairedEventId`, `.classification`, `.basisProvenance`, `.counterparty`, `.note`, `.feeSats`, `.externalId` | Every detail row and the pairing/classification panels read one or more of these. | Field presence is #30; whether each belongs on **every** variant is the open question below. |
+| `LedgerEvent.pairedEventId`, `.classification`, `.basisProvenance`, `.counterparty`, `.note`, `.feeSats`, `.externalId` | Every detail row and the pairing/classification panels read one or more of these. | Field presence and per-variant ownership are settled by ADR-0012: the base carries `counterparty`, `note`, `feeSats` and `externalId`, and `classification`, `basisProvenance` and the transfer-only fields belong to their variants. |
 
 Since #93 the screen writes pairing, unpairing and classification to the
 local store through the core repository port, not to the three mutation
@@ -168,20 +175,58 @@ against MSW; the routes are removed with the rest of the temporary ledger
 API in T4. The Activity field list below is the current specification for
 the screen.
 
-## Conflict with the union decision (ADR-0005, ADR-0011)
+## The union decision, as this screen resolved it (ADR-0012)
 
-The detail sheet renders `note`, `counterparty`, `feeSats`, `classification` and
-`basisProvenance` for **every** event, and the table calls `isTransfer`,
-`isIncoming` and `getFiatAmountMinor` on every event. Under a discriminated
-union those fields exist only on some variants. Either:
+The detail sheet used to render `note`, `counterparty`, `feeSats`, `classification`
+and `basisProvenance` for **every** event, and the table called `isTransfer`,
+`isIncoming` and `getFiatAmountMinor` on every event, while a discriminated union
+(ADR-0005, ADR-0011) gives some of those fields to some variants only. ADR-0012
+settled the fields per variant rather than on a shared flat base: `amountMinor` is
+absent from transfers, `classification` is absent from transfers and disposals,
+and `basisProvenance` is absent from transfers.
 
-- the detail sheet branches per variant (likely), or
-- the fields stay on a shared "base" present in all variants.
+The sheet therefore narrows per variant, and reads nothing a variant does not
+carry: the amount only where the event has one, the classification only on an
+`acquisition` or `unknownBasisAcquisition`, the basis provenance only where the
+variant carries it, and the pairing and grouping panels only on a transfer. The
+base still supplies the rows every variant has — date, description, note,
+counterparty, reference, source and fee — so those rows read the same shape for
+every event.
 
-This screen is where the flat-to-union rewrite will be felt most, and it should
-drive #30's variant field sets.
+## Readings this screen records
+
+- **A transfer has no fiat amount, not a zero one.** A `selfTransferOut` and a
+  `selfTransferIn` carry no `amountMinor` at all (ADR-0012), so
+  `getFiatAmountMinor` returns `null` for them and the amount cell reads
+  `Activity.noAmount` while the detail sheet renders
+  `Activity.detail.amountNotRecorded` rather than a figure. #224's non-goal is the
+  same answer: nothing was paid or received, so nothing is shown. The guard has
+  two further exits, and both reach the same line. The first is an `amountMinor`
+  that is `null`: the ordinary shape of every receipt the wallet producer writes,
+  which the producer never values (ADR-0027) — `makeReceipt` writes
+  `amountMinor: null`, a statement's candidate replaces the receipt with a paired
+  transfer, and a basis reaches it only through the user's classification, which
+  fills `amountMinor` and retypes it to `acquisition`. The second is an
+  `amountMinor` that is `0`, the residue ADR-0012 left to #32, a closed ticket;
+  that residue has an owner: **#286** separates a recorded zero from an absent
+  amount.
+- **A `pending` outflow is still counted as the user's.** Until a completed
+  counterparty search finds no match, a `pending` `selfTransferOut` consumes
+  nothing — the fee included — realises nothing, and its lot stays open against
+  the source it left, so its sats stay in the holdings and the `Pending` badge's
+  "Awaiting pairing" is the status of a provisional movement, not of a loss
+  (ADR-0033 §"The pending reading", ADR-0007). A search that completes with no
+  match writes `unpaired`, which is a disposal and realises; the wallet receipt
+  pass a statement import runs may write it (ADR-0032, ADR-0042), exactly as a
+  scan's pass does. Home's `pendingOutflow` warning says the same in one line —
+  those transfers are "still counted as yours" — and the two screens read one
+  engine state.
 
 ## Unknowns
+
+The seven unknowns below predate the accounting epic. #224 leaves the screens it
+does not touch alone, so this field list neither answers nor closes them; **#287**
+decides each and names the change that delivers it.
 
 - **Pairing candidates are unfiltered by the automatic heuristic.** `getPairCandidates`
   offers every opposite transfer that records no counterpart
@@ -200,9 +245,6 @@ drive #30's variant field sets.
   it.
 - **`counterparty` is rendered but never populated.** Neither the parser nor the
   mocks set it. #30 introduces it for the Activity view; nothing produces it.
-- **`getFiatAmountMinor` returns null when `amountMinor === 0`.** That is how a
-  `selfTransferOut` shows "no amount", but it also hides a genuine zero. #32
-  should confirm a transfer has no fiat amount rather than zero.
 - **Only the date column sorts.** The filter is type-only; no date range, no
   source filter.
 - **`order` is outside §4.3.** The standard envelope has `direction` for this;

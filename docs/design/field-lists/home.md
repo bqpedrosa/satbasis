@@ -50,7 +50,7 @@ preference read from local storage.
 | Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
 | Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
-| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while the whole basis is not known — `estimatedBasisMinor > 0`, `estimatedSats > 0` or `coverage.unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
 | "Not computed" caption | `Portfolio.notComputed`; reserved for the realised-P&L element, which is out of scope, so this card renders it nowhere | static copy |
@@ -78,7 +78,7 @@ preference read from local storage.
 | Per-row sats | `PortfolioSourceBreakdown.sats` | derived (`composePortfolio`: the open lots at the head price point) |
 | Per-row value | `PortfolioSourceBreakdown.valueMinor`, formatted fiat | derived (`composePortfolio`: the row's sats at the head rate, ADR-0034) |
 | Row order | source rows ascending by `sourceId`, then the `unknownSource` rows (the null group first, then stale ids ascending), then the `unknownBasis` row | derived |
-| Rows sum | `Σ PortfolioSourceBreakdown.sats` equals `PortfolioSnapshot.sats`, asserted over the derivation | derived |
+| Rows sum | `Σ PortfolioSourceBreakdown.sats` equals `DerivedPortfolioSnapshot.sats` (`holdingsSats`), asserted over the derivation | derived |
 
 The breakdown is read at the same reference time as the card's holdings — the
 head price point, ADR-0034 — so no event after the head sits in a row and not in
@@ -105,6 +105,15 @@ the ledger holds no event. The label is `null` and the id is `backup-age`; it
 reaches `/settings` through the kind → target map. `apps/api` no longer emits
 `backupAge` and the MSW factory no longer fabricates one.
 
+A `pendingOutflow` row counts a movement that is still the user's. A `pending`
+`selfTransferOut` is provisional in ADR-0033's sense: its sats stay in the
+holdings, its lot stays open against the source it left, nothing is consumed —
+the fee included — and nothing realises, so the copy's "still counted as yours"
+reports the engine's own state rather than a hope. An `unpaired` outflow is a
+disposal that realises (ADR-0007), and a completed search that finds no match is
+what writes that status (ADR-0032, ADR-0042). `docs/design/field-lists/activity.md`
+records the same reading from the row that shows the badge.
+
 A card renders only while the log holds an event. The breakdown and the two
 contract warnings are produced by `composePortfolio` from the same open lots the
 card's holdings read (ADR-0041), so the rows and the headline cannot name
@@ -124,16 +133,19 @@ different lot states. `syncError` had no producer in `apps/web` and left
 | Retry button | `Price.retry` | static copy |
 | Price chart | same shape as the value chart, keyed `price` | derived |
 
-## Contract additions this screen forced
+## What the screen consumes, and what settled it
 
-| Addition | Why | Confidence |
+These shapes are no longer guesses owned by a closed ticket. Each row names what
+the screen reads and the decision that fixed the shape.
+
+| Shape | What the screen reads from it | Settled by |
 | --- | --- | --- |
-| `PortfolioSnapshot` (`currency`, `sats`, `costBasisMinor`, `points`, `breakdown`, `warnings`) | One response drives the card, the breakdown and the warnings. `sats` and `costBasisMinor` are top-line figures that cannot be recomputed in the component without the whole engine. | Shape is a **guess**; #32 owns the accounting output and must confirm the field set. |
-| `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from. | **Guess**, as above. |
-| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | **Guess**, #32/#30. |
-| `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Three warnings rendered as links, each to the screen that resolves it. | **Guess**, #31/#32/#33. |
-| `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus a bucket for lots with no recorded basis and a bucket for lots no stored source claims (ADR-0041). | Derived from #30's `SourceKind`; safe. |
-| `buildPortfolioRangeView`, `buildRangeView`, `downsample*Lttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | Design decision, #32. |
+| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. | ADR-0034 (the valuation, the gain and the coverage) and ADR-0041 (the breakdown and the warnings) |
+| `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
+| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
+| `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Three warnings rendered as links, each to the screen that resolves it. | ADR-0041, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
+| `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus a bucket for lots with no recorded basis and a bucket for lots no stored source claims. | ADR-0041 |
+| `buildPortfolioRangeView`, `buildRangeView`, `downsampleValuePointsLttb`, `downsamplePricePointsLttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | The range selectors in `packages/core`, with the right edge at ADR-0034's head |
 
 ## Two figures that must not be confused
 
@@ -148,13 +160,14 @@ it is reserved for the element that will own it.
 The design left three questions implicit for the portfolio card. These are the
 readings that make the ticket's requirements agree, and the code obeys them:
 
-- **The coverage caption spans the unknown population, not only the estimate.**
-  "Coverage is non-zero" means the whole basis is not known: `estimatedSats >
-  0`, `estimatedBasisMinor > 0` or `unknownSats > 0`. A lot whose basis is
-  unknown and has no usable price point has no estimate, yet its sats are
-  uncovered, so the caption names them with `Portfolio.coverageUnknown` rather
+- **The coverage block spans the unknown population, not only the estimate.**
+  The block renders while the whole basis is not known: `estimatedSats > 0`,
+  `estimatedBasisMinor > 0` or `unknownSats > 0`, and within it the
+  estimated-basis line renders only while there is an estimate. A lot whose
+  basis is unknown and has no usable price point has no estimate, yet its sats
+  are uncovered, so the block names them with `Portfolio.coverageUnknown` rather
   than counting them as zero (ADR-0034).
-- **The coverage caption survives a withheld gain.** Its presence is decided by
+- **The coverage block survives a withheld gain.** Its presence is decided by
   `DerivedPortfolioSnapshot.coverage` and never by `gain`: ADR-0034 withholds the
   gain and "the estimated-basis total" on a `notComparable` verdict, while "the
   coverage pair still report".
@@ -164,36 +177,64 @@ readings that make the ticket's requirements agree, and the code obeys them:
   no localised currency and not the display currency, which every fiat figure on
   the card already uses.
 
-## Unknowns
+## Former unknowns, and where each is decided
 
-- **Two value scales in one contract.** `PortfolioValuePoint.valueMinor` is a
-  minor unit (cents) while `PricePoint.price` is a major unit (euros). The card
-  passes `scale: "minor"` and `scale: "major"` accordingly. Two numeric scales
-  for "a fiat value" is a standing source of bugs; #32 should state the rule
-  explicitly or unify them.
-- **Is `points.at(-1)` always "now"?** The card treats the last point as the
-  current value, and uses its timestamp as the change window's right edge. A
-  series that lags the clock silently reports a stale value. #32 should define
-  the convention.
-- **The snapshot's `currency` and `PriceSeries.currency` are not rendered.**
-  The components use the `currency` prop from preferences instead. The derived
+The first pass of this field list carried five. Each is now either closed by the
+decision that answered it, or paired with the issue that owns what remains open;
+none is left asking its question.
+
+- **Two value scales in one contract.** Closed by ADR-0034's one money rule: a
+  `PriceSeries` carries a float in major units, quantised once at the series'
+  edge to an integer minor-unit rate (`Math.round(price × 10 ** minorUnit)`), and
+  `PortfolioValuePoint.valueMinor` is floored in `BigInt`
+  (`floor(sats × rateMinor / 100_000_000)`). The card's `scale: "minor"` and
+  `scale: "major"` are that rule — a price is asked for in major units and a
+  value is read in minor units — and not a standing ambiguity. `Math.round`
+  applies to the rate and never to an amount.
+- **Is `points.at(-1)` always "now"?** Closed by ADR-0034's reference time: the
+  right edge of every window is the head — the last **usable** price point — and
+  never the caller's clock. `referenceTime(prices, now)` reports the head's
+  `timestamp` and `ageMs = max(0, now − head)`, so a lagging series is shown as
+  lagging and a head dated in the future reports an age of zero. `valueSeries`
+  reports the same head as `referenceTimestamp`, the value series is read at it,
+  and `composePortfolio` composes the breakdown at it, so the card, its rows and
+  the warning populations name one time.
+- **The snapshot's `currency` and `PriceSeries.currency` are not rendered.** The
+  components use the `currency` prop from preferences instead. The derived
   snapshot is struck in the price series' currency, and the series is requested
-  for the preference currency, so the two agree by construction and the
-  mismatch is gone.
-- **No "last updated" time.** The card shows a value with no freshness signal,
-  which conflicts with #31's requirement to surface backup staleness and with a
-  cached price series.
-- **`PortfolioWarning.sourceId` is not rendered.** The target is chosen by
-  `kind`; `label` identifies the source. Kept for the epic that produces the
-  warning, or removed.
+  for the preference currency, so the two agree by construction. What the screen
+  does not decide is a stack recorded in another currency: ADR-0034's
+  comparability verdict reads every event's `settlementCurrency`, returns
+  `{ kind: "notComparable", currenciesPresent }` when they are not all the
+  display currency, withholds the gain and the estimated-basis total, and renders
+  `Portfolio.notComparable` naming the currencies present; nothing converts.
+  **#223** owns the open decision on a display currency that differs from the
+  recorded basis currency.
+- **No "last updated" time — not closed.** ADR-0034 reports the reference time's
+  age (`referenceTime(...).ageMs`), and `valueSeries` reports the same head as
+  `referenceTimestamp`, but `DerivedPortfolioSnapshot` carries neither, so no
+  element on Home shows it. `PortfolioCard` still reads
+  `snapshot.points.at(-1)` and passes `head?.timestamp ?? Date.now()` to the
+  range view, which is the clock read ADR-0034 forbids and which #285 removes.
+  **#285** derives the reference into the snapshot and renders one freshness
+  line; it carries acceptance criteria, an out-of-scope section and the
+  `agent:ready` marker, and nothing closes this unknown until it lands.
+- **`PortfolioWarning.sourceId` is not rendered.** Kept, and decided by
+  ADR-0041: a warning is one aggregated row per kind with `sourceId` and `label`
+  null, the link is chosen by `kind` through `WARNING_TARGETS`, and the field
+  stays declared in `portfolioWarningSchema` — `composePortfolio` and the
+  web-side `backupAge` warning both write it `null`. Nothing removes it.
 
 ## Removal candidates — fields no element renders
 
 - `PortfolioSnapshot.currency` — not rendered (the preference prop is used).
 - `PriceSeries.currency` — not rendered.
-- `PortfolioWarning.sourceId` — not rendered; see above.
 - `PortfolioValuePoint` and `PricePoint` are consumed only through their
   `points` arrays; no element reads a point other than the head and the chart.
 
 `PortfolioSourceBreakdown.sourceId` is no longer a removal candidate: it keys the
 row, groups the lots and decides the removed-source qualification (ADR-0041).
+
+`PortfolioWarning.sourceId` is no longer one either: ADR-0041 keeps it in
+`portfolioWarningSchema`, and every warning the screen renders writes it `null`
+with the link chosen by `kind`.

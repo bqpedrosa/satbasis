@@ -83,6 +83,23 @@ preference change rewrites no past receipt (ADR-0027).
 **Display currency** — the currency the UI values the stack in. It affects
 valuation only, through a different price pair, and never rewrites basis.
 
+**Reference time** — the head usable price point: the last point whose price is
+finite and greater than zero. It is the right edge of every window and never the
+caller's clock; `referenceTime(prices, now)` reports its `timestamp` and
+`ageMs = max(0, now − timestamp)`, so a head dated in the future reports an age of
+zero and a lagging series is shown as lagging. `valueSeries` reports the same head
+as `referenceTimestamp`; the series is read at it and `composePortfolio` composes
+the breakdown at it, so the card, its rows and the warning populations name one
+time (ADR-0034 §"The reference time is the head price point", ADR-0041).
+
+**Range change** — the value at the head price point minus the value at the
+window's first usable point. It is exact because it is a difference of the
+integer `valueMinor` figures the series carries, whatever each point's own floor
+was; `ALL` starts at the first event even when a price point exists earlier, and
+the change is `null` when fewer than two usable points remain (ADR-0034,
+`rangeChange` in `packages/core/src/accounting/valuation.ts`). It is not the
+unrealised gain, which compares value with basis rather than two values.
+
 ## Basis and confidence
 
 **Cost basis** — the fiat amount attributed to a lot of sats, carried in minor
@@ -101,8 +118,46 @@ event is written, and nothing is persisted — so a receipt the producer wrote
 keeps its `unknown` provenance and stays re-decidable, and a later pairing still
 replaces it (ADR-0034, ADR-0027, #232).
 
-**Lot** — a parcel of sats with a single basis, created by an acquisition and
-consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
+**Lot** — a parcel of sats with a single basis, and the unit the engine computes
+holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the
+latter with `basisMinor: null` when its `amountMinor` is null — and a
+`selfTransferIn` that is unresolved (`pending`, `unpaired`, or a broken pair)
+opens one with a null basis and `unknown` provenance; a validly paired
+`selfTransferIn` and any `selfTransferOut` open none. A lot carries
+`acquisitionEventId`, `acquiredAt`, `sourceId`/`sourceLabel`, the `sats` it opened
+with, its `satsRemaining`, a nullable `basisMinor` and that basis's
+`basisProvenance`; a lot whose remaining sats reach zero is closed and absent from
+the result. A lot is a value computed from the log on every read, never a stored
+record (ADR-0033 §"Opening a lot", ADR-0019).
+
+**FIFO and the lot strategy** — `FIFO_LOT_STRATEGY` is the only strategy shipped:
+a consumption draws the open lots in acquisition order — ascending `occurredAt`,
+then id in UTF-16 code-unit order. A `LotStrategy` answers only *in what order*
+lots are drawn, never *how much basis* a draw takes, which is the arithmetic
+ADR-0033 §"Partial consumption" fixes, so a jurisdiction mandating another method
+replaces the selection and nothing else. Every consumer of sats draws through the
+same helper: a disposal, an `unpaired` outflow, a paired movement and its fee
+(ADR-0033 §"Consuming by a strategy", ADR-0010).
+
+**Cost-basis coverage** — `BasisCoverage`, the qualification the gain carries.
+`knownSats`, `estimatedSats` and `unknownSats` partition the holdings, and
+`knownBasisMinor` plus `estimatedBasisMinor` is exactly the cost basis the gain
+subtracts. A lot is **known** when its non-null basis comes from `recorded`,
+`user` or `paired`; **estimated** when its non-null basis has the `estimated`
+provenance, or when a null basis has a usable price point at or before its
+`acquiredAt` (the **derived estimate**); and **unknown** when its basis is null and
+no such point exists. Coverage is resolved at read time by
+`resolveEstimatedBasis`: the estimate is a value, so no provenance is written and
+no event is produced. A genuine zero basis (`basisMinor: 0`) keeps its own
+provenance and stays inside the known total; `0` and `null` are never conflated
+(ADR-0034 §"The estimate is derived, never written").
+
+**Unrealised gain** — the stack valued at the reference time minus its cost basis,
+carried by `GainFigure`: `valueMinor`, `costBasisMinor` (known plus estimated),
+`estimatedBasisMinor`, `gainMinor` and `percent`. It is withheld whole as
+`gain: null` — never `−basis` and never a zero — when the log is not comparable or
+no usable price point exists, and it is a different figure from the range change
+(ADR-0034 §"Comparability is one log-wide verdict").
 
 ## Sources and custody
 

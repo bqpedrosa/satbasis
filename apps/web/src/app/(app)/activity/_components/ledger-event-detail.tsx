@@ -186,7 +186,14 @@ export const LedgerEventDetail = ({
 
         <div className="flex flex-col gap-4 px-4 pb-6">
           <div className="flex flex-col gap-1">
-            {fiatMinor === null ? null : (
+            {fiatMinor === null ? (
+              <span
+                data-testid="activity-detail-amount-missing"
+                className="text-sm text-muted-foreground"
+              >
+                {t("detail.amountNotRecorded")}
+              </span>
+            ) : (
               <span
                 data-testid="activity-detail-amount"
                 className="text-3xl font-semibold tracking-tight tabular-nums"

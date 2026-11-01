@@ -60,8 +60,14 @@ removal is recorded here. No `apps/web` response type is hand-written.
 | `pairingStatus` | Activity status badge (`Activity.paired`, `Activity.pending`, `Activity.unpaired`) | rendered (ADR-0007) |
 
 The union (ADR-0005, ADR-0011) means each variant carries a subset of the above.
-The Activity detail sheet currently reads all of it for every event, which is
-the main rewrite the union forces.
+ADR-0012 settles which fields each variant carries, and the Activity detail
+sheet narrows per variant instead of reading a flat record for every event: the
+amount only where the variant has one, the classification only on an
+`acquisition` or `unknownBasisAcquisition`, the basis provenance only where it
+is carried, and the pairing and grouping panels only on a transfer. The base
+still supplies the rows every variant has — date, description, note,
+counterparty, reference, source and fee
+([`activity.md`](activity.md) §"The union decision, as this screen resolved it").
 
 ## `Source` and `Wallet`
 
@@ -99,7 +105,7 @@ the main rewrite the union forces.
 | `PortfolioWarning.id` | React key only | remove |
 | `PortfolioWarning.kind` | text and link target | rendered |
 | `PortfolioWarning.label`, `.count` | warning text | rendered |
-| `PortfolioWarning.sourceId` | nothing | remove |
+| `PortfolioWarning.sourceId` | nothing; every aggregated warning row writes it `null` | domain (ADR-0041) |
 | `PriceSeries.currency` | nothing | remove |
 | `PriceSeries.points` (`timestamp`, `price`) | spot value, change, chart | rendered |
 | `CursorPagination.nextCursor`, `.hasNextPage` | pagination | rendered |
@@ -135,6 +141,9 @@ Retained by a landed decision:
 - `LedgerEvent.sourceId` — ADR-0041 groups the open lots by it.
 - `PortfolioSourceBreakdown.sourceId` — ADR-0041 keys the row and decides the
   removed-source qualification.
+- `PortfolioWarning.sourceId` — ADR-0041 keeps it on the one aggregated row each
+  warning kind writes, with `sourceId: null` and the link chosen by `kind`
+  through `WARNING_TARGETS`; nothing removes it.
 
 Unclaimed:
 
@@ -144,7 +153,7 @@ Unclaimed:
 - `DescriptorValidation` valid branch
 - `PortfolioSnapshot.currency`
 - `PriceSeries.currency`
-- `PortfolioWarning.id`, `PortfolioWarning.sourceId`
+- `PortfolioWarning.id`
 - `CursorPagination.prevCursor`
 - `LedgerEventsQuery.direction`
 
@@ -162,9 +171,10 @@ moment the response is declared the source of truth for the display currency.
 
 ## Unknowns handed to #30
 
-1. **Variant fields.** With ADR-0005/0011, which fields belong to each of the
-   five variants, and does the detail sheet branch per variant or is there a
-   shared base?
+1. **Variant fields.** Resolved by
+   [ADR-0012](adr/0012-ledger-event-variant-fields.md): which fields belong to
+   each of the five variants is settled, and the detail sheet branches per
+   variant while the base supplies the rows every variant has.
 2. **`pairingStatus`.** Resolved in #165: the Activity status badge reads
    ADR-0007's three-state field, not the `pairedEventId === null` test. That test
    still decides pairing candidacy and the `Unlink` offer, where it asks for a
@@ -178,10 +188,19 @@ moment the response is declared the source of truth for the display currency.
 6. **Sync metadata.** `createdAt`, `updatedAt`, `deviceId`, `isDeleted` and the
    `(updatedAt, deviceId)` conflict key have no screen and no decided consumer.
    #30 must ratify or remove them.
-7. **Two fiat value scales.** `valueMinor` (minor units) and `price` (major
-   units) coexist; state the rule or unify.
-8. **`points.at(-1)` is treated as "now".** Define what the last point means and
-   how a stale series is surfaced.
+7. **Two fiat value scales.** Resolved by ADR-0034's one money rule: a
+   `PriceSeries` carries a float in major units, quantised once at the series'
+   edge to an integer minor-unit rate, and `PortfolioValuePoint.valueMinor` is
+   floored in `BigInt`. A price is read in major units and a value in minor
+   units, so the two scales are the rule and not a standing ambiguity.
+   **#223** owns the display currency a log recorded in another currency does
+   not decide.
+8. **`points.at(-1)` is treated as "now".** Resolved by ADR-0034's reference
+   time: the right edge of every window is the head — the last usable price
+   point — and never the caller's clock, and `referenceTime` reports the head's
+   `timestamp` with `ageMs = max(0, now − head)`, so a lagging series reads as
+   lagging. What no element shows is that age: `DerivedPortfolioSnapshot` does
+   not carry it, and **#285** owns the line.
 9. **`PortfolioWarning` has producers.** Resolved in #230: `unknownBasis` and
    `pendingOutflow` are produced by the snapshot's `composePortfolio` from the
    open lots and `backupAge` by Home from the preferences store (#100).
@@ -202,8 +221,14 @@ moment the response is declared the source of truth for the display currency.
 ## Resolved in #30
 
 [ADR-0012](adr/0012-ledger-event-variant-fields.md) decides unknown 1 (variant
-fields), 2 (`pairingStatus`), 5 (`sourceId` and `sourceLabel` both stay), 6
-(sync metadata) and 13 (`Address` and `Utxo`). `txid` vs `vout` (3), the missing
-`note`/`counterparty` producers (4) and the envelope, portfolio and price
-unknowns (7, 8, 11, 12) stay open. #230 resolves unknown 9, #165 implements 2, and 5's `sourceId`
-now groups the breakdown (ADR-0041).
+fields) — including the detail sheet's per-variant narrowing — 2
+(`pairingStatus`), 5 (`sourceId` and `sourceLabel` both stay), 6 (sync metadata)
+and 13 (`Address` and `Utxo`).
+[ADR-0034](adr/0034-a-stack-is-valued-from-the-log-in-minor-units.md) closes the
+portfolio and price unknowns — 7 (one money rule) and 8 (the reference time) —
+with **#285** owning the freshness line no element shows yet, and **#223** the
+display currency a mixed-currency log leaves open. `txid` vs `vout` (3), the
+missing `note`/`counterparty` producers (4) and the envelope unknowns (11, 12)
+stay open. #230 resolves unknown 9, #165 implements 2, and 5's `sourceId` now
+groups the breakdown (ADR-0041), which also keeps `PortfolioWarning.sourceId`
+(see "Removal candidates" below).

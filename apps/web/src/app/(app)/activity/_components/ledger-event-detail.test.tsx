@@ -95,6 +95,30 @@ describe("LedgerEventDetail offer on a pending transfer", () => {
   });
 });
 
+describe("LedgerEventDetail amount", () => {
+  it("explains the absent amount on a transfer", () => {
+    renderDetail("evt_transfer_out_unpaired");
+
+    expect(
+      screen.getByTestId("activity-detail-amount-missing"),
+    ).toHaveTextContent("No fiat amount was recorded for this event.");
+    expect(
+      screen.queryByTestId("activity-detail-amount"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the figure in place of the explanation when the event carries one", () => {
+    renderDetail("evt_buy_1");
+
+    expect(screen.getByTestId("activity-detail-amount")).toHaveTextContent(
+      "€65.00",
+    );
+    expect(
+      screen.queryByTestId("activity-detail-amount-missing"),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("LedgerEventDetail storage write failures", () => {
   it("surfaces a failed classification at the classify control", () => {
     renderDetail("evt_receipt_unknown");

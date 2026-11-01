@@ -180,6 +180,7 @@
     "retry": "Retry",
     "close": "Close",
     "detail": {
+      "amountNotRecorded": "No fiat amount was recorded for this event.",
       "date": "Date & time",
       "description": "Description",
       "note": "Note",
