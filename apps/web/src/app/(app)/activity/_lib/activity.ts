@@ -126,12 +126,12 @@ export const balancesSingly = (
   );
 
 export const getFiatAmountMinor = (event: LedgerEvent): number | null => {
-  if (isTransfer(event)) {
+  if (isTransfer(event) || event.amountMinor === null) {
     return null;
   }
 
-  if (event.amountMinor === null || event.amountMinor === 0) {
-    return null;
+  if (event.amountMinor === 0) {
+    return 0;
   }
 
   return event.type === "disposal" ? event.amountMinor : -event.amountMinor;

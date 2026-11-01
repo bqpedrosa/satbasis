@@ -1,7 +1,11 @@
 import { makeConsolidationChain, makeExcessPair } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { makeDemoLedgerEvents } from "@/mocks";
-import { groupMovement, transferAt } from "../../../../test/ledger-helpers";
+import {
+  groupMovement,
+  receiptWithoutAmount,
+  transferAt,
+} from "../../../../test/ledger-helpers";
 import {
   balancesSingly,
   buildLedgerMovements,
@@ -96,11 +100,36 @@ describe("getFiatAmountMinor", () => {
     expect(disposal && getFiatAmountMinor(disposal)).toBe(6_200);
   });
 
-  it("returns null when there is no fiat amount", () => {
+  it("keeps a recorded zero as a zero", () => {
     const events = makeDemoLedgerEvents();
-    const transfer = events.find((event) => event.type === "selfTransferOut");
+    const receipt = events.find((event) => event.id === "evt_receipt_unknown");
+    const purchase = events.find((event) => event.type === "acquisition");
 
-    expect(transfer && getFiatAmountMinor(transfer)).toBeNull();
+    if (purchase === undefined) {
+      throw new Error("the fixture must carry a purchase");
+    }
+
+    expect(receipt && getFiatAmountMinor(receipt)).toBe(0);
+    expect(getFiatAmountMinor({ ...purchase, amountMinor: 0 })).toBe(0);
+  });
+
+  it("returns null for an amount the source did not record", () => {
+    const receipt = receiptWithoutAmount(makeDemoLedgerEvents());
+
+    expect(getFiatAmountMinor(receipt)).toBeNull();
+  });
+
+  it("returns null for a transfer, whose variant carries no amount", () => {
+    const events = makeDemoLedgerEvents();
+    const outflow = transferAt(events, "evt_transfer_out_unpaired");
+    const inflow = transferAt(events, "evt_transfer_in_unpaired");
+
+    if (outflow === null || inflow === null) {
+      throw new Error("the fixture must carry an unpaired outflow and inflow");
+    }
+
+    expect(getFiatAmountMinor(outflow)).toBeNull();
+    expect(getFiatAmountMinor(inflow)).toBeNull();
   });
 });
 

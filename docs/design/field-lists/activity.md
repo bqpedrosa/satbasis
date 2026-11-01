@@ -48,7 +48,7 @@ folded away.
 | Grouped badge | `movement.group !== null` (the event belongs to a stored group) | derived |
 | Pending badge | `movement.pairingStatus === "pending"`; `Activity.pending` ("Awaiting pairing") | derived |
 | Unpaired badge | `movement.pairingStatus === "unpaired"`; `Activity.unpaired` ("Unpaired") | derived |
-| Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat; `Activity.noAmount` ("—") when it is null — a transfer, whose variant carries no `amountMinor` (ADR-0012), or any event whose recorded amount is `null` or zero: `null` is the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) and a zero is the recorded-zero residue **#286** separates from an absent amount | derived |
+| Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat, wherever the guard gives a number — a recorded `0` renders as a zero in the settlement currency's minor scale (`€0.00`), never as an absent amount (**#286**, ADR-0043); `Activity.noAmount` ("—") where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
 | Source cell | event `sourceLabel`; for a pair, `Activity.pairedSource` with both labels; `Activity.notProvided` when null | fetched + derived |
@@ -85,7 +85,7 @@ two badges say different things and neither replaces the other.
 | Element | Value | Source |
 | --- | --- | --- |
 | Sheet title | event `type` translated | fetched |
-| Amount | `fiatMinor` absolute, formatted in minor scale, where `getFiatAmountMinor(event)` gives one; `Activity.detail.amountNotRecorded` in the same slot where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or any event whose recorded amount is `null` or zero (the `null` a wallet receipt's ordinary shape, the zero **#286**'s) | derived |
+| Amount | `fiatMinor` absolute, formatted in minor scale, wherever `getFiatAmountMinor(event)` gives a number — a recorded `0` renders as the figure `€0.00` in that slot, never as the line (**#286**, ADR-0043); `Activity.detail.amountNotRecorded` in the same slot where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt | derived |
 | BTC | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Date | `occurredAt`, formatted long with time | fetched |
 | Description | event `description`, else `Activity.notProvided` | fetched |
@@ -102,8 +102,9 @@ The amount line is the copy #233 asks for — "Add the one line of detail-sheet
 copy that explains the empty cell" — so this field list states the line the
 ticket asked for rather than reading one back from the component (§8.5). It is
 one line in the slot the figure would occupy, and it names no event kind: the
-guard returns `null` for a transfer by shape (ADR-0012), for an `amountMinor`
-that is `null`, and for one that is `0` — only the zero is **#286**'s residue.
+guard returns `null` for a transfer by shape (ADR-0012) and for an `amountMinor`
+that is `null`; a recorded `0` is not one of its exits, and reaches that slot as a
+figure (**#286**, ADR-0043).
 
 ### Pairing panel (shown for a transfer without a counterpart that has candidates)
 
@@ -201,15 +202,16 @@ every event.
   `Activity.noAmount` while the detail sheet renders
   `Activity.detail.amountNotRecorded` rather than a figure. #224's non-goal is the
   same answer: nothing was paid or received, so nothing is shown. The guard has
-  two further exits, and both reach the same line. The first is an `amountMinor`
-  that is `null`: the ordinary shape of every receipt the wallet producer writes,
-  which the producer never values (ADR-0027) — `makeReceipt` writes
+  one further exit, and it reaches the same line: an `amountMinor` that is
+  `null`, the ordinary shape of every receipt the wallet producer writes, which
+  the producer never values (ADR-0027) — `makeReceipt` writes
   `amountMinor: null`, a statement's candidate replaces the receipt with a paired
   transfer, and a basis reaches it only through the user's classification, which
-  fills `amountMinor` and retypes it to `acquisition`. The second is an
-  `amountMinor` that is `0`, the residue ADR-0012 left to #32, a closed ticket;
-  that residue has an owner: **#286** separates a recorded zero from an absent
-  amount.
+  fills `amountMinor` and retypes it to `acquisition`. A recorded `0` does not
+  take that exit: since **#286** it reaches the figure slot as a zero (ADR-0043),
+  so a source that recorded nothing is not read as a source that said nothing.
+  ADR-0012 left that distinction to #32, which closed without it; ADR-0043
+  supersedes its sentences on this guard.
 - **A `pending` outflow is still counted as the user's.** Until a completed
   counterparty search finds no match, a `pending` `selfTransferOut` consumes
   nothing — the fee included — realises nothing, and its lot stays open against

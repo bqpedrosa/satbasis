@@ -3,11 +3,13 @@ import type { LedgerEvent } from "@zk-sats/core";
 import { makeConsolidationChain } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
-import { makeDemoLedgerEvents } from "@/mocks";
+import { makeDemoLedgerEvents, makeLedgerEvent } from "@/mocks";
 import messages from "../../../../../messages/en.json";
 import {
   groupMovement,
+  pendingInflowEvent,
   pendingOutflowEvent,
+  receiptWithoutAmount,
 } from "../../../../test/ledger-helpers";
 import { buildLedgerMovements } from "../_lib/activity";
 import { LedgerTable } from "./ledger-table";
@@ -127,5 +129,59 @@ describe("LedgerTable", () => {
     screen.getAllByTestId("activity-row-open")[0]?.click();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("LedgerTable amount cell", () => {
+  it("reads a recorded zero as a zero in the settlement currency", () => {
+    const zeroPurchase = makeLedgerEvent({
+      id: "evt_purchase_zero",
+      amountMinor: 0,
+    });
+    const { movements } = renderTable([
+      ...makeDemoLedgerEvents(),
+      zeroPurchase,
+    ]);
+
+    expect(rowOf(movements, "evt_purchase_zero")).toHaveTextContent("€0.00");
+    expect(rowOf(movements, "evt_receipt_unknown")).toHaveTextContent("€0.00");
+    expect(rowOf(movements, "evt_receipt_unknown")).not.toHaveTextContent("—");
+  });
+
+  it("reads an amount no source recorded as no amount", () => {
+    const events = makeDemoLedgerEvents();
+    const receipt = receiptWithoutAmount(events);
+    const { movements } = renderTable([...events, receipt]);
+
+    expect(rowOf(movements, receipt.id)).toHaveTextContent("—");
+    expect(rowOf(movements, receipt.id)).not.toHaveTextContent("€");
+  });
+
+  it.each([
+    "evt_transfer_out_pending",
+    "evt_transfer_out_paired",
+    "evt_transfer_out_unpaired",
+    "evt_transfer_in_pending",
+    "evt_transfer_in_unpaired",
+  ])("reads a transfer's absent amount as no amount (%s)", (id) => {
+    const events = makeDemoLedgerEvents();
+    const { movements } = renderTable([
+      ...events,
+      pendingOutflowEvent(events),
+      pendingInflowEvent(events),
+    ]);
+
+    expect(rowOf(movements, id)).toHaveTextContent("—");
+  });
+
+  it("reads a paired inflow's absent amount on its pair's row, with no row of its own", () => {
+    const { movements } = renderTable();
+
+    expect(rowOf(movements, "evt_transfer_out_paired")).toHaveTextContent("—");
+    expect(
+      movements.some(
+        (movement) => movement.event.id === "evt_transfer_in_paired",
+      ),
+    ).toBe(false);
   });
 });

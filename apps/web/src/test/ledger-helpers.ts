@@ -4,6 +4,7 @@ import {
   type LedgerEvent,
   type TransferEvent,
   type TransferGroup,
+  type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 
 const GROUPED_AT = 1_700_000_000_000;
@@ -53,5 +54,40 @@ export const pendingOutflowEvent = (
     id: "evt_transfer_out_pending",
     sats: 251_000,
     pairingStatus: "pending",
+  };
+};
+
+export const pendingInflowEvent = (
+  events: readonly LedgerEvent[],
+): LedgerEvent => {
+  const unpaired = events.find(
+    (event) => event.id === "evt_transfer_in_unpaired",
+  );
+
+  if (unpaired?.type !== "selfTransferIn") {
+    throw new Error("the fixture must carry an unpaired inflow");
+  }
+
+  return {
+    ...unpaired,
+    id: "evt_transfer_in_pending",
+    sats: 251_000,
+    pairingStatus: "pending",
+  };
+};
+
+export const receiptWithoutAmount = (
+  events: readonly LedgerEvent[],
+): UnknownBasisAcquisitionEvent => {
+  const receipt = events.find((event) => event.id === "evt_receipt_unknown");
+
+  if (receipt?.type !== "unknownBasisAcquisition") {
+    throw new Error("the fixture must carry a receipt");
+  }
+
+  return {
+    ...receipt,
+    id: "evt_receipt_without_amount",
+    amountMinor: null,
   };
 };

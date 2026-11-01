@@ -8,7 +8,11 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../../../messages/en.json";
-import { pendingOutflowEvent } from "../../../../test/ledger-helpers";
+import {
+  pendingInflowEvent,
+  pendingOutflowEvent,
+  receiptWithoutAmount,
+} from "../../../../test/ledger-helpers";
 import { LedgerEventDetail } from "./ledger-event-detail";
 
 const state = vi.hoisted(() => ({
@@ -96,14 +100,51 @@ describe("LedgerEventDetail offer on a pending transfer", () => {
 });
 
 describe("LedgerEventDetail amount", () => {
-  it("explains the absent amount on a transfer", () => {
-    renderDetail("evt_transfer_out_unpaired");
+  it.each([
+    "evt_transfer_out_pending",
+    "evt_transfer_out_paired",
+    "evt_transfer_out_unpaired",
+    "evt_transfer_in_pending",
+    "evt_transfer_in_paired",
+    "evt_transfer_in_unpaired",
+  ])("explains the absent amount on a transfer (%s)", (id) => {
+    const events = [
+      ...demoEvents,
+      pendingOutflowEvent(demoEvents),
+      pendingInflowEvent(demoEvents),
+    ];
+
+    renderDetail(id, events);
 
     expect(
       screen.getByTestId("activity-detail-amount-missing"),
     ).toHaveTextContent("No fiat amount was recorded for this event.");
     expect(
       screen.queryByTestId("activity-detail-amount"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains the absent amount on an event whose amount no source recorded", () => {
+    const events = [...demoEvents, receiptWithoutAmount(demoEvents)];
+
+    renderDetail("evt_receipt_without_amount", events);
+
+    expect(
+      screen.getByTestId("activity-detail-amount-missing"),
+    ).toHaveTextContent("No fiat amount was recorded for this event.");
+    expect(
+      screen.queryByTestId("activity-detail-amount"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a recorded zero as a figure, not as an absent amount", () => {
+    renderDetail("evt_receipt_unknown");
+
+    expect(screen.getByTestId("activity-detail-amount")).toHaveTextContent(
+      "€0.00",
+    );
+    expect(
+      screen.queryByTestId("activity-detail-amount-missing"),
     ).not.toBeInTheDocument();
   });
 
