@@ -1,13 +1,15 @@
 import {
   type LedgerEvent,
+  type PortfolioInputs,
   type PriceSeries,
   portfolioSnapshotSchema,
+  referenceTime,
   type Source,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
-import { makeLedgerEvent, makePriceSeries } from "@/mocks";
+import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";
 import {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
@@ -18,6 +20,13 @@ const FEBRUARY_20 = Date.UTC(2024, 1, 20);
 const FEBRUARY_29 = Date.UTC(2024, 1, 29);
 const MARCH_5 = Date.UTC(2024, 2, 5);
 const BEFORE_PRICE_START = Date.UTC(2023, 11, 31);
+const HOUR_MS = 3_600_000;
+const NOW = FEBRUARY_29 + HOUR_MS;
+
+const deriveSnapshot = (
+  inputs: PortfolioInputs,
+  now = NOW,
+): DerivedPortfolioSnapshot => derivePortfolioSnapshot(inputs, now);
 
 const NO_SOURCES: Source[] = [];
 
@@ -90,7 +99,7 @@ describe("derivePortfolioSnapshot", () => {
   it("mirrors the engine for the same log and series", () => {
     const events = inWindowLog();
     const prices = makePriceSeries();
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events,
       prices,
       groups: [],
@@ -111,7 +120,7 @@ describe("derivePortfolioSnapshot", () => {
       unrealisedGain(events, prices, []).comparability,
     );
     expect(
-      derivePortfolioSnapshot({
+      deriveSnapshot({
         events,
         prices,
         groups: [],
@@ -121,7 +130,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("carries the ALL series from the first event to the head", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: inWindowLog(),
       prices: makePriceSeries(),
       groups: [],
@@ -139,8 +148,80 @@ describe("derivePortfolioSnapshot", () => {
     });
   });
 
+  it("carries the head point's timestamp and its age", () => {
+    const events = inWindowLog();
+    const prices = makePriceSeries();
+    const snapshot = deriveSnapshot(
+      { events, prices, groups: [], sources: NO_SOURCES },
+      NOW,
+    );
+
+    expect(snapshot.reference).toEqual({
+      timestamp: FEBRUARY_29,
+      ageMs: HOUR_MS,
+    });
+    expect(snapshot.reference).toEqual(referenceTime(prices, NOW));
+    expect(snapshot.reference?.timestamp).toBe(
+      valueSeries(events, prices, "ALL", []).referenceTimestamp,
+    );
+  });
+
+  it("reports a zero age for a head dated in the future", () => {
+    const snapshot = deriveSnapshot(
+      {
+        events: inWindowLog(),
+        prices: makePriceSeries(),
+        groups: [],
+        sources: NO_SOURCES,
+      },
+      FEBRUARY_29 - HOUR_MS,
+    );
+
+    expect(snapshot.reference).toEqual({ timestamp: FEBRUARY_29, ageMs: 0 });
+  });
+
+  it("carries no reference when the series has no usable price point", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: noUsablePrices(),
+      groups: [],
+      sources: NO_SOURCES,
+    });
+
+    expect(snapshot.reference).toBeNull();
+  });
+
+  it("skips a zero and a non-finite point when it reads the reference", () => {
+    const prices = makePriceSeries({
+      points: [
+        makePricePoint(FEBRUARY_20, 0),
+        makePricePoint(FEBRUARY_29, Number.NaN),
+      ],
+    });
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices,
+      groups: [],
+      sources: NO_SOURCES,
+    });
+
+    expect(snapshot.reference).toBeNull();
+  });
+
+  it("carries no reference for an empty log", () => {
+    const snapshot = deriveSnapshot({
+      events: [],
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+    });
+
+    expect(snapshot.reference).toBeNull();
+    expect(snapshot.points).toEqual([]);
+  });
+
   it("withholds the holdings when no price point is usable", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: inWindowLog(),
       prices: noUsablePrices(),
       groups: [],
@@ -152,7 +233,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("reads the cost basis from the gain figure", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: inWindowLog(),
       prices: makePriceSeries(),
       groups: [],
@@ -184,7 +265,7 @@ describe("derivePortfolioSnapshot", () => {
         basisProvenance: "unknown" as const,
       },
     ];
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events,
       prices: makePriceSeries(),
       groups: [],
@@ -198,7 +279,7 @@ describe("derivePortfolioSnapshot", () => {
 
   it("withholds the gain and its basis when the currencies differ", () => {
     const events = [makeLedgerEvent({ occurredAt: JANUARY_10 })];
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events,
       prices: makePriceSeries(),
       groups: [],
@@ -229,7 +310,7 @@ describe("derivePortfolioSnapshot", () => {
         basisProvenance: "estimated",
       }),
     ];
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events,
       prices: makePriceSeries(),
       groups: [],
@@ -246,13 +327,13 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("carries the comparability verdict as a discriminated result", () => {
-    const comparable = derivePortfolioSnapshot({
+    const comparable = deriveSnapshot({
       events: inWindowLog(),
       prices: makePriceSeries(),
       groups: [],
       sources: NO_SOURCES,
     });
-    const notComparable = derivePortfolioSnapshot({
+    const notComparable = deriveSnapshot({
       events: [makeLedgerEvent({ occurredAt: JANUARY_10 })],
       prices: makePriceSeries(),
       groups: [],
@@ -276,7 +357,7 @@ describe("derivePortfolioSnapshot", () => {
         amountMinor: 20_000,
       }),
     ];
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events,
       prices: makePriceSeries(),
       groups: [],
@@ -287,7 +368,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("names the series' currency even when an event settles elsewhere", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: [makeLedgerEvent({ occurredAt: JANUARY_10 })],
       prices: makePriceSeries({ currency: "EUR" }),
       groups: [],
@@ -298,7 +379,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("reads a row for the source, a stale source and the unknown basis", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: bucketLog(),
       prices: makePriceSeries(),
       groups: [],
@@ -333,7 +414,7 @@ describe("derivePortfolioSnapshot", () => {
   it("sums the breakdown to the headline sats", () => {
     const events = bucketLog();
     const prices = makePriceSeries();
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events,
       prices,
       groups: [],
@@ -349,7 +430,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("raises the warnings the open lots and events name", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: bucketLog(),
       prices: makePriceSeries(),
       groups: [],
@@ -368,7 +449,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("emits no breakdown row without a usable price point", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: bucketLog(),
       prices: noUsablePrices(),
       groups: [],
@@ -381,12 +462,13 @@ describe("derivePortfolioSnapshot", () => {
     ]);
   });
 
-  it("exposes exactly the nine fields, with two nullable", () => {
+  it("exposes exactly the ten fields, with four nullable", () => {
     const snapshot: DerivedPortfolioSnapshot = {
       currency: "USD",
       sats: null,
       costBasisMinor: null,
       points: [],
+      reference: null,
       gain: null,
       coverage: {
         knownSats: 0,
@@ -408,12 +490,13 @@ describe("derivePortfolioSnapshot", () => {
       "currency",
       "gain",
       "points",
+      "reference",
       "sats",
       "warnings",
     ]);
     expect(
       Object.keys(
-        derivePortfolioSnapshot({
+        deriveSnapshot({
           events: inWindowLog(),
           prices: makePriceSeries(),
           groups: [],
@@ -424,7 +507,7 @@ describe("derivePortfolioSnapshot", () => {
   });
 
   it("keeps the snapshot schema's shape for the derived rows", () => {
-    const snapshot = derivePortfolioSnapshot({
+    const snapshot = deriveSnapshot({
       events: bucketLog(),
       prices: makePriceSeries(),
       groups: [],

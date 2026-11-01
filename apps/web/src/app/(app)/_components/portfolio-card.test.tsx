@@ -1,10 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import type { LedgerEvent, PriceSeries, RangeValue } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type Currency,
   derivePortfolioSnapshot,
+  formatDate,
   formatFiat,
   formatList,
   formatSats,
@@ -19,7 +20,14 @@ const JANUARY_10 = JANUARY_1 + 9 * DAY_MS;
 const JANUARY_20 = JANUARY_1 + 19 * DAY_MS;
 const FEBRUARY_20 = Date.UTC(2024, 1, 20);
 const FEBRUARY_29 = Date.UTC(2024, 1, 29);
+const MARCH_5 = Date.UTC(2024, 2, 5);
 const BEFORE_PRICE_START = Date.UTC(2023, 11, 1);
+const NOW = FEBRUARY_29 + 3_600_000;
+const FRESHNESS_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
+const HEAD_TIME = formatDate(FEBRUARY_29, "en", FRESHNESS_TIME_FORMAT);
 
 const recorded = (
   occurredAt = JANUARY_10,
@@ -51,6 +59,7 @@ type RenderOptions = {
   currency?: Currency;
   range?: RangeValue;
   prices?: PriceSeries;
+  now?: number;
   catalogue?: typeof messages;
 };
 
@@ -60,15 +69,19 @@ const renderCard = (
     currency = "USD",
     range = "ALL",
     prices = makePriceSeries(),
+    now = NOW,
     catalogue = messages,
   }: RenderOptions = {},
 ) => {
-  const snapshot = derivePortfolioSnapshot({
-    events,
-    prices,
-    groups: [],
-    sources: [],
-  });
+  const snapshot = derivePortfolioSnapshot(
+    {
+      events,
+      prices,
+      groups: [],
+      sources: [],
+    },
+    now,
+  );
 
   const tree = (nextRange: RangeValue) => (
     <NextIntlClientProvider locale="en" messages={catalogue}>
@@ -304,6 +317,53 @@ describe("PortfolioCard", () => {
     expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
   });
 
+  it("shows how old the head price is beside the value it strikes", () => {
+    renderCard([recorded()]);
+
+    expect(screen.getByTestId("portfolio-value")).toHaveTextContent("$615.00");
+
+    const freshness = screen.getByTestId("portfolio-freshness");
+
+    expect(freshness).toHaveTextContent(HEAD_TIME);
+    expect(freshness).toHaveTextContent("1 hour ago");
+  });
+
+  it("shows no freshness line and no value without a usable price point", () => {
+    renderCard([recorded()], { prices: makePriceSeries({ points: [] }) });
+
+    expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.queryByTestId("portfolio-freshness")).not.toBeInTheDocument();
+  });
+
+  it("keeps the freshness line when the head predates the ledger", () => {
+    renderCard([recorded(MARCH_5)]);
+
+    expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("portfolio-freshness")).toHaveTextContent(
+      HEAD_TIME,
+    );
+  });
+
+  it("anchors the range change on the head rather than the clock", () => {
+    const now = FEBRUARY_29 + 400 * DAY_MS;
+
+    vi.useFakeTimers({ now });
+
+    try {
+      renderCard([recorded()], { range: "1W", now });
+
+      expect(screen.getByTestId("portfolio-change")).toHaveTextContent(
+        "+$1.75",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reads every new caption from the message catalogue", () => {
     const catalogue = {
       ...messages,
@@ -312,6 +372,7 @@ describe("PortfolioCard", () => {
         coverageEstimated: "est {basis} {sats}",
         coverageUnknown: "unk {sats}",
         notComparable: "nc {currencies}",
+        freshness: "fresh {time} {age}",
       },
     };
 
@@ -330,6 +391,9 @@ describe("PortfolioCard", () => {
     );
     expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
       "nc EUR and USD",
+    );
+    expect(screen.getByTestId("portfolio-freshness")).toHaveTextContent(
+      "fresh",
     );
   });
 });

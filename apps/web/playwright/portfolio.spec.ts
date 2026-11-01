@@ -12,6 +12,7 @@ const DECEMBER_1 = Date.UTC(2023, 11, 1);
 const JANUARY_10 = Date.UTC(2024, 0, 10);
 const JANUARY_20 = Date.UTC(2024, 0, 20);
 const FEBRUARY_20 = Date.UTC(2024, 1, 20);
+const FEBRUARY_29 = Date.UTC(2024, 1, 29);
 
 const acquisition = (
   id: string,
@@ -188,6 +189,26 @@ test.describe("portfolio card", () => {
 
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+
+  test("names the time the price behind the value was struck at", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+      acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
+    ]);
+
+    const head = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(FEBRUARY_29);
+    const freshness = page.getByTestId("portfolio-freshness");
+
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+    await expect(freshness).toBeVisible();
+    await expect(freshness).toContainText(head);
   });
 
   test("captions the estimated and the unknown basis of a local ledger", async ({

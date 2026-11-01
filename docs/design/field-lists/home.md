@@ -46,6 +46,7 @@ preference read from local storage.
 | Title | `Portfolio.title` | static copy |
 | Total value | `DerivedPortfolioSnapshot.points.at(-1).valueMinor`, formatted fiat; `Portfolio.unavailable` when there is no usable price point | derived (`valueSeries`) |
 | Holdings (BTC and sats) | `DerivedPortfolioSnapshot.sats`; `Portfolio.unavailable` when the engine reports none | derived (`valueSeries`) |
+| Freshness line | `Portfolio.freshness` with `DerivedPortfolioSnapshot.reference.timestamp` formatted (`dateStyle: "medium"`, `timeStyle: "short"`) and `reference.ageMs` formatted as a past age at the largest whole unit the distance reaches — `minute` under an hour, `hour` under a day, `day` from a day on, rounded to that unit, so a zero distance reads as zero minutes rather than a relative label — which is the unit convention `sources.md` states for a wallet's age; renders only while `reference` is non-null, which includes a head earlier than the ledger's first event, where the value beside it is `Portfolio.unavailable` | derived (`referenceTime`) |
 | Cost basis | `DerivedPortfolioSnapshot.costBasisMinor`, the gain figure's own basis; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
 | Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
@@ -54,8 +55,8 @@ preference read from local storage.
 | Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
 | "Not computed" caption | `Portfolio.notComputed`; reserved for the realised-P&L element, which is out of scope, so this card renders it nowhere | static copy |
-| Range change: absolute | `buildPortfolioRangeView(snapshot, range, headTimestamp).change.absolute` | derived |
-| Range change: percent | `…change.percent` | derived |
+| Range change: absolute | `buildPortfolioRangeView(snapshot, range, snapshot.reference.timestamp).change.absolute`: the right edge is the snapshot's reference timestamp, and with `reference` null the view is empty with no clock-derived edge | derived (`referenceTime`) |
+| Range change: percent | the same view's `change.percent` | derived (`referenceTime`) |
 | Range change: direction icon | sign of `change.absolute` | derived |
 | Change insufficient-data label | `Portfolio.insufficientData` | static copy |
 | Value chart: points | `…change` view's `points`, downsampled LTTB | derived |
@@ -140,7 +141,7 @@ the screen reads and the decision that fixed the shape.
 
 | Shape | What the screen reads from it | Settled by |
 | --- | --- | --- |
-| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. | ADR-0034 (the valuation, the gain and the coverage) and ADR-0041 (the breakdown and the warnings) |
+| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference) and ADR-0041 (the breakdown and the warnings) |
 | `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
 | `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
 | `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Three warnings rendered as links, each to the screen that resolves it. | ADR-0041, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
@@ -210,15 +211,13 @@ none is left asking its question.
   `Portfolio.notComparable` naming the currencies present; nothing converts.
   **#223** owns the open decision on a display currency that differs from the
   recorded basis currency.
-- **No "last updated" time — not closed.** ADR-0034 reports the reference time's
-  age (`referenceTime(...).ageMs`), and `valueSeries` reports the same head as
-  `referenceTimestamp`, but `DerivedPortfolioSnapshot` carries neither, so no
-  element on Home shows it. `PortfolioCard` still reads
-  `snapshot.points.at(-1)` and passes `head?.timestamp ?? Date.now()` to the
-  range view, which is the clock read ADR-0034 forbids and which #285 removes.
-  **#285** derives the reference into the snapshot and renders one freshness
-  line; it carries acceptance criteria, an out-of-scope section and the
-  `agent:ready` marker, and nothing closes this unknown until it lands.
+- **No "last updated" time — closed by #285.** ADR-0034 reports the reference
+  time's age (`referenceTime(prices, now).ageMs`), and `valueSeries` reports the
+  same head as `referenceTimestamp`. `DerivedPortfolioSnapshot` now carries that
+  pair as `reference`, and `PortfolioCard` renders one freshness line from it
+  naming the head's time and its age. The card builds its range view from
+  `reference.timestamp` and passes no clock, so the
+  `head?.timestamp ?? Date.now()` read ADR-0034 forbids is gone.
 - **`PortfolioWarning.sourceId` is not rendered.** Kept, and decided by
   ADR-0041: a warning is one aggregated row per kind with `sourceId` and `label`
   null, the link is chosen by `kind` through `WARNING_TARGETS`, and the field

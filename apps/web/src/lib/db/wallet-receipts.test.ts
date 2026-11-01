@@ -883,12 +883,15 @@ describe("recordWalletReceipts", () => {
     const lotsBefore = structuredClone(lots);
     const resolved = resolveEstimatedBasis(lots, prices);
 
-    const snapshot = derivePortfolioSnapshot({
-      events,
-      prices,
-      groups,
-      sources: await listSources(),
-    });
+    const snapshot = derivePortfolioSnapshot(
+      {
+        events,
+        prices,
+        groups,
+        sources: await listSources(),
+      },
+      Date.now(),
+    );
 
     expect(snapshot.coverage).toEqual({
       knownSats: 0,
@@ -920,12 +923,15 @@ describe("recordWalletReceipts", () => {
     await upsertEvents([stored]);
 
     const events = await listEvents();
-    const derived = derivePortfolioSnapshot({
-      events,
-      prices,
-      groups: await listGroups(),
-      sources: await listSources(),
-    });
+    const derived = derivePortfolioSnapshot(
+      {
+        events,
+        prices,
+        groups: await listGroups(),
+        sources: await listSources(),
+      },
+      Date.now(),
+    );
 
     expect(derived.coverage.estimatedSats).toBe(VALUE_SATS);
 

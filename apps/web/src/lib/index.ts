@@ -4,6 +4,7 @@ export { type Env, env, envSchema } from "./env";
 export {
   type DeltaFormat,
   type FiatScale,
+  formatAge,
   formatBtc,
   formatDate,
   formatFiat,

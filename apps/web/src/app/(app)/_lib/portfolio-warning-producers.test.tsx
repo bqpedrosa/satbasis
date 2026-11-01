@@ -61,12 +61,15 @@ beforeEach(async () => {
 describe("portfolio warning producers", () => {
   it("produces every warning kind the contract declares", async () => {
     const produced = new Set<PortfolioWarningKind>(
-      derivePortfolioSnapshot({
-        events: producerLog(),
-        prices: makePriceSeries(),
-        groups: [],
-        sources: [],
-      }).warnings.map((warning) => warning.kind),
+      derivePortfolioSnapshot(
+        {
+          events: producerLog(),
+          prices: makePriceSeries(),
+          groups: [],
+          sources: [],
+        },
+        Date.now(),
+      ).warnings.map((warning) => warning.kind),
     );
 
     setLastBackupAt(Date.now() - 3 * DAY_MS);

@@ -199,8 +199,9 @@ moment the response is declared the source of truth for the display currency.
    time: the right edge of every window is the head — the last usable price
    point — and never the caller's clock, and `referenceTime` reports the head's
    `timestamp` with `ageMs = max(0, now − head)`, so a lagging series reads as
-   lagging. What no element shows is that age: `DerivedPortfolioSnapshot` does
-   not carry it, and **#285** owns the line.
+   lagging. `DerivedPortfolioSnapshot` carries that pair as `reference`, and
+   Home renders one freshness line from it naming the head's time and its age
+   (**#285**).
 9. **`PortfolioWarning` has producers.** Resolved in #230: `unknownBasis` and
    `pendingOutflow` are produced by the snapshot's `composePortfolio` from the
    open lots and `backupAge` by Home from the preferences store (#100).
@@ -226,8 +227,9 @@ fields) — including the detail sheet's per-variant narrowing — 2
 and 13 (`Address` and `Utxo`).
 [ADR-0034](adr/0034-a-stack-is-valued-from-the-log-in-minor-units.md) closes the
 portfolio and price unknowns — 7 (one money rule) and 8 (the reference time) —
-with **#285** owning the freshness line no element shows yet, and **#223** the
-display currency a mixed-currency log leaves open. `txid` vs `vout` (3), the
+with **#285** rendering the freshness line the snapshot's `reference` carries,
+and **#223** the display currency a mixed-currency log leaves open. `txid` vs
+`vout` (3), the
 missing `note`/`counterparty` producers (4) and the envelope unknowns (11, 12)
 stay open. #230 resolves unknown 9, #165 implements 2, and 5's `sourceId` now
 groups the breakdown (ADR-0041), which also keeps `PortfolioWarning.sourceId`

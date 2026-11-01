@@ -14,13 +14,20 @@ import {
   type Currency,
   cn,
   type DerivedPortfolioSnapshot,
+  formatAge,
   formatBtc,
+  formatDate,
   formatFiat,
   formatList,
   formatSats,
   formatSignedDelta,
 } from "@/lib";
 import { PortfolioValueChart } from "./portfolio-value-chart";
+
+const FRESHNESS_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
 
 type PortfolioCardProps = {
   snapshot: DerivedPortfolioSnapshot;
@@ -61,16 +68,16 @@ export const PortfolioCard = ({
 }: Readonly<PortfolioCardProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
+  const reference = snapshot.reference;
   const head = snapshot.points.at(-1);
   const valueMinor = head?.valueMinor ?? null;
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
   const comparability = snapshot.comparability;
-  const view = buildPortfolioRangeView(
-    snapshot,
-    range,
-    head?.timestamp ?? Date.now(),
-  );
+  const view =
+    reference === null
+      ? { points: [], change: null }
+      : buildPortfolioRangeView(snapshot, range, reference.timestamp);
   const gainUnavailable = (
     <span
       data-testid="portfolio-gain"
@@ -124,6 +131,22 @@ export const PortfolioCard = ({
             </span>
           </div>
         </div>
+
+        {reference === null ? null : (
+          <span
+            data-testid="portfolio-freshness"
+            className="text-sm text-muted-foreground tabular-nums"
+          >
+            {t("freshness", {
+              time: formatDate(
+                reference.timestamp,
+                locale,
+                FRESHNESS_TIME_FORMAT,
+              ),
+              age: formatAge(reference.ageMs, locale),
+            })}
+          </span>
+        )}
 
         {showsCoverage(snapshot) ? (
           <div

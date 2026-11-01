@@ -8,6 +8,8 @@ import {
   type PortfolioSourceBreakdown,
   type PortfolioValuePoint,
   type PortfolioWarning,
+  type PriceReference,
+  referenceTime,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
@@ -17,6 +19,7 @@ export type DerivedPortfolioSnapshot = {
   sats: number | null;
   costBasisMinor: number | null;
   points: PortfolioValuePoint[];
+  reference: PriceReference | null;
   gain: GainFigure | null;
   coverage: BasisCoverage;
   comparability: Comparability;
@@ -24,21 +27,22 @@ export type DerivedPortfolioSnapshot = {
   warnings: PortfolioWarning[];
 };
 
-export const derivePortfolioSnapshot = ({
-  events,
-  prices,
-  groups,
-  sources,
-}: PortfolioInputs): DerivedPortfolioSnapshot => {
+export const derivePortfolioSnapshot = (
+  { events, prices, groups, sources }: PortfolioInputs,
+  now: number,
+): DerivedPortfolioSnapshot => {
   const valuation = valueSeries(events, prices, "ALL", groups);
   const result = unrealisedGain(events, prices, groups);
   const composition = composePortfolio({ events, prices, groups, sources });
+  const reference =
+    valuation.referenceTimestamp === null ? null : referenceTime(prices, now);
 
   return {
     currency: valuation.series.currency,
     sats: valuation.holdingsSats,
     costBasisMinor: result.gain?.costBasisMinor ?? null,
     points: valuation.series.points,
+    reference,
     gain: result.gain,
     coverage: result.coverage,
     comparability: result.comparability,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  formatAge,
   formatBtc,
   formatDate,
   formatFiat,
@@ -164,6 +165,32 @@ describe("formatDate", () => {
     expect(
       formatDate(Date.UTC(2024, 0, 15), LOCALE, { dateStyle: "medium" }),
     ).toBe("Jan 15, 2024");
+  });
+});
+
+describe("formatAge", () => {
+  const MINUTE_MS = 60_000;
+  const HOUR_MS = 3_600_000;
+  const DAY_MS = 86_400_000;
+
+  it("states minutes under an hour", () => {
+    expect(formatAge(5 * MINUTE_MS, LOCALE)).toBe("5 minutes ago");
+    expect(formatAge(59 * MINUTE_MS, LOCALE)).toBe("59 minutes ago");
+  });
+
+  it("states hours under a day", () => {
+    expect(formatAge(HOUR_MS, LOCALE)).toBe("1 hour ago");
+    expect(formatAge(2 * HOUR_MS, LOCALE)).toBe("2 hours ago");
+    expect(formatAge(23 * HOUR_MS, LOCALE)).toBe("23 hours ago");
+  });
+
+  it("states days from a day onwards", () => {
+    expect(formatAge(DAY_MS, LOCALE)).toBe("1 day ago");
+    expect(formatAge(7 * DAY_MS, LOCALE)).toBe("7 days ago");
+  });
+
+  it("states a zero age as zero minutes rather than a relative label", () => {
+    expect(formatAge(0, LOCALE)).toBe("0 minutes ago");
   });
 });
 

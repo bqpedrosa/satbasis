@@ -26,12 +26,15 @@ export const usePortfolio = (currency: Currency) => {
       groups.data === undefined ||
       sources.data === undefined
         ? undefined
-        : derivePortfolioSnapshot({
-            events: events.data,
-            prices: prices.data,
-            groups: groups.data,
-            sources: sources.data,
-          }),
+        : derivePortfolioSnapshot(
+            {
+              events: events.data,
+              prices: prices.data,
+              groups: groups.data,
+              sources: sources.data,
+            },
+            Date.now(),
+          ),
     [events.data, prices.data, groups.data, sources.data],
   );
 

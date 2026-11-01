@@ -452,6 +452,7 @@
     "retry": "Retry",
     "totalValue": "Total value",
     "holdings": "Holdings",
+    "freshness": "Price as of {time} · {age}",
     "costBasis": "Cost basis",
     "gainTitle": "Gain vs cost basis",
     "changeTitle": "Change over range",
