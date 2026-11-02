@@ -45,6 +45,9 @@ const importStatement = (
   now = NOW,
 ): Promise<CsvImportReport[]> => importStrikeCsv(files, { ...OPTIONS, now });
 
+const expectNoOpReimport = (report: CsvImportReport | undefined) =>
+  expect(report).toMatchObject({ imported: 0, updated: 0, duplicated: 5 });
+
 const parseStatement = () =>
   parseStrikeCsv(STRIKE_CSV_STATEMENT, {
     fileName: "statement.csv",
@@ -138,13 +141,75 @@ describe("importStrikeCsv", () => {
     const reports = await importStatement([statement()], NOW + 1);
     const after = await listEvents();
 
+    expectNoOpReimport(reports[0]);
+    expect(after).toEqual(before);
+    expect(await listDeposits()).toHaveLength(1);
+  });
+
+  it("keeps the stored deposit when a re-import carries a different amount", async () => {
+    await importStatement([statement()]);
+    const before = await listDeposits();
+
+    const changed = STRIKE_CSV_STATEMENT.replace(
+      "Sep 05 2026 08:52:03,Completed,Deposit,212.50",
+      "Sep 07 2026 10:00:00,Completed,Deposit,300.00",
+    );
+    const reports = await importStatement(
+      [{ fileName: "statement.csv", text: changed }],
+      NOW + 1,
+    );
+    const after = await listDeposits();
+
+    expectNoOpReimport(reports[0]);
+    expect(after).toEqual(before);
+    expect(after).toEqual([
+      {
+        transactionId: "33333333-3333-4333-8333-333333333333",
+        occurredAt: Date.UTC(2026, 8, 5, 8, 52, 3),
+        settlementCurrency: "EUR",
+        amountMinor: 21_250,
+      },
+    ]);
+  });
+
+  it("keeps the stored deposit when a re-import is denominated otherwise", async () => {
+    await importStatement([statement()]);
+
+    const lines = STRIKE_CSV_STATEMENT.split("\n");
+    const header = lines[0];
+    const depositRow = lines.find((line) => line.includes(",Deposit,"));
+
+    if (header === undefined || depositRow === undefined) {
+      throw new Error(
+        "the fixture statement should carry a header and a deposit",
+      );
+    }
+
+    const reDenominated = [
+      header.replace("Amount EUR", "Amount USD"),
+      depositRow.replace(
+        "Sep 05 2026 08:52:03,Completed,Deposit,212.50",
+        "Sep 07 2026 10:00:00,Completed,Deposit,300.00",
+      ),
+    ].join("\n");
+    const reports = await importStatement(
+      [{ fileName: "statement.csv", text: reDenominated }],
+      NOW + 1,
+    );
+
     expect(reports[0]).toMatchObject({
       imported: 0,
       updated: 0,
-      duplicated: 5,
+      duplicated: 1,
     });
-    expect(after).toEqual(before);
-    expect(await listDeposits()).toHaveLength(1);
+    expect(await listDeposits()).toEqual([
+      {
+        transactionId: "33333333-3333-4333-8333-333333333333",
+        occurredAt: Date.UTC(2026, 8, 5, 8, 52, 3),
+        settlementCurrency: "EUR",
+        amountMinor: 21_250,
+      },
+    ]);
   });
 
   it("keeps a stored note and pairing when the source re-sends the row", async () => {
@@ -402,11 +467,7 @@ describe("importCoinbaseCsv", () => {
 
     const reports = await importCoinbase([coinbaseFile()], NOW + 1);
 
-    expect(reports[0]).toMatchObject({
-      imported: 0,
-      updated: 0,
-      duplicated: 5,
-    });
+    expectNoOpReimport(reports[0]);
     expect(await listEvents()).toEqual(before);
   });
 

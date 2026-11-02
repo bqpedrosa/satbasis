@@ -103,7 +103,10 @@ time.
 | Chosen files | name and UTF-8 contents — the contents are parsed into events and deposits | user input |
 | File count | derived from the chosen names | derived |
 | Import report: per file name | `CsvImportReport.fileName` | parser output |
-| Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts | parser output |
+| Import report: imported | `CsvImportReport.imported` — the merge's new events over the event log plus the deposits this import newly stored | derived |
+| Import report: skipped | `CsvImportReport.skipped` — rows with an unfinished status | parser output |
+| Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
+| Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log plus the deposits already in the deposits store | derived |
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
 | Receipts write failure | `Sources.strikeCsv.receiptsError`, shown beside the import report when the statement, its deposits and the per-file report were saved but the wallets' receipts were not | derived |
@@ -135,7 +138,10 @@ followed by the same wallet receipt pass (ADR-0032, extended to this import).
 | Chosen files | name and UTF-8 contents — the contents are parsed into events (no deposits) | user input |
 | File count | derived from the chosen names | derived |
 | Import report: per file name | `CsvImportReport.fileName` | parser output |
-| Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts; `skipped` is always `0` for this dialect | parser output |
+| Import report: imported | `CsvImportReport.imported` — the merge's new events over the event log | derived |
+| Import report: skipped | `CsvImportReport.skipped` — always `0` for this dialect | parser output |
+| Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
+| Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log | derived |
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*`, including `unrecognisedAsset` and `unrecognisedCurrency` | derived |
 | Receipts write failure | `Sources.coinbaseCsv.receiptsError`, shown beside the import report when the statement and the per-file report were saved but the wallets' receipts were not | derived |
