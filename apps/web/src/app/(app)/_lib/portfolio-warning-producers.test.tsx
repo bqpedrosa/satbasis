@@ -5,6 +5,7 @@ import {
   type PortfolioWarningKind,
   type SelfTransferOutEvent,
 } from "@zk-sats/core";
+import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   derivePortfolioSnapshot,
@@ -66,7 +67,7 @@ describe("portfolio warning producers", () => {
           events: producerLog(),
           prices: makePriceSeries(),
           groups: [],
-          sources: [],
+          sources: [makeDemoSource({ status: "error" })],
         },
         Date.now(),
       ).warnings.map((warning) => warning.kind),

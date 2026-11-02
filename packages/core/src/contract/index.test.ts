@@ -45,24 +45,33 @@ describe("portfolio contract kinds", () => {
     ).toBe(false);
   });
 
-  it("declares the warnings with producers and no sync error", () => {
+  it("declares the warnings with producers, the sync error among them", () => {
     expect(PORTFOLIO_WARNING_KINDS).toEqual([
       "unknownBasis",
       "pendingOutflow",
       "backupAge",
+      "syncError",
     ]);
-    expect(PORTFOLIO_WARNING_KINDS).not.toContain("syncError");
   });
 
-  it("accepts each declared warning kind and rejects the retired one", () => {
+  it("accepts each declared warning kind", () => {
     for (const kind of PORTFOLIO_WARNING_KINDS) {
       expect(portfolioWarningSchema.safeParse(warning(kind)).success).toBe(
         true,
       );
     }
 
-    expect(portfolioWarningSchema.safeParse(warning("syncError")).success).toBe(
-      false,
-    );
+    const syncError = {
+      id: "sync-error-src_strike",
+      kind: "syncError",
+      sourceId: "src_strike",
+      label: "Strike",
+      count: null,
+    };
+
+    expect(portfolioWarningSchema.safeParse(syncError)).toEqual({
+      success: true,
+      data: syncError,
+    });
   });
 });

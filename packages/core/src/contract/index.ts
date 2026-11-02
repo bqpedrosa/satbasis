@@ -404,6 +404,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "unknownBasis",
   "pendingOutflow",
   "backupAge",
+  "syncError",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

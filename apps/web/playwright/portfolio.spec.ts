@@ -312,6 +312,25 @@ test.describe("portfolio card", () => {
     await expect(page).toHaveURL(/\/settings$/);
   });
 
+  test("warns that a failing source could not be synced and links to sources", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+
+    await page.goto("/");
+
+    const warning = page.getByRole("link", {
+      name: "Passport could not be synced",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/sources");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/sources$/);
+  });
+
   test("names a missing backup instead of counting zero days", async ({
     page,
   }) => {

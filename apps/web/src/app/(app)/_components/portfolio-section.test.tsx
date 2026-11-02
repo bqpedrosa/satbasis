@@ -6,7 +6,7 @@ import { HttpResponse, http } from "msw";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it } from "vitest";
 import { QUERY_KEYS, resetPreferences, setLastBackupAt } from "@/lib";
-import { ledgerRepository } from "@/lib/db";
+import { clearSources, ledgerRepository } from "@/lib/db";
 import {
   makeLedgerEvent,
   makePricePoint,
@@ -379,6 +379,7 @@ describe("PortfolioSection", () => {
 
   it("omits the warnings card when there are none", async () => {
     await ledgerRepository.upsertEvents(usdLog());
+    await clearSources();
     setLastBackupAt(Date.now());
 
     renderSection();

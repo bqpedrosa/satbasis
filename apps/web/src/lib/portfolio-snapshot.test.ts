@@ -448,6 +448,137 @@ describe("derivePortfolioSnapshot", () => {
     ]);
   });
 
+  it("warns once for a stored source whose sync failed", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [
+        source({
+          id: "src_broken",
+          label: "Cold storage",
+          status: "error",
+          lastError: "CHAIN_UPSTREAM_TIMEOUT",
+        }),
+      ],
+    });
+
+    expect(snapshot.warnings).toEqual([
+      {
+        id: "sync-error-src_broken",
+        kind: "syncError",
+        sourceId: "src_broken",
+        label: "Cold storage",
+        count: null,
+      },
+    ]);
+  });
+
+  it("warns once per failing source, each naming its own label", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [
+        source({ id: "src_one", label: "Strike", status: "error" }),
+        source({ id: "src_two", label: "Passport", status: "error" }),
+      ],
+    });
+
+    expect(
+      snapshot.warnings.map((warning) => [warning.sourceId, warning.label]),
+    ).toEqual([
+      ["src_one", "Strike"],
+      ["src_two", "Passport"],
+    ]);
+  });
+
+  it("keeps each failing source's warning id distinct and stable", () => {
+    const inputs = {
+      events: bucketLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [
+        source({ id: "src_one", status: "error" }),
+        source({ id: "src_two", status: "error" }),
+      ],
+    };
+    const ids = deriveSnapshot(inputs).warnings.map((warning) => warning.id);
+
+    expect(ids).toEqual([
+      "unknown-basis",
+      "sync-error-src_one",
+      "sync-error-src_two",
+    ]);
+    expect(
+      deriveSnapshot(inputs).warnings.map((warning) => warning.id),
+    ).toEqual(ids);
+  });
+
+  it("reads the status, not a stale failure, when it decides to warn", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [
+        source({
+          id: "src_stale",
+          status: "active",
+          lastError: "CHAIN_UPSTREAM_TIMEOUT",
+        }),
+        source({ id: "src_bare", status: "error", lastError: null }),
+      ],
+    });
+
+    expect(snapshot.warnings.map((warning) => warning.sourceId)).toEqual([
+      "src_bare",
+    ]);
+  });
+
+  it("warns nothing for a source that is not in error", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [
+        source({ id: "src_active", status: "active" }),
+        source({ id: "src_syncing", status: "syncing" }),
+        source({ id: "src_disconnected", status: "disconnected" }),
+      ],
+    });
+
+    expect(snapshot.warnings).toEqual([]);
+  });
+
+  it("warns nothing for a source the store no longer holds", () => {
+    const snapshot = deriveSnapshot({
+      events: bucketLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [source({ id: "src_kept", status: "active" })],
+    });
+
+    expect(snapshot.warnings.map((warning) => warning.kind)).toEqual([
+      "unknownBasis",
+    ]);
+  });
+
+  it("drops the warning once the source reads active again", () => {
+    const prices = makePriceSeries();
+    const warningsFor = (status: Source["status"]) =>
+      deriveSnapshot({
+        events: inWindowLog(),
+        prices,
+        groups: [],
+        sources: [source({ id: "src_retry", status })],
+      }).warnings;
+
+    expect(warningsFor("error").map((warning) => warning.kind)).toEqual([
+      "syncError",
+    ]);
+    expect(warningsFor("active")).toEqual([]);
+  });
+
   it("emits no breakdown row without a usable price point", () => {
     const snapshot = deriveSnapshot({
       events: bucketLog(),

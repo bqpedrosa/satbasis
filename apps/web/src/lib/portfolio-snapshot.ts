@@ -10,6 +10,7 @@ import {
   type PortfolioWarning,
   type PriceReference,
   referenceTime,
+  type Source,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
@@ -26,6 +27,19 @@ export type DerivedPortfolioSnapshot = {
   breakdown: PortfolioSourceBreakdown[];
   warnings: PortfolioWarning[];
 };
+
+const sourceFailureWarnings = (
+  sources: readonly Source[],
+): PortfolioWarning[] =>
+  sources
+    .filter((source) => source.status === "error")
+    .map((source) => ({
+      id: `sync-error-${source.id}`,
+      kind: "syncError",
+      sourceId: source.id,
+      label: source.label,
+      count: null,
+    }));
 
 export const derivePortfolioSnapshot = (
   { events, prices, groups, sources }: PortfolioInputs,
@@ -47,6 +61,6 @@ export const derivePortfolioSnapshot = (
     coverage: result.coverage,
     comparability: result.comparability,
     breakdown: composition.breakdown,
-    warnings: composition.warnings,
+    warnings: [...composition.warnings, ...sourceFailureWarnings(sources)],
   };
 };

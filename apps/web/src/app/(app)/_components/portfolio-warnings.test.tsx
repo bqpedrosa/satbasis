@@ -8,11 +8,12 @@ import { PortfolioWarnings } from "./portfolio-warnings";
 const warning = (
   kind: PortfolioWarningKind,
   count: number | null,
+  label: string | null = null,
 ): PortfolioWarning => ({
   id: `${kind}-warning`,
   kind,
   sourceId: null,
-  label: null,
+  label,
   count,
 });
 
@@ -39,6 +40,12 @@ const WARNING_CASES: {
     warning: warning("backupAge", 5),
     name: "Last backup was 5 days ago",
     href: "/settings",
+  },
+  {
+    kind: "syncError",
+    warning: warning("syncError", null, "Strike"),
+    name: "Strike could not be synced",
+    href: "/sources",
   },
 ];
 
@@ -70,6 +77,7 @@ describe("PortfolioWarnings", () => {
       "/activity",
       "/activity",
       "/settings",
+      "/sources",
     ]);
   });
 

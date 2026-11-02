@@ -105,7 +105,7 @@ counterparty, reference, source and fee
 | `PortfolioWarning.id` | React key only | remove |
 | `PortfolioWarning.kind` | text and link target | rendered |
 | `PortfolioWarning.label`, `.count` | warning text | rendered |
-| `PortfolioWarning.sourceId` | nothing; every aggregated warning row writes it `null` | domain (ADR-0041) |
+| `PortfolioWarning.sourceId` | nothing; the lot and `backupAge` warnings write it `null`, a `syncError` warning writes its source's `id` | domain (ADR-0041, ADR-0044) |
 | `PriceSeries.currency` | nothing | remove |
 | `PriceSeries.points` (`timestamp`, `price`) | spot value, change, chart | rendered |
 | `CursorPagination.nextCursor`, `.hasNextPage` | pagination | rendered |
@@ -141,9 +141,9 @@ Retained by a landed decision:
 - `LedgerEvent.sourceId` — ADR-0041 groups the open lots by it.
 - `PortfolioSourceBreakdown.sourceId` — ADR-0041 keys the row and decides the
   removed-source qualification.
-- `PortfolioWarning.sourceId` — ADR-0041 keeps it on the one aggregated row each
-  warning kind writes, with `sourceId: null` and the link chosen by `kind`
-  through `WARNING_TARGETS`; nothing removes it.
+- `PortfolioWarning.sourceId` — ADR-0041 keeps it, and ADR-0044 writes it with
+  the failing source's `id` on the per-source `syncError` rows, the link chosen
+  by `kind` through `WARNING_TARGETS`; nothing removes it.
 
 Unclaimed:
 
@@ -205,8 +205,9 @@ moment the response is declared the source of truth for the display currency.
 9. **`PortfolioWarning` has producers.** Resolved in #230: `unknownBasis` and
    `pendingOutflow` are produced by the snapshot's `composePortfolio` from the
    open lots and `backupAge` by Home from the preferences store (#100).
-   `syncError` left `PORTFOLIO_WARNING_KINDS` and returns with its producer in
-   #271.
+   `syncError` left `PORTFOLIO_WARNING_KINDS` with ADR-0041 and returned with its
+   producer in #271: `derivePortfolioSnapshot` appends one row per stored source
+   in `status: "error"`, linking to `/sources` (ADR-0044).
 10. **`Source.lastError` was free prose.** Resolved in #184: it is one of
     `SCAN_FAILURE_CODES` — the relay's nine refusal codes plus
     `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
