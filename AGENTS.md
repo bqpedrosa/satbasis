@@ -13,6 +13,10 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 # Working in this repository
 
 This repository is delivered through the **dark factory** — [bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory) — which owns the pipeline, the stages, the review that certifies a pull request, the git work and the run's state. Its [README](https://github.com/bqpedrosa/dark-factory/blob/main/README.md) is the contract a driver composes, and its [decision records](https://github.com/bqpedrosa/dark-factory/blob/main/docs/adr/README.md) say why it has that shape.
+A person asking you to fix, deliver or drive an issue is asking for a run of that
+pipeline. The change arrives through the run: you do not commit it and push it
+yourself. Where a run cannot be started, the request is not concluded by hand
+either — it goes back to the person who asked.
 
 What this repository owns is what the work is judged against: its own standard, its own decision records, its own oracles, and the facts the engine is told about it.
 

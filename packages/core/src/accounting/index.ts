@@ -12,7 +12,12 @@ export {
 } from "./composition";
 export { computeLots } from "./compute-lots";
 export type { Lot, Lots, MovementSummary } from "./lots";
-export { type PriceReference, referenceTime } from "./prices";
+export {
+  headPrice,
+  type PriceReference,
+  referenceTime,
+  usablePrices,
+} from "./prices";
 export { FIFO_LOT_STRATEGY, type LotStrategy } from "./strategy";
 export {
   type Comparability,

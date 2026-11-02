@@ -126,8 +126,8 @@ different lot states. `syncError` had no producer in `apps/web` and left
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Price.title` | static copy |
-| Spot price | `PriceSeries.points.at(-1).price`, formatted fiat as a major unit; `Price.unavailable` when null | fetched + derived |
-| Range change | `buildRangeView(series, range, headTimestamp).change.percent`, shown as a multiple for `ALL` | derived |
+| Spot price | `headPrice(usablePrices(series.points)).price`, formatted fiat as a major unit; `Price.unavailable` when there is no usable price point | fetched + derived |
+| Range change | `buildRangeView(series, range, referenceTime(series, now).timestamp).change.percent`, shown as a multiple for `ALL` | derived |
 | Change label | `Price.change` | static copy |
 | Change insufficient-data label | `Price.insufficientData` | static copy |
 | Error message | `Price.error`, or `Price.offline` when offline | static copy + derived |

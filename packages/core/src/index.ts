@@ -5,6 +5,7 @@ export {
   computeLots,
   FIFO_LOT_STRATEGY,
   type GainFigure,
+  headPrice,
   type Lot,
   type LotStrategy,
   type Lots,
@@ -21,6 +22,7 @@ export {
   resolveEstimatedBasis,
   type UnrealisedGain,
   unrealisedGain,
+  usablePrices,
   valueSeries,
 } from "./accounting";
 export type {

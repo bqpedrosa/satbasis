@@ -1,6 +1,12 @@
 "use client";
 
-import { buildRangeView, type RangeValue } from "@zk-sats/core";
+import {
+  buildRangeView,
+  headPrice,
+  type RangeValue,
+  referenceTime,
+  usablePrices,
+} from "@zk-sats/core";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -67,12 +73,17 @@ export const PriceCard = ({ currency, range }: Readonly<PriceCardProps>) => {
     refetch: refetchSeries,
   } = usePriceSeries(currency);
 
-  const seriesHeadPoint = series?.points.at(-1);
-  const price = seriesHeadPoint?.price ?? null;
+  const now = Date.now();
+  const usable = series === undefined ? [] : usablePrices(series.points);
+  const head = headPrice(usable);
+  const reference = series === undefined ? null : referenceTime(series, now);
+  const view =
+    series === undefined || reference === null
+      ? { points: [], change: null }
+      : buildRangeView(series, range, reference.timestamp);
+  const price = head?.price ?? null;
 
-  const { points, change } = series
-    ? buildRangeView(series, range, seriesHeadPoint?.timestamp ?? Date.now())
-    : { points: [], change: null };
+  const { points, change } = view;
 
   if (isSeriesPending) {
     return <PriceCardSkeleton />;
