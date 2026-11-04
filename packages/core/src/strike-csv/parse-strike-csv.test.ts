@@ -152,6 +152,19 @@ describe("parseStrikeCsv", () => {
     });
   });
 
+  it("reports no row of the out-of-scope class", () => {
+    const { report } = parseStrikeCsv(STRIKE_CSV_STATEMENT, OPTIONS);
+
+    expect(report.skipped).toBe(2);
+    expect(report.unrecognisedRows.map((row) => row.reason)).toEqual([
+      "unrecognisedType",
+      "invalidDate",
+      "invalidAmount",
+      "missingAmount",
+      "missingTransactionId",
+    ]);
+  });
+
   it("names a reason for every row it cannot turn into an event", () => {
     const { report } = parseStrikeCsv(STRIKE_CSV_STATEMENT, OPTIONS);
     const byLine = Object.fromEntries(

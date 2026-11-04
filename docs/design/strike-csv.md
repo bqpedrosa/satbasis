@@ -122,7 +122,10 @@ it is not a source kind, so renaming a kind cannot change a stored event's id.
   deposit never increments it.
 - `duplicated` — the merge's no-change count over stored events (ADR-0014)
   **plus** the deposits already held in the deposits store (ADR-0016).
-- `unrecognisedRows` — rows that could not be read, with a reason code.
+- `unrecognisedRows` — rows that could not be read, with a reason code. None of
+  them is out of scope: this dialect emits no `unrecognisedAsset` row (ADR-0045),
+  so no row it reads is reported as skipped for holding no bitcoin, and the card
+  derives that class from the rows it renders (ADR-0046).
 
 The numbers a user sees are not the parser's: the import replaces `imported`,
 `updated` and `duplicated` after the merge and keeps the parser's `skipped` and

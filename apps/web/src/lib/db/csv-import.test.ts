@@ -396,6 +396,59 @@ const coinbaseSecondPeriod = (): CsvImportFile => ({
   ].join("\n"),
 });
 
+const coinbaseFiatFile = (): CsvImportFile => ({
+  fileName: "coinbase-transactions-fiat.csv",
+  text: [
+    ...COINBASE_CSV_PREAMBLE,
+    COINBASE_CSV_HEADER,
+    [
+      "cb-buy-0001",
+      "2024-01-05 09:30:00 UTC",
+      "Advanced Trade Buy",
+      "BTC",
+      "0.01000000",
+      "EUR",
+      "90000.00",
+      "€900.00",
+      "€900.00",
+      "€0.00",
+      "",
+      "",
+      "",
+    ].join(","),
+    [
+      "cb-withdrawal-0001",
+      "2024-02-05 10:00:00 UTC",
+      "Withdrawal",
+      "EUR",
+      "-333.20",
+      "EUR",
+      "1",
+      "€333.20",
+      "€333.20",
+      "€0.00",
+      "Withdrawal to SEPA BANK ACCOUNT",
+      "",
+      "",
+    ].join(","),
+    [
+      "cb-eth-buy-0001",
+      "2024-03-05 10:00:00 UTC",
+      "Buy",
+      "ETH",
+      "0.01000000",
+      "EUR",
+      "3000.00",
+      "€30.00",
+      "€30.00",
+      "€0.00",
+      "",
+      "",
+      "",
+    ].join(","),
+  ].join("\n"),
+});
+
 describe("importCoinbaseCsv", () => {
   it("imports the rows and writes no deposit", async () => {
     const reports = await importCoinbase([coinbaseFile()]);
@@ -411,6 +464,21 @@ describe("importCoinbaseCsv", () => {
     expect(reports[0]?.unrecognisedRows).toEqual([]);
     expect(await listEvents()).toHaveLength(5);
     expect(await listDeposits()).toEqual([]);
+  });
+
+  it("keeps the parser's out-of-scope rows through the merge", async () => {
+    const reports = await importCoinbase([coinbaseFiatFile()]);
+
+    expect(reports[0]).toMatchObject({
+      imported: 1,
+      updated: 0,
+      duplicated: 0,
+    });
+    expect(reports[0]?.unrecognisedRows).toEqual([
+      expect.objectContaining({ line: 6, reason: "unrecognisedAsset" }),
+      expect.objectContaining({ line: 7, reason: "unrecognisedAsset" }),
+    ]);
+    expect(await listEvents()).toHaveLength(1);
   });
 
   it("identifies each row through the coinbase-csv namespace", async () => {

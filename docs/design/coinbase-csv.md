@@ -94,10 +94,13 @@ taken from the preference.
   (`2025-01-08 10:00:00 +00:00`) both become the same epoch milliseconds. The
   stamp is never read in the host's local time. An unreadable stamp is an
   `invalidDate` row, never an event at epoch 0.
-- **Status.** The dialect has no status column, so nothing is `skipped` and a
-  missing or unreadable `ID` is `missingTransactionId`.
-- **Unreadable rows** are never dropped silently: each gets a
-  `CsvImportUnrecognisedRow` with a line number, the raw text and a reason.
+- **Status.** The dialect has no status column, so no row is `skipped` for an
+  unfinished status, and a missing or unreadable `ID` is `missingTransactionId`.
+- **Unrecognised rows** are never dropped silently: each gets a
+  `CsvImportUnrecognisedRow` with a line number, the raw text and a reason, and
+  its reason code decides its class — `unrecognisedAsset` is out of scope (the
+  row holds no bitcoin, so it is reported as skipped) and every other code is
+  not read (ADR-0045).
 
 ## Mapping to `LedgerEvent`
 
@@ -139,10 +142,19 @@ stored event's id (ADR-0023).
 - `skipped` — `0`: the dialect has no status column.
 - `updated` / `duplicated` — `0` from a single-file parse; the merge against the
   existing log computes them (ADR-0014).
-- `unrecognisedRows` — rows that could not be read, with a reason code:
-  `missingTransactionId`, `invalidDate`, `unrecognisedAsset`,
-  `unrecognisedCurrency`, `unrecognisedType`, `missingAmount`, `invalidAmount`,
-  or `unrecognisedColumns` when no header row could be found.
+- `unrecognisedRows` — every declared row that produced no event, with a reason
+  code, in one array whose entries are told apart by that code:
+  - **out of scope** — `unrecognisedAsset`. The row holds no bitcoin, so the
+    dialect reads nothing from it; the card counts the class from these rows and
+    reports them as skipped (ADR-0045, ADR-0046).
+  - **not read** — `missingTransactionId`, `invalidDate`, `unrecognisedCurrency`,
+    `unrecognisedType`, `missingAmount`, `invalidAmount`, or
+    `unrecognisedColumns` when no header row could be found. The row may carry
+    bitcoin and was declined or could not be parsed, so its basis is missing.
+
+For a file whose header resolves, the counts partition the non-blank body rows:
+`imported + updated + skipped + duplicated + unrecognisedRows.length` is the
+number of body rows, with the `unrecognisedRows` split between the two classes.
 
 ## Unknowns
 

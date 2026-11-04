@@ -293,6 +293,26 @@ export type CsvImportRowReason =
   | "unrecognisedAsset"
   | "unrecognisedCurrency";
 
+export type CsvImportRowClass = "outOfScope" | "notRead";
+
+export const CSV_IMPORT_ROW_CLASS_BY_REASON: Record<
+  CsvImportRowReason,
+  CsvImportRowClass
+> = {
+  unrecognisedColumns: "notRead",
+  missingAmount: "notRead",
+  invalidDate: "notRead",
+  invalidAmount: "notRead",
+  missingTransactionId: "notRead",
+  unrecognisedType: "notRead",
+  unrecognisedAsset: "outOfScope",
+  unrecognisedCurrency: "notRead",
+};
+
+export const csvImportRowClass = (
+  reason: CsvImportRowReason,
+): CsvImportRowClass => CSV_IMPORT_ROW_CLASS_BY_REASON[reason];
+
 export type CsvImportUnrecognisedRow = {
   line: number;
   raw: string;

@@ -205,6 +205,71 @@ describe("parseCoinbaseCsv", () => {
     expect(receive?.type).not.toBe("unknownBasisAcquisition");
   });
 
+  it("tells a row with no bitcoin apart from one it could not read", () => {
+    const { events, report } = parse(
+      coinbaseCsv([
+        {
+          id: "cb-withdrawal",
+          type: "Withdrawal",
+          asset: "EUR",
+          quantity: "-333.20",
+          total: "€333.20",
+        },
+        { id: "cb-eth-buy", asset: "ETH" },
+        { id: "cb-staking", type: "Staking Income" },
+        { id: "cb-bad-date", timestamp: "NotADate" },
+      ]),
+    );
+
+    expect(events).toEqual([]);
+    expect(report.unrecognisedRows.map((row) => row.reason)).toEqual([
+      "unrecognisedAsset",
+      "unrecognisedAsset",
+      "unrecognisedType",
+      "invalidDate",
+    ]);
+    expect(report.unrecognisedRows).toHaveLength(4);
+  });
+
+  it("counts every body row exactly once, the fiat rows told apart", () => {
+    const { report } = parse(
+      coinbaseCsv([
+        { id: "cb-buy-0001" },
+        { id: "cb-withdrawal", type: "Withdrawal", asset: "EUR" },
+        { id: "cb-staking", type: "Staking Income" },
+        { id: "cb-bad-date", timestamp: "NotADate" },
+      ]),
+    );
+
+    expect(report.imported).toBe(1);
+    expect(report.updated).toBe(0);
+    expect(report.skipped).toBe(0);
+    expect(report.duplicated).toBe(0);
+    expect(
+      report.imported +
+        report.updated +
+        report.skipped +
+        report.duplicated +
+        report.unrecognisedRows.length,
+    ).toBe(4);
+  });
+
+  it("reads no row of an export whose every row holds no bitcoin", () => {
+    const { settlementCurrency, events, report } = parse(
+      coinbaseCsv([
+        { id: "cb-eur", type: "Withdrawal", asset: "EUR" },
+        { id: "cb-eth", type: "Buy", asset: "ETH" },
+      ]),
+    );
+
+    expect(settlementCurrency).toBeNull();
+    expect(events).toEqual([]);
+    expect(report.unrecognisedRows.map((row) => row.reason)).toEqual([
+      "unrecognisedAsset",
+      "unrecognisedAsset",
+    ]);
+  });
+
   it("reports a non-BTC asset, a blank currency and an unknown type with their own reasons", () => {
     const otherAsset = parse(COINBASE_CSV_OTHER_ASSET);
     const blankCurrency = parse(

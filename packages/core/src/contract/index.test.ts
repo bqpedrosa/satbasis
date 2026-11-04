@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CSV_IMPORT_ROW_CLASS_BY_REASON,
+  csvImportRowClass,
   PORTFOLIO_BUCKET_KINDS,
   PORTFOLIO_WARNING_KINDS,
   portfolioSourceBreakdownSchema,
@@ -73,5 +75,23 @@ describe("portfolio contract kinds", () => {
       success: true,
       data: syncError,
     });
+  });
+});
+
+describe("csv import row classes", () => {
+  it("classifies every reason code exactly once", () => {
+    expect(CSV_IMPORT_ROW_CLASS_BY_REASON).toEqual({
+      unrecognisedColumns: "notRead",
+      missingAmount: "notRead",
+      invalidDate: "notRead",
+      invalidAmount: "notRead",
+      missingTransactionId: "notRead",
+      unrecognisedType: "notRead",
+      unrecognisedAsset: "outOfScope",
+      unrecognisedCurrency: "notRead",
+    });
+    expect(csvImportRowClass("unrecognisedAsset")).toBe("outOfScope");
+    expect(csvImportRowClass("unrecognisedType")).toBe("notRead");
+    expect(csvImportRowClass("unrecognisedCurrency")).toBe("notRead");
   });
 });

@@ -107,7 +107,8 @@ time.
 | Import report: skipped | `CsvImportReport.skipped` — rows with an unfinished status | parser output |
 | Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
 | Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log plus the deposits already in the deposits store | derived |
-| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
+| Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — always none for this dialect, which emits no `unrecognisedAsset` row (ADR-0045, ADR-0046) | derived |
+| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
 | Receipts write failure | `Sources.strikeCsv.receiptsError`, shown beside the import report when the statement, its deposits and the per-file report were saved but the wallets' receipts were not | derived |
 
@@ -142,7 +143,8 @@ followed by the same wallet receipt pass (ADR-0032, extended to this import).
 | Import report: skipped | `CsvImportReport.skipped` — always `0` for this dialect | parser output |
 | Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
 | Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log | derived |
-| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
+| Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — the rows holding no bitcoin (`unrecognisedAsset`), rendered as skipped under their own muted headline (ADR-0045, ADR-0046) | derived |
+| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*`, including `unrecognisedAsset` and `unrecognisedCurrency` | derived |
 | Receipts write failure | `Sources.coinbaseCsv.receiptsError`, shown beside the import report when the statement and the per-file report were saved but the wallets' receipts were not | derived |
 
@@ -291,7 +293,7 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 
 | Addition | Why | Confidence |
 | --- | --- | --- |
-| `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason` | The report is the only way a user learns a file imported partially. Unrecognised rows are deliberately **not** `LedgerEvent`s: a row that could not be read has no place in the event taxonomy. | Counts are solid (#30 requires them). The `CsvImportRowReason` set is a **guess** — #30 owns the parser and should confirm or replace it. |
+| `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason`, `CsvImportRowClass` | The report is the only way a user learns a file imported partially. Unrecognised rows are deliberately **not** `LedgerEvent`s: a row that could not be read has no place in the event taxonomy, and a row holding no bitcoin is one of them, reported as skipped (ADR-0045). | Counts are solid (#30 requires them). The `CsvImportRowReason` set is a **guess** — #30 owns the parser and should confirm or replace it. |
 | `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPE` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a legacy or taproot one. | The four types are BIP44/49/84/86 fact. Only native segwit is supported today; the rest exist so the screen can refuse them in words. |
 | `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, unsupportedAccountType, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |

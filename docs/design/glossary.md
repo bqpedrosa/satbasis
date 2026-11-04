@@ -253,11 +253,16 @@ delivery into that account's source. For Strike it is the ledger of record
 (ADR-0002); importing a later statement adds no source (ADR-0023, ADR-0035).
 
 **Import report** — the result of parsing a statement: counts of imported,
-skipped, updated and duplicated rows, plus every row that could not be read. The
-UI renders it (#30).
+skipped, updated and duplicated rows, and every row that produced no event —
+each such row classed by its reason code: an `unrecognisedAsset` row is skipped
+(it holds no bitcoin) and every other code is not read. The card counts the two
+classes from the rows it renders rather than from a stored figure (ADR-0046).
+The UI renders it (#30).
 
 **Unrecognised row** — a source row that could not become an event, kept with
-its line number, raw text and a reason code. Never dropped silently.
+its line number, raw text and a reason code. Never dropped silently. A row whose
+reason code is `unrecognisedAsset` is still one, reported as skipped rather than
+unreadable (ADR-0045).
 
 **Papaparse wrapper** — `packages/core/src/csv/parse-csv.ts`, the only module
 that imports `papaparse` (ADR-0001).

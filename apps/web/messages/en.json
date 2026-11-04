@@ -410,6 +410,7 @@
       "skipped": "{count} skipped",
       "duplicated": "{count, plural, one {# duplicate} other {# duplicates}}",
       "unrecognised": "{count, plural, one {# row couldn't be read} other {# rows couldn't be read}}",
+      "outOfScope": "{count, plural, one {# row skipped — no bitcoin in it} other {# rows skipped — no bitcoin in them}}",
       "line": "Line {line}",
       "reasons": {
         "unrecognisedColumns": "unrecognised columns",

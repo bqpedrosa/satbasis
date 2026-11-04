@@ -151,7 +151,7 @@ describe("CoinbaseCsvForm", () => {
     submit();
 
     expect(
-      await screen.findByTestId("report-unrecognised-row"),
+      await screen.findByTestId("report-out-of-scope-row"),
     ).toHaveTextContent("asset is not bitcoin");
   });
 
