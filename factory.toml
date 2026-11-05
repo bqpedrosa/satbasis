@@ -119,3 +119,11 @@ model = "deepseek-flash"
 # Handed to every stage, so a rule the agent never opens is not a rule.
 # CONTRIBUTING is the standard; the ADR index names the decisions to open.
 documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
+
+[policy]
+# A planned pause is approved by the policy instead of by a person, and the
+# approval is recorded with an actor of its own (policy:autoApprove), so a run's
+# history still says who waived it. A policy waives a planned pause and nothing
+# else: a blocker is a stage's refusal to guess, a protected path is a
+# maintainer's decision, and where a finding goes is dark-factory ADR-0070.
+autoApprove = true
