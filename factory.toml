@@ -83,6 +83,17 @@ extensions = [
   "git:github.com/mcowger/pi-rtk",
 ]
 
+# Where a stage's process runs. `orca` spawns the same argv as a terminal Orca
+# creates in the run's worktree, so a person can watch a stage and read it
+# afterwards, and the round records the surface it ran on (dark-factory
+# ADR-0133). It costs a dependency: Orca must be running, and one that cannot be
+# run or that refuses the terminal stops the stage as `unstarted`, with Orca's
+# own error in the record and no attempt spent. `local` is the engine's default
+# and stays headless, so this line is the reason a stage here can be watched at
+# all. `command` is left unset: the default names the `orca` on the host.
+[spawn]
+strategy = "orca"
+
 [attempts]
 human = 3
 machine = 3
