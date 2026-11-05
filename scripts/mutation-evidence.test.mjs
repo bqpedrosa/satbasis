@@ -36,8 +36,31 @@ after(() => {
   }
 });
 
+// A git hook hands its children a GIT_DIR naming the repository being pushed, so a
+// fixture that inherits it commits into the caller's repository: the init is a no-op
+// there and the fixture's commits land on the caller's branch. The fixture's git sees
+// only the repository the fixture made.
+const INHERITED_GIT_VARIABLES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_COMMON_DIR",
+];
+
+const alone = () => {
+  const environment = { ...process.env };
+  for (const name of INHERITED_GIT_VARIABLES) delete environment[name];
+  return environment;
+};
+
 const git = (cwd, args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: "pipe",
+    env: alone(),
+  }).trim();
 
 /** A repository with one commit, so a change has a base to be selected against. */
 const repository = (committed, changed = {}) => {
@@ -73,6 +96,7 @@ const run = (root, args = []) => {
       cwd: root,
       encoding: "utf8",
       stdio: "pipe",
+      env: alone(),
     });
     return { code: 0, stdout, stderr: "" };
   } catch (error) {
@@ -83,6 +107,52 @@ const run = (root, args = []) => {
     };
   }
 };
+
+describe("the fixture repository", () => {
+  it("commits into the repository it made, not the one a hook handed it", () => {
+    const caller = mkdtempSync(join(tmpdir(), "mutation-caller-"));
+    roots.push(caller);
+    const inCaller = (args) =>
+      execFileSync("git", args, {
+        cwd: caller,
+        encoding: "utf8",
+        stdio: "pipe",
+        env: alone(),
+      }).trim();
+
+    inCaller(["init", "-q", "-b", "main"]);
+    inCaller([
+      "-c",
+      "user.email=caller@example.com",
+      "-c",
+      "user.name=caller",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "caller",
+    ]);
+    const head = inCaller(["rev-parse", "HEAD"]);
+
+    const handed = { GIT_DIR: join(caller, ".git"), GIT_WORK_TREE: caller };
+    const saved = Object.entries(handed).map(([name]) => [
+      name,
+      process.env[name],
+    ]);
+    Object.assign(process.env, handed);
+    try {
+      repository({ [SOURCE]: "export const a = 1;\n" });
+    } finally {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+
+    assert.equal(inCaller(["rev-parse", "HEAD"]), head);
+    assert.equal(inCaller(["status", "--porcelain"]), "");
+  });
+});
 
 const reportFor = (source, mutants = []) => ({
   files: { "src/wallet/thing.ts": { source, mutants } },
@@ -352,7 +422,7 @@ describe("the pull-request workflows", () => {
         api.include,
         api.exclude,
       ],
-      { cwd: root, encoding: "utf8", stdio: "pipe" },
+      { cwd: root, encoding: "utf8", stdio: "pipe", env: alone() },
     );
 
     assert.equal(stdout, "src/features/portfolio/portfolio.service.ts");
