@@ -1,3 +1,17 @@
 [window]
 start = 9
 end = 24
+
+# Which tickets a run may be started for: intake may start one carrying `ready`,
+# and one carrying `hold` is passed over while the label is on. A project that
+# names no `ready` label has intake off rather than a default, because a label
+# nobody wrote is a queue nobody asked the driver to work (dark-factory
+# ADR-0122).
+#
+# `factory:ready` is this repository's own label for it — "a run may be started
+# for this ticket by the resident driver" — so it is what intake reads. It is
+# also deliberately narrow: a label that reads as a newcomer's welcome
+# (`good first issue`) is not a statement that the driver may spend a run on it.
+[intake]
+ready = "factory:ready"
+hold = "ready-for-human"
