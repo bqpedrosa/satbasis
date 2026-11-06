@@ -60,8 +60,8 @@ riskPaths = [
 ]
 
 [commands]
-# {id} is the run's id — the issue number.
-change = "gh issue view {id} --json number,title,body,url"
+# {ticket} is the ticket's number; {id} is the run's id (dark-factory ADR-0141).
+change = "gh issue view {ticket} --json number,title,body,url"
 # One `FAIL <signature>` line per failure and one `PASS <gate>` line per gate that
 # passed: the engine counts the signatures and hands the gates to the review
 # (dark-factory ADR-0065), so a green verify records what it ran.
