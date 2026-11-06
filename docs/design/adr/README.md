@@ -4,6 +4,14 @@ Short, dated, append-only records of decisions and why they were made. An ADR is
 not edited after it is accepted; a later decision supersedes it with a new ADR
 that names it. The current specification stays in `docs/design/`, not here.
 
+A record's §Consequences must name evidence a reader can open: a path in the
+tree, a test, or a command a fresh checkout carries. What exists only while a
+run lives — a `.factory/runs/<id>/…` file, a chat — is not evidence, and an
+issue points to where work lives without proving a claim. The rule binds this
+log's records from here on, read off their `Date:` lines, so an earlier record
+is before it rather than in breach; ADR-0047 is the one record whose cited
+evidence no checkout holds, and #319 is where that sentence was superseded.
+
 | ADR | Decision |
 | --- | --- |
 | [0001](0001-strike-csv-tokenizer.md) | Tokenize exchange CSVs with papaparse behind one core wrapper |
