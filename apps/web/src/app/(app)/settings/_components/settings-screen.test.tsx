@@ -79,6 +79,21 @@ describe("SettingsScreen", () => {
     );
   });
 
+  it("says the exchange key leaves only in the exported backup", () => {
+    renderScreen();
+
+    const shared = screen.getByTestId("settings-trust-shared");
+
+    expect(shared).toHaveTextContent(
+      "your wallet descriptor is never transmitted at all",
+    );
+    expect(shared).toHaveTextContent(
+      "only individual addresses are ever queried",
+    );
+    expect(shared).not.toHaveTextContent("never leaves this device");
+    expect(shared).toHaveTextContent("encrypted backup file you export");
+  });
+
   it("surfaces a storage failure when the currency cannot be written", async () => {
     renderScreen();
 

@@ -107,7 +107,7 @@
         "title": "Hosted",
         "body": "You use our relay. It can see which addresses you query — and nothing else. It never receives your exchange key, your ledger or your descriptor."
       },
-      "shared": "In both modes: your read-only exchange key never leaves this device, your wallet descriptor is never transmitted at all, and only individual addresses are ever queried.",
+      "shared": "In both modes: your wallet descriptor is never transmitted at all, and only individual addresses are ever queried. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export.",
       "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
       "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }
