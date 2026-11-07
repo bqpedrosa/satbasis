@@ -51,6 +51,10 @@ export const StatementCsvForm = ({
   const [storageError, setStorageError] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [reports, setReports] = useState<CsvImportReport[] | null>(null);
+  const [partial, setPartial] = useState<{
+    label: string;
+    notImported: string[];
+  } | null>(null);
   const [receiptFailures, setReceiptFailures] = useState<
     readonly WalletReceiptFailure[]
   >([]);
@@ -77,6 +81,7 @@ export const StatementCsvForm = ({
     setIsPending(true);
     setLabelError(null);
     setStorageError(false);
+    setPartial(null);
     const submission = await submit({
       account: selection.account,
       files,
@@ -87,6 +92,15 @@ export const StatementCsvForm = ({
     if (!submission.ok) {
       if (submission.reason === "duplicateLabel") {
         setLabelError(t("duplicateLabel", { label: submission.label }));
+        return;
+      }
+
+      if (submission.reason === "partial") {
+        setReports(submission.reports);
+        setPartial({
+          label: submission.source.label,
+          notImported: submission.notImported,
+        });
         return;
       }
 
@@ -102,6 +116,21 @@ export const StatementCsvForm = ({
     return (
       <div className="flex flex-col gap-4">
         <ImportReport reports={reports} />
+        {partial === null ? null : (
+          <Alert
+            variant="destructive"
+            data-testid={`${preset.testIdPrefix}-partial-error`}
+          >
+            <AlertDescription>
+              {t(`${intake}.partial`, {
+                label: partial.label,
+                landed: reports.map((report) => report.fileName).join(", "),
+                missingCount: partial.notImported.length,
+                missing: partial.notImported.join(", "),
+              })}
+            </AlertDescription>
+          </Alert>
+        )}
         {receiptFailures.length === 0 ? null : (
           <Alert
             variant="destructive"

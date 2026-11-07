@@ -111,6 +111,7 @@ time.
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
 | Receipts write failure | `Sources.strikeCsv.receiptsError`, shown beside the import report when the statement, its deposits and the per-file report were saved but the wallets' receipts were not | derived |
+| Partial import refusal | `Sources.strikeCsv.partial`, shown beside the import report when some files were stored and a later write failed; it names the account, the files that landed and the names that did not, and its empty form says nothing is left to import | derived |
 
 A statements intake into an existing account adds no Sources row. Its events
 are attributed to that account, and `Source.lastSyncedAt` advances to the
@@ -123,6 +124,21 @@ the per-file report are saved, and the control reports its own refusal naming th
 wallets whose receipts are missing. Re-submitting the statement is a duplicate
 import rather than a repair, and the recovery is a later scan of the same wallet
 (ADR-0028, ADR-0032).
+
+Every refusal this control produces is true of what survived (ADR-0028). A
+chosen file is read inside the window that can undo the account this submission
+created, so a read that fails leaves no Sources row, keeps the shared
+`Errors.storageWrite` message and frees the same label for the next attempt. A
+failure that stored nothing is the only one that discards the row this
+submission created; a row owning an event, a deposit this submission wrote or a
+delivery stamp is kept and reported instead (ADR-0023 D3). A file is stored
+whole or not at all. A refusal after part of the statement is stored names the
+account and the files that landed beside the import report, and the account
+keeps them: re-submitting them is a duplicate import rather than a repair, and
+the recovery is the same intake targeting the account the selector offers
+(ADR-0014). A submission that landed anything advances `Source.lastSyncedAt` to
+its `now`, including the one refused because the stamp itself could not be
+written, whose copy says nothing is left to import.
 
 ### Coinbase CSV export
 
@@ -147,6 +163,7 @@ followed by the same wallet receipt pass (ADR-0032, extended to this import).
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*`, including `unrecognisedAsset` and `unrecognisedCurrency` | derived |
 | Receipts write failure | `Sources.coinbaseCsv.receiptsError`, shown beside the import report when the statement and the per-file report were saved but the wallets' receipts were not | derived |
+| Partial import refusal | `Sources.coinbaseCsv.partial`, shown beside the import report when some files were stored and a later write failed; it names the account, the files that landed and the names that did not, and its empty form says nothing is left to import | derived |
 
 A Coinbase statements intake into an existing `coinbase` account adds no Sources
 row. Its events are attributed to that account and `Source.lastSyncedAt`
@@ -154,7 +171,9 @@ advances to the submission's `now` after the import, even when every row was a
 duplicate. The same refusal rules as the Strike intake apply: a failed receipt
 write does not undo the import, and the control names the wallets whose
 receipts are missing rather than the shared storage message (ADR-0028,
-ADR-0032).
+ADR-0032). A file that cannot be read leaves no account this submission
+created, and a refusal after part of the export is stored keeps the account and
+the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 
 ### Wallet descriptor
 

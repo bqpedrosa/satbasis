@@ -8,6 +8,7 @@ import {
   type StrikeCsvDeposit,
   type StrikeCsvParseResult,
 } from "@zk-sats/core";
+import { db } from "./client";
 import { depositRepository } from "./deposit-repository";
 import { ledgerRepository } from "./ledger-repository";
 
@@ -67,11 +68,13 @@ const importStatementCsv = async (
       }
     }
 
-    await ledgerRepository.upsertEvents(merge.events);
+    await db.transaction("rw", db.events, db.deposits, async () => {
+      await ledgerRepository.upsertEvents(merge.events);
 
-    if (newDeposits.length > 0) {
-      await depositRepository.upsertDeposits(newDeposits);
-    }
+      if (newDeposits.length > 0) {
+        await depositRepository.upsertDeposits(newDeposits);
+      }
+    });
 
     reports.push({
       ...parsed.report,

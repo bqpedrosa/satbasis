@@ -15,6 +15,7 @@ import {
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
+import { failSecondFile } from "../../../../test/csv-import-failures";
 import { makeUtxo, seedWallet } from "../../../../test/wallet-fixtures";
 import { CoinbaseCsvForm } from "./coinbase-csv-form";
 
@@ -153,6 +154,27 @@ describe("CoinbaseCsvForm", () => {
     expect(
       await screen.findByTestId("report-out-of-scope-row"),
     ).toHaveTextContent("asset is not bitcoin");
+  });
+
+  it("shows the coinbase refusal beside the report", async () => {
+    failSecondFile();
+    renderForm();
+
+    fireEvent.change(await screen.findByTestId("source-label-input"), {
+      target: { value: "Coinbase main" },
+    });
+    addFile(statement("a.csv"));
+    addFile(statement("b.csv"));
+    submit();
+
+    const refusal = await screen.findByTestId("coinbase-csv-partial-error");
+
+    expect(refusal).toHaveTextContent("Coinbase main");
+    expect(refusal).toHaveTextContent("1 file was not imported: b.csv");
+    expect(screen.getByTestId("sources-import-report")).toBeVisible();
+    expect(
+      screen.queryByTestId("coinbase-csv-write-error"),
+    ).not.toBeInTheDocument();
   });
 
   it("surfaces a failed receipts pass with the coinbase copy", async () => {

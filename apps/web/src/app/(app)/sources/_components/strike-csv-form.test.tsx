@@ -6,6 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearChainState, ledgerRepository, listSources } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
+import {
+  failSecondFile,
+  rejectsOnRead,
+} from "../../../../test/csv-import-failures";
 import { makeUtxo, seedWallet } from "../../../../test/wallet-fixtures";
 import { StrikeCsvForm } from "./strike-csv-form";
 
@@ -27,6 +31,9 @@ const renderForm = (onDone = vi.fn()) => {
 
 const statement = (name = "statement.csv"): File =>
   new File([STRIKE_CSV_STATEMENT], name, { type: "text/csv" });
+
+const unreadable = (name = "unreadable.csv"): File =>
+  rejectsOnRead(statement(name));
 
 const chooseNewAccount = async (): Promise<void> => {
   fireEvent.click(await screen.findByTestId("strike-account-select"));
@@ -155,6 +162,58 @@ describe("StrikeCsvForm", () => {
     expect(
       await screen.findByTestId("strike-csv-write-error"),
     ).toHaveTextContent("Couldn't save that change in this browser.");
+  });
+
+  it("returns the import control to idle when a file cannot be read", async () => {
+    renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    addFile(unreadable());
+    submit();
+
+    expect(
+      await screen.findByTestId("strike-csv-write-error"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("strike-csv-submit")).toHaveTextContent(
+      "Import files",
+    );
+    expect(screen.getByTestId("strike-csv-submit")).toBeEnabled();
+  });
+
+  it("shows the landed report beside the partial refusal", async () => {
+    failSecondFile();
+    renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    addFile(statement("a.csv"));
+    addFile(statement("b.csv"));
+    submit();
+
+    const refusal = await screen.findByTestId("strike-csv-partial-error");
+
+    expect(refusal).toHaveTextContent("Strike");
+    expect(refusal).toHaveTextContent("a.csv");
+    expect(refusal).toHaveTextContent("1 file was not imported: b.csv");
+    expect(screen.getByTestId("sources-import-report")).toBeVisible();
+    expect(
+      screen.queryByTestId("strike-csv-write-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says nothing is left to import when only the stamp write failed", async () => {
+    vi.spyOn(db.sources, "update").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    addFile();
+    submit();
+
+    expect(
+      await screen.findByTestId("strike-csv-partial-error"),
+    ).toHaveTextContent("Nothing is left to import.");
+    expect(screen.getByTestId("sources-import-report")).toBeVisible();
   });
 
   it("surfaces a failed receipts pass beside the import report", async () => {

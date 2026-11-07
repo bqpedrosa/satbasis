@@ -9,7 +9,7 @@ import {
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import {
   type CsvImportFile,
@@ -58,6 +58,10 @@ beforeEach(async () => {
   await db.open();
   await db.events.clear();
   await db.deposits.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("readCsvFile", () => {
@@ -278,6 +282,19 @@ describe("importStrikeCsv", () => {
 
     expect(stored).toEqual(impostor);
     expect(reports[0]?.updated).toBe(0);
+  });
+
+  it("stores none of a file's rows when its deposits write fails after its events write", async () => {
+    vi.spyOn(db.deposits, "bulkPut").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    await expect(importStatement([statement()])).rejects.toThrow(
+      "quota exceeded",
+    );
+
+    expect(await listEvents()).toEqual([]);
+    expect(await listDeposits()).toEqual([]);
   });
 
   it("keeps overlapping ids from two files at one row each", async () => {

@@ -61,6 +61,13 @@ export type CsvStatementSubmission =
       reports: CsvImportReport[];
       receiptFailures: WalletReceiptFailure[];
     }
+  | {
+      ok: false;
+      reason: "partial";
+      source: Source;
+      reports: CsvImportReport[];
+      notImported: string[];
+    }
   | DuplicateLabelRefusal
   | StorageRefusal;
 
@@ -103,6 +110,10 @@ const discardWalletIntake = async (sourceId: string): Promise<void> => {
   await chainStateRepository
     .removeWalletChainState(sourceId)
     .catch(() => undefined);
+  await sourceRepository.removeSource(sourceId).catch(() => undefined);
+};
+
+const discardStatementIntake = async (sourceId: string): Promise<void> => {
   await sourceRepository.removeSource(sourceId).catch(() => undefined);
 };
 
@@ -183,27 +194,85 @@ export const useSourceIntake = () => {
     }
 
     const source = resolution.source;
-
+    const createdRow = account === null;
     const now = Date.now();
-    const importFiles = await Promise.all(files.map(readCsvFile));
-    let reports: CsvImportReport[];
-    let wallets: Awaited<ReturnType<typeof listWalletSources>>;
+    let wallets: Awaited<ReturnType<typeof listWalletSources>> = [];
+    const reports: CsvImportReport[] = [];
+    let landed = 0;
+    let failed = false;
 
     try {
       wallets = await listWalletSources();
 
-      reports = await (kind === "strike" ? importStrikeCsv : importCoinbaseCsv)(
-        importFiles,
-        {
+      const importFiles = await Promise.all(files.map(readCsvFile));
+      const importCsv = kind === "strike" ? importStrikeCsv : importCoinbaseCsv;
+
+      for (const file of importFiles) {
+        const [report] = await importCsv([file], {
           sourceId: source.id,
           sourceLabel: source.label,
           now,
-        },
-      );
+        });
 
+        if (report !== undefined) {
+          reports.push(report);
+        }
+
+        landed += 1;
+      }
+    } catch {
+      failed = true;
+    }
+
+    const stored = reports.some(
+      (report) => report.imported > 0 || report.updated > 0,
+    );
+    const notImported = files.slice(landed).map((file) => file.name);
+
+    const refuseNothingStored = async (): Promise<StorageRefusal> => {
+      if (createdRow) {
+        await discardStatementIntake(source.id);
+      }
+
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.sources.all,
+      });
+
+      return storageRefusal();
+    };
+
+    if (failed && !stored) {
+      return await refuseNothingStored();
+    }
+
+    let stamped = true;
+
+    try {
       await recordDelivery(source.id, now);
     } catch {
-      return storageRefusal();
+      stamped = false;
+    }
+
+    if (!stamped && !failed && !stored) {
+      return await refuseNothingStored();
+    }
+
+    if (failed || !stamped) {
+      void noteStorageWrite();
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.ledger.all,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.sources.all,
+      });
+
+      return {
+        ok: false,
+        reason: "partial",
+        source,
+        reports,
+        notImported: failed ? notImported : [],
+      };
     }
 
     void noteStorageWrite();

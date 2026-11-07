@@ -24,6 +24,7 @@ import {
   clearStrikeKeys,
   ledgerRepository,
   listAddresses,
+  listDeposits,
   listUtxos,
   readStrikeKey,
   recordWalletReceipts,
@@ -34,8 +35,12 @@ import { db } from "@/lib/db/client";
 import { listSources } from "@/lib/sources-store";
 import { server } from "@/mocks";
 import { resetSourceStore } from "@/mocks/source-store";
+import { failSecondFile, rejectsOnRead } from "../test/csv-import-failures";
 import { makeUtxo, seedWallet } from "../test/wallet-fixtures";
-import { useSourceIntake } from "./use-source-intake";
+import {
+  type CsvStatementSubmission,
+  useSourceIntake,
+} from "./use-source-intake";
 
 beforeEach(async () => {
   forgetPersistenceRequest();
@@ -87,6 +92,24 @@ const renderIntake = () => {
 
 const statementFile = (name: string, text: string): File =>
   new File([text], name, { type: "text/csv" });
+
+const STRIKE_CSV_ROWS = STRIKE_CSV_STATEMENT.split("\n");
+const STRIKE_HEADER_ROW = STRIKE_CSV_ROWS[0] ?? "";
+const STRIKE_DEPOSIT_ROW =
+  STRIKE_CSV_ROWS.find((row) => row.includes(",Deposit,")) ?? "";
+
+const unreadableFile = (name = "unreadable.csv"): File =>
+  rejectsOnRead(statementFile(name, STRIKE_CSV_STATEMENT));
+
+const expectPartial = (
+  submission: CsvStatementSubmission,
+): Extract<CsvStatementSubmission, { ok: false; reason: "partial" }> => {
+  if (submission.ok || submission.reason !== "partial") {
+    throw new Error("the submission was not a partial refusal");
+  }
+
+  return submission;
+};
 
 const KEY = "fake-strike-key-for-tests";
 
@@ -226,6 +249,236 @@ describe("useSourceIntake", () => {
 
       expect(submission).toEqual({ ok: false, reason: "storage" });
     });
+  });
+
+  it("discards the account it created when the first write fails and frees its label", async () => {
+    vi.spyOn(ledgerRepository, "upsertEvents").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () => submitStatement(result));
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(await listSources()).toEqual([]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+
+    const retry = await act(async () => submitStatement(result));
+
+    expect(retry.ok).toBe(true);
+    expect((await listSources())[0]?.label).toBe("Strike export");
+  });
+
+  it("leaves no account and accepts the same label when a file cannot be read", async () => {
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [unreadableFile()],
+        label: "Strike export",
+      }),
+    );
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(await listSources()).toEqual([]);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+
+    const retry = await act(async () => submitStatement(result));
+
+    expect(retry.ok).toBe(true);
+    expect(await listSources()).toHaveLength(1);
+  });
+
+  it("asks the browser for nothing when a selected account's file cannot be read", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_selected",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    const { result } = renderIntake();
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: (await listSources())[0] ?? null,
+        files: [unreadableFile()],
+        label: "",
+      }),
+    );
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(hasAskedForPersistence()).toBe(false);
+    expect(await labels()).toEqual(["Strike main"]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
+  });
+
+  it("keeps an account the user selected whatever the failure", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_selected",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    vi.spyOn(ledgerRepository, "upsertEvents").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: (await listSources())[0] ?? null,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "",
+      }),
+    );
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(await labels()).toEqual(["Strike main"]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
+  });
+
+  it("keeps the first file and names the rest when the second of three fails", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    failSecondFile();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [
+          statementFile("a.csv", STRIKE_CSV_STATEMENT),
+          statementFile("b.csv", STRIKE_CSV_INFLOWS),
+          statementFile("c.csv", STRIKE_CSV_INFLOWS),
+        ],
+        label: "Strike export",
+      }),
+    );
+    const refusal = expectPartial(submission);
+
+    expect(refusal.source.label).toBe("Strike export");
+    expect(refusal.reports.map((report) => report.fileName)).toEqual(["a.csv"]);
+    expect(refusal.reports[0]?.imported).toBe(5);
+    expect(refusal.notImported).toEqual(["b.csv", "c.csv"]);
+    expect(await ledgerRepository.listEvents()).toHaveLength(4);
+    expect((await listSources())[0]?.lastSyncedAt).toBe(IMPORT_NOW);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+  });
+
+  it("reports every chosen file as landed when the delivery stamp fails", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    vi.spyOn(db.sources, "update").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    const submission = await act(async () => submitStatement(result));
+    const refusal = expectPartial(submission);
+
+    expect(refusal.reports.map((report) => report.fileName)).toEqual(["a.csv"]);
+    expect(refusal.notImported).toEqual([]);
+    expect(await labels()).toEqual(["Strike export"]);
+    expect(await ledgerRepository.listEvents()).toHaveLength(4);
+  });
+
+  it("discards the account it created when nothing landed and the delivery stamp failed", async () => {
+    vi.spyOn(db.sources, "update").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [statementFile("empty.csv", STRIKE_HEADER_ROW)],
+        label: "Strike export",
+      }),
+    );
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(await listSources()).toEqual([]);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.sources.all,
+    });
+
+    const retry = await act(async () => submitStatement(result));
+
+    expect(retry.ok).toBe(true);
+    expect((await listSources())[0]?.label).toBe("Strike export");
+  });
+
+  it("keeps the account and its deposit when the delivery stamp fails", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    vi.spyOn(db.sources, "update").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [
+          statementFile(
+            "deposit.csv",
+            [STRIKE_HEADER_ROW, STRIKE_DEPOSIT_ROW].join("\n"),
+          ),
+        ],
+        label: "Strike export",
+      }),
+    );
+    const refusal = expectPartial(submission);
+
+    expect(refusal.reports.map((report) => report.imported)).toEqual([1]);
+    expect(refusal.notImported).toEqual([]);
+    expect(await listDeposits()).toHaveLength(1);
+    expect((await listSources())[0]?.lastSyncedAt).toBeNull();
+    expect(await labels()).toEqual(["Strike export"]);
+  });
+
+  it("asks for persistence once after a partial import", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_selected",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    failSecondFile();
+    const { result } = renderIntake();
+
+    expect(hasAskedForPersistence()).toBe(false);
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: (await listSources())[0] ?? null,
+        files: [
+          statementFile("a.csv", STRIKE_CSV_STATEMENT),
+          statementFile("b.csv", STRIKE_CSV_INFLOWS),
+        ],
+        label: "",
+      }),
+    );
+
+    expectPartial(submission);
+    expect(hasAskedForPersistence()).toBe(true);
+    expect((await listSources())[0]?.lastSyncedAt).toBe(IMPORT_NOW);
   });
 
   it("creates the account without a sync stamp until data arrives", async () => {
@@ -721,7 +974,7 @@ describe("useSourceIntake", () => {
     expect(await readStrikeKey((await listSources())[0]?.id ?? "")).toBeNull();
   });
 
-  it("refuses a duplicate csv account before reading a file", async () => {
+  it("refuses a duplicate label while a file cannot be read", async () => {
     const { result } = renderIntake();
 
     await act(async () => {
@@ -736,7 +989,7 @@ describe("useSourceIntake", () => {
     await act(async () => {
       const submission = await result.current.submitStrikeCsv({
         account: null,
-        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        files: [unreadableFile()],
         label: "STRIKE MAIN",
       });
 

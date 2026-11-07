@@ -310,6 +310,7 @@
       "importing": "Importing…",
       "import": "Import files",
       "receiptsError": "The statement's events, deposits and per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
+      "partial": "The files imported into {label} are saved on this device: {landed}. {missingCount, plural, =0 {Nothing is left to import.} one {# file was not imported: {missing}. Choose {label} to import it.} other {# files were not imported: {missing}. Choose {label} to import them.}}",
       "done": "Done"
     },
     "coinbaseCsv": {
@@ -320,6 +321,7 @@
       "importing": "Importing…",
       "import": "Import files",
       "receiptsError": "The statement and its per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
+      "partial": "The files imported into {label} are saved on this device: {landed}. {missingCount, plural, =0 {Nothing is left to import.} one {# file was not imported: {missing}. Choose {label} to import it.} other {# files were not imported: {missing}. Choose {label} to import them.}}",
       "done": "Done"
     },
     "wallet": {
