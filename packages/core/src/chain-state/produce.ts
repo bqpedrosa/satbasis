@@ -5,9 +5,15 @@ import type {
   SelfTransferInEvent,
   SelfTransferOutEvent,
   Source,
+  SourceKind,
   UnknownBasisAcquisitionEvent,
 } from "../contract";
-import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
+import {
+  feeReadingOutflowIds,
+  LEDGER_EVENT_ID_NAMESPACE,
+  makeLedgerEventId,
+  movedSatsOf,
+} from "../ledger";
 import type { WalletDescriptorRecord } from "../sources";
 import type { ChainStateUtxo } from "./row";
 import {
@@ -127,6 +133,7 @@ const isCandidate = (
   options: ProduceWalletOutputDecisionsOptions,
   claimedOutflowIds: ReadonlySet<string>,
   candidacy: WalletSpendCandidacy,
+  feeReadingIds: ReadonlySet<string>,
 ): event is SelfTransferOutEvent =>
   event.type === "selfTransferOut" &&
   event.pairingStatus === "pending" &&
@@ -135,7 +142,7 @@ const isCandidate = (
   (event.txid === null || output.spentByTxid !== event.txid) &&
   !isOwnOutputOfTheNetShape(event, output, candidacy) &&
   Math.abs(event.occurredAt - output.blockTime) <= options.windowMs &&
-  Math.abs(event.sats - (event.feeSats ?? 0) - output.valueSats) <=
+  Math.abs(movedSatsOf(event, feeReadingIds) - output.valueSats) <=
     options.toleranceSats;
 
 const makeCandidacy = (
@@ -357,6 +364,7 @@ export const produceWalletOutputDecisions = (
     options.outputs,
     options.walletSources,
   );
+  const feeReadingIds = feeReadingOutflowIds(options.events);
 
   for (const output of outputs) {
     const eventId = makeEventId(output);
@@ -366,7 +374,14 @@ export const produceWalletOutputDecisions = (
     }
 
     const candidates = options.events.filter((event) =>
-      isCandidate(event, output, options, claimedOutflowIds, candidacy),
+      isCandidate(
+        event,
+        output,
+        options,
+        claimedOutflowIds,
+        candidacy,
+        feeReadingIds,
+      ),
     );
 
     if (candidates.length > 1) {
@@ -443,8 +458,12 @@ const isRemovedWriterEvent = (
   !liveSourceIds.has(event.sourceId) &&
   isWalletSpendOutflow(event, event.sourceId);
 
+const compareSpends = (left: ConfirmedSpend, right: ConfirmedSpend): number =>
+  left.spentBlockHeight - right.spentBlockHeight ||
+  compareCodeUnits(left.id, right.id);
+
 const spendOutflowOf = (
-  rows: readonly ConfirmedSpend[],
+  rows: readonly [ConfirmedSpend, ...ConfirmedSpend[]],
   ownOutputs: readonly ChainStateUtxo[],
   wallet: Pick<Source, "id" | "label">,
   settlementCurrency: Currency,
@@ -456,18 +475,9 @@ const spendOutflowOf = (
     return undefined;
   }
 
-  const sorted = [...rows].sort((left, right) =>
-    compareCodeUnits(left.id, right.id),
+  const first = rows.reduce((earliest, row) =>
+    compareSpends(row, earliest) < 0 ? row : earliest,
   );
-  const [first] = [...sorted].sort(
-    (left, right) =>
-      left.spentBlockHeight - right.spentBlockHeight ||
-      compareCodeUnits(left.id, right.id),
-  );
-
-  if (first === undefined) {
-    return undefined;
-  }
 
   const txid = first.spentByTxid;
   const externalId = `${wallet.id}:${txid}`;
@@ -504,16 +514,20 @@ export const produceWalletSpendOutflows = (
   const liveSourceIds = new Set(
     options.walletSources.map((source) => source.sourceId),
   );
-  const spentByTxid = new Map<string, ConfirmedSpend[]>();
+  const spentByTxid = new Map<string, [ConfirmedSpend, ...ConfirmedSpend[]]>();
 
   for (const output of options.outputs) {
     if (!isConfirmedSpend(output)) {
       continue;
     }
 
-    const rows = spentByTxid.get(output.spentByTxid) ?? [];
-    rows.push(output);
-    spentByTxid.set(output.spentByTxid, rows);
+    const rows = spentByTxid.get(output.spentByTxid);
+
+    if (rows === undefined) {
+      spentByTxid.set(output.spentByTxid, [output]);
+    } else {
+      rows.push(output);
+    }
   }
 
   const outflows: SelfTransferOutEvent[] = [];
@@ -647,7 +661,7 @@ const newestOccurrenceAt = (
   );
 
 const isAccounted = (
-  source: Source,
+  source: Source & { kind: Exclude<SourceKind, "manual"> },
   options: ProduceUnpairedOutflowDecisionsOptions,
   evidenceOf: ReadonlyMap<string, WalletEvidence>,
   bound: number,
@@ -663,13 +677,9 @@ const isAccounted = (
     );
   }
 
-  if (source.kind === "strike" || source.kind === "coinbase") {
-    const newest = newestOccurrenceAt(source.id, options.events);
+  const newest = newestOccurrenceAt(source.id, options.events);
 
-    return newest !== null && newest >= bound;
-  }
-
-  return false;
+  return newest !== null && newest >= bound;
 };
 
 const accountsForTheWindow = (
@@ -679,7 +689,8 @@ const accountsForTheWindow = (
 ): boolean => {
   const bound = outflow.occurredAt + options.windowMs;
   const accountingSet = options.sources.filter(
-    (source) => source.kind !== "manual" && source.id !== outflow.sourceId,
+    (source): source is Source & { kind: Exclude<SourceKind, "manual"> } =>
+      source.kind !== "manual" && source.id !== outflow.sourceId,
   );
 
   return (
@@ -700,37 +711,48 @@ const isInsideTolerance = (
   outflow: SelfTransferOutEvent,
   sats: number,
   toleranceSats: number,
+  feeReadingIds: ReadonlySet<string>,
 ): boolean =>
-  Math.abs(outflow.sats - (outflow.feeSats ?? 0) - sats) <= toleranceSats;
+  Math.abs(movedSatsOf(outflow, feeReadingIds) - sats) <= toleranceSats;
 
 const isInboundCandidate = (
   outflow: SelfTransferOutEvent,
   event: LedgerEvent,
   options: ProduceUnpairedOutflowDecisionsOptions,
+  feeReadingIds: ReadonlySet<string>,
 ): boolean =>
   event.type === "selfTransferIn" &&
   event.sourceId !== outflow.sourceId &&
   isInsideWindow(event.occurredAt, outflow, options.windowMs) &&
-  isInsideTolerance(outflow, event.sats, options.toleranceSats);
+  isInsideTolerance(outflow, event.sats, options.toleranceSats, feeReadingIds);
 
 const isOutputCandidate = (
   outflow: SelfTransferOutEvent,
   output: ConfirmedOutput,
   candidacy: WalletSpendCandidacy,
   options: ProduceUnpairedOutflowDecisionsOptions,
+  feeReadingIds: ReadonlySet<string>,
 ): boolean =>
   (outflow.txid === null || output.spentByTxid !== outflow.txid) &&
   !isOwnOutputOfTheNetShape(outflow, output, candidacy) &&
   isInsideWindow(output.blockTime, outflow, options.windowMs) &&
-  isInsideTolerance(outflow, output.valueSats, options.toleranceSats);
+  isInsideTolerance(
+    outflow,
+    output.valueSats,
+    options.toleranceSats,
+    feeReadingIds,
+  );
 
 const hasCandidate = (
   outflow: SelfTransferOutEvent,
   options: ProduceUnpairedOutflowDecisionsOptions,
   candidacies: ReadonlyMap<string, WalletSpendCandidacy>,
+  feeReadingIds: ReadonlySet<string>,
 ): boolean => {
   if (
-    options.events.some((event) => isInboundCandidate(outflow, event, options))
+    options.events.some((event) =>
+      isInboundCandidate(outflow, event, options, feeReadingIds),
+    )
   ) {
     return true;
   }
@@ -743,7 +765,7 @@ const hasCandidate = (
       wallet.outputs.some(
         (output) =>
           isConfirmed(output) &&
-          isOutputCandidate(outflow, output, candidacy, options),
+          isOutputCandidate(outflow, output, candidacy, options, feeReadingIds),
       )
     );
   });
@@ -762,6 +784,7 @@ export const produceUnpairedOutflowDecisions = (
     ]),
   );
   const decisions: SelfTransferOutEvent[] = [];
+  const feeReadingIds = feeReadingOutflowIds(options.events);
 
   for (const event of options.events) {
     if (!isPendingOutflow(event)) {
@@ -772,7 +795,7 @@ export const produceUnpairedOutflowDecisions = (
       continue;
     }
 
-    if (hasCandidate(event, options, candidacies)) {
+    if (hasCandidate(event, options, candidacies, feeReadingIds)) {
       continue;
     }
 

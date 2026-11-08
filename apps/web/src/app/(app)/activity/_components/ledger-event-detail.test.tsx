@@ -222,7 +222,7 @@ describe("LedgerEventDetail grouping panel", () => {
     expect(screen.getByTestId("activity-link-confirm")).toBeDisabled();
   });
 
-  it("reports the accepted shortfall as the unrecorded fee it consumes", () => {
+  it("reports the accepted shortfall as the sats that reached no recorded destination", () => {
     const movement = makeShortfallMovement();
     const outflow = onlyOutflow(movement);
 
@@ -233,7 +233,7 @@ describe("LedgerEventDetail grouping panel", () => {
       "Outflows 297,000 sats · Inflows 290,000 sats",
     );
     expect(screen.getByTestId("activity-group-residual")).toHaveTextContent(
-      "The movement consumes 7,000 sats with no recorded fee.",
+      "The movement leaves 7,000 sats unplaced: they left the wallet and reached no destination the log records.",
     );
     expect(
       screen.queryByTestId("activity-group-excess"),
@@ -241,7 +241,7 @@ describe("LedgerEventDetail grouping panel", () => {
     expect(screen.getByTestId("activity-group-confirm")).toBeEnabled();
   });
 
-  it("reports a saved movement's residual and its basis", () => {
+  it("reports a saved movement's unplaced sats and its basis", () => {
     const movement = makeShortfallMovement();
     const outflow = onlyOutflow(movement);
 
@@ -250,19 +250,19 @@ describe("LedgerEventDetail grouping panel", () => {
       outflowSats: 300_000,
       outflowNetSats: 297_000,
       inflowSats: 290_000,
-      feeResidualSats: 7_000,
-      feeResidualBasisMinor: 700,
+      unplacedSats: 7_000,
+      unplacedBasisMinor: 700,
     };
 
     renderDetail(outflow.id, movement.events, [shortfallGroup(movement)]);
 
     expect(screen.getByTestId("activity-ungroup")).toBeVisible();
-    expect(screen.getByText("Unrecorded fee consumed")).toBeInTheDocument();
+    expect(screen.getByText("Unplaced")).toBeInTheDocument();
     expect(screen.getByText("7,000 sats")).toBeInTheDocument();
     expect(screen.getByText("€7.00")).toBeInTheDocument();
   });
 
-  it("says a residual's basis was not recorded when the draw did not back it", () => {
+  it("says the unplaced basis was not recorded when the draw did not back it", () => {
     const movement = makeShortfallMovement();
     const outflow = onlyOutflow(movement);
 
@@ -271,8 +271,8 @@ describe("LedgerEventDetail grouping panel", () => {
       outflowSats: 300_000,
       outflowNetSats: 297_000,
       inflowSats: 290_000,
-      feeResidualSats: 7_000,
-      feeResidualBasisMinor: null,
+      unplacedSats: 7_000,
+      unplacedBasisMinor: null,
     };
 
     renderDetail(outflow.id, movement.events, [shortfallGroup(movement)]);

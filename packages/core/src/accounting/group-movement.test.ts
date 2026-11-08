@@ -1,14 +1,37 @@
 import { describe, expect, it } from "vitest";
-import type { LedgerEvent } from "../contract";
+import type {
+  AcquisitionEvent,
+  LedgerEvent,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
+} from "../contract";
 import {
   makeConsolidationChain,
   makeExcessPair,
   makeShortfallMovement,
   makeUnbackedShortfallMovement,
 } from "../fixtures";
-import { groupLedgerEvents, type TransferGroup } from "../ledger";
+import {
+  groupLedgerEvents,
+  planMovement,
+  readMovement,
+  type TransferGroup,
+  transferGroupSchema,
+} from "../ledger";
+import {
+  makeInflow,
+  makeOutflow,
+  makeUnknownBasisAcquisition,
+} from "../test/ledger-events";
 import { computeLots } from "./compute-lots";
 import { FIFO_LOT_STRATEGY } from "./strategy";
+import {
+  advanceTo,
+  createLotState,
+  holdingsSats,
+  initialMovements,
+  orderLog,
+} from "./walk";
 
 const T0 = 1_700_000_000_000;
 const NOW = T0 + 10 * 86_400_000;
@@ -45,6 +68,90 @@ const groupShortfall = () => {
   }
 
   return { movement, ...result };
+};
+
+const CO_SPEND_TXID = "aa".repeat(32);
+const CO_SPEND_TIME = T0;
+
+const coSpend = (): {
+  events: LedgerEvent[];
+  outflows: SelfTransferOutEvent[];
+  inflow: SelfTransferInEvent;
+} => {
+  const acquisitions: AcquisitionEvent[] = [1, 2].map((index) => ({
+    id: `evt_co_buy_${index}`,
+    type: "acquisition",
+    occurredAt: CO_SPEND_TIME + index,
+    updatedAt: CO_SPEND_TIME + index,
+    settlementCurrency: "EUR",
+    sats: 100_000,
+    feeSats: null,
+    description: null,
+    note: null,
+    sourceId: "src_exchange",
+    sourceLabel: "Exchange",
+    counterparty: null,
+    externalId: `buy_${index}`,
+    txid: null,
+    amountMinor: 10_000,
+    basisProvenance: "recorded",
+    classification: null,
+  }));
+  const outflows: SelfTransferOutEvent[] = [1, 2].map((index) => ({
+    id: `evt_co_out_${index}`,
+    type: "selfTransferOut",
+    occurredAt: CO_SPEND_TIME + 1_000,
+    updatedAt: CO_SPEND_TIME + 1_000,
+    settlementCurrency: "EUR",
+    sats: 100_000,
+    feeSats: 1_000,
+    description: null,
+    note: null,
+    sourceId: "src_exchange",
+    sourceLabel: "Exchange",
+    counterparty: null,
+    externalId: `send_${index}`,
+    txid: CO_SPEND_TXID,
+    pairingStatus: "pending",
+    pairedEventId: null,
+  }));
+  const inflow: SelfTransferInEvent = {
+    id: "evt_co_in",
+    type: "selfTransferIn",
+    occurredAt: CO_SPEND_TIME + 2_000,
+    updatedAt: CO_SPEND_TIME + 2_000,
+    settlementCurrency: "EUR",
+    sats: 199_000,
+    feeSats: null,
+    description: null,
+    note: null,
+    sourceId: "src_cold",
+    sourceLabel: "Cold storage",
+    counterparty: null,
+    externalId: "receive_1",
+    txid: CO_SPEND_TXID,
+    pairingStatus: "pending",
+    pairedEventId: null,
+  };
+
+  return { events: [...acquisitions, ...outflows, inflow], outflows, inflow };
+};
+
+const groupCoSpend = () => {
+  const chain = coSpend();
+  const result = groupLedgerEvents({
+    events: chain.events,
+    groups: [],
+    outflowIds: chain.outflows.map((event) => event.id),
+    inflowIds: [chain.inflow.id],
+    now: NOW,
+  });
+
+  if (result.outcome !== "written") {
+    throw new Error("the fixture must group");
+  }
+
+  return { chain, ...result };
 };
 
 const shuffled = (
@@ -106,13 +213,13 @@ describe("a balanced consolidation", () => {
         outflowSats: 1_500_000,
         outflowNetSats: 1_485_000,
         inflowSats: 1_485_000,
-        feeResidualSats: 0,
-        feeResidualBasisMinor: null,
+        unplacedSats: 0,
+        unplacedBasisMinor: null,
       },
     ]);
   });
 
-  it("divides a drawn piece across an inflow boundary with the floor rule and keeps the fee's residual", () => {
+  it("divides a drawn piece across an inflow boundary with the floor rule", () => {
     const { events, group } = groupConsolidation();
     const lots = computeLots(events, FIFO_LOT_STRATEGY, [group]);
     const eighth = lots.lots.filter(
@@ -174,8 +281,46 @@ describe("a balanced consolidation", () => {
   });
 });
 
+describe("a transaction that writes two outflow events", () => {
+  it("reads the fee once, at the transaction's first outflow", () => {
+    const { chain, events, group } = groupCoSpend();
+    const lots = computeLots(events, FIFO_LOT_STRATEGY, [group]);
+
+    expect(lots.movements).toEqual([
+      {
+        groupId: group.id,
+        outflowSats: 200_000,
+        outflowNetSats: 199_000,
+        inflowSats: 199_000,
+        unplacedSats: 0,
+        unplacedBasisMinor: null,
+      },
+    ]);
+    expect(lots.lots.reduce((total, lot) => total + lot.satsRemaining, 0)).toBe(
+      199_000,
+    );
+    expect(chain.outflows).toHaveLength(2);
+  });
+
+  it("agrees with the movement reading for the same members", () => {
+    const { chain, events, group } = groupCoSpend();
+    const reading = readMovement([...chain.outflows, chain.inflow]);
+    const lots = computeLots(events, FIFO_LOT_STRATEGY, [group]);
+    const movement = lots.movements[0];
+
+    expect(reading.outcome).toBe("accepted");
+
+    if (reading.outcome !== "accepted" || movement === undefined) {
+      return;
+    }
+
+    expect(movement.outflowNetSats).toBe(reading.outflowNetSats);
+    expect(movement.unplacedSats).toBe(reading.unplacedSats);
+  });
+});
+
 describe("the accepted shortfall", () => {
-  it("consumes the residual and reports it with the tail of the draw's basis", () => {
+  it("reports the unplaced sats with the tail of the draw's basis", () => {
     const { events, group } = groupShortfall();
     const lots = computeLots(events, FIFO_LOT_STRATEGY, [group]);
 
@@ -189,8 +334,8 @@ describe("the accepted shortfall", () => {
         outflowSats: 300_000,
         outflowNetSats: 297_000,
         inflowSats: 290_000,
-        feeResidualSats: 7_000,
-        feeResidualBasisMinor: 700,
+        unplacedSats: 7_000,
+        unplacedBasisMinor: 700,
       },
     ]);
   });
@@ -204,7 +349,7 @@ describe("the accepted shortfall", () => {
     expect(grouped.unknownBasisSats).toBe(0);
   });
 
-  it("recomputes the residual from a member's corrected fee without a migration", () => {
+  it("recomputes the unplaced sats from a member's corrected fee without a migration", () => {
     const { events, group } = groupShortfall();
     const corrected = events.map((event) =>
       event.id === "evt_shortfall_out_3" && event.type === "selfTransferOut"
@@ -213,10 +358,10 @@ describe("the accepted shortfall", () => {
     );
     const lots = computeLots(corrected, FIFO_LOT_STRATEGY, [group]);
 
-    expect(lots.movements[0]?.feeResidualSats).toBe(8_000);
+    expect(lots.movements[0]?.unplacedSats).toBe(8_000);
   });
 
-  it("never writes the residual onto a member's fee", () => {
+  it("never writes the unplaced sats onto a member's fee", () => {
     const { events, group } = groupShortfall();
     computeLots(events, FIFO_LOT_STRATEGY, [group]);
 
@@ -227,7 +372,7 @@ describe("the accepted shortfall", () => {
     }
   });
 
-  it("reports no basis for a residual its source could not back", () => {
+  it("reports no basis for unplaced sats its source could not back", () => {
     const movement = makeUnbackedShortfallMovement();
     const result = groupLedgerEvents({
       events: movement.events,
@@ -249,8 +394,8 @@ describe("the accepted shortfall", () => {
         outflowSats: 100_000,
         outflowNetSats: 99_000,
         inflowSats: 90_000,
-        feeResidualSats: 9_000,
-        feeResidualBasisMinor: null,
+        unplacedSats: 9_000,
+        unplacedBasisMinor: null,
       },
     ]);
     expect(lots.unbackedSats).toBe(50_000);
@@ -311,7 +456,7 @@ describe("the 1:1 path", () => {
     expect(lots.lots.reduce((total, lot) => total + lot.satsRemaining, 0)).toBe(
       99_000,
     );
-    expect(lots.movements[0]?.feeResidualSats).toBe(0);
+    expect(lots.movements[0]?.unplacedSats).toBe(0);
   });
 });
 
@@ -336,5 +481,87 @@ describe("a group record that does not apply", () => {
         .map((event) => event.id)
         .sort(),
     );
+  });
+});
+
+describe("a walk state built without summaries", () => {
+  it("places a group's sats and records no residual", () => {
+    const { events, group } = groupShortfall();
+    const walk = orderLog(events, FIFO_LOT_STRATEGY, [group]);
+    const state = createLotState();
+
+    advanceTo(state, walk, 0, Number.MAX_SAFE_INTEGER);
+
+    expect(state.movements).toEqual([]);
+    expect(holdingsSats(state)).toBe(290_000);
+  });
+
+  it("reports a group it cannot accept with zeros", () => {
+    const excess = makeExcessPair();
+    const members = [excess.outflow, excess.inflow];
+    const group = transferGroupSchema.parse({
+      id: "grp_excess",
+      createdAt: NOW,
+      updatedAt: NOW,
+      outflowEventIds: [excess.outflow.id],
+      inflowEventIds: [excess.inflow.id],
+    });
+    const walk = {
+      ordered: excess.events,
+      byId: new Map(excess.events.map((event) => [event.id, event])),
+      strategy: FIFO_LOT_STRATEGY,
+      groups: [
+        {
+          group,
+          plan: planMovement(members),
+          members,
+          inflowById: new Map([[excess.inflow.id, excess.inflow]]),
+        },
+      ],
+      memberGroup: new Map(),
+    };
+
+    expect(initialMovements(walk)).toEqual([
+      {
+        groupId: "grp_excess",
+        outflowSats: 0,
+        outflowNetSats: 0,
+        inflowSats: 0,
+        unplacedSats: 0,
+        unplacedBasisMinor: null,
+        residualBasisMinor: 0,
+        residualSats: 0,
+        residualUnknownBasisSats: 0,
+      },
+    ]);
+  });
+});
+
+describe("a movement whose source recorded no basis", () => {
+  it("reports the unplaced sats with no basis", () => {
+    const receipt = makeUnknownBasisAcquisition({
+      id: "evt_no_basis",
+      sats: 100_000,
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    });
+    const outflow = makeOutflow({ id: "evt_out", sats: 100_000, feeSats: 0 });
+    const inflow = makeInflow({ id: "evt_in", sats: 50_000 });
+    const result = groupLedgerEvents({
+      events: [receipt, outflow, inflow],
+      groups: [],
+      outflowIds: [outflow.id],
+      inflowIds: [inflow.id],
+      now: NOW,
+    });
+
+    if (result.outcome !== "written") {
+      throw new Error("the fixture must group");
+    }
+
+    const lots = computeLots(result.events, FIFO_LOT_STRATEGY, [result.group]);
+
+    expect(lots.movements[0]?.unplacedSats).toBe(50_000);
+    expect(lots.movements[0]?.unplacedBasisMinor).toBeNull();
   });
 });

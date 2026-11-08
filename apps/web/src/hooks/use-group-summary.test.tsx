@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 describe("useGroupSummary", () => {
-  it("reports the stored group's residual and its basis", async () => {
+  it("reports the stored group's unplaced sats and its basis", async () => {
     const group = await seed();
     const { result } = renderHook(() => useGroupSummary(group.id), {
       wrapper: createQueryWrapper(),
@@ -34,8 +34,8 @@ describe("useGroupSummary", () => {
       groupId: group.id,
       outflowNetSats: 297_000,
       inflowSats: 290_000,
-      feeResidualSats: 7_000,
-      feeResidualBasisMinor: 700,
+      unplacedSats: 7_000,
+      unplacedBasisMinor: 700,
     });
   });
 

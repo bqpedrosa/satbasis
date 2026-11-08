@@ -15,6 +15,7 @@ export {
   claimedEventIds,
   compareLedgerEvents,
   effectiveFeeSats,
+  feeReadingOutflowIds,
   type GroupLedgerEventsInput,
   type GroupWriteResult,
   groupIdOfMembers,

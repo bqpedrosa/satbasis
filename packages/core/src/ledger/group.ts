@@ -31,15 +31,50 @@ export const compareLedgerEvents = (
 export const effectiveFeeSats = (outflow: SelfTransferOutEvent): number =>
   Math.min(outflow.feeSats ?? 0, outflow.sats);
 
-export const movedSatsOf = (outflow: SelfTransferOutEvent): number =>
-  outflow.sats - effectiveFeeSats(outflow);
+export const feeReadingOutflowIds = (
+  events: readonly LedgerEvent[],
+): ReadonlySet<string> => {
+  const reading = new Set<string>();
+  const transactions = new Set<string>();
+
+  for (const outflow of events
+    .filter(
+      (event): event is SelfTransferOutEvent =>
+        event.type === "selfTransferOut",
+    )
+    .sort(compareLedgerEvents)) {
+    if (outflow.txid === null) {
+      reading.add(outflow.id);
+      continue;
+    }
+
+    if (transactions.has(outflow.txid)) {
+      continue;
+    }
+
+    transactions.add(outflow.txid);
+    reading.add(outflow.id);
+  }
+
+  return reading;
+};
+
+const feeSatsOf = (
+  outflow: SelfTransferOutEvent,
+  feeReadingIds: ReadonlySet<string>,
+): number => (feeReadingIds.has(outflow.id) ? effectiveFeeSats(outflow) : 0);
+
+export const movedSatsOf = (
+  outflow: SelfTransferOutEvent,
+  feeReadingIds: ReadonlySet<string>,
+): number => outflow.sats - feeSatsOf(outflow, feeReadingIds);
 
 export type MovementReading = {
   outcome: "accepted";
   outflowSats: number;
   outflowNetSats: number;
   inflowSats: number;
-  feeResidualSats: number;
+  unplacedSats: number;
 };
 
 export type MovementRefusal = {
@@ -53,8 +88,14 @@ export type MovementRefusal = {
 
 export type Movement = MovementReading | MovementRefusal;
 
-const sumMoved = (outflows: readonly SelfTransferOutEvent[]): number =>
-  outflows.reduce((total, outflow) => total + movedSatsOf(outflow), 0);
+const sumMoved = (
+  outflows: readonly SelfTransferOutEvent[],
+  feeReadingIds: ReadonlySet<string>,
+): number =>
+  outflows.reduce(
+    (total, outflow) => total + movedSatsOf(outflow, feeReadingIds),
+    0,
+  );
 
 const sumSats = (members: readonly TransferEvent[]): number =>
   members.reduce((total, member) => total + member.sats, 0);
@@ -64,8 +105,9 @@ export const readMovement = (members: readonly TransferEvent[]): Movement => {
     (member): member is SelfTransferOutEvent =>
       member.type === "selfTransferOut",
   );
+  const feeReadingIds = feeReadingOutflowIds(outflows);
   const outflowSats = sumSats(outflows);
-  const outflowNetSats = sumMoved(outflows);
+  const outflowNetSats = sumMoved(outflows, feeReadingIds);
   const inflowSats = sumSats(
     members.filter((member) => member.type === "selfTransferIn"),
   );
@@ -88,7 +130,7 @@ export const readMovement = (members: readonly TransferEvent[]): Movement => {
     outflowSats,
     outflowNetSats,
     inflowSats,
-    feeResidualSats: outflowNetSats - inflowSats,
+    unplacedSats: outflowNetSats - inflowSats,
   };
 };
 
@@ -118,6 +160,7 @@ export const planMovement = (
         member.type === "selfTransferOut",
     )
     .sort(compareLedgerEvents);
+  const feeReadingIds = feeReadingOutflowIds(outflows);
   const inflows = members
     .filter(
       (member): member is SelfTransferInEvent =>
@@ -128,7 +171,7 @@ export const planMovement = (
   let inflowRemaining = inflows[0]?.sats ?? 0;
 
   const entries = outflows.map((outflow): MovementEntry => {
-    const movedSats = movedSatsOf(outflow);
+    const movedSats = movedSatsOf(outflow, feeReadingIds);
     const segments: MovementSegment[] = [];
     let left = movedSats;
 

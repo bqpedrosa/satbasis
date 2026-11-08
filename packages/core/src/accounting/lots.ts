@@ -16,8 +16,8 @@ export type MovementSummary = {
   outflowSats: number;
   outflowNetSats: number;
   inflowSats: number;
-  feeResidualSats: number;
-  feeResidualBasisMinor: number | null;
+  unplacedSats: number;
+  unplacedBasisMinor: number | null;
 };
 
 export type Lots = {

@@ -13,6 +13,13 @@ source of truth; lots, balances and metrics are recomputed from it. Defined in
 `acquisition`, `disposal`, `selfTransferOut`, `selfTransferIn` and
 `unknownBasisAcquisition` (ADR-0010).
 
+**Transaction** — one on-chain transaction, identified by `txid`. It may write
+several ledger events at several sources, it owns exactly one fee and one set of
+outputs, and it is neither a ledger event nor a movement. Its fee is read once,
+at its first outflow in the movement's order, so a transaction that spends at two
+watched sources is conserved as one movement (ADR-0036, ADR-0050). An event whose
+`txid` is `null` belongs to no transaction and reads its own fee.
+
 **Acquisition** — bitcoin received for a known cost. Carries the fiat amount
 paid and a basis provenance. A `Purchase` row becomes an acquisition.
 
@@ -33,17 +40,19 @@ basis, and write no receipt (`pendingOutflowSats` reads that recorded figure
 until the outflow pairs). A pure self-spend, whose every output is an address of
 the same wallet, keeps the gross figure, because the gross figure *is* its
 destination receipt's pair by the identity `sum(own outputs) = sum(spent rows) −
-feeSats`. Separating the change from the payment is a
-partial pairing, which #248 owns (ADR-0027, ADR-0036, ADR-0037, ADR-0040).
+feeSats` (ADR-0027, ADR-0036, ADR-0037, ADR-0040).
 
 A self-transfer may be a **movement of many events**: n `selfTransferOut` rows and
 m `selfTransferIn` rows asserted by a person to be one movement, valid when
-`sum(inflow.sats) <= sum(outflow.sats − min(outflow.feeSats ?? 0, outflow.sats))`
-— equality is the ordinary case and a shortfall is accepted. A pair is the
-n = m = 1 case. When the inflows fall short, the group consumes the difference
-with its basis and reports it as `feeResidualSats`; the shortfall is never
-written onto an event's `feeSats`. The movement's allocation order is
-`occurredAt`, then id, so two machines derive the same lots (ADR-0037).
+`sum(inflow.sats) <= sum(outflow.sats) − sum(elected fee)` — one fee per
+**transaction**, read at its first outflow in the movement's order, with every
+other event of that transaction reading none — equality is the ordinary case and
+a shortfall is accepted. A pair is the n = m = 1 case. When the inflows fall
+short, the group consumes the difference with its basis and reports it as
+**`unplacedSats`**, sats that left a wallet and reached no destination the log
+records; the shortfall is never written onto an event's `feeSats`. The movement's
+allocation order is `occurredAt`, then id, so two machines derive the same lots
+(ADR-0037, ADR-0050).
 
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
@@ -51,10 +60,12 @@ distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
 **Fee** — a cost charged in sats (network fee) or fiat (exchange fee). It is an
 amount on the event that incurred it (`feeSats`), not a ledger event type. A
 sats fee is accounted as a disposal of that amount (#30, ADR-0010). A fee a source
-did not report stays `null` on the event and is never invented; a movement whose
+did not report stays `null` on the event and is never invented. A transaction's
+fee is read once, at its first outflow in the movement's order; a movement whose
 inflows fall short of its outflows' net reports the difference as
-**`feeResidualSats`** on the group's own summary, with the basis of the tail of the
-draw as its basis, and writes nothing to `feeSats` (ADR-0037).
+**`unplacedSats`**, not as a fee, on the group's own summary, with the basis of
+the tail of the draw as its basis, and writes nothing to `feeSats` (ADR-0037,
+ADR-0050).
 
 **Unknown-basis acquisition** — bitcoin received without a known reason or cost:
 a gift, a reward, a P2P purchase with no record. Held explicitly rather than

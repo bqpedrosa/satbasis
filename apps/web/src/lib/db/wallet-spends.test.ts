@@ -3,6 +3,9 @@ import {
   type ChainStateUtxo,
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
+  readMovement,
+  type SelfTransferInEvent,
+  type SelfTransferOutEvent,
   type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -365,6 +368,53 @@ describe("recordWalletReceipts: a wallet's spend", () => {
       ]),
     );
     expect(outflows).toHaveLength(2);
+  });
+
+  it("C5 — reads one fee for the co-spend's two outflows once a receipt shares the transaction", async () => {
+    await seedPriorScanWallet(WALLET.id, [
+      spentRow(WALLET.id, { valueSats: 40_000 }),
+    ]);
+    await seedPriorScanWallet(OTHER_WALLET.id, [
+      spentRow(OTHER_WALLET.id, { valueSats: 60_000 }),
+    ]);
+    const sources = walletSources(
+      { id: WALLET.id, descriptor: OWN, createdAt: 1 },
+      { id: OTHER_WALLET.id, descriptor: SHARED, createdAt: 2 },
+    );
+
+    await recordFor(WALLET.id, WALLET.label, sources);
+    await recordFor(OTHER_WALLET.id, OTHER_WALLET.label, sources);
+
+    const outflows = (await listEvents()).filter(
+      (event): event is SelfTransferOutEvent =>
+        event.type === "selfTransferOut" && event.txid === SPEND_TXID,
+    );
+    const receipt: SelfTransferInEvent = {
+      id: receiptIdFor(SPEND_TXID, 2),
+      type: "selfTransferIn",
+      occurredAt: 1_700_000_060_000,
+      updatedAt: NOW,
+      settlementCurrency: "USD",
+      sats: 99_000,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: "src_spend_third",
+      sourceLabel: "Spend third",
+      counterparty: null,
+      externalId: `${SPEND_TXID}:2`,
+      txid: SPEND_TXID,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+
+    expect(readMovement([...outflows, receipt])).toEqual({
+      outcome: "accepted",
+      outflowSats: 100_000,
+      outflowNetSats: 99_000,
+      inflowSats: 99_000,
+      unplacedSats: 0,
+    });
   });
 
   it("C41, C43 — two sources over one descriptor write one outflow", async () => {

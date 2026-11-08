@@ -207,9 +207,9 @@
       "inflows": "Inflows",
       "sums": "Outflows {outflows} sats · Inflows {inflows} sats",
       "excess": "The inflows exceed the outflows' net by {sats} sats.",
-      "residual": "The movement consumes {sats} sats with no recorded fee.",
-      "feeResidual": "Unrecorded fee consumed",
-      "residualBasis": "Residual basis",
+      "residual": "The movement leaves {sats} sats unplaced: they left the wallet and reached no destination the log records.",
+      "unplaced": "Unplaced",
+      "unplacedBasis": "Unplaced basis",
       "noResidual": "Balanced",
       "basisUnknown": "Not recorded",
       "confirm": "Group movement"

@@ -7,8 +7,9 @@ import type {
 import {
   type ApplicableGroup,
   compareLedgerEvents,
-  effectiveFeeSats,
+  feeReadingOutflowIds,
   isTransfer,
+  movedSatsOf,
   resolveGroups,
   type TransferGroup,
 } from "../ledger";
@@ -136,7 +137,7 @@ const applyPlacements = (
     const wholeLotMoved =
       lot.satsRemaining === 0 &&
       part.placements.length === 1 &&
-      (part.placements[0]?.sats ?? -1) === part.satsBefore &&
+      part.placements[0]?.sats === part.satsBefore &&
       part.placements[0]?.receiving !== null;
 
     if (wholeLotMoved) {
@@ -178,17 +179,17 @@ const applyPlacements = (
 const moveOutflow = (
   state: LotState,
   outflow: SelfTransferOutEvent,
+  movedSatsTotal: number,
   strategy: LotStrategy,
   nextPlacements: (movedSats: number) => PendingSegment[],
   recordResidual?: (sats: number, basis: number | null) => void,
 ): void => {
-  const feeSats = effectiveFeeSats(outflow);
   const atSource = state.lots.filter(
     (lot) => lot.sourceId === outflow.sourceId,
   );
   const { draws, unbackedSats } = drawLots(atSource, outflow.sats, strategy);
   const parts = new Map<Lot, MovePart>();
-  let toMove = outflow.sats - feeSats;
+  let toMove = movedSatsTotal;
 
   state.unbackedSats += unbackedSats;
 
@@ -242,6 +243,7 @@ const applyOutflow = (
       moveOutflow(
         state,
         event,
+        entry.movedSats,
         walk.strategy,
         (movedSats) => {
           const placements: PendingSegment[] = [];
@@ -305,18 +307,23 @@ const applyOutflow = (
   const counterpart = counterpartOf(event, walk.byId);
 
   if (counterpart !== null) {
-    moveOutflow(state, event, walk.strategy, (movedSats) =>
-      movedSats > 0
-        ? [
-            {
-              sats: movedSats,
-              receiving: {
-                sourceId: counterpart.sourceId,
-                sourceLabel: counterpart.sourceLabel,
+    moveOutflow(
+      state,
+      event,
+      movedSatsOf(event, feeReadingOutflowIds([event])),
+      walk.strategy,
+      (movedSats) =>
+        movedSats > 0
+          ? [
+              {
+                sats: movedSats,
+                receiving: {
+                  sourceId: counterpart.sourceId,
+                  sourceLabel: counterpart.sourceLabel,
+                },
               },
-            },
-          ]
-        : [],
+            ]
+          : [],
     );
     return;
   }
@@ -399,8 +406,8 @@ export const initialMovements = (walk: LogWalk): MovementAccumulator[] =>
         outflowSats: 0,
         outflowNetSats: 0,
         inflowSats: 0,
-        feeResidualSats: 0,
-        feeResidualBasisMinor: null,
+        unplacedSats: 0,
+        unplacedBasisMinor: null,
         residualBasisMinor: 0,
         residualSats: 0,
         residualUnknownBasisSats: 0,
@@ -412,8 +419,8 @@ export const initialMovements = (walk: LogWalk): MovementAccumulator[] =>
       outflowSats: reading.outflowSats,
       outflowNetSats: reading.outflowNetSats,
       inflowSats: reading.inflowSats,
-      feeResidualSats: reading.feeResidualSats,
-      feeResidualBasisMinor: null,
+      unplacedSats: reading.unplacedSats,
+      unplacedBasisMinor: null,
       residualBasisMinor: 0,
       residualSats: 0,
       residualUnknownBasisSats: 0,
@@ -502,10 +509,10 @@ export const summariseLots = (state: LotState): Lots => {
       outflowSats: movement.outflowSats,
       outflowNetSats: movement.outflowNetSats,
       inflowSats: movement.inflowSats,
-      feeResidualSats: movement.feeResidualSats,
-      feeResidualBasisMinor:
-        movement.feeResidualSats === 0 ||
-        movement.residualSats < movement.feeResidualSats ||
+      unplacedSats: movement.unplacedSats,
+      unplacedBasisMinor:
+        movement.unplacedSats === 0 ||
+        movement.residualSats < movement.unplacedSats ||
         movement.residualUnknownBasisSats > 0
           ? null
           : movement.residualBasisMinor,

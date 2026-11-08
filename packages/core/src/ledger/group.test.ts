@@ -10,7 +10,9 @@ import {
   makeShortfallMovement,
 } from "../fixtures";
 import {
+  feeReadingOutflowIds,
   groupLedgerEvents,
+  movedSatsOf,
   planMovement,
   readMovement,
   resolveGroups,
@@ -25,6 +27,7 @@ const out = (
   occurredAt: number,
   sats: number,
   feeSats: number | null = null,
+  txid: string | null = null,
 ): SelfTransferOutEvent => ({
   id,
   type: "selfTransferOut",
@@ -39,7 +42,7 @@ const out = (
   sourceLabel: "Exchange",
   counterparty: null,
   externalId: id,
-  txid: null,
+  txid,
   pairingStatus: "pending",
   pairedEventId: null,
 });
@@ -102,7 +105,7 @@ describe("readMovement", () => {
       outflowSats: 100_000,
       outflowNetSats: 99_000,
       inflowSats: 99_000,
-      feeResidualSats: 0,
+      unplacedSats: 0,
     });
   });
 
@@ -122,7 +125,7 @@ describe("readMovement", () => {
     expect(reading.message).toContain("1000");
   });
 
-  it("accepts a shortfall and reports it as the residual", () => {
+  it("accepts a shortfall and reports its unplaced sats", () => {
     const reading = readMovement([
       out("evt_out", T0, 100_000, 1_000),
       inn("evt_in", T0 + 1_000, 98_000),
@@ -134,7 +137,23 @@ describe("readMovement", () => {
       return;
     }
 
-    expect(reading.feeResidualSats).toBe(1_000);
+    expect(reading.unplacedSats).toBe(1_000);
+  });
+
+  it("reports the sats that reached a destination the log does not record", () => {
+    const reading = readMovement([
+      out("evt_out", T0, 500_000, 5_000),
+      inn("evt_in", T0 + 1_000, 300_000),
+    ]);
+
+    expect(reading.outcome).toBe("accepted");
+
+    if (reading.outcome !== "accepted") {
+      return;
+    }
+
+    expect(reading.outflowNetSats).toBe(495_000);
+    expect(reading.unplacedSats).toBe(195_000);
   });
 
   it("reads a null fee as zero and bounds a fee larger than its sats", () => {
@@ -156,8 +175,72 @@ describe("readMovement", () => {
       return;
     }
 
-    expect(oversized.feeResidualSats).toBe(0);
+    expect(oversized.unplacedSats).toBe(0);
     expect(oversized.outflowNetSats).toBe(0);
+  });
+
+  it("reads one fee for a transaction with two outflow events", () => {
+    const txid = "aa".repeat(32);
+    const members = [
+      out("evt_out_a", T0, 40_000, 1_000, txid),
+      out("evt_out_b", T0, 60_000, 1_000, txid),
+      inn("evt_in", T0 + 1_000, 99_000),
+    ];
+    const reading = readMovement(members);
+
+    expect(reading).toEqual({
+      outcome: "accepted",
+      outflowSats: 100_000,
+      outflowNetSats: 99_000,
+      inflowSats: 99_000,
+      unplacedSats: 0,
+    });
+  });
+
+  it("elects the first outflow of a transaction and leaves the other its gross sats", () => {
+    const txid = "aa".repeat(32);
+    const first = out("evt_out_a", T0, 40_000, 1_000, txid);
+    const second = out("evt_out_b", T0 + 1_000, 60_000, 1_000, txid);
+    const feeReadingIds = feeReadingOutflowIds([second, first]);
+
+    expect([...feeReadingIds]).toEqual(["evt_out_a"]);
+    expect(movedSatsOf(first, feeReadingIds)).toBe(39_000);
+    expect(movedSatsOf(second, feeReadingIds)).toBe(60_000);
+  });
+
+  it("reads each outflow's own fee when its transaction is null", () => {
+    const first = out("evt_out_a", T0, 100_000, 1_000);
+    const second = out("evt_out_b", T0 + 1_000, 100_000, 1_000);
+    const reading = readMovement([
+      first,
+      second,
+      inn("evt_in", T0 + 2_000, 198_000),
+    ]);
+
+    expect(reading.outcome).toBe("accepted");
+
+    if (reading.outcome !== "accepted") {
+      return;
+    }
+
+    expect(reading.outflowNetSats).toBe(198_000);
+    expect(reading.unplacedSats).toBe(0);
+  });
+
+  it("lets no receipt read the fee of the transaction it shares", () => {
+    const txid = "aa".repeat(32);
+    const receipt = { ...inn("evt_in", T0, 99_000), txid };
+    const outflow = out("evt_out", T0 + 1_000, 100_000, 1_000, txid);
+    const reading = readMovement([receipt, outflow]);
+
+    expect([...feeReadingOutflowIds([receipt, outflow])]).toEqual(["evt_out"]);
+    expect(reading.outcome).toBe("accepted");
+
+    if (reading.outcome !== "accepted") {
+      return;
+    }
+
+    expect(reading.unplacedSats).toBe(0);
   });
 
   it("refuses the excess pair the fixtures build", () => {
@@ -401,6 +484,28 @@ describe("groupLedgerEvents", () => {
     ).toBe("invalid");
   });
 
+  it("refuses a group with an empty side", () => {
+    const { outflows, inflows } = makeConsolidationChain();
+    const events = [...outflows, ...inflows];
+    const noOutflows = groupLedgerEvents({
+      events,
+      groups: [],
+      outflowIds: [],
+      inflowIds: [inflows[0]?.id ?? ""],
+      now: T0,
+    });
+    const noInflows = groupLedgerEvents({
+      events,
+      groups: [],
+      outflowIds: [outflows[0]?.id ?? ""],
+      inflowIds: [],
+      now: T0,
+    });
+
+    expect(noOutflows.outcome).toBe("invalid");
+    expect(noInflows.outcome).toBe("invalid");
+  });
+
   it("records the inflows it re-decided so ungrouping can restore exactly those", () => {
     const receipt = inn("evt_receipt", T0 + 1_000, 10_000);
     const result = groupOf(
@@ -560,6 +665,30 @@ describe("resolveGroups", () => {
     expect(resolveGroups(members, [groupFor(["evt_out"], ["evt_in"])])).toEqual(
       [],
     );
+  });
+
+  it("separates two groups by id when their creation times agree", () => {
+    const members = [
+      paired(out("evt_out", T0, 100_000)),
+      paired(inn("evt_in", T0 + 1, 100_000)),
+    ];
+    const first = transferGroupSchema.parse({
+      ...groupFor(["evt_out"], ["evt_in"]),
+      id: "grp_a",
+      createdAt: T0,
+    });
+    const second = transferGroupSchema.parse({
+      ...groupFor(["evt_out"], ["evt_in"]),
+      id: "grp_b",
+      createdAt: T0,
+    });
+
+    expect(
+      resolveGroups(members, [second, first]).map((group) => group.group.id),
+    ).toEqual(["grp_a"]);
+    expect(
+      resolveGroups(members, [first, second]).map((group) => group.group.id),
+    ).toEqual(["grp_a"]);
   });
 
   it("gives an event to one group only, in createdAt then id order", () => {

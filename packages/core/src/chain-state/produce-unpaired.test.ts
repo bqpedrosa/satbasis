@@ -596,6 +596,66 @@ describe("produceUnpairedOutflowDecisions", () => {
     ).toHaveLength(1);
   });
 
+  it("C11 — compares a co-spend's later outflow at its gross sats", () => {
+    const txid = "aa".repeat(32);
+    const coSpend = [
+      makeOutflow({ id: "outflow_a", txid, sats: 40_000, feeSats: 20_000 }),
+      makeOutflow({ id: "outflow_b", txid, sats: 60_000, feeSats: 20_000 }),
+    ];
+
+    expect(
+      decide({
+        events: [
+          ...coSpend,
+          makeInbound({ txid, sats: 60_000, externalId: "coinbase-receive-1" }),
+        ],
+      }).map((event) => event.id),
+    ).toEqual(["outflow_a"]);
+    expect(
+      decide({
+        events: [
+          ...coSpend,
+          makeInbound({ txid, sats: 49_000, externalId: "coinbase-receive-1" }),
+        ],
+      }).map((event) => event.id),
+    ).toEqual(["outflow_a", "outflow_b"]);
+  });
+
+  it("reads the newest of several rows an exchange reported", () => {
+    const exchange = (lastSyncedAt: number | null): Source =>
+      makeSource({
+        id: EXCHANGE_ID,
+        kind: "coinbase",
+        label: "Coinbase",
+        lastSyncedAt,
+      });
+
+    expect(
+      decide({
+        sources: [ownSource(), exchange(null)],
+        wallets: [],
+        events: [
+          makeOutflow(),
+          makeAcquisition("evt_a", BOUND - 1_000, EXCHANGE_ID),
+          makeAcquisition("evt_b", BOUND, EXCHANGE_ID),
+        ],
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("accounts no wallet whose gap limit is not a positive integer", () => {
+    const output = makeOutput("tx_edge", 0, {
+      valueSats: 50_000,
+      blockTime: BLOCK_TIME,
+    });
+
+    for (const gapLimit of [0, -1, 1.5]) {
+      expect(
+        decide({ gapLimit, wallets: [provenWallet(WALLET_ID, [output])] }),
+      ).toHaveLength(0);
+    }
+  });
+
   it("C16 — derives the walk's own outcome for a fixed row set", () => {
     const internal = deriveChain(DESCRIPTOR_ACCOUNT, 1, {});
     const cases = [

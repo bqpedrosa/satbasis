@@ -133,7 +133,7 @@ export const LedgerEventDetail = ({
           outflowSats: 0,
           outflowNetSats: 0,
           inflowSats: 0,
-          feeResidualSats: 0,
+          unplacedSats: 0,
         };
   const eventClassification =
     event.type === "acquisition" || event.type === "unknownBasisAcquisition"
@@ -266,16 +266,16 @@ export const LedgerEventDetail = ({
                   <DetailRow label={t("group.inflows")}>
                     {`${formatSats(summary.inflowSats, locale)} sats`}
                   </DetailRow>
-                  <DetailRow label={t("group.feeResidual")}>
-                    {`${formatSats(summary.feeResidualSats, locale)} sats`}
+                  <DetailRow label={t("group.unplaced")}>
+                    {`${formatSats(summary.unplacedSats, locale)} sats`}
                   </DetailRow>
-                  <DetailRow label={t("group.residualBasis")}>
-                    {summary.feeResidualSats === 0
+                  <DetailRow label={t("group.unplacedBasis")}>
+                    {summary.unplacedSats === 0
                       ? t("group.noResidual")
-                      : summary.feeResidualBasisMinor === null
+                      : summary.unplacedBasisMinor === null
                         ? t("group.basisUnknown")
                         : formatFiat(
-                            summary.feeResidualBasisMinor,
+                            summary.unplacedBasisMinor,
                             event.settlementCurrency,
                             locale,
                             { scale: "minor" },
@@ -401,7 +401,7 @@ export const LedgerEventDetail = ({
                 </p>
               ) : null}
               {reading.outcome === "accepted" &&
-              reading.feeResidualSats > 0 &&
+              reading.unplacedSats > 0 &&
               outflowIds.length > 0 &&
               inflowIds.length > 0 ? (
                 <p
@@ -409,7 +409,7 @@ export const LedgerEventDetail = ({
                   className="text-sm text-muted-foreground"
                 >
                   {t("group.residual", {
-                    sats: formatSats(reading.feeResidualSats, locale),
+                    sats: formatSats(reading.unplacedSats, locale),
                   })}
                 </p>
               ) : null}

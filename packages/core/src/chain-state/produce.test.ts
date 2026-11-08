@@ -16,6 +16,8 @@ import { makeUtxo } from "../test/chain-state";
 import {
   type ProduceWalletOutputDecisionsOptions,
   produceWalletOutputDecisions,
+  produceWalletSpendOutflows,
+  redecideReceiptForGroup,
   type WalletOutputDecision,
 } from "./produce";
 
@@ -915,6 +917,126 @@ describe("candidate selection", () => {
     expect(onlyDecision(netOfFee).receipt.type).toBe("selfTransferIn");
     expect(onlyDecision(zeroFee).receipt.type).toBe("selfTransferIn");
     expect(onlyDecision(nullFee).receipt.type).toBe("selfTransferIn");
+  });
+
+  it("matches a co-spend's later outflow on its own sats, subtracting no fee", () => {
+    const txid = "aa".repeat(32);
+    const decided = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [makeUtxo({ valueSats: 60_000 })],
+        events: [
+          makeOutflow({ id: "outflow_a", txid, sats: 40_000, feeSats: 20_000 }),
+          makeOutflow({ id: "outflow_b", txid, sats: 60_000, feeSats: 20_000 }),
+        ],
+      }),
+    );
+
+    expect(onlyDecision(decided).receipt.type).toBe("selfTransferIn");
+  });
+
+  it("reads a spend figure once for two outputs of one transaction", () => {
+    const decided = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [
+          makeUtxo({ txid: "tx_out", vout: 0, valueSats: 40_000 }),
+          makeUtxo({ txid: "tx_out", vout: 1, valueSats: 60_000 }),
+        ],
+        events: [
+          makeOutflow({
+            id: "outflow_a",
+            txid: "tx_out",
+            sats: 40_000,
+            sourceId: "wallet_a",
+            sourceLabel: "Cold wallet",
+          }),
+          makeOutflow({
+            id: "outflow_b",
+            txid: "tx_out",
+            sats: 60_000,
+            sourceId: "wallet_a",
+            sourceLabel: "Cold wallet",
+          }),
+        ],
+        walletSources: [
+          { sourceId: "wallet_a", descriptor: "shared", createdAt: 1 },
+        ],
+      }),
+    );
+
+    expect(decided).toHaveLength(2);
+    expect(
+      decided.every((decision) => decision.receipt.type === "selfTransferIn"),
+    ).toBe(true);
+  });
+
+  it("reads the figure for a transaction the wallet holds no row of", () => {
+    const decided = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [makeUtxo({ walletId: "wallet_b" })],
+        events: [
+          makeOutflow({
+            id: "outflow_a",
+            txid: "tx1",
+            sourceId: "wallet_a",
+            sourceLabel: "Cold wallet",
+          }),
+        ],
+        walletSources: [
+          { sourceId: "wallet_a", descriptor: "shared", createdAt: 1 },
+        ],
+      }),
+    );
+
+    expect(onlyDecision(decided).receipt.type).toBe("selfTransferIn");
+  });
+
+  it("writes one outflow for a transaction that spent two outputs", () => {
+    const txid = "aa".repeat(32);
+    const outflows = produceWalletSpendOutflows({
+      outputs: [
+        makeUtxo({
+          vout: 0,
+          spentByTxid: txid,
+          spentBlockHeight: 800_000,
+          spentBlockTime: BLOCK_TIME,
+          spentFeeSats: 1_000,
+        }),
+        makeUtxo({
+          vout: 1,
+          spentByTxid: txid,
+          spentBlockHeight: 800_001,
+          spentBlockTime: BLOCK_TIME + 1_000,
+          spentFeeSats: 1_000,
+        }),
+      ],
+      events: [],
+      wallet: { id: "wallet_a", label: "Cold wallet" },
+      walletSources: [
+        { sourceId: "wallet_a", descriptor: "shared", createdAt: 1 },
+      ],
+      settlementCurrency: "USD",
+      now: NOW,
+    });
+
+    expect(outflows).toHaveLength(1);
+    expect(outflows[0]?.sats).toBe(100_000);
+    expect(outflows[0]?.feeSats).toBe(1_000);
+  });
+
+  it("re-decides an untouched receipt only", () => {
+    const receipt = makeStoredReceipt();
+    const decided = redecideReceiptForGroup(receipt, NOW);
+
+    expect(decided).toMatchObject({
+      id: receipt.id,
+      type: "selfTransferIn",
+      pairingStatus: "paired",
+      pairedEventId: null,
+      updatedAt: NOW,
+    });
+    expect(
+      redecideReceiptForGroup({ ...receipt, amountMinor: 1_000 }, NOW),
+    ).toBeNull();
   });
 
   it("matches on the window and the tolerance alone", () => {

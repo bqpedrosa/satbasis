@@ -114,7 +114,7 @@ figure (**#286**, ADR-0043).
 | Candidate select | candidates rendered as `date · sourceLabel · signed BTC` | derived |
 | Candidate placeholder / aria label | `Activity.link.placeholder`, `.select` | static copy |
 | Confirm button | `Activity.link.confirm`; disabled until a candidate is chosen, while pending, or when the pair would create sats | static copy + derived |
-| Excess message | `Activity.link.excess` with the difference `readMovement` names; shown and the save disabled when `sum(inflow.sats) > sum(outflow.sats − feeSats)` | derived |
+| Excess message | `Activity.link.excess` with the difference `readMovement` names; shown and the save disabled when `readMovement` refuses the pair | derived |
 | Effect | writes the reciprocal `pairedEventId` and `pairingStatus: "paired"` to the local ledger through `pairStoredLedgerEvents`; a refused assertion writes nothing | user input |
 
 ### Classification panel (shown only for `unknownBasisAcquisition`)
@@ -134,9 +134,9 @@ figure (**#286**, ADR-0043).
 | Offered when | the row is an open transfer (`isOpenTransfer`), no pair candidate is accepted by `readMovement`, and at least one group candidate exists | derived |
 | Title / description | `Activity.group.title`, `.description` | static copy |
 | Candidate checkbox | one per group candidate, labelled `date · sourceLabel · signed BTC`; no new copy | derived |
-| Sums | `Activity.group.sums` with `sum(outflow.sats − feeSats)` and `sum(inflow.sats)` from `readMovement` | derived |
-| Excess message | `Activity.group.excess` with the difference; shown and the save disabled on an excess | derived |
-| Shortfall | `Activity.group.residual` with `sum(outflow.sats − feeSats) − sum(inflow.sats)`; shown only once the selection carries both an outflow and an inflow, the accepted direction, never an error | derived |
+| Sums | `Activity.group.sums` renders `readMovement`'s own `outflowNetSats` and `inflowSats` | derived |
+| Excess message | `Activity.group.excess` with the difference; shown and the save disabled when `readMovement` refuses the selection | derived |
+| Shortfall | `Activity.group.residual` with the reading's own `unplacedSats`; shown only once the selection carries both an outflow and an inflow, the accepted direction, never an error | derived |
 | Confirm button | `Activity.group.confirm`; disabled until a selection makes a valid movement, while pending, or on an excess | static copy + derived |
 | Effect | re-decides the selected receipts in place, marks every member `paired` with `pairedEventId: null`, and writes the group in one transaction through `groupStoredLedgerEvents` | user input |
 | Refusal | writes nothing: no event, no group, no partial pairing | derived |
@@ -148,8 +148,8 @@ figure (**#286**, ADR-0043).
 | Title | `Activity.group.saved` | static copy |
 | Members | `Activity.group.members` with the group's outflow and inflow counts | derived |
 | Outflows / inflows | `Activity.group.outflows`, `.inflows` from the group's `MovementSummary` | derived (`computeLots`) |
-| Fee residual | `Activity.group.feeResidual` (`feeResidualSats`) | derived (`computeLots`) |
-| Residual basis | `Activity.group.residualBasis` (`feeResidualBasisMinor`), `Activity.group.noResidual` when the movement balances, `Activity.group.basisUnknown` when the residual was not drawn or the tail carries no recorded basis | derived (`computeLots`) |
+| Unplaced | `Activity.group.unplaced` (`unplacedSats`) | derived (`computeLots`) |
+| Unplaced basis | `Activity.group.unplacedBasis` (`unplacedBasisMinor`), `Activity.group.noResidual` when the movement balances, `Activity.group.basisUnknown` when the unplaced sats were not drawn or the tail carries no recorded basis | derived (`computeLots`) |
 | Ungroup button | `Activity.ungroup`; deletes the group and returns its members to `pending`, restoring re-decided receipts | user input |
 
 ### Unlink
