@@ -17,12 +17,13 @@
  *
  * Exit zero when every changed source is covered by current evidence.
  */
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { changedPaths, resolveBase } from "./lib/changed-paths.mjs";
 import {
   missingFromReport,
+  REPORT_FILE,
   selectChanged,
   staleEvidence,
   uncoveredMutants,
@@ -35,38 +36,8 @@ const PACKAGES = JSON.parse(
   ),
 );
 
-const REPORT = "reports/mutation/pull-request.json";
-
-const git = (args) =>
-  execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
-
-const mergeBase = () => {
-  for (const candidate of ["origin/master", "master"]) {
-    try {
-      return git(["merge-base", candidate, "HEAD"]);
-    } catch {}
-  }
-  throw new Error(
-    "cannot find a merge base with master; pass one as the argument",
-  );
-};
-
-const changedPaths = (base) => {
-  // A removed path is not a source this tree can mutate or a report can cover.
-  const tracked = git([
-    "diff",
-    "--name-only",
-    "--diff-filter=ACMR",
-    base,
-  ]).split("\n");
-  const untracked = git(["ls-files", "--others", "--exclude-standard"]).split(
-    "\n",
-  );
-  return [...tracked, ...untracked].map((line) => line.trim()).filter(Boolean);
-};
-
 const failures = [];
-const base = process.argv[2] ?? mergeBase();
+const base = resolveBase(process.argv[2]);
 const selected = selectChanged(PACKAGES, changedPaths(base));
 
 if (selected.length === 0) {
@@ -75,8 +46,8 @@ if (selected.length === 0) {
 }
 
 for (const entry of selected) {
-  const reportPath = join(entry.dir, REPORT);
-  const shownReport = `${entry.dir}/${REPORT}`;
+  const reportPath = join(entry.dir, REPORT_FILE);
+  const shownReport = `${entry.dir}/${REPORT_FILE}`;
   const mutate = entry.files.join(",");
 
   if (!existsSync(reportPath)) {

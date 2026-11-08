@@ -19,10 +19,13 @@
 # A gate that passes prints one PASS line and a gate that fails prints its FAIL
 # lines, never both.
 #
-# The Stryker run is deliberately not here, and neither is the evidence for it:
-# docs/agents/adr/0010 is the decision, the cost it accepts, and the workflows it
-# depends on being enabled. `pnpm check:mutation-evidence` remains a command a
-# person may run against their own tree.
+# The changed-files mutation pass runs here, last. docs/agents/adr/0014 supersedes
+# ADR-0010 because the run is affordable once it mutates only the changed files: a
+# two-file run costs about two minutes against this stage's 2,400 s bound. It fails
+# when a mutable file the change touches carries a line no test executes, which is
+# the file-level rule CI's changed-files workflow applies, so a green verify cannot
+# still be refused by CI for it. `pnpm check:mutation-evidence` remains the command
+# a person runs to have a report judged without paying for the run.
 #
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with
@@ -110,5 +113,20 @@ else
   printf 'PASS integration\n'
 fi
 rm -f "$log" "$err"
+
+# The mutation pass prints its own lines, and the pass names the files it could
+# not clear. A module that dies without printing one is the gate failing to
+# start, which is a FAIL rather than a silent green.
+log="$(mktemp)"
+if node scripts/mutation-changed.mjs >"$log" 2>&1; then
+  cat "$log"
+else
+  cat "$log"
+  if ! grep -q '^FAIL ' "$log"; then
+    printf 'FAIL mutation-changed\n'
+  fi
+  failed=1
+fi
+rm -f "$log"
 
 exit "$failed"

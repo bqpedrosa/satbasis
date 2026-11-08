@@ -15,6 +15,7 @@ import {
   missingFromReport,
   selectChanged,
   staleEvidence,
+  uncoveredFiles,
   uncoveredMutants,
 } from "./lib/mutation-evidence.mjs";
 
@@ -214,6 +215,25 @@ describe("the rules", () => {
     });
 
     assert.deepEqual(uncovered, [{ file: "src/wallet/thing.ts", line: 3 }]);
+  });
+
+  it("names a file once however many of its mutants no test executes", () => {
+    const files = uncoveredFiles({
+      files: {
+        "src/wallet/thing.ts": {
+          mutants: [
+            { status: "NoCoverage", location: { start: { line: 3 } } },
+            { status: "Killed", location: { start: { line: 4 } } },
+            { status: "NoCoverage", location: { start: { line: 9 } } },
+          ],
+        },
+        "src/wallet/other.ts": {
+          mutants: [{ status: "Killed", location: { start: { line: 2 } } }],
+        },
+      },
+    });
+
+    assert.deepEqual(files, ["src/wallet/thing.ts"]);
   });
 
   it("names the changed files the report omits", () => {

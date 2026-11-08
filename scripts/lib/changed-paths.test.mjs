@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { changedPaths, mergeBase, resolveBase } from "./changed-paths.mjs";
+
+const roots = [];
+
+after(() => {
+  for (const root of roots) {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A git hook hands its children a GIT_DIR naming the repository being pushed, so a
+// fixture that inherits it commits into the caller's repository. The fixture's git
+// sees only the repository the fixture made.
+const INHERITED_GIT_VARIABLES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_COMMON_DIR",
+];
+
+const alone = () => {
+  const environment = { ...process.env };
+  for (const name of INHERITED_GIT_VARIABLES) delete environment[name];
+  return environment;
+};
+
+/** A repository whose history a test can shape one commit at a time. */
+const repository = () => {
+  const root = mkdtempSync(join(tmpdir(), "changed-paths-"));
+  roots.push(root);
+
+  const run = (args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: "pipe",
+      env: alone(),
+    }).trim();
+
+  run(["init", "-q", "-b", "main"]);
+  run(["config", "user.email", "test@example.com"]);
+  run(["config", "user.name", "test"]);
+
+  const write = (name, source) => {
+    mkdirSync(join(root, dirname(name)), { recursive: true });
+    writeFileSync(join(root, name), source);
+  };
+
+  const commit = (message) => {
+    run(["add", "-A"]);
+    run(["commit", "-qm", message]);
+    return run(["rev-parse", "HEAD"]);
+  };
+
+  return { root, run, write, commit };
+};
+
+/** Runs a test body from inside the fixture, restoring the caller's directory. */
+const inside = (root, body) => {
+  const previous = process.cwd();
+  process.chdir(root);
+  try {
+    return body();
+  } finally {
+    process.chdir(previous);
+  }
+};
+
+describe("changedPaths", () => {
+  it("reads the working tree: a tracked edit and an untracked file, no deletion", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "export const a = 1;\n");
+    tree.write("src/gone.ts", "export const gone = 1;\n");
+    tree.write(".gitignore", "*.log\n");
+    const base = tree.commit("base");
+
+    tree.write("src/a.ts", "export const a = 2;\n");
+    rmSync(join(tree.root, "src/gone.ts"));
+    tree.write("src/new.ts", "export const added = 1;\n");
+    tree.write("debug.log", "ignored\n");
+
+    const changed = inside(tree.root, () => changedPaths(base));
+
+    assert.deepEqual(changed.sort(), ["src/a.ts", "src/new.ts"]);
+  });
+});
+
+describe("mergeBase", () => {
+  it("prefers the origin/master it shares with HEAD over the local master", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "export const a = 1;\n");
+    const base = tree.commit("base");
+    tree.write("src/a.ts", "export const a = 2;\n");
+    const upstream = tree.commit("one");
+    tree.write("src/a.ts", "export const a = 3;\n");
+    tree.commit("two");
+    tree.run(["branch", "master", base]);
+    tree.run(["update-ref", "refs/remotes/origin/master", upstream]);
+
+    assert.equal(inside(tree.root, mergeBase), upstream);
+  });
+
+  it("falls back to master when there is no origin/master", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "export const a = 1;\n");
+    const base = tree.commit("base");
+    tree.write("src/a.ts", "export const a = 2;\n");
+    tree.commit("one");
+    tree.run(["branch", "master", base]);
+
+    assert.equal(inside(tree.root, mergeBase), base);
+  });
+
+  it("refuses a tree with no master to read against", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "export const a = 1;\n");
+    tree.commit("base");
+
+    assert.throws(
+      () => inside(tree.root, mergeBase),
+      /cannot find a merge base with master/,
+    );
+  });
+});
+
+describe("resolveBase", () => {
+  it("takes an explicit base without asking git for one", () => {
+    const root = mkdtempSync(join(tmpdir(), "changed-paths-no-repository-"));
+    roots.push(root);
+
+    assert.equal(
+      inside(root, () => resolveBase("0123456789abcdef")),
+      "0123456789abcdef",
+    );
+  });
+});

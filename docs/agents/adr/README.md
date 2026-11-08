@@ -23,7 +23,8 @@ is a judgement call in review rather than a `Hard` finding.
 | [0007](0007-a-procedure-states-decisions-and-emits-asks.md) | A procedure states decisions and emits asks |
 | [0008](0008-the-machinery-moved-to-the-factory.md) | The agent machinery moved to the factory |
 | [0009](0009-verify-requires-current-mutation-evidence.md) | Verify requires current mutation evidence — superseded by [0010](0010-the-loop-runs-no-mutation.md) |
-| [0010](0010-the-loop-runs-no-mutation.md) | The loop runs no mutation; the changed-files workflow is the oracle |
+| [0010](0010-the-loop-runs-no-mutation.md) | The loop runs no mutation; the changed-files workflow is the oracle — superseded by [0014](0014-verify-runs-the-changed-files-mutation-check.md) |
 | [0011](0011-an-oracle-runs-or-is-withdrawn.md) | An oracle either runs or is withdrawn in writing: lint fails on a warning, `pnpm security` stays weekly, and a test file's repetition is the review's |
 | [0012](0012-the-entry-files-state-this-repositorys-facts.md) | The entry files state this repository's facts and link the factory; `AGENTS.md` is a contract plus pointers |
 | [0013](0013-a-finding-is-disposed-of-in-one-of-three-records.md) | A finding is disposed of in one of three records: repaired, filed as an issue with acceptance criteria and a readiness marker, or named as a non-goal |
+| [0014](0014-verify-runs-the-changed-files-mutation-check.md) | Verify runs the changed-files mutation check: two files cost 160 s against a 900 s pass budget, one line per file carrying a mutant no test executes names the failure, and a diff too wide fails clean rather than at the stage bound |
