@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { changedPaths, mergeBase, resolveBase } from "./changed-paths.mjs";
 
 const roots = [];
@@ -30,6 +31,15 @@ const alone = () => {
   for (const name of INHERITED_GIT_VARIABLES) delete environment[name];
   return environment;
 };
+
+// A hook's environment is not the fixture's, and `alone()` cannot reach the module
+// under test: `mergeBase()` calls git with the inherited environment, so with a
+// hook's GIT_DIR it asks the caller's repository instead of the fixture one and the
+// cases below pass or fail depending on where the caller was standing. Git exports
+// GIT_DIR to a hook run from a linked worktree and not from a normal checkout, so
+// this file passed from one and failed from the other (zk-sats#351). Dropping them
+// from this process covers both the fixture's git and the module's.
+for (const name of INHERITED_GIT_VARIABLES) delete process.env[name];
 
 /** A repository whose history a test can shape one commit at a time. */
 const repository = () => {
@@ -138,6 +148,34 @@ describe("resolveBase", () => {
     assert.equal(
       inside(root, () => resolveBase("0123456789abcdef")),
       "0123456789abcdef",
+    );
+  });
+});
+
+// Git exports GIT_DIR to a hook run from a linked worktree, which is where a run
+// pushes from. The child is this file run the way that hook runs it: the same suite,
+// with the environment a normal checkout does not have. It excludes this case by name
+// so that the run cannot recurse into itself.
+const SELF = "passes with the GIT_DIR a linked worktree's hook exports";
+
+describe("under a worktree hook", () => {
+  it(SELF, () => {
+    const file = fileURLToPath(import.meta.url);
+    const gitDir = execFileSync("git", ["rev-parse", "--absolute-git-dir"], {
+      cwd: dirname(file),
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+
+    execFileSync(
+      process.execPath,
+      ["--test", `--test-name-pattern=^(?!${SELF})`, file],
+      {
+        cwd: dirname(file),
+        encoding: "utf8",
+        stdio: "pipe",
+        env: { ...process.env, GIT_DIR: gitDir },
+      },
     );
   });
 });
