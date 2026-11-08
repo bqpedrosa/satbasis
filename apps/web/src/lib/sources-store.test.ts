@@ -1,3 +1,8 @@
+import {
+  DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+  DEMO_XPUB_DESCRIPTOR,
+} from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetStrikeKey,
@@ -11,6 +16,7 @@ import { resetSourceStore } from "@/mocks/source-store";
 import {
   addSource,
   beginWalletSource,
+  DuplicateSourceDescriptorError,
   DuplicateSourceLabelError,
   listSources as listStoreSources,
   removeSource,
@@ -117,6 +123,168 @@ describe("sources store", () => {
     await expect(
       addSource({ kind: "strike", label: "old STRIKE" }),
     ).rejects.toMatchObject({ label: "Old strike" });
+  });
+
+  it("refuses a stored account's identical descriptor, naming its source", async () => {
+    await beginWalletSource({
+      label: "Ledger cold",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    const refusal = beginWalletSource({
+      label: "Ledger again",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    await expect(refusal).rejects.toThrow(DuplicateSourceDescriptorError);
+    await expect(refusal).rejects.toMatchObject({ label: "Ledger cold" });
+  });
+
+  it("refuses the other spelling of a stored account's descriptor", async () => {
+    await beginWalletSource({
+      label: "Ledger cold",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    await expect(
+      beginWalletSource({
+        label: "Ledger as xpub",
+        descriptor: DEMO_XPUB_DESCRIPTOR,
+      }),
+    ).rejects.toMatchObject({ label: "Ledger cold" });
+  });
+
+  it("refuses a padded descriptor against a stored one, on either side", async () => {
+    await beginWalletSource({
+      label: "Account zero",
+      descriptor: `  ${DEMO_WALLET_DESCRIPTOR}\n`,
+    });
+
+    await expect(
+      beginWalletSource({
+        label: "Zero again",
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+      }),
+    ).rejects.toMatchObject({ label: "Account zero" });
+
+    await beginWalletSource({
+      label: "Account one",
+      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+    });
+
+    await expect(
+      beginWalletSource({
+        label: "One again",
+        descriptor: `  ${DEMO_SECOND_ACCOUNT_DESCRIPTOR}\n`,
+      }),
+    ).rejects.toMatchObject({ label: "Account one" });
+  });
+
+  it("admits two accounts of one seed", async () => {
+    await beginWalletSource({
+      label: "Account zero",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    const second = await beginWalletSource({
+      label: "Account one",
+      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+    });
+
+    expect(second.label).toBe("Account one");
+    expect(await db.sources.get(second.id)).toMatchObject({
+      kind: "wallet",
+      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+    });
+  });
+
+  it("ignores a stored row that is not a wallet", async () => {
+    await db.sources.put({
+      id: "src_legacy_wallet_key",
+      kind: "strike-csv",
+      label: "Old strike",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 1,
+      updatedAt: 1,
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    const source = await beginWalletSource({
+      label: "Ledger cold",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    expect(source.label).toBe("Ledger cold");
+  });
+
+  it("ignores a stored wallet's status and label", async () => {
+    await db.sources.put({
+      id: "src_failed_wallet",
+      kind: "wallet",
+      label: "Failed wallet",
+      status: "error",
+      lastSyncedAt: null,
+      lastError: "CHAIN_QUERY_FAILED",
+      createdAt: 1,
+      updatedAt: 1,
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    await expect(
+      beginWalletSource({
+        label: "Looks new",
+        descriptor: DEMO_XPUB_DESCRIPTOR,
+      }),
+    ).rejects.toMatchObject({ label: "Failed wallet" });
+  });
+
+  it("does not refuse over a stored descriptor that does not decode", async () => {
+    await beginWalletSource({
+      label: "Placeholder one",
+      descriptor: "zpub-placeholder",
+    });
+
+    const second = await beginWalletSource({
+      label: "Placeholder two",
+      descriptor: "zpub-placeholder-again",
+    });
+
+    expect(second.label).toBe("Placeholder two");
+  });
+
+  it("writes no source, address or chain-state row when it refuses", async () => {
+    await beginWalletSource({
+      label: "Ledger cold",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const before = await listStoreSources();
+
+    await expect(
+      beginWalletSource({
+        label: "Ledger again",
+        descriptor: DEMO_XPUB_DESCRIPTOR,
+      }),
+    ).rejects.toThrow(DuplicateSourceDescriptorError);
+
+    expect(await listStoreSources()).toEqual(before);
+    expect(await db.addresses.count()).toBe(0);
+    expect(await db.utxos.count()).toBe(0);
+  });
+
+  it("reports the label collision first when both collide", async () => {
+    await beginWalletSource({
+      label: "Ledger cold",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    await expect(
+      beginWalletSource({
+        label: "  ledger COLD ",
+        descriptor: DEMO_XPUB_DESCRIPTOR,
+      }),
+    ).rejects.toThrow(DuplicateSourceLabelError);
   });
 
   it("removes a source", async () => {

@@ -4,7 +4,7 @@ export {
   deriveAddress,
   type WalletChain,
 } from "./bip84";
-export { validateDescriptor } from "./descriptor";
+export { descriptorKeyMaterial, validateDescriptor } from "./descriptor";
 export {
   boundaryStateOf,
   CHAIN_BOUNDARY_STATES,

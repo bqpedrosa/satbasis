@@ -1048,6 +1048,70 @@ describe("useSourceIntake", () => {
     expect(await labels()).toContain("Ledger");
   });
 
+  it("refuses a descriptor whose account is already stored and starts no scan", async () => {
+    await sourceRepository.saveWalletSource({
+      source: makeDemoSource({
+        id: "src_ledger",
+        kind: "wallet",
+        label: "Ledger cold",
+      }),
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_WALLET_DESCRIPTOR,
+        label: "Ledger again",
+        accountType: "nativeSegwit",
+        confirmedPrefix: false,
+        onProgress: () => {},
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "duplicateDescriptor",
+        label: "Ledger cold",
+      });
+    });
+
+    expect(await labels()).toEqual(["Ledger cold"]);
+    expect(await db.addresses.count()).toBe(0);
+    expect(await db.utxos.count()).toBe(0);
+  });
+
+  it("refuses the other spelling of a stored account, whatever its status", async () => {
+    await sourceRepository.saveWalletSource({
+      source: makeDemoSource({
+        id: "src_ledger",
+        kind: "wallet",
+        label: "Ledger cold",
+        status: "error",
+        lastError: "CHAIN_QUERY_FAILED",
+      }),
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitWalletDescriptor({
+        descriptor: DEMO_XPUB_DESCRIPTOR,
+        label: "Ledger xpub",
+        accountType: "nativeSegwit",
+        confirmedPrefix: true,
+        onProgress: () => {},
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "duplicateDescriptor",
+        label: "Ledger cold",
+      });
+    });
+
+    expect(await db.addresses.count()).toBe(0);
+  });
+
   it("refuses a legacy account rather than deriving from it", async () => {
     const { result } = renderIntake();
 

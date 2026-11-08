@@ -61,6 +61,7 @@ export const WalletDescriptorForm = ({
   const [confirmedPrefix, setConfirmedPrefix] = useState(false);
   const [labelError, setLabelError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<DescriptorValidation | null>(null);
+  const [descriptorError, setDescriptorError] = useState<string | null>(null);
   const [scan, setScan] = useState<WalletScan | null>(null);
   const [failure, setFailure] = useState<ScanFailureCode | null>(null);
   const [isPending, setIsPending] = useState(false);
@@ -113,6 +114,7 @@ export const WalletDescriptorForm = ({
     setIsPending(true);
     setLabelError(null);
     setInvalid(null);
+    setDescriptorError(null);
     setScan(null);
     setFailure(null);
     setStorageError(false);
@@ -132,6 +134,14 @@ export const WalletDescriptorForm = ({
       if (submission.reason === "duplicateLabel") {
         setScan(null);
         setLabelError(t("duplicateLabel", { label: submission.label }));
+        return;
+      }
+
+      if (submission.reason === "duplicateDescriptor") {
+        setScan(null);
+        setDescriptorError(
+          t("duplicateDescriptor", { label: submission.label }),
+        );
         return;
       }
 
@@ -274,9 +284,10 @@ export const WalletDescriptorForm = ({
   }
 
   const failureMessage =
-    invalid?.valid !== false || isUnconfirmedPrefix(invalid)
+    descriptorError ??
+    (invalid?.valid !== false || isUnconfirmedPrefix(invalid)
       ? null
-      : describeFailure(invalid);
+      : describeFailure(invalid));
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -323,6 +334,7 @@ export const WalletDescriptorForm = ({
           onChange={(event) => {
             setDescriptor(event.target.value);
             setInvalid(null);
+            setDescriptorError(null);
           }}
         />
         {failureMessage === null ? null : (

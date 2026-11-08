@@ -26,6 +26,7 @@ import {
 } from "@/lib/db";
 import {
   beginWalletSource,
+  DuplicateSourceDescriptorError,
   DuplicateSourceLabelError,
 } from "@/lib/sources-store";
 import {
@@ -42,6 +43,12 @@ type DuplicateLabelRefusal = {
   label: string;
 };
 
+type DescriptorDuplicateRefusal = {
+  ok: false;
+  reason: "duplicateDescriptor";
+  label: string;
+};
+
 type StorageRefusal = { ok: false; reason: "storage" };
 
 type CsvStatementKind = Extract<SourceKind, "strike" | "coinbase">;
@@ -52,6 +59,7 @@ export type StrikeKeySubmission =
   | { ok: true; source: Source }
   | { ok: false; reason: "validation"; validation: StrikeKeyValidation }
   | DuplicateLabelRefusal
+  | DescriptorDuplicateRefusal
   | StorageRefusal;
 
 export type CsvStatementSubmission =
@@ -69,12 +77,14 @@ export type CsvStatementSubmission =
       notImported: string[];
     }
   | DuplicateLabelRefusal
+  | DescriptorDuplicateRefusal
   | StorageRefusal;
 
 export type WalletDescriptorSubmission =
   | { ok: true; source: Source; scan: WalletScan }
   | { ok: false; reason: "validation"; validation: DescriptorValidation }
   | DuplicateLabelRefusal
+  | DescriptorDuplicateRefusal
   | StorageRefusal
   | { ok: false; reason: "ledger"; source: Source; scan: WalletScan }
   | {
@@ -87,10 +97,16 @@ export type WalletDescriptorSubmission =
 type CreationOutcome =
   | { ok: true; source: Source }
   | DuplicateLabelRefusal
+  | DescriptorDuplicateRefusal
   | StorageRefusal;
 
 const isDuplicateLabel = (error: unknown): error is DuplicateSourceLabelError =>
   error instanceof DuplicateSourceLabelError;
+
+const isDuplicateDescriptor = (
+  error: unknown,
+): error is DuplicateSourceDescriptorError =>
+  error instanceof DuplicateSourceDescriptorError;
 
 const createOrRefuse = async (
   create: () => Promise<Source>,
@@ -100,6 +116,10 @@ const createOrRefuse = async (
   } catch (error) {
     if (isDuplicateLabel(error)) {
       return { ok: false, reason: "duplicateLabel", label: error.label };
+    }
+
+    if (isDuplicateDescriptor(error)) {
+      return { ok: false, reason: "duplicateDescriptor", label: error.label };
     }
 
     return storageRefusal();

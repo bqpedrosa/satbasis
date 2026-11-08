@@ -262,6 +262,7 @@
       "existingHint": "The data lands in this account. Its label does not change."
     },
     "duplicateLabel": "A source labelled {label} already exists. Add to that account or choose another label.",
+    "duplicateDescriptor": "This account is already added as {label}. Adding it again would watch the same addresses twice.",
     "labelField": "Label",
     "labelPlaceholder": "e.g. Strike",
     "labelRequired": "Give this source a label.",

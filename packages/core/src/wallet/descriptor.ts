@@ -1,5 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
-import { base58 } from "@scure/base";
+import { base58, hex } from "@scure/base";
 import {
   DESCRIPTOR_PREFIXES,
   type DescriptorIntake,
@@ -18,6 +18,7 @@ const CHECKSUM_LENGTH = 4;
 const SERIALIZED_LENGTH = EXTENDED_KEY_LENGTH + CHECKSUM_LENGTH;
 const DEPTH_OFFSET = SERIALIZED_VERSION_LENGTH;
 const ACCOUNT_LEVEL_DEPTH = 3;
+const CHAIN_CODE_OFFSET = 13;
 
 const readPrefix = (value: string): DescriptorPrefix | null => {
   const candidate = value.slice(0, DESCRIPTOR_PREFIX_LENGTH);
@@ -49,6 +50,16 @@ const hasValidChecksum = (payload: Uint8Array): boolean => {
   const expected = sha256(sha256(body)).subarray(0, CHECKSUM_LENGTH);
 
   return expected.every((byte, index) => checksum[index] === byte);
+};
+
+export const descriptorKeyMaterial = (raw: string): string | null => {
+  const payload = decode(raw.trim());
+
+  if (payload?.length !== SERIALIZED_LENGTH) {
+    return null;
+  }
+
+  return hex.encode(payload.subarray(CHAIN_CODE_OFFSET, EXTENDED_KEY_LENGTH));
 };
 
 export const validateDescriptor = (

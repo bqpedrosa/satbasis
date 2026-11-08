@@ -231,6 +231,7 @@ export {
   deriveAddress,
   deriveChain,
   deriveWalletChains,
+  descriptorKeyMaterial,
   type GapWalkState,
   initialGapWalk,
   observeGapWalk,

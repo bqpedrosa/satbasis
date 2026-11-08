@@ -4,6 +4,7 @@ import type { ScanFailureCode, Source, WalletScan } from "@zk-sats/core";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
+  DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
 } from "@zk-sats/core/fixtures";
@@ -422,6 +423,60 @@ describe("WalletDescriptorForm", () => {
     expect((await listSources()).map((source) => source.label)).toContain(
       "Cold storage",
     );
+  });
+
+  it("renders the duplicate descriptor refusal at the descriptor field", async () => {
+    await sourceRepository.saveWalletSource({
+      source: sourceFor("src_ledger", "active"),
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const { onDone } = renderForm();
+
+    fill("Ledger cold", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-error"),
+    ).toHaveTextContent(
+      "This account is already added as Cold storage. Adding it again would watch the same addresses twice.",
+    );
+    expect(screen.getByTestId("wallet-descriptor-input")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByTestId("wallet-descriptor-input")).toHaveValue(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+    expect(screen.getByTestId("source-label-input")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("keeps the label refusal on the label field", async () => {
+    await sourceRepository.saveWalletSource({
+      source: sourceFor("src_ledger", "active"),
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    renderForm();
+
+    fill("  cold STORAGE ", DEMO_SECOND_ACCOUNT_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByText(
+        "A source labelled Cold storage already exists. Add to that account or choose another label.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("source-label-input")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      screen.queryByTestId("wallet-descriptor-error"),
+    ).not.toBeInTheDocument();
   });
 
   it("clears the descriptor once the wallet is added", async () => {
