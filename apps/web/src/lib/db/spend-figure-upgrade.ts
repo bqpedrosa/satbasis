@@ -14,7 +14,6 @@ export const spendFigureUpdates = (
       event.type !== "selfTransferOut" ||
       event.txid === null ||
       event.sourceId === null ||
-      event.pairingStatus === "paired" ||
       !isWalletSpendOutflow(event, event.sourceId)
     ) {
       continue;

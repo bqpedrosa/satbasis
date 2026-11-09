@@ -17,16 +17,16 @@ consumes a version. The ADR is a dated decision and is not edited.
 | 3 | `strike-keys` | #147 |
 | 4 | `addresses`, `utxos` | #182 |
 | 5 | `transfer-groups` | #244 |
-| 6 | none — version 5's seven stores repeated, plus a transform of a stored `wallet-spend` outflow's `sats` | #264 |
+| 6 | none — version 5's seven stores repeated, plus a transform that takes the derived figure onto every stored `wallet-spend` outflow, whatever its stored `pairingStatus`, and `sats` is the only field it writes; the `paired` guard the upgrade carried was removed because no database is stored below version 6, so no row reached it (#353) | #264 |
 
 A version is declared once. A rename, a key change or a transform of existing
 rows is a different decision from adding a store: ADR-0019 puts it on an
 `upgrade()` callback at the version that carries it, recorded by an ADR of its
 own. Version 6 is both at once: it declares a version and adds no store —
 version 5's seven stores are repeated unchanged — and its `upgrade()` rewrites one
-field, on ADR-0040's predicate — every stored `wallet-spend` outflow whose stored
-`pairingStatus` is not `paired` takes the derived figure, `sats` is the only field
-written, and `updatedAt` is left as stored.
+field: every stored `wallet-spend` outflow takes the derived figure, whatever its
+stored `pairingStatus`, `sats` is the only field written, and `updatedAt` is left
+as stored. ADR-0040 decides the figure and ADR-0051 the transform's predicate.
 
 ## Adding a store
 

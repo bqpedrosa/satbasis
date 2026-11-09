@@ -124,43 +124,59 @@ describe("spendFigureUpdates", () => {
     expect(unpaired.pairedEventId).toBeNull();
   });
 
-  it("C13 — leaves a pass-written pair exactly as stored", () => {
+  it("C1 — rewrites a pass-written pair to the sats that left the wallet", () => {
+    const receiptId = destinationReceipt().id;
     const paired = walletSpend({
       pairingStatus: "paired",
-      pairedEventId: destinationReceipt().id,
+      pairedEventId: receiptId,
     });
 
-    expect(spendFigureUpdates([paired], [spentRow(), changeRow()])).toEqual([]);
+    expect(spendFigureUpdates([paired], [spentRow(), changeRow()])).toEqual([
+      { id: spendIdOf(WALLET, SPEND_TXID), sats: 51_000 },
+    ]);
+    expect(paired.pairingStatus).toBe("paired");
+    expect(paired.pairedEventId).toBe(receiptId);
+    expect(paired.updatedAt).toBe(OLD_NOW);
   });
 
-  it("C13 — leaves a pairing a person asserted exactly as stored", () => {
+  it("C1 — rewrites a pairing a person asserted to the sats that left the wallet", () => {
     const paired = walletSpend({
       pairingStatus: "paired",
       pairedEventId: "evt_person_asserted",
     });
 
-    expect(spendFigureUpdates([paired], [spentRow(), changeRow()])).toEqual([]);
+    expect(spendFigureUpdates([paired], [spentRow(), changeRow()])).toEqual([
+      { id: spendIdOf(WALLET, SPEND_TXID), sats: 51_000 },
+    ]);
+    expect(paired.pairedEventId).toBe("evt_person_asserted");
   });
 
-  it("C13 — leaves a group member, and a broken pair nobody applies, as stored", () => {
+  it("C1 — rewrites a group member and a broken pair to the sats that left the wallet", () => {
+    const brokenTxid = "dd".repeat(32);
     const member = walletSpend({
       pairingStatus: "paired",
       pairedEventId: null,
     });
     const brokenPair = walletSpend({
-      id: spendIdOf(WALLET, "dd".repeat(32)),
-      externalId: `${WALLET}:${"dd".repeat(32)}`,
-      txid: "dd".repeat(32),
+      id: spendIdOf(WALLET, brokenTxid),
+      externalId: `${WALLET}:${brokenTxid}`,
+      txid: brokenTxid,
       pairingStatus: "paired",
       pairedEventId: null,
     });
 
     expect(
-      spendFigureUpdates([member, brokenPair], [spentRow(), changeRow()]),
-    ).toEqual([]);
+      spendFigureUpdates(
+        [member, brokenPair],
+        [...rowsFor(SPEND_TXID), ...rowsFor(brokenTxid)],
+      ),
+    ).toEqual([
+      { id: member.id, sats: 51_000 },
+      { id: brokenPair.id, sats: 51_000 },
+    ]);
   });
 
-  it("C29 — pins the three stored pairing states together", () => {
+  it("C1 — rewrites all three stored pairing states", () => {
     const unpairedTxid = "dd".repeat(32);
     const pairedTxid = "ee".repeat(32);
     const pending = walletSpend();
@@ -190,10 +206,11 @@ describe("spendFigureUpdates", () => {
     ).toEqual([
       { id: pending.id, sats: 51_000 },
       { id: unpaired.id, sats: 51_000 },
+      { id: paired.id, sats: 51_000 },
     ]);
   });
 
-  it("C14 — leaves a stored group's members and its figures alone", () => {
+  it("C1 — rewrites a stored group's two members to the derived figure", () => {
     const first = walletSpend({
       id: spendIdOf(WALLET, TXID),
       externalId: `${WALLET}:${TXID}`,
@@ -207,8 +224,14 @@ describe("spendFigureUpdates", () => {
     });
 
     expect(
-      spendFigureUpdates([first, second], [spentRow(), changeRow()]),
-    ).toEqual([]);
+      spendFigureUpdates(
+        [first, second],
+        [...rowsFor(TXID), ...rowsFor(SPEND_TXID)],
+      ),
+    ).toEqual([
+      { id: first.id, sats: 51_000 },
+      { id: second.id, sats: 51_000 },
+    ]);
   });
 
   it("C15 — proposes sats and nothing else, and mutates no event", () => {
@@ -305,6 +328,36 @@ describe("spendFigureUpdates", () => {
     expect(
       spendFigureUpdates(
         [walletSpend({ sats: update.sats })],
+        [spentRow(), changeRow()],
+      ),
+    ).toEqual([]);
+  });
+
+  it("C6 — proposes nothing when applied again to a rewritten paired row", () => {
+    const receiptId = destinationReceipt().id;
+    const [update] = spendFigureUpdates(
+      [
+        walletSpend({
+          pairingStatus: "paired",
+          pairedEventId: receiptId,
+        }),
+      ],
+      [spentRow(), changeRow()],
+    );
+
+    if (update === undefined) {
+      throw new Error("expected the upgrade to rewrite the paired outflow");
+    }
+
+    expect(
+      spendFigureUpdates(
+        [
+          walletSpend({
+            sats: update.sats,
+            pairingStatus: "paired",
+            pairedEventId: receiptId,
+          }),
+        ],
         [spentRow(), changeRow()],
       ),
     ).toEqual([]);
