@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { changedPaths, mergeBase, resolveBase } from "./changed-paths.mjs";
+import {
+  changedLines,
+  changedPaths,
+  mergeBase,
+  resolveBase,
+} from "./changed-paths.mjs";
 
 const roots = [];
 
@@ -99,6 +104,44 @@ describe("changedPaths", () => {
     const changed = inside(tree.root, () => changedPaths(base));
 
     assert.deepEqual(changed.sort(), ["src/a.ts", "src/new.ts"]);
+  });
+});
+
+describe("changedLines", () => {
+  it("reads the new-side lines of each hunk, and none for a hunk that only removes", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "one\ntwo\nthree\n");
+    const base = tree.commit("base");
+
+    tree.write("src/a.ts", "one\ntwo changed\nthree\nfour\n");
+
+    const changed = inside(tree.root, () => changedLines(base, ["src/a.ts"]));
+
+    assert.deepEqual(changed, { "src/a.ts": [2, 4] });
+  });
+
+  it("counts no line for a tracked file whose change only removes", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "one\ntwo\nthree\n");
+    const base = tree.commit("base");
+
+    tree.write("src/a.ts", "one\nthree\n");
+
+    const changed = inside(tree.root, () => changedLines(base, ["src/a.ts"]));
+
+    assert.deepEqual(changed, {});
+  });
+
+  it("counts every line of an untracked file", () => {
+    const tree = repository();
+    tree.write("src/a.ts", "one\n");
+    const base = tree.commit("base");
+
+    tree.write("src/new.ts", "export const a = 1;\nexport const b = 2;\n");
+
+    const changed = inside(tree.root, () => changedLines(base, ["src/new.ts"]));
+
+    assert.deepEqual(changed, { "src/new.ts": [1, 2] });
   });
 });
 

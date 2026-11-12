@@ -1,8 +1,9 @@
 name: Mutation
 
-# Weekly, plus dispatch. This is the full-package run; mutation-pr-<package>
-# covers the files a pull request changed, which is the signal worth paying for
-# per change, and `stryker.pull-request.config.json` is the local equivalent.
+# Weekly, plus dispatch. This is the full-package run and the survivor report;
+# `node scripts/mutation-changed.mjs` is the local changed-files pass and
+# `pnpm check:mutation-evidence` judges a report against the tree. No per-change
+# Stryker run gates a change (ADR-0015).
 on:
   workflow_dispatch:
   schedule:

@@ -19,13 +19,26 @@
 # A gate that passes prints one PASS line and a gate that fails prints its FAIL
 # lines, never both.
 #
-# The changed-files mutation pass runs here, last. docs/agents/adr/0014 supersedes
-# ADR-0010 because the run is affordable once it mutates only the changed files: a
-# two-file run costs about two minutes against this stage's 2,400 s bound. It fails
-# when a mutable file the change touches carries a line no test executes, which is
-# the file-level rule CI's changed-files workflow applies, so a green verify cannot
-# still be refused by CI for it. `pnpm check:mutation-evidence` remains the command
-# a person runs to have a report judged without paying for the run.
+# The changed-lines coverage gate runs here, last: `scripts/coverage-changed.mjs`
+# reads the unit suites' istanbul report for the changed source files under the
+# package roots `scripts/lib/mutation-packages.json` names, and fails a changed
+# line no test executes — one `FAIL coverage-changed:<file>:<line>` per line.
+# docs/agents/adr/0015 supersedes ADR-0014 and records the decision, the numbers
+# behind it, and the reach below.
+#
+# Unlike every other signature here, the line number is this gate's stable key: the
+# defect is that line, and nothing about it changes between attempts while the
+# file does. What the gate cannot see is written where its rule is stated: the unit
+# reports instrument neither `apps/web/src/app/**` (where a route's own components
+# are Playwright's), nor barrels, nor `apps/api/src/server.ts` and
+# `src/lib/types.ts`, and a judged file the report does not carry is silent rather
+# than a failure. This gate is the run's: `pnpm verify`, CI's `checks` job and
+# `.githooks/pre-push` do not run it. `node scripts/mutation-changed.mjs` and
+# `pnpm check:mutation-evidence` remain the on-demand and judged-report paths.
+#
+# It runs only when the unit gate passed: a red suite would otherwise be paid for
+# twice, and one fault would print two signatures. A gate that did not run prints
+# nothing.
 #
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with
@@ -33,6 +46,7 @@
 set -uo pipefail
 
 failed=0
+unit_ok=0
 
 check() {
   local signature="$1"
@@ -61,8 +75,10 @@ if ! pnpm test:unit >"$log" 2>&1; then
     printf '%s\n' "$signatures"
   fi
   failed=1
+  unit_ok=0
 else
   printf 'PASS unit\n'
+  unit_ok=1
 fi
 rm -f "$log"
 
@@ -114,19 +130,20 @@ else
 fi
 rm -f "$log" "$err"
 
-# The mutation pass prints its own lines, and the pass names the files it could
-# not clear. A module that dies without printing one is the gate failing to
-# start, which is a FAIL rather than a silent green.
-log="$(mktemp)"
-if node scripts/mutation-changed.mjs >"$log" 2>&1; then
-  cat "$log"
-else
-  cat "$log"
-  if ! grep -q '^FAIL ' "$log"; then
-    printf 'FAIL mutation-changed\n'
+# The coverage gate prints its own lines, and a step that dies without printing
+# one is the gate failing to start, which is a FAIL rather than a silent green.
+if [ "$unit_ok" -eq 1 ]; then
+  log="$(mktemp)"
+  if node scripts/coverage-changed.mjs >"$log" 2>&1; then
+    cat "$log"
+  else
+    cat "$log"
+    if ! grep -q '^FAIL ' "$log"; then
+      printf 'FAIL coverage-changed\n'
+    fi
+    failed=1
   fi
-  failed=1
+  rm -f "$log"
 fi
-rm -f "$log"
 
 exit "$failed"
