@@ -15,7 +15,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       enabled: true,
-      reporter: ["text"],
+      reporter: ["text", "json"],
       reportsDirectory: "./coverage",
       include: ["src/**/*.ts", "src/**/*.tsx"],
       exclude: [

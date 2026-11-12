@@ -20,7 +20,6 @@ import {
 } from "./lib/mutation-evidence.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, "..");
 const SCRIPT = join(HERE, "mutation-evidence.mjs");
 const PACKAGES = JSON.parse(
   readFileSync(join(HERE, "lib/mutation-packages.json"), "utf8"),
@@ -384,67 +383,5 @@ describe("the check", () => {
 
     assert.equal(result.code, 0);
     assert.match(result.stdout, /no changed sources to cover/);
-  });
-});
-
-describe("the pull-request workflows", () => {
-  const value = (text, key) => {
-    const match = new RegExp(`^\\s*${key}:\\s*"?([^"\\n]+)"?$`, "m").exec(text);
-    assert.notEqual(match, null, `${key} is missing from the workflow`);
-    return match[1].trim().replace(/\\\\/g, "\\");
-  };
-
-  for (const slug of ["core", "api", "web"]) {
-    it(`pass ${slug}'s own selection, so the two copies cannot drift`, () => {
-      const text = readFileSync(
-        join(ROOT, `.github/workflows/mutation-pr-${slug}.yml`),
-        "utf8",
-      );
-      const entry = PACKAGES.find((candidate) => candidate.slug === slug);
-
-      assert.notEqual(entry, undefined, `${slug} is not in the package list`);
-      assert.equal(value(text, "dir"), entry.dir);
-      assert.equal(value(text, "includePattern"), entry.include);
-      assert.equal(value(text, "excludePattern"), entry.exclude);
-    });
-  }
-
-  it("select through the shared rule, so a removed source is mutated by nobody", () => {
-    const { root, base, write } = repository({
-      "apps/api/src/features/portfolio/portfolio.route.ts":
-        "export const route = 1;\n",
-      "apps/api/src/features/portfolio/portfolio.service.ts":
-        "export const service = 1;\n",
-    });
-    const api = PACKAGES.find((candidate) => candidate.slug === "api");
-
-    rmSync(join(root, "apps/api/src/features/portfolio/portfolio.route.ts"));
-    write(
-      "apps/api/src/features/portfolio/portfolio.service.ts",
-      "export const service = 2;\n",
-    );
-    git(root, [
-      "-c",
-      "user.email=test@example.com",
-      "-c",
-      "user.name=test",
-      "commit",
-      "-qam",
-      "delete the route and change the service",
-    ]);
-
-    const stdout = execFileSync(
-      process.execPath,
-      [
-        join(ROOT, ".github/scripts/select-changed-mutation-files.mjs"),
-        base,
-        api.dir,
-        api.include,
-        api.exclude,
-      ],
-      { cwd: root, encoding: "utf8", stdio: "pipe", env: alone() },
-    );
-
-    assert.equal(stdout, "src/features/portfolio/portfolio.service.ts");
   });
 });
