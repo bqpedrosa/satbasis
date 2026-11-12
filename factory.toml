@@ -81,6 +81,7 @@ extensions = [
   "builtin:mcp",
   "builtin:codemode",
   "git:github.com/mcowger/pi-rtk",
+  "~/.pi/agent/extensions/guard.ts",
 ]
 
 # Where a stage's process runs. `orca` spawns the same argv as a terminal Orca
