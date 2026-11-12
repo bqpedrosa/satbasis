@@ -99,6 +99,15 @@ human = 3
 machine = 3
 review = 2
 
+[claims]
+# A delivery whose stage replies claim something the tree does not show is read
+# before the review, and sent back once instead of spending a review round on a
+# sentence the change cannot support (dark-factory ADR-0160). The pre-flight has a
+# bound of its own — one send-back per run, never a stop — so the worst a reader
+# that is wrong about a claim costs is one repair (ADR-0161). It reads with
+# `[models] review`'s model unless `[models] preflight` names another.
+preflight = true
+
 [models]
 gather-context = "deepseek-flash"
 plan = "deepseek-flash"
