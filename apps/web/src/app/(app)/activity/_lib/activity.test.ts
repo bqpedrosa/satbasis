@@ -1,10 +1,17 @@
+import {
+  LEDGER_EVENT_ID_NAMESPACE,
+  makeLedgerEventId,
+  type UnderivedSpend,
+} from "@zk-sats/core";
 import { makeConsolidationChain, makeExcessPair } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { makeDemoLedgerEvents } from "@/mocks";
 import {
+  flooredOutflowEvent,
   groupMovement,
   receiptWithoutAmount,
   transferAt,
+  WALLET_SPEND_TXID,
 } from "../../../../test/ledger-helpers";
 import {
   balancesSingly,
@@ -14,6 +21,7 @@ import {
   getPairCandidates,
   isOpenTransfer,
   isTransferWithoutRecordedCounterpart,
+  residueOf,
 } from "./activity";
 
 describe("buildLedgerMovements", () => {
@@ -290,5 +298,73 @@ describe("a grouped movement", () => {
     const { outflow, inflow } = makeExcessPair();
 
     expect(balancesSingly(outflow, [inflow])).toBe(false);
+  });
+});
+
+describe("residueOf", () => {
+  const entries = (): ReadonlyMap<string, UnderivedSpend> =>
+    new Map([
+      [
+        WALLET_SPEND_TXID,
+        {
+          txid: WALLET_SPEND_TXID,
+          spentSats: 100_000,
+          ownSats: 104_500,
+        },
+      ],
+    ]);
+
+  it("reads the two sums and the row's own fee for a spend the pass floored", () => {
+    expect(residueOf(flooredOutflowEvent(), entries())).toEqual({
+      spentSats: 100_000,
+      ownSats: 104_500,
+      feeSats: 500,
+    });
+  });
+
+  it("reads the same two sums for a floored spend that has not paired", () => {
+    expect(
+      residueOf(flooredOutflowEvent({ pairingStatus: "pending" }), entries()),
+    ).toEqual({
+      spentSats: 100_000,
+      ownSats: 104_500,
+      feeSats: 500,
+    });
+  });
+
+  it("reads nothing for an imported outflow carrying the same transaction", () => {
+    const imported = flooredOutflowEvent({
+      id: "strike-send-1",
+      externalId: "strike-send-1",
+      sourceId: "source_strike",
+      sourceLabel: "Strike",
+    });
+
+    expect(residueOf(imported, entries())).toBeNull();
+  });
+
+  it("reads nothing for a wallet-spend id another wallet's writer wrote", () => {
+    const sibling = flooredOutflowEvent({
+      id: makeLedgerEventId(
+        LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+        `wallet_other:${WALLET_SPEND_TXID}`,
+      ),
+    });
+
+    expect(residueOf(sibling, entries())).toBeNull();
+  });
+
+  it("reads nothing when the row records no fee", () => {
+    expect(
+      residueOf(flooredOutflowEvent({ feeSats: null }), entries()),
+    ).toBeNull();
+  });
+
+  it("reads nothing for a transaction the pass did not floor", () => {
+    expect(residueOf(flooredOutflowEvent(), new Map())).toBeNull();
+  });
+
+  it("reads nothing when no event is selected", () => {
+    expect(residueOf(null, entries())).toBeNull();
   });
 });

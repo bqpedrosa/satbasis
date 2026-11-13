@@ -995,6 +995,87 @@ describe("a spend with change", () => {
       { txid: SPEND_TXID, spentSats: 120_000, ownSats: 125_000 },
     ]);
   });
+
+  it("C1, C3 — pairs an own output 5 000 sats inside the band, whether a co-spend funded the spend or its spent side was never walked", () => {
+    const own = makeChange({ valueSats: 104_500 });
+    const { receipts, outflows, underivedSpends } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }), own],
+      }),
+    );
+    const [outflow] = outflows;
+
+    if (outflow === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    const decision = receipts.find(
+      (candidate) => candidate.output.id === own.id,
+    );
+    const receipt = transferInOf(decision?.receipt);
+
+    expect(decision?.action).toBe("create");
+    expect(receipt.pairingStatus).toBe("paired");
+    expect(receipt.sats).toBe(104_500);
+    expect(receipt.pairedEventId).toBe(outflow.id);
+    expect(outflow.pairingStatus).toBe("paired");
+    expect(outflow.pairedEventId).toBe(receipt.id);
+    expect(outflow.sats).toBe(100_000);
+    expect(outflow.feeSats).toBe(500);
+    expect(underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 100_000, ownSats: 104_500 },
+    ]);
+  });
+
+  it("C2, C3 — leaves an own output 11 500 sats past the band without a decision, over the same rows", () => {
+    const own = makeChange({ valueSats: 111_000 });
+    const { receipts, outflows, underivedSpends } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }), own],
+      }),
+    );
+    const [outflow] = outflows;
+
+    if (outflow === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    expect(receipts.some((candidate) => candidate.output.id === own.id)).toBe(
+      false,
+    );
+    expect(outflow.pairingStatus).toBe("pending");
+    expect(outflow.pairedEventId).toBeNull();
+    expect(outflow.sats).toBe(100_000);
+    expect(outflow.feeSats).toBe(500);
+    expect(underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 100_000, ownSats: 111_000 },
+    ]);
+  });
+
+  it("C16 — puts an own output 10 300 past the band only once the elected fee is subtracted", () => {
+    const own = makeChange({ valueSats: 109_800 });
+    const { receipts, outflows, underivedSpends } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }), own],
+      }),
+    );
+    const [outflow] = outflows;
+
+    if (outflow === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    expect(receipts.some((candidate) => candidate.output.id === own.id)).toBe(
+      false,
+    );
+    expect(outflow.pairingStatus).toBe("pending");
+    expect(outflow.pairedEventId).toBeNull();
+    expect(outflow.sats).toBe(100_000);
+    expect(outflow.feeSats).toBe(500);
+    expect(underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 100_000, ownSats: 109_800 },
+    ]);
+  });
 });
 
 describe("the output a spend itself consumed", () => {

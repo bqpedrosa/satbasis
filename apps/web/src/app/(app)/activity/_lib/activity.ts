@@ -4,11 +4,13 @@ import {
   isOpenOutflow,
   isReDecidableReceipt,
   isTransfer,
+  isWalletSpendOutflow,
   type LedgerEvent,
   type PairingStatus,
   readMovement,
   type TransferEvent,
   type TransferGroup,
+  type UnderivedSpend,
 } from "@zk-sats/core";
 import { formatBtc } from "@/lib";
 
@@ -142,3 +144,37 @@ export const formatSignedBtc = (
   locale: string,
   incoming: boolean,
 ): string => `${incoming ? "+" : "-"}₿${formatBtc(Math.abs(sats), locale)}`;
+
+export type ResidueReading = {
+  spentSats: number;
+  ownSats: number;
+  feeSats: number;
+};
+
+export const residueOf = (
+  event: LedgerEvent | null,
+  entries: ReadonlyMap<string, UnderivedSpend>,
+): ResidueReading | null => {
+  if (
+    event === null ||
+    event.sourceId === null ||
+    event.txid === null ||
+    event.feeSats === null
+  ) {
+    return null;
+  }
+
+  if (!isWalletSpendOutflow(event, event.sourceId)) {
+    return null;
+  }
+
+  const entry = entries.get(event.txid);
+
+  return entry === undefined
+    ? null
+    : {
+        spentSats: entry.spentSats,
+        ownSats: entry.ownSats,
+        feeSats: event.feeSats,
+      };
+};

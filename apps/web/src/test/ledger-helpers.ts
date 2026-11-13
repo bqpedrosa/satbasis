@@ -1,13 +1,47 @@
 import {
   groupLedgerEvents,
   isTransfer,
+  LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEvent,
+  makeLedgerEventId,
+  type SelfTransferOutEvent,
   type TransferEvent,
   type TransferGroup,
   type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 
 const GROUPED_AT = 1_700_000_000_000;
+
+export const WALLET_SPEND_TXID =
+  "b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7";
+
+export const flooredOutflowEvent = (
+  overrides: Partial<SelfTransferOutEvent> = {},
+): SelfTransferOutEvent => {
+  const sourceId = overrides.sourceId ?? "wallet_floor";
+  const txid = overrides.txid ?? WALLET_SPEND_TXID;
+  const externalId = `${sourceId}:${txid}`;
+
+  return {
+    id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+    type: "selfTransferOut",
+    occurredAt: 1_700_000_060_000,
+    updatedAt: 1_700_000_060_000,
+    settlementCurrency: "USD",
+    sats: 100_000,
+    feeSats: 500,
+    description: null,
+    note: null,
+    sourceId,
+    sourceLabel: "Cold wallet",
+    counterparty: null,
+    externalId,
+    txid,
+    pairingStatus: "paired",
+    pairedEventId: null,
+    ...overrides,
+  };
+};
 
 export const transferAt = (
   events: readonly LedgerEvent[] | null | undefined,

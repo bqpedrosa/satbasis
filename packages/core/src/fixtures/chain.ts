@@ -72,6 +72,13 @@ const SPEND_TXID =
 const SPEND_BLOCK_HEIGHT = 800_001;
 const SPEND_BLOCK_TIME = 1_700_000_060_000;
 const SPEND_FEE_SATS = 1_000;
+const FLOOR_TXID =
+  "d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9";
+const FLOOR_INPUT_TXID =
+  "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1";
+const FLOOR_BLOCK_HEIGHT = 800_020;
+const FLOOR_BLOCK_TIME = 1_700_000_120_000;
+const FLOOR_FEE_SATS = 1_000;
 
 const outsideInput: DemoChainVin = {
   spentOutpoint: { txid: EXTERNAL_TXID, vout: 0 },
@@ -195,6 +202,40 @@ export const DEMO_CHAIN_SPEND_TRANSACTION: DemoChainTransaction = {
   vout: [
     {
       valueSats: DEMO_CHAIN_SPEND.destination.valueSats,
+      address: DEMO_CHAIN_BOUNDARY_ADDRESS,
+    },
+  ],
+};
+
+export const DEMO_CHAIN_FLOOR_TXID = FLOOR_TXID;
+
+export const DEMO_CHAIN_FLOOR: DemoChainSpend = {
+  spentOutpoint: { txid: CONFIRMED_TXID, vout: 0 },
+  spendTxid: DEMO_CHAIN_FLOOR_TXID,
+  destination: {
+    txid: DEMO_CHAIN_FLOOR_TXID,
+    vout: 0,
+    valueSats: 121_000,
+    blockHeight: FLOOR_BLOCK_HEIGHT,
+    blockTime: FLOOR_BLOCK_TIME,
+  },
+  blockHeight: FLOOR_BLOCK_HEIGHT,
+  blockTime: FLOOR_BLOCK_TIME,
+  feeSats: FLOOR_FEE_SATS,
+};
+
+export const DEMO_CHAIN_FLOOR_TRANSACTION: DemoChainTransaction = {
+  txid: DEMO_CHAIN_FLOOR_TXID,
+  blockHeight: FLOOR_BLOCK_HEIGHT,
+  blockTime: FLOOR_BLOCK_TIME,
+  feeSats: FLOOR_FEE_SATS,
+  vin: [
+    { spentOutpoint: DEMO_CHAIN_FLOOR.spentOutpoint },
+    { spentOutpoint: { txid: FLOOR_INPUT_TXID, vout: 0 } },
+  ],
+  vout: [
+    {
+      valueSats: DEMO_CHAIN_FLOOR.destination.valueSats,
       address: DEMO_CHAIN_BOUNDARY_ADDRESS,
     },
   ],

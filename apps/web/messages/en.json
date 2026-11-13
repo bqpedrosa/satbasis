@@ -189,7 +189,8 @@
       "source": "Source",
       "fee": "Fee",
       "classification": "Classification",
-      "basisProvenance": "Basis"
+      "basisProvenance": "Basis",
+      "residue": "This figure is the {spentSats} sats of rows this wallet spent. The wallet's own outputs of the same transaction sum to {ownSats}, more than those rows, and the transaction's fee is {feeSats} sats."
     },
     "link": {
       "title": "Link to a transfer",

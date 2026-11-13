@@ -4,10 +4,13 @@ import {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
   DEMO_CHAIN_FIRST_ADDRESS,
+  DEMO_CHAIN_FLOOR,
+  DEMO_CHAIN_FLOOR_TRANSACTION,
   DEMO_CHAIN_LATE_IMPORT_HISTORY,
   DEMO_CHAIN_SPEND,
   DEMO_CHAIN_SPEND_TRANSACTION,
   DEMO_CONSOLIDATION_OUTPUTS,
+  type DemoChainSpend,
   type DemoChainTransaction,
   type DemoChainUtxo,
 } from "@zk-sats/core/fixtures";
@@ -24,6 +27,7 @@ export const MOCK_HEALTH: HealthResponse = {
 
 const PRICE_ERROR_SCENARIO = "priceError";
 const WALLET_SPEND_SCENARIO = "walletSpend";
+const WALLET_FLOOR_SCENARIO = "walletFloor";
 const WALLET_HISTORY_SCENARIO = "walletHistory";
 const CONSOLIDATION_SCENARIO = "consolidation";
 
@@ -43,6 +47,9 @@ const isWalletSpendScenario = (): boolean =>
 
 const isWalletSpendRecordedScenario = (): boolean =>
   getScenarioParams().get(WALLET_SPEND_SCENARIO) === "2";
+
+const isWalletFloorScenario = (): boolean =>
+  getScenarioParams().get(WALLET_FLOOR_SCENARIO) === "1";
 
 const isConsolidationScenario = (): boolean =>
   getScenarioParams().get(CONSOLIDATION_SCENARIO) === "1";
@@ -120,6 +127,12 @@ const historyFor = (request: Request): readonly DemoChainTransaction[] => {
       : [];
   }
 
+  if (isWalletFloorScenario()) {
+    return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
+      ? [DEMO_CHAIN_FLOOR_TRANSACTION, ...(answer.history ?? [])]
+      : [];
+  }
+
   if (isWalletSpendScenario()) {
     if (answer?.address !== DEMO_CHAIN_BOUNDARY_ADDRESS) {
       return [];
@@ -161,6 +174,7 @@ const toHistoryTransaction = (transaction: DemoChainTransaction) => ({
 const DEMO_CHAIN_TRANSACTIONS = [
   ...DEMO_CHAIN_ANSWERS.flatMap((answer) => answer.history),
   DEMO_CHAIN_SPEND_TRANSACTION,
+  DEMO_CHAIN_FLOOR_TRANSACTION,
 ];
 
 const feesByTxid = new Map(
@@ -168,6 +182,37 @@ const feesByTxid = new Map(
     (transaction) => [transaction.txid, transaction.feeSats] as const,
   ),
 );
+
+const unspentAfter = (
+  utxos: readonly DemoChainUtxo[],
+  spend: DemoChainSpend,
+): DemoChainUtxo[] =>
+  utxos.filter(
+    (utxo) =>
+      !(
+        utxo.txid === spend.spentOutpoint.txid &&
+        utxo.vout === spend.spentOutpoint.vout
+      ),
+  );
+
+const spendRecordedAt = (
+  txid: string | null,
+  vout: number,
+): DemoChainSpend | null => {
+  const records = [
+    { enabled: isWalletSpendRecordedScenario(), spend: DEMO_CHAIN_SPEND },
+    { enabled: isWalletFloorScenario(), spend: DEMO_CHAIN_FLOOR },
+  ];
+
+  return (
+    records.find(
+      ({ enabled, spend }) =>
+        enabled &&
+        txid === spend.spentOutpoint.txid &&
+        vout === spend.spentOutpoint.vout,
+    )?.spend ?? null
+  );
+};
 
 const utxosFor = (request: Request): DemoChainUtxo[] => {
   const answer = chainAnswerFor(request);
@@ -183,25 +228,19 @@ const utxosFor = (request: Request): DemoChainUtxo[] => {
       : [...utxos];
   }
 
-  if (!isWalletSpendScenario()) {
-    return [...utxos];
+  if (isWalletFloorScenario()) {
+    return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
+      ? [...unspentAfter(utxos, DEMO_CHAIN_FLOOR), DEMO_CHAIN_FLOOR.destination]
+      : unspentAfter(utxos, DEMO_CHAIN_FLOOR);
   }
 
   if (!isWalletSpendRecordedScenario()) {
     return [...utxos];
   }
 
-  const unspent = utxos.filter(
-    (utxo) =>
-      !(
-        utxo.txid === DEMO_CHAIN_SPEND.spentOutpoint.txid &&
-        utxo.vout === DEMO_CHAIN_SPEND.spentOutpoint.vout
-      ),
-  );
-
   return answer?.address === DEMO_CHAIN_BOUNDARY_ADDRESS
-    ? [...unspent, DEMO_CHAIN_SPEND.destination]
-    : unspent;
+    ? [...unspentAfter(utxos, DEMO_CHAIN_SPEND), DEMO_CHAIN_SPEND.destination]
+    : unspentAfter(utxos, DEMO_CHAIN_SPEND);
 };
 
 export const HANDLERS = [
@@ -245,25 +284,23 @@ export const HANDLERS = [
     const params = new URL(request.url).searchParams;
     const txid = params.get("txid");
     const vout = Number(params.get("vout"));
-    const spent =
-      isWalletSpendRecordedScenario() &&
-      txid === DEMO_CHAIN_SPEND.spentOutpoint.txid &&
-      vout === DEMO_CHAIN_SPEND.spentOutpoint.vout;
+    const spend = spendRecordedAt(txid, vout);
 
     return HttpResponse.json({
       success: true,
-      data: spent
-        ? {
-            spent: true,
-            txid: DEMO_CHAIN_SPEND.spendTxid,
-            vin: 0,
-            status: {
-              block_height: DEMO_CHAIN_SPEND.blockHeight,
-              block_hash: "demo-block-hash",
-              block_time: DEMO_CHAIN_SPEND.blockTime / MS_PER_SECOND,
+      data:
+        spend === null
+          ? { spent: false }
+          : {
+              spent: true,
+              txid: spend.spendTxid,
+              vin: 0,
+              status: {
+                block_height: spend.blockHeight,
+                block_hash: "demo-block-hash",
+                block_time: spend.blockTime / MS_PER_SECOND,
+              },
             },
-          }
-        : { spent: false },
     });
   }),
   http.get("*/api/v1/chain/transaction", ({ request }) => {

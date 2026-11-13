@@ -9,10 +9,12 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../../../messages/en.json";
 import {
+  flooredOutflowEvent,
   pendingInflowEvent,
   pendingOutflowEvent,
   receiptWithoutAmount,
 } from "../../../../test/ledger-helpers";
+import type { ResidueReading } from "../_lib/activity";
 import { LedgerEventDetail } from "./ledger-event-detail";
 
 const state = vi.hoisted(() => ({
@@ -43,6 +45,7 @@ const renderDetail = (
   id: string,
   events = demoEvents,
   groups: readonly TransferGroup[] = [],
+  residue: ResidueReading | null = null,
 ) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -50,6 +53,7 @@ const renderDetail = (
         event={events.find((event) => event.id === id) ?? null}
         events={events}
         groups={groups}
+        residue={residue}
         onClose={vi.fn()}
       />
     </NextIntlClientProvider>,
@@ -192,6 +196,30 @@ describe("LedgerEventDetail storage write failures", () => {
 
     expect(
       screen.queryByTestId("activity-classify-error"),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("LedgerEventDetail residue", () => {
+  it("names the two sums and the fee a floored spend's figure holds", () => {
+    const outflow = flooredOutflowEvent();
+
+    renderDetail(outflow.id, [outflow], [], {
+      spentSats: 100_000,
+      ownSats: 104_500,
+      feeSats: 500,
+    });
+
+    expect(screen.getByTestId("activity-detail-residue")).toHaveTextContent(
+      "This figure is the 100,000 sats of rows this wallet spent. The wallet's own outputs of the same transaction sum to 104,500, more than those rows, and the transaction's fee is 500 sats.",
+    );
+  });
+
+  it("renders no residue line for a row the sheet was given none for", () => {
+    renderDetail("evt_transfer_out_paired");
+
+    expect(
+      screen.queryByTestId("activity-detail-residue"),
     ).not.toBeInTheDocument();
   });
 });

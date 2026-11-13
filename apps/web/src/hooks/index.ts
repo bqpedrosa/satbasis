@@ -1,6 +1,7 @@
 export { useAddSource } from "./use-add-source";
 export { useBackupExport } from "./use-backup-export";
 export { useBackupRestore } from "./use-backup-restore";
+export { useChainState } from "./use-chain-state";
 export { useGroupLedgerEvents } from "./use-group-ledger-events";
 export { useGroupSummary } from "./use-group-summary";
 export { useHealth } from "./use-health";
@@ -22,6 +23,7 @@ export {
 } from "./use-source-intake";
 export { useSources } from "./use-sources";
 export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
+export { useUnderivedSpends } from "./use-underived-spends";
 export { useUngroupLedgerEvent } from "./use-ungroup-ledger-event";
 export { useWalletScan } from "./use-wallet-scan";
 export { useWalletSummaries } from "./use-wallet-summaries";

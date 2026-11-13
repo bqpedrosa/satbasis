@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type Currency, derivePortfolioSnapshot, QUERY_KEYS } from "@/lib";
-import { listEvents, listGroups, listUtxos } from "@/lib/db";
-import { listSources } from "@/lib/sources-store";
+import { listEvents, listGroups } from "@/lib/db";
+import { useChainState } from "./use-chain-state";
 import { usePriceSeries } from "./use-price-series";
+import { useSources } from "./use-sources";
+import { useWalletIds } from "./use-wallet-ids";
 
 export const usePortfolio = (currency: Currency) => {
   const events = useQuery({
@@ -14,27 +16,9 @@ export const usePortfolio = (currency: Currency) => {
     queryKey: QUERY_KEYS.ledger.groups,
     queryFn: listGroups,
   });
-  const sources = useQuery({
-    queryKey: QUERY_KEYS.sources.all,
-    queryFn: async () => listSources(),
-  });
+  const sources = useSources();
   const prices = usePriceSeries(currency);
-  const walletIds = useMemo(
-    () =>
-      (sources.data ?? [])
-        .filter((source) => source.kind === "wallet")
-        .map((source) => source.id)
-        .sort(),
-    [sources.data],
-  );
-  const chainState = useQuery({
-    queryKey: QUERY_KEYS.wallets.chainState(walletIds),
-    queryFn: async () =>
-      (
-        await Promise.all(walletIds.map((walletId) => listUtxos(walletId)))
-      ).flat(),
-    enabled: sources.data !== undefined,
-  });
+  const chainState = useChainState(useWalletIds());
   const data = useMemo(
     () =>
       events.data === undefined ||

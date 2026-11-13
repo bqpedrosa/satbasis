@@ -106,6 +106,21 @@ guard returns `null` for a transfer by shape (ADR-0012) and for an `amountMinor`
 that is `null`; a recorded `0` is not one of its exits, and reaches that slot as a
 figure (**#286**, ADR-0043).
 
+### The residue line (shown for a floored wallet spend)
+
+A `wallet-spend` outflow whose transaction reads as the floor shape — ADR-0052's
+`deriveUnderivedSpends` over stored chain state — renders one paragraph below the
+detail rows, naming the relation the rows carry and no cause (ADR-0053).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Shown for | a `wallet-spend` outflow its own writer wrote — `isWalletSpendOutflow` recomputes its `id` and `externalId` for the row's own `sourceId` (ADR-0040, ADR-0014) — whose `txid` carries an `UnderivedSpend` entry and which records a `feeSats`; never for an imported `selfTransferOut`, a `wallet-spend` id another wallet's writer computed, or any other row that happens to carry the same `txid`. The entry is keyed by `txid` alone, so a second source's own row over the same transaction renders the same figures | derived |
+| Copy | `Activity.detail.residue` with the three figures: the recorded figure is the sum of the rows the wallet spent, because the wallet's own outputs of that transaction sum to more than those rows, and the row's fee is named separately. It names no story — no co-spend, no other party, no unwalked history | static copy |
+| Spent rows | the entry's `spentSats`, formatted sats | derived (`deriveUnderivedSpends`) |
+| Own outputs | the entry's `ownSats`, formatted sats | derived (`deriveUnderivedSpends`) |
+| Fee | the event's own `feeSats`, formatted sats — the figure the Fee row above already renders, never a second one | fetched |
+| Absent | when chain state is missing (a restore clears it, ADR-0026), pending or failed: the sheet renders every other row, with no error state and no zero for a missing sum. The line is read per render and never stored (ADR-0046) | derived |
+
 ### Pairing panel (shown for a transfer without a counterpart that has candidates)
 
 | Element | Value | Source |

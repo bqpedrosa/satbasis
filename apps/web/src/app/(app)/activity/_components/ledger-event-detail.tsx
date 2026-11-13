@@ -48,6 +48,7 @@ import {
   isIncoming,
   isOpenTransfer,
   isTransferWithoutRecordedCounterpart,
+  type ResidueReading,
 } from "../_lib/activity";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -59,6 +60,7 @@ type LedgerEventDetailProps = {
   event: LedgerEvent | null;
   events: LedgerEvent[];
   groups: readonly TransferGroup[];
+  residue: ResidueReading | null;
   onClose: () => void;
 };
 
@@ -86,6 +88,7 @@ export const LedgerEventDetail = ({
   event,
   events,
   groups,
+  residue,
   onClose,
 }: Readonly<LedgerEventDetailProps>) => {
   const t = useTranslations("Activity");
@@ -248,6 +251,19 @@ export const LedgerEventDetail = ({
                 : t(`provenance.${basisProvenance}`)}
             </DetailRow>
           </dl>
+
+          {residue === null ? null : (
+            <p
+              data-testid="activity-detail-residue"
+              className="text-sm text-muted-foreground"
+            >
+              {t("detail.residue", {
+                spentSats: formatSats(residue.spentSats, locale),
+                ownSats: formatSats(residue.ownSats, locale),
+                feeSats: formatSats(residue.feeSats, locale),
+              })}
+            </p>
+          )}
 
           {group === null ? null : (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
