@@ -47,6 +47,12 @@ const WARNING_CASES: {
     name: "Strike could not be synced",
     href: "/sources",
   },
+  {
+    kind: "underivedSpend",
+    warning: warning("underivedSpend", 2),
+    name: "2 transactions' net figures could not be derived",
+    href: "/activity",
+  },
 ];
 
 const renderWarnings = (warnings: PortfolioWarning[]) =>
@@ -67,6 +73,25 @@ describe("PortfolioWarnings", () => {
     },
   );
 
+  it("renders the one pinned copy for one transaction and for many", () => {
+    const { unmount } = renderWarnings([warning("underivedSpend", 1)]);
+
+    expect(
+      screen.getByRole("link", {
+        name: "1 transaction's net figure could not be derived",
+      }),
+    ).toHaveAttribute("href", "/activity");
+
+    unmount();
+    renderWarnings([warning("underivedSpend", 7)]);
+
+    expect(
+      screen.getByRole("link", {
+        name: "7 transactions' net figures could not be derived",
+      }),
+    ).toHaveAttribute("href", "/activity");
+  });
+
   it("renders exactly one link per warning", () => {
     renderWarnings(WARNING_CASES.map(({ warning: entry }) => entry));
 
@@ -78,6 +103,7 @@ describe("PortfolioWarnings", () => {
       "/activity",
       "/settings",
       "/sources",
+      "/activity",
     ]);
   });
 

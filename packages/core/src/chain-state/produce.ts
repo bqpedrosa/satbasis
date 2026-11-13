@@ -17,8 +17,11 @@ import {
 import type { WalletDescriptorRecord } from "../sources";
 import type { ChainStateUtxo } from "./row";
 import {
+  deriveUnderivedSpends,
   deriveWalletSpendFigure,
+  indexWalletSpendRows,
   isWalletSpendOutflow,
+  type UnderivedSpend,
   type WalletSpendFigure,
 } from "./wallet-spend";
 
@@ -65,6 +68,7 @@ export type ProduceUnpairedOutflowDecisionsOptions = {
 export type WalletPassDecisions = {
   receipts: WalletOutputDecision[];
   outflows: SelfTransferOutEvent[];
+  underivedSpends: UnderivedSpend[];
 };
 
 export type WalletOutputDecisionAction = "create" | "replace";
@@ -150,25 +154,10 @@ const makeCandidacy = (
   outputs: readonly ChainStateUtxo[],
   walletSources: readonly WalletDescriptorRecord[],
 ): WalletSpendCandidacy => {
-  const spentRowsByTxid = new Map<string, ChainStateUtxo[]>();
-  const ownOutputsByTxid = new Map<string, ChainStateUtxo[]>();
-
-  for (const output of outputs) {
-    if (output.walletId !== walletId) {
-      continue;
-    }
-
-    if (typeof output.spentByTxid === "string") {
-      const spent = spentRowsByTxid.get(output.spentByTxid) ?? [];
-      spent.push(output);
-      spentRowsByTxid.set(output.spentByTxid, spent);
-    }
-
-    const own = ownOutputsByTxid.get(output.txid) ?? [];
-    own.push(output);
-    ownOutputsByTxid.set(output.txid, own);
-  }
-
+  const { spentRowsByTxid, ownOutputsByTxid } = indexWalletSpendRows(
+    outputs,
+    walletId,
+  );
   const figures = new Map<string, WalletSpendFigure | null>();
 
   return {
@@ -574,6 +563,7 @@ export const produceWalletSpendOutflows = (
 export const produceWalletPassDecisions = (
   options: ProduceWalletPassDecisionsOptions,
 ): WalletPassDecisions => {
+  const underivedSpends = deriveUnderivedSpends(options.outputs);
   const created = produceWalletSpendOutflows(options);
   const receipts = produceWalletOutputDecisions({
     ...options,
@@ -593,7 +583,7 @@ export const produceWalletPassDecisions = (
     }
   }
 
-  return { receipts, outflows: [...outflows.values()] };
+  return { receipts, outflows: [...outflows.values()], underivedSpends };
 };
 
 const PROVEN_CHAINS = [0, 1] as const;

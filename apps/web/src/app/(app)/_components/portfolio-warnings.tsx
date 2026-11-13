@@ -10,6 +10,7 @@ const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   pendingOutflow: "/activity",
   backupAge: "/settings",
   syncError: "/sources",
+  underivedSpend: "/activity",
 };
 
 type PortfolioWarningsProps = {

@@ -34,8 +34,10 @@ export {
 } from "./produce";
 export { type ChainStateUtxo, chainStateUtxoSchema } from "./row";
 export {
+  deriveUnderivedSpends,
   deriveWalletSpendFigure,
   isWalletSpendOutflow,
+  type UnderivedSpend,
   type WalletSpendFigure,
   type WalletSpendShape,
 } from "./wallet-spend";

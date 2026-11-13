@@ -1,6 +1,6 @@
 import {
+  type ChainStateUtxo,
   type LedgerEvent,
-  type PortfolioInputs,
   type PriceSeries,
   portfolioSnapshotSchema,
   referenceTime,
@@ -13,6 +13,7 @@ import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";
 import {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
+  type PortfolioSnapshotInputs,
 } from "./portfolio-snapshot";
 
 const JANUARY_10 = Date.UTC(2024, 0, 10);
@@ -24,11 +25,71 @@ const HOUR_MS = 3_600_000;
 const NOW = FEBRUARY_29 + HOUR_MS;
 
 const deriveSnapshot = (
-  inputs: PortfolioInputs,
+  inputs: Omit<PortfolioSnapshotInputs, "chainState"> & {
+    chainState?: readonly ChainStateUtxo[];
+  },
   now = NOW,
-): DerivedPortfolioSnapshot => derivePortfolioSnapshot(inputs, now);
+): DerivedPortfolioSnapshot =>
+  derivePortfolioSnapshot(
+    { ...inputs, chainState: inputs.chainState ?? [] },
+    now,
+  );
 
 const NO_SOURCES: Source[] = [];
+
+const FLOOR_TXID = "c3".repeat(32);
+
+const chainRow = (overrides: Partial<ChainStateUtxo> = {}): ChainStateUtxo => ({
+  id: `wallet_a:${FLOOR_TXID}:0`,
+  walletId: "wallet_a",
+  addressId: "wallet_a:0:0",
+  txid: FLOOR_TXID,
+  vout: 0,
+  valueSats: 100_000,
+  blockHeight: 800_000,
+  blockTime: 1_700_000_000_000,
+  linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
+  ...overrides,
+});
+
+const spentRowOf = (walletId: string): ChainStateUtxo =>
+  chainRow({
+    id: `${walletId}:${FLOOR_TXID}:0`,
+    walletId,
+    txid: "f4".repeat(32),
+    valueSats: 100_000,
+    spentByTxid: FLOOR_TXID,
+    spentBlockHeight: 800_010,
+    spentBlockTime: 1_700_000_060_000,
+    spentFeeSats: 500,
+  });
+
+const changeRowOf = (walletId: string, valueSats: number): ChainStateUtxo =>
+  chainRow({
+    id: `${walletId}:${FLOOR_TXID}:1`,
+    walletId,
+    vout: 1,
+    valueSats,
+    blockHeight: 800_010,
+    blockTime: 1_700_000_060_000,
+  });
+
+const underivedRows = (walletId = "wallet_a"): ChainStateUtxo[] => [
+  spentRowOf(walletId),
+  changeRowOf(walletId, 104_500),
+];
+
+const underivedWarning = (count: number) => ({
+  id: "underived-spend",
+  kind: "underivedSpend" as const,
+  sourceId: null,
+  label: null,
+  count,
+});
 
 const source = (overrides: Partial<Source> = {}): Source => ({
   id: "src_kept",
@@ -591,6 +652,74 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.warnings.map((warning) => warning.kind)).toEqual([
       "unknownBasis",
     ]);
+  });
+
+  it("counts the transactions whose net figure could not be derived", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+      chainState: underivedRows(),
+    });
+
+    expect(snapshot.warnings).toEqual([underivedWarning(1)]);
+  });
+
+  it("counts one transaction once across two copies of its rows", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+      chainState: [
+        ...underivedRows("wallet_a"),
+        spentRowOf("wallet_b"),
+        changeRowOf("wallet_b", 95_000),
+      ],
+    });
+
+    expect(snapshot.warnings).toEqual([underivedWarning(1)]);
+  });
+
+  it("counts a floor-shaped transaction whose own output paired", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+      chainState: underivedRows(),
+    });
+
+    expect(
+      snapshot.warnings.filter((warning) => warning.kind === "underivedSpend"),
+    ).toEqual([underivedWarning(1)]);
+  });
+
+  it("carries no underived warning for complete rows", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+      chainState: [spentRowOf("wallet_a"), changeRowOf("wallet_a", 99_500)],
+    });
+
+    expect(
+      snapshot.warnings.filter((warning) => warning.kind === "underivedSpend"),
+    ).toEqual([]);
+  });
+
+  it("carries no underived warning when no chain-state row survives a restore", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+      chainState: [],
+    });
+
+    expect(snapshot.warnings).toEqual([]);
   });
 
   it("exposes exactly the ten fields, with four nullable", () => {

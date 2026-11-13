@@ -21,6 +21,7 @@ export { writeLocaleCookie } from "./locale-cookie";
 export {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
+  type PortfolioSnapshotInputs,
 } from "./portfolio-snapshot";
 export {
   getPreferences,

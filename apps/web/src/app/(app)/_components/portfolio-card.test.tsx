@@ -79,6 +79,7 @@ const renderCard = (
       prices,
       groups: [],
       sources: [],
+      chainState: [],
     },
     now,
   );

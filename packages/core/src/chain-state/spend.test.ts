@@ -912,6 +912,89 @@ describe("a spend with change", () => {
     expect(outflow.sats).toBe(120_000);
     expect(receipt.pairedEventId).toBe(outflow.id);
   });
+
+  it("C1 — keeps the floor figure while the pass reports the underived spend", () => {
+    const { outflows, underivedSpends } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [
+          makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }),
+          makeChange({ valueSats: 104_500 }),
+        ],
+      }),
+    );
+    const [outflow] = outflows;
+
+    expect(outflow?.sats).toBe(100_000);
+    expect(outflow?.feeSats).toBe(500);
+    expect(underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 100_000, ownSats: 104_500 },
+    ]);
+  });
+
+  it("C2 — reports the underived spend beside an outflow that already exists", () => {
+    const outputs = [
+      makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }),
+      makeChange({ valueSats: 104_500 }),
+    ];
+    const { outflows } = produceWalletPassDecisions(passOptions({ outputs }));
+    const existing = outflows[0];
+
+    if (existing === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    const second = produceWalletPassDecisions(
+      passOptions({ outputs, events: [existing] }),
+    );
+
+    expect(second.outflows).toEqual([]);
+    expect(second.underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 100_000, ownSats: 104_500 },
+    ]);
+  });
+
+  it("C2 — reports the underived spend at a source the election does not write", () => {
+    const { outflows, underivedSpends } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [
+          makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }),
+          makeChange({ valueSats: 104_500 }),
+        ],
+        walletSources: makeWalletSources([
+          { sourceId: "wallet_a", descriptor: "descriptor_a", createdAt: 2 },
+          { sourceId: "wallet_b", descriptor: "descriptor_a", createdAt: 1 },
+        ]),
+      }),
+    );
+
+    expect(outflows).toEqual([]);
+    expect(underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 100_000, ownSats: 104_500 },
+    ]);
+  });
+
+  it("C15 — counts a floor-shaped transaction whose own output paired", () => {
+    const own = makeChange({ valueSats: 125_000 });
+    const { receipts, outflows, underivedSpends } = produceWalletPassDecisions(
+      passOptions({
+        outputs: [makeSpentRow({ valueSats: 120_000 }), own],
+      }),
+    );
+    const [outflow] = outflows;
+
+    if (outflow === undefined) {
+      throw new Error("expected the spending pass to write an outflow");
+    }
+
+    const receipt = transferInOf(
+      receipts.find((decision) => decision.output.id === own.id)?.receipt,
+    );
+
+    expect(receipt.pairedEventId).toBe(outflow.id);
+    expect(underivedSpends).toEqual([
+      { txid: SPEND_TXID, spentSats: 120_000, ownSats: 125_000 },
+    ]);
+  });
 });
 
 describe("the output a spend itself consumed", () => {

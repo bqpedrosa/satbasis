@@ -479,7 +479,8 @@
       "pendingOutflow": "{count, plural, one {# outgoing transfer is still counted as yours} other {# outgoing transfers are still counted as yours}}",
       "backupAge": "Last backup was {count} days ago",
       "backupAgeNever": "No backup yet — export one to keep your ledger",
-      "syncError": "{label} could not be synced"
+      "syncError": "{label} could not be synced",
+      "underivedSpend": "{count, plural, one {# transaction's net figure could not be derived} other {# transactions' net figures could not be derived}}"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",

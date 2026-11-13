@@ -889,6 +889,7 @@ describe("recordWalletReceipts", () => {
         prices,
         groups,
         sources: await listSources(),
+        chainState: [],
       },
       Date.now(),
     );
@@ -929,6 +930,7 @@ describe("recordWalletReceipts", () => {
         prices,
         groups: await listGroups(),
         sources: await listSources(),
+        chainState: [],
       },
       Date.now(),
     );

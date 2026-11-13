@@ -53,6 +53,41 @@ const pendingOutflow = (): SelfTransferOutEvent => ({
 
 const producerLog = (): LedgerEvent[] => [unpricedReceipt(), pendingOutflow()];
 
+const FLOOR_TXID = "c3".repeat(32);
+
+const underivedRows = () => [
+  {
+    id: `wallet_a:${FLOOR_TXID}:0`,
+    walletId: "wallet_a",
+    addressId: "wallet_a:0:0",
+    txid: "f4".repeat(32),
+    vout: 0,
+    valueSats: 100_000,
+    blockHeight: 800_000,
+    blockTime: JANUARY_10,
+    linkedEventId: null,
+    spentByTxid: FLOOR_TXID,
+    spentBlockHeight: 800_010,
+    spentBlockTime: JANUARY_20,
+    spentFeeSats: 500,
+  },
+  {
+    id: `wallet_a:${FLOOR_TXID}:1`,
+    walletId: "wallet_a",
+    addressId: "wallet_a:0:0",
+    txid: FLOOR_TXID,
+    vout: 1,
+    valueSats: 104_500,
+    blockHeight: 800_010,
+    blockTime: JANUARY_20,
+    linkedEventId: null,
+    spentByTxid: null,
+    spentBlockHeight: null,
+    spentBlockTime: null,
+    spentFeeSats: null,
+  },
+];
+
 beforeEach(async () => {
   resetPreferences();
   await ledgerRepository.clear();
@@ -68,6 +103,7 @@ describe("portfolio warning producers", () => {
           prices: makePriceSeries(),
           groups: [],
           sources: [makeDemoSource({ status: "error" })],
+          chainState: underivedRows(),
         },
         Date.now(),
       ).warnings.map((warning) => warning.kind),

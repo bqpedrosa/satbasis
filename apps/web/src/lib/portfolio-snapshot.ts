@@ -1,8 +1,10 @@
 import {
   type BasisCoverage,
+  type ChainStateUtxo,
   type Comparability,
   type Currency,
   composePortfolio,
+  deriveUnderivedSpends,
   type GainFigure,
   type PortfolioInputs,
   type PortfolioSourceBreakdown,
@@ -14,6 +16,10 @@ import {
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
+
+export type PortfolioSnapshotInputs = PortfolioInputs & {
+  chainState: readonly ChainStateUtxo[];
+};
 
 export type DerivedPortfolioSnapshot = {
   currency: Currency;
@@ -41,8 +47,26 @@ const sourceFailureWarnings = (
       count: null,
     }));
 
+const underivedSpendWarnings = (
+  chainState: readonly ChainStateUtxo[],
+): PortfolioWarning[] => {
+  const entries = deriveUnderivedSpends(chainState);
+
+  return entries.length === 0
+    ? []
+    : [
+        {
+          id: "underived-spend",
+          kind: "underivedSpend",
+          sourceId: null,
+          label: null,
+          count: entries.length,
+        },
+      ];
+};
+
 export const derivePortfolioSnapshot = (
-  { events, prices, groups, sources }: PortfolioInputs,
+  { events, prices, groups, sources, chainState }: PortfolioSnapshotInputs,
   now: number,
 ): DerivedPortfolioSnapshot => {
   const valuation = valueSeries(events, prices, "ALL", groups);
@@ -61,6 +85,10 @@ export const derivePortfolioSnapshot = (
     coverage: result.coverage,
     comparability: result.comparability,
     breakdown: composition.breakdown,
-    warnings: [...composition.warnings, ...sourceFailureWarnings(sources)],
+    warnings: [
+      ...composition.warnings,
+      ...sourceFailureWarnings(sources),
+      ...underivedSpendWarnings(chainState),
+    ],
   };
 };

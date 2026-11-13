@@ -16,6 +16,11 @@ const sourcesRead = vi.hoisted(() => ({
   pending: new Promise<never>(() => undefined),
 }));
 
+const chainStateRead = vi.hoisted(() => ({
+  failure: null as null | "error" | "pending",
+  pending: new Promise<never>(() => undefined),
+}));
+
 vi.mock("@/lib/sources-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/sources-store")>();
 
@@ -31,6 +36,25 @@ vi.mock("@/lib/sources-store", async (importOriginal) => {
       }
 
       return actual.listSources();
+    },
+  };
+});
+
+vi.mock("@/lib/db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db")>();
+
+  return {
+    ...actual,
+    listUtxos: (walletId: string) => {
+      if (chainStateRead.failure === "error") {
+        return Promise.reject(new Error("CHAIN_STATE_UNAVAILABLE"));
+      }
+
+      if (chainStateRead.failure === "pending") {
+        return chainStateRead.pending;
+      }
+
+      return actual.listUtxos(walletId);
     },
   };
 });
@@ -55,6 +79,9 @@ const inWindowLog = () => [
 const storedStrike = () =>
   makeDemoSource({ id: "src_1", kind: "strike", label: "Strike" });
 
+const storedWallet = () =>
+  makeDemoSource({ id: "src_wallet", kind: "wallet", label: "Cold wallet" });
+
 const renderPortfolio = (currency: Currency = "USD") => {
   const queryClient = createQueryClient();
   const view = renderHook(() => usePortfolio(currency), {
@@ -71,6 +98,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   sourcesRead.failure = null;
+  chainStateRead.failure = null;
 });
 
 describe("usePortfolio", () => {
@@ -275,5 +303,58 @@ describe("usePortfolio", () => {
     await waitFor(() => {
       expect(result.current.data?.breakdown[0]?.kind).toBe("strike");
     });
+  });
+
+  it("withholds the snapshot while the chain-state read is pending", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    await upsertSources([storedWallet()]);
+    chainStateRead.failure = "pending";
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.isPending).toBe(true);
+    });
+
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isError).toBe(false);
+  });
+
+  it("reports a failing chain-state read as an error", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    await upsertSources([storedWallet()]);
+    chainStateRead.failure = "error";
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("re-reads the chain state when the snapshot is refetched", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    await upsertSources([storedWallet()]);
+    chainStateRead.failure = "error";
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+
+    chainStateRead.failure = null;
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    await waitFor(() => {
+      expect(result.current.data).toBeDefined();
+    });
+
+    expect(result.current.isError).toBe(false);
   });
 });

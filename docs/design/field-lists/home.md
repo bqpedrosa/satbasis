@@ -95,8 +95,9 @@ row with a fabricated or zeroed value, and the warnings are still produced.
 | `pendingOutflow` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the events the lot walk reads as pending — a `pending` `selfTransferOut`, plus a `paired` one whose counterpart is missing, excluding group members and `unpaired` outflows; absent when that number is zero | derived (`composePortfolio`) |
 | `backupAge` warning | produced from `getPreferences().lastBackupAt` and the local `events` store; described below | derived |
 | `syncError` warning | one row per stored source whose `status` is `"error"`: `sourceId` the source's `id`, `label` its current `Source.label`, `count` null, `id` `sync-error-${source.id}`; absent for `active`, `syncing` and `disconnected`, for a source the store no longer holds, and for a store with no failing source | derived (`derivePortfolioSnapshot`) |
-| Warning text | `Portfolio.warnings.<kind>` with `count` and `label`; a `backupAge` warning with `count: null` renders `Portfolio.warnings.backupAgeNever`; a `syncError` warning renders `Portfolio.warnings.syncError`, which takes `{label}` and no `count` | static copy + derived |
-| Warning target | `unknownBasis` → `/activity`, `pendingOutflow` → `/activity`, `backupAge` → `/settings`, `syncError` → `/sources`; one link per warning | derived (`PortfolioWarning.kind`) |
+| `underivedSpend` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the distinct spending transactions whose `deriveWalletSpendFigure` reading over stored chain-state rows is the `floor` shape (ADR-0040 rule order 3); a transaction whose rows two wallet copies hold counts once; absent when that number is zero, and absent when no chain-state row is stored, which is what a restore leaves | derived (`derivePortfolioSnapshot` over `deriveUnderivedSpends`) |
+| Warning text | `Portfolio.warnings.<kind>` with `count` and `label`; a `backupAge` warning with `count: null` renders `Portfolio.warnings.backupAgeNever`; a `syncError` warning renders `Portfolio.warnings.syncError`, which takes `{label}` and no `count`; an `underivedSpend` warning renders `Portfolio.warnings.underivedSpend`, one ICU plural over `{count}` that names the relation only — the transactions whose net figure could not be derived — and no cause or shape | static copy + derived |
+| Warning target | `unknownBasis` → `/activity`, `pendingOutflow` → `/activity`, `backupAge` → `/settings`, `syncError` → `/sources`, `underivedSpend` → `/activity`; one link per warning | derived (`PortfolioWarning.kind`) |
 
 The `backupAge` warning is produced web-side, not by `apps/api`. Home derives it
 from `getPreferences().lastBackupAt` plus the local `events` store, so it
@@ -115,6 +116,20 @@ reports the engine's own state rather than a hope. An `unpaired` outflow is a
 disposal that realises (ADR-0007), and a completed search that finds no match is
 what writes that status (ADR-0032, ADR-0042). `docs/design/field-lists/activity.md`
 records the same reading from the row that shows the badge.
+
+An `underivedSpend` row counts transactions whose `sats` is ADR-0040's floor
+rather than a derived figure. Home reads it from the stored chain-state rows the
+same derivation the wallet pass uses (`deriveUnderivedSpends`), so the count is a
+reading of the rows and not of a write: a statement import reports it exactly as
+a scan does, and a transaction the pass wrote nothing for still counts. One
+entry is one spending transaction, whatever number of wallet copies hold its
+rows. The copy names the relation only — a person reads how many transactions
+could not be derived, never which of the two stories produced the floor, because
+the rows carry neither: a co-spend another party funded and a `spent` side the
+walk never completed store the same rows and derive the same two sums
+(ADR-0040 §"The shape is an identity over the rows in hand", ADR-0052). The row
+links to `/activity`; the sums themselves reach the unit suite, not the screen
+(#358).
 
 A card renders only while the log holds an event. The breakdown and the two lot
 warnings are produced by `composePortfolio` from the same open lots the card's
@@ -152,10 +167,10 @@ the screen reads and the decision that fixed the shape.
 
 | Shape | What the screen reads from it | Settled by |
 | --- | --- | --- |
-| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings) and ADR-0044 (the per-source `syncError` warning) |
+| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning) and ADR-0052 (the `underivedSpend` warning) |
 | `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
 | `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
-| `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Four warnings rendered as links, each to the screen that owns the failure it names. | ADR-0041, ADR-0044, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
+| `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Five warnings rendered as links, each to the screen that owns the failure it names. | ADR-0041, ADR-0044, ADR-0052, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
 | `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus a bucket for lots with no recorded basis and a bucket for lots no stored source claims. | ADR-0041 |
 | `buildPortfolioRangeView`, `buildRangeView`, `downsampleValuePointsLttb`, `downsamplePricePointsLttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | The range selectors in `packages/core`, with the right edge at ADR-0034's head |
 
@@ -231,11 +246,12 @@ none is left asking its question.
   `head?.timestamp ?? Date.now()` read ADR-0034 forbids is gone.
 - **`PortfolioWarning.sourceId` is not rendered.** Kept, and decided by
   ADR-0041 and ADR-0044: the link is chosen by `kind` through `WARNING_TARGETS`
-  and the field stays declared in `portfolioWarningSchema`. The two lot warnings
-  and the web-side `backupAge` warning write it `null`; a `syncError` warning
-  writes the stored source's `id`, which no element renders, and its non-null
-  `Source.label`, which `Portfolio.warnings.syncError` renders as `{label}`, so
-  the row names the source that failed. Nothing removes it.
+  and the field stays declared in `portfolioWarningSchema`. The two lot warnings,
+  the web-side `backupAge` warning and the `underivedSpend` warning write it
+  `null`; a `syncError` warning writes the stored source's `id`, which no element
+  renders, and its non-null `Source.label`, which `Portfolio.warnings.syncError`
+  renders as `{label}`, so the row names the source that failed. Nothing removes
+  it.
 
 ## Removal candidates — fields no element renders
 

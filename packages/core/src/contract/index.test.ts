@@ -53,6 +53,7 @@ describe("portfolio contract kinds", () => {
       "pendingOutflow",
       "backupAge",
       "syncError",
+      "underivedSpend",
     ]);
   });
 

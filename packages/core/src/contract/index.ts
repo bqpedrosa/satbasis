@@ -425,6 +425,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "pendingOutflow",
   "backupAge",
   "syncError",
+  "underivedSpend",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

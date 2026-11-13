@@ -42,6 +42,8 @@ const WALLET_KEYS = {
   all: ["wallets"] as const,
   summaries: (walletIds: readonly string[]) =>
     [...WALLET_KEYS.all, "summaries", [...walletIds].sort()] as const,
+  chainState: (walletIds: readonly string[]) =>
+    [...WALLET_KEYS.all, "chain-state", [...walletIds].sort()] as const,
 };
 
 export const QUERY_KEYS = {
