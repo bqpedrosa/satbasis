@@ -144,6 +144,12 @@ Retained by a landed decision:
 - `PortfolioWarning.sourceId` — ADR-0041 keeps it, and ADR-0044 writes it with
   the failing source's `id` on the per-source `syncError` rows, the link chosen
   by `kind` through `WARNING_TARGETS`; nothing removes it.
+- `Wallet.descriptor` — never rendered; read back through
+  `listWalletDescriptors` by the encrypted backup export (ADR-0020), the
+  intake guard, which refuses a second source over a stored account (ADR-0049),
+  and ADR-0036's election, which groups the sources that share one descriptor;
+  and through `readWalletDescriptor` by the wallet scan, which derives the
+  address chains on the device (ADR-0026)
 
 Unclaimed:
 
