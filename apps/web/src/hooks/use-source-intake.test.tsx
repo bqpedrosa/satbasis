@@ -11,7 +11,15 @@ import {
 } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 import {
   forgetPersistenceRequest,
   hasAskedForPersistence,
@@ -109,6 +117,20 @@ const expectPartial = (
   }
 
   return submission;
+};
+
+const expectInvalidated = (
+  invalidate: MockInstance,
+  queryKey: readonly unknown[],
+): void => {
+  expect(invalidate).toHaveBeenCalledWith({ queryKey });
+};
+
+const expectNotInvalidated = (
+  invalidate: MockInstance,
+  queryKey: readonly unknown[],
+): void => {
+  expect(invalidate).not.toHaveBeenCalledWith({ queryKey });
 };
 
 const KEY = "fake-strike-key-for-tests";
@@ -217,7 +239,8 @@ describe("useSourceIntake", () => {
     vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
       new Error("quota exceeded"),
     );
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
@@ -232,6 +255,7 @@ describe("useSourceIntake", () => {
 
     expect(await labels()).toContain("Strike live");
     expect(await readStrikeKey((await listSources())[0]?.id ?? "")).toBeNull();
+    expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
   });
 
   it("reports a storage refusal when a statement cannot be stored", async () => {
@@ -305,7 +329,8 @@ describe("useSourceIntake", () => {
         label: "Strike main",
       }),
     ]);
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     const submission = await act(async () =>
       result.current.submitStrikeCsv({
@@ -319,6 +344,7 @@ describe("useSourceIntake", () => {
     expect(hasAskedForPersistence()).toBe(false);
     expect(await labels()).toEqual(["Strike main"]);
     expect(await ledgerRepository.listEvents()).toEqual([]);
+    expectInvalidated(invalidate, QUERY_KEYS.sources.all);
   });
 
   it("keeps an account the user selected whatever the failure", async () => {
@@ -461,7 +487,8 @@ describe("useSourceIntake", () => {
     ]);
     vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
     failSecondFile();
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     expect(hasAskedForPersistence()).toBe(false);
 
@@ -479,6 +506,8 @@ describe("useSourceIntake", () => {
     expectPartial(submission);
     expect(hasAskedForPersistence()).toBe(true);
     expect((await listSources())[0]?.lastSyncedAt).toBe(IMPORT_NOW);
+    expectInvalidated(invalidate, QUERY_KEYS.ledger.all);
+    expectInvalidated(invalidate, QUERY_KEYS.sources.all);
   });
 
   it("creates the account without a sync stamp until data arrives", async () => {
@@ -497,7 +526,8 @@ describe("useSourceIntake", () => {
   });
 
   it("adds a key to an existing account without adding a source", async () => {
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     let accountId = "";
 
     await act(async () => {
@@ -526,6 +556,7 @@ describe("useSourceIntake", () => {
 
     expect(await listSources()).toHaveLength(1);
     expect(await readStrikeKey(accountId)).toBe(KEY);
+    expectInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
   });
 
   it("stores the key only when the user opts in", async () => {
@@ -546,8 +577,27 @@ describe("useSourceIntake", () => {
     });
   });
 
+  it("invalidates the strike-key id set when an opt-in stores the key", async () => {
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      expect(submission.ok).toBe(true);
+    });
+
+    expectInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
+  });
+
   it("stores nothing when the user does not opt in", async () => {
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
@@ -562,6 +612,8 @@ describe("useSourceIntake", () => {
         submission.ok && (await readStrikeKey(submission.source.id)),
       ).toBeNull();
     });
+
+    expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
   });
 
   it("keeps the stored key out of the query and mutation cache", async () => {
@@ -640,6 +692,33 @@ describe("useSourceIntake", () => {
     expect(sources).toHaveLength(1);
     expect(sources[0]?.kind).toBe("strike");
     expect(sources[0]?.lastSyncedAt).not.toBeNull();
+  });
+
+  it("invalidates the ledger and sources when a statement import lands", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await upsertSources([
+      makeDemoSource({
+        id: "src_selected",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    const account = await findSource("Strike main");
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "",
+      }),
+    );
+
+    expect(submission.ok).toBe(true);
+    expect(account.id).toBe("src_selected");
+    expectInvalidated(invalidate, QUERY_KEYS.ledger.all);
+    expectInvalidated(invalidate, QUERY_KEYS.sources.all);
   });
 
   it("lands a second statement in the same account and attributes every event to it", async () => {
@@ -975,7 +1054,7 @@ describe("useSourceIntake", () => {
   });
 
   it("refuses a duplicate label while a file cannot be read", async () => {
-    const { result } = renderIntake();
+    const { queryClient, result } = renderIntake();
 
     await act(async () => {
       await result.current.submitStrikeKey({
@@ -985,6 +1064,8 @@ describe("useSourceIntake", () => {
         optIn: false,
       });
     });
+
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
     await act(async () => {
       const submission = await result.current.submitStrikeCsv({
@@ -1001,6 +1082,8 @@ describe("useSourceIntake", () => {
     });
 
     expect(await ledgerRepository.listEvents()).toHaveLength(0);
+    expectNotInvalidated(invalidate, QUERY_KEYS.ledger.all);
+    expectNotInvalidated(invalidate, QUERY_KEYS.sources.all);
   });
 
   it("refuses a descriptor that is not a zpub", async () => {
