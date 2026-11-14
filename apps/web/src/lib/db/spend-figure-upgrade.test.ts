@@ -275,6 +275,41 @@ describe("spendFigureUpdates", () => {
     ).toEqual([]);
   });
 
+  it("C16 — leaves an event that is not an outflow alone, even when it carries a spend-shaped identity", () => {
+    const inbound = { ...walletSpend(), type: "selfTransferIn" as const };
+
+    expect(spendFigureUpdates([inbound], [spentRow(), changeRow()])).toEqual(
+      [],
+    );
+  });
+
+  it("C16 — leaves an outflow with no transaction id alone", () => {
+    expect(
+      spendFigureUpdates(
+        [walletSpend({ txid: null })],
+        [spentRow(), changeRow()],
+      ),
+    ).toEqual([]);
+  });
+
+  it("C16 — leaves an outflow with no source id alone", () => {
+    expect(
+      spendFigureUpdates(
+        [walletSpend({ sourceId: null })],
+        [spentRow(), changeRow()],
+      ),
+    ).toEqual([]);
+  });
+
+  it("C16 — leaves an outflow whose external id is not the wallet's and the transaction's alone", () => {
+    expect(
+      spendFigureUpdates(
+        [walletSpend({ externalId: "strike-withdrawal-1" })],
+        [spentRow(), changeRow()],
+      ),
+    ).toEqual([]);
+  });
+
   it("C17 — leaves a row alone when the transaction's rows are absent", () => {
     expect(spendFigureUpdates([walletSpend()], [])).toEqual([]);
   });

@@ -11,8 +11,6 @@ export const spendFigureUpdates = (
 
   for (const event of events) {
     if (
-      event.type !== "selfTransferOut" ||
-      event.txid === null ||
       event.sourceId === null ||
       !isWalletSpendOutflow(event, event.sourceId)
     ) {
