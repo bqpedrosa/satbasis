@@ -80,7 +80,7 @@ counterparty, reference, source and fee
 | `Source.lastSyncedAt` | last synced column | rendered |
 | `Source.lastError` | last error | rendered as a translated failure code (#184) |
 | `Source.createdAt`, `.updatedAt` | nothing | remove |
-| `Wallet.descriptor` | never rendered; read only by the backup export | domain |
+| `Wallet.descriptor` | never rendered; read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), and ADR-0036's election, which groups the sources that share one descriptor; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026) | domain |
 | `Wallet.scriptType` | nothing | remove |
 | `Wallet.scan` | scan progress | rendered |
 | `ChainScan.gapLimit`, `usedAddresses`, `boundaryState` | progress and the boundary state | rendered |

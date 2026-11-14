@@ -191,7 +191,7 @@ the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 | --- | --- | --- |
 | Field description | `Sources.wallet.description` | static copy |
 | Account type selector | `ACCOUNT_TYPES` — native segwit, nested segwit, legacy, taproot | user input (the declaration) |
-| Descriptor field | written once; read back by the backup export and by the intake guard through `listWalletDescriptors`, never rendered, logged or cached | user input |
+| Descriptor field | written once; read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), and ADR-0036's election, which groups the sources that share one descriptor; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026); never rendered, logged or cached | user input |
 | Security statement | `Sources.wallet.security` | static copy |
 | Malformed error | `Sources.wallet.malformed` | derived from core validation |
 | Checksum error | `Sources.wallet.checksumMismatch` | derived |
@@ -329,7 +329,7 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |
 | `ChainScan.usedAddresses`, `ChainScan.boundaryState`, `ChainScan.gapLimit` | Without them the screen cannot report progress or say which of the three boundaries ended each chain's walk. | **Settled by #179 and #184.** `CHAIN_BOUNDARY_STATES` replaces the `gapLimitReached`/`scanComplete` booleans; `boundaryState` is `null` while the scan runs and after a failure. |
 | `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Settled by #179 and #184**, as above. |
-| `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back only by `listWalletDescriptors`, which the encrypted backup export uses, the intake guard uses to refuse a second source over a stored account, and ADR-0036's election uses to group the sources that share one. | Design decision, not a guess. |
+| `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), and ADR-0036's election, which groups the sources that share one descriptor; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026). | Design decision, not a guess. |
 
 ## Decision changed by a design finding
 
@@ -436,7 +436,11 @@ Three follow-ups this creates:
   shows them. The activity screen does not either.
 - `Wallet.scriptType` — only `p2wpkh` is derivable, so no element needs it. It
   becomes renderable only if support widens.
-- `Wallet.descriptor` — never rendered; read only by the backup export, the intake guard and ADR-0036's election (ADR-0049).
+- `Wallet.descriptor` — never rendered; read back through `listWalletDescriptors`
+  by the encrypted backup export (ADR-0020), the intake guard, which refuses a
+  second source over a stored account (ADR-0049), and ADR-0036's election, which
+  groups the sources that share one descriptor; and through `readWalletDescriptor`
+  by the wallet scan, which derives the address chains on the device (ADR-0026).
 - `DescriptorValidation`'s valid branch (`prefix`, `accountType`, `scriptType`) —
   carried into `Wallet`, not shown.
 
@@ -452,8 +456,11 @@ Summarised here because #43 and #31 both need it:
   opt-in is off the component drops it on success and nothing is persisted.
 - The descriptor follows the same rule. No list read returns it; the reads that
   do are `SourceRepository.listWalletDescriptors`, which the encrypted backup
-  export uses to include it in the file (ADR-0020), the intake guard that refuses
-  a second source over a stored account, and ADR-0036's election.
+  export uses to include it in the file (ADR-0020), the intake guard uses to
+  refuse a second source over a stored account (ADR-0049), and ADR-0036's
+  election uses to group the sources that share one descriptor; and
+  `SourceRepository.readWalletDescriptor`, which the wallet scan uses to derive
+  the address chains on the device (ADR-0026).
 - Add-flow functions are returned from a hook and take the credential as an
   argument, so no credential is ever a cache entry.
 - Both flows are covered by assertions that the value is absent from the DOM,
