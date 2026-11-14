@@ -10,6 +10,7 @@ import {
   sourceRepository,
 } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
+import { spyOnConsoleSinks } from "../../../../test/console-sinks";
 import { StrikeKeyForm } from "./strike-key-form";
 
 const SECRET = "fake-strike-key-for-tests";
@@ -106,13 +107,7 @@ describe("StrikeKeyForm", () => {
   });
 
   it("keeps the key out of every log sink", async () => {
-    const spies = [
-      vi.spyOn(console, "log"),
-      vi.spyOn(console, "info"),
-      vi.spyOn(console, "warn"),
-      vi.spyOn(console, "error"),
-      vi.spyOn(console, "debug"),
-    ];
+    const spies = spyOnConsoleSinks();
     const { onDone } = renderForm();
 
     fillAndSubmit("Strike live", SECRET);
@@ -221,13 +216,7 @@ describe("StrikeKeyForm", () => {
   });
 
   it("keeps the stored key out of the DOM, the caches and every log sink", async () => {
-    const spies = [
-      vi.spyOn(console, "log"),
-      vi.spyOn(console, "info"),
-      vi.spyOn(console, "warn"),
-      vi.spyOn(console, "error"),
-      vi.spyOn(console, "debug"),
-    ];
+    const spies = spyOnConsoleSinks();
     const { onDone, queryClient } = renderForm();
 
     fillAndSubmit("Strike live", SECRET, true);

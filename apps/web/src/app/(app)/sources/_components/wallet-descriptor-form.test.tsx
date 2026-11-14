@@ -15,9 +15,11 @@ import {
   clearSources,
   ledgerRepository,
   listSources,
+  readWalletDescriptor,
   sourceRepository,
 } from "@/lib/db";
 import messages from "../../../../../messages/en.json";
+import { spyOnConsoleSinks } from "../../../../test/console-sinks";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
 const scanMock = vi.hoisted(() => {
@@ -477,6 +479,30 @@ describe("WalletDescriptorForm", () => {
     expect(
       screen.queryByTestId("wallet-descriptor-error"),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the descriptor out of every log sink", async () => {
+    const spies = spyOnConsoleSinks();
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    const stored = (await listSources()).find(
+      (source) => source.label === "Cold storage",
+    );
+
+    expect(await readWalletDescriptor(stored?.id ?? "")).toBe(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+
+    for (const spy of spies) {
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(
+        DEMO_WALLET_DESCRIPTOR,
+      );
+    }
   });
 
   it("clears the descriptor once the wallet is added", async () => {
