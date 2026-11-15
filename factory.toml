@@ -15,8 +15,12 @@ gates = ["plan"]
 # and was taken on a faster model than the one named below, so the bound doubles.
 timeoutSeconds = 4800
 
-# A change here is a maintainer's decision, not the implementer's: the engine
-# pauses it at a gate no policy waives (dark-factory ADR-0009).
+# The engine raises a gate over a change that reaches one of these paths, and
+# `[policy] autoApprove` approves that gate, signing the approval `policy`
+# rather than the pause's own actor (dark-factory ADR-0139). The run is not held
+# for a person: the path is reported in the digest, named with the diff that did
+# it and the command that undoes it. `autoApprove` is one boolean over every
+# planned pause, so turning it off holds the unprotected ones too.
 protectedPaths = [
   ".github/",
   "scripts/",
@@ -136,7 +140,10 @@ documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
 [policy]
 # A planned pause is approved by the policy instead of by a person, and the
 # approval is recorded with an actor of its own (policy:autoApprove), so a run's
-# history still says who waived it. A policy waives a planned pause and nothing
-# else: a blocker is a stage's refusal to guess, a protected path is a
-# maintainer's decision, and where a finding goes is dark-factory ADR-0070.
+# history still says who waived it. The same boolean approves the gate a change
+# over `protectedPaths` raises, signed `policy` instead of `policy:autoApprove`
+# (dark-factory ADR-0139); what that path buys is the digest's report of it, not
+# a pause. A blocker is not a pause and no policy waives one: a blocker is a
+# stage's refusal to guess, and where a finding goes is dark-factory ADR-0070.
+# There is no per-path lever — turning this off holds every planned pause.
 autoApprove = true
