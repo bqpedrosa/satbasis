@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   type LedgerEvent,
   ledgerEventSchema,
@@ -194,9 +194,7 @@ describe("resolveEstimatedBasis", () => {
       computeLots(events, FIFO_LOT_STRATEGY, []),
       prices,
     );
-    const notAnEvent: [Extract<ResolvedBasis, LedgerEvent>] extends [never]
-      ? true
-      : never = true;
+    expectTypeOf<Extract<ResolvedBasis, LedgerEvent>>().toBeNever();
 
     expect(result.lots.map((lot) => Object.keys(lot).sort())).toEqual([
       ["acquiredAt", "acquisitionEventId", "basis", "satsRemaining"],
@@ -206,7 +204,6 @@ describe("resolveEstimatedBasis", () => {
         (member) => ledgerEventSchema.safeParse(member).success,
       ),
     ).toEqual([false, false]);
-    expect(notAnEvent).toBe(true);
   });
 });
 

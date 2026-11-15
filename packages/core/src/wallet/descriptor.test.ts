@@ -1,4 +1,4 @@
-import { base58 } from "@scure/base";
+import { base58, hex } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
@@ -216,7 +216,11 @@ describe("descriptorKeyMaterial", () => {
   });
 
   it("carries the account's chain code and public key, and nothing else", () => {
-    expect(descriptorKeyMaterial(DEMO_WALLET_DESCRIPTOR)).toHaveLength(130);
+    const payload = base58.decode(DEMO_WALLET_DESCRIPTOR);
+
+    expect(descriptorKeyMaterial(DEMO_WALLET_DESCRIPTOR)).toBe(
+      hex.encode(payload.subarray(13, 78)),
+    );
   });
 
   it("returns different key material for two accounts of one seed", () => {
