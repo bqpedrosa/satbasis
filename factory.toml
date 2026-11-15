@@ -147,3 +147,14 @@ documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
 # stage's refusal to guess, and where a finding goes is dark-factory ADR-0070.
 # There is no per-path lever — turning this off holds every planned pause.
 autoApprove = true
+
+[debt]
+# The one write the driver makes on a schedule: a week is owed on its Saturday,
+# and the beat opens one ticket over the findings the runs filed since the
+# window's start, with a comment on each child saying which ticket collected it
+# (dark-factory ADR-0158, #301). A marker in a ticket's body states the window it
+# covers, so a window already covered opens nothing, and a driver down for three
+# Saturdays opens one ticket rather than three (#300). Off is the engine's
+# default — a tracker write nothing asked for is not a default — so this table is
+# the asking.
+every = "saturday"
