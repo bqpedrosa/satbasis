@@ -117,6 +117,50 @@ const FLAGGED = [
     ),
     /the case asserts nothing/,
   ],
+  [
+    "#232's judgement finding, a const its conditional type annotation pins",
+    inside(
+      'it("returns a value with no event identity, so it cannot be written as one", () => {',
+      "  const notAnEvent: [Extract<ResolvedBasis, LedgerEvent>] extends [never]",
+      "    ? true",
+      "    : never = true;",
+      "",
+      "  expect(result.lots).toEqual([]);",
+      "  expect(notAnEvent).toBe(true);",
+      "});",
+    ),
+    /literal its binding fixes/,
+  ],
+  [
+    "a literal actual compared with the same literal",
+    inside(
+      'it("counts the rows", () => {',
+      "  expect(rows).toHaveLength(2);",
+      "  expect(true).toBe(true);",
+      "});",
+    ),
+    /literal its binding fixes/,
+  ],
+  [
+    "a const string asserted against the literal that fixes it",
+    inside(
+      'it("names the status", () => {',
+      '  const status = "active";',
+      '  expect(status).toEqual("active");',
+      "});",
+    ),
+    /literal its binding fixes/,
+  ],
+  [
+    "a const behind an as cast, asserted against the literal it carries",
+    inside(
+      'it("parses the flag", () => {',
+      "  const isOpen = true as boolean;",
+      "  expect(isOpen).toBe(true);",
+      "});",
+    ),
+    /literal its binding fixes/,
+  ],
 ];
 
 const ACCEPTED = [
@@ -219,7 +263,58 @@ const ACCEPTED = [
       'it("says what it means", () => {',
       "  // expect(source.status).toBe(source.status);",
       '  // expect(result.current).toBeTypeOf("function");',
+      "  // const isOpen = true;",
+      "  // expect(isOpen).toBe(true);",
       '  expect(source.status).toBe("active");',
+      "});",
+    ),
+  ],
+  [
+    "a let initialised to the asserted literal and reassigned by a listener",
+    inside(
+      'it("does not download an invalid backup", async () => {',
+      "  let downloads = 0;",
+      '  page.on("download", () => {',
+      "    downloads += 1;",
+      "  });",
+      '  await page.getByTestId("backup-restore-submit").click();',
+      "  expect(downloads).toBe(0);",
+      "});",
+    ),
+  ],
+  [
+    "a const literal on the expectation's subject side",
+    inside(
+      'it("reports the active source", () => {',
+      '  const status = "active";',
+      "  expect(source.status).toBe(status);",
+      "});",
+    ),
+  ],
+  [
+    "a const bound through a call whose argument is the literal",
+    inside(
+      'it("parses the flag", () => {',
+      "  const isOpen = Boolean(true);",
+      "  expect(isOpen).toBe(true);",
+      "});",
+    ),
+  ],
+  [
+    "a property path into a const literal object",
+    inside(
+      'it("starts open", () => {',
+      "  const state = { isOpen: true };",
+      "  expect(state.isOpen).toBe(true);",
+      "});",
+    ),
+  ],
+  [
+    "a negated literal, which the suite already fails",
+    inside(
+      'it("differs", () => {',
+      "  const isOpen = true;",
+      "  expect(isOpen).not.toBe(true);",
       "});",
     ),
   ],

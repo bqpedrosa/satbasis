@@ -3,7 +3,7 @@
 // cannot fail is caught by `pnpm lint` instead of surfacing as a review finding.
 // Run 244 passed on `hard 0, judgement 4` and merged five assertions that
 // proved nothing; #256 repaired the five and this is the part of that class a
-// line can decide. Three rules, each a decision rather than a heuristic: nobody
+// line can decide. Four rules, each a decision rather than a heuristic: nobody
 // can argue that any of them proves a criterion.
 //
 //   1. Self-comparing expectation. The expected expression is the subject, or a
@@ -17,6 +17,67 @@
 //   3. Assertion-free case. The case asserts nothing, which is rule 2 with the
 //      last assertion removed: `app-sidebar-trigger.test.tsx` carried a case
 //      that clicked a button and read the result nowhere.
+//   4. Literal expectation. The actual is a literal its own binding fixes, or a
+//      literal compared with itself, so no run can make the expectation false.
+//      #232's review raised the shape as judgement finding J1:
+//      `const notAnEvent: [Extract<ResolvedBasis, LedgerEvent>] extends [never]
+//      ? true : never = true;` followed by `expect(notAnEvent).toBe(true)`,
+//      where the conditional type carries the claim and the runtime assertion
+//      carries none. #389 removed that instance; rule 4 holds the shape.
+//
+// Rule 4's shape, written so a later change re-takes the count rather than
+// trusting this prose. An assertion is a violation when the matcher is `toBe`,
+// `toEqual` or `toStrictEqual` and either
+//
+//   * the actual is a literal the expectation names, as in `expect(true).
+//     toBe(true)`, or
+//   * the actual is a bare identifier the case body binds with
+//     `const <id>[: <annotation>] = <the same literal text>`, optionally behind a
+//     trailing `as …` (`const ok = true as boolean`). The annotation may span
+//     lines but carries no `;` or `=`, which is the #232 form.
+//
+// A literal is `true`, `false`, `null`, a number, or a single- or double-quoted
+// string. The comparison is on normalised text, so `1_000` against `1000`, and
+// `"x"` against `'x'`, are different literals here: the rule under-fires rather
+// than guess.
+//
+// Measured on `412975a` over the 158 files `TEST_FILE` selects — its pattern
+// `/\.(?:test|spec)\.[cm]?[jt]sx?$/` over apps/ and packages/, 143 `*.test.*`
+// and 15 `*.spec.*` — rule 4 fires zero times, and each shape the issue widened
+// to counts zero on its own:
+//
+//   literalActual 0  `expect(true).toBe(true)`
+//   constBound    0  `const ok = true; expect(ok).toBe(true)`
+//   asCast        0  `const ok = true as boolean; expect(ok).toBe(true)`
+//   callBound     0  `const ok = Boolean(true); expect(ok).toBe(true)`
+//   propertyPath  0  `const s = { ok: true }; expect(s.ok).toBe(true)`
+//
+// The per-shape keys are this record's, not a flag: the check reports the one
+// class as `literal-expectation`, and prints the file count it swept. The
+// revision before #389, taken with `git show
+// 412975a^:packages/core/src/accounting/basis.test.ts` into a scratch root and
+// swept with `node scripts/check-test-assertions.mjs <root>`, fires once, at
+// line 209 of that file.
+//
+// What rule 4 does not read, and why no line can:
+//
+//   * The call-bound and property-path shapes above can differ — a call returns
+//     what it is written to return, an object member can be written — so they
+//     stay with the review CONTRIBUTING.md §8.4 names, not with a matcher.
+//   * The binding must sit in the case body. A describe- or file-scope `const`
+//     asserted inside a case is not reached, because resolving it needs
+//     shadowing awareness a line cannot do soundly. The file-wide sweep above
+//     counted what such a rule would have seen, and found nothing.
+//   * A name declared more than once in the body, under any keyword, is skipped
+//     rather than guessed.
+//   * `let` and `var` are never rule 4's binding: `apps/web/playwright/
+//     settings.spec.ts:178,222` (`let downloads = 0`), `use-backup-export.
+//     test.tsx:33,52`, `use-backup-restore.test.tsx:40,72` and
+//     `wallet-scan.test.ts:972` initialise to a literal and reassign before the
+//     assertion, which a run can make false.
+//   * A `const` bound to a literal is routinely the expectation's subject, not
+//     its actual (`const status = "active"; expect(row.status).toBe(status)`),
+//     and that assertion fails on a changed row.
 //
 // Two rules that were considered are absent on evidence, not on taste. They are
 // recorded so the next person does not rebuild them.
@@ -101,6 +162,14 @@ const EXPECT = /\bexpect\s*\(/g;
 const EXPECT_CALL = /\bexpect\b\s*(?:\.\s*[A-Za-z]\w*\s*)?\(/g;
 const MATCHER =
   /^\s*\.\s*(not\s*\.\s*)?(?:(?:resolves|rejects)\s*\.\s*)?(to[A-Za-z0-9_]*)\s*\(/;
+
+/** An equality claim: the only matcher whose expectation a literal binding fixes. */
+const EQUALITY_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
+/** The literals rule 4 compares, and the only initialisers it counts. */
+const LITERAL =
+  /^(?:true|false|null|-?\d[\d_]*(?:\.\d+)?|"[^"\n]*"|'[^'\n]*')$/;
+/** A bare identifier: the only actual rule 4 resolves against a declaration. */
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 /**
  * A case opens with `it(`/`test(`, and with `it.each(…)`/`test.only(…)` forms.
@@ -368,6 +437,7 @@ const casesOf = (source) => {
 
     cases.push({
       line: lineOf(source, start),
+      start,
       runs: modifier === undefined || !NOT_RUN.has(modifier),
       body: source.slice(start, close + 1),
     });
@@ -401,6 +471,102 @@ const matchersOf = (body) => {
   return matchers;
 };
 
+/**
+ * Every equality assertion in a case body, as its own text. `.not`, `resolves`
+ * and `rejects` are left out: rule 1 owns self-comparison, and a resolved value
+ * is not the binding's own text.
+ */
+const equalityAssertionsOf = (body) => {
+  const assertions = [];
+
+  for (const match of body.matchAll(EXPECT_CALL)) {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    const close = matchingBracket(body, open);
+
+    if (close === -1) {
+      continue;
+    }
+
+    const matcher = body.slice(close + 1).match(MATCHER);
+
+    if (
+      matcher === null ||
+      matcher[1] !== undefined ||
+      /resolves|rejects/.test(matcher[0]) ||
+      !EQUALITY_MATCHERS.has(matcher[2])
+    ) {
+      continue;
+    }
+
+    const argumentOpen = close + 1 + matcher[0].length - 1;
+    const argumentEnd = matchingBracket(body, argumentOpen);
+
+    if (argumentEnd === -1) {
+      continue;
+    }
+
+    assertions.push({
+      index: match.index ?? 0,
+      subject: normalize(body.slice(open + 1, close)),
+      expected: normalize(body.slice(argumentOpen + 1, argumentEnd)),
+    });
+  }
+
+  return assertions;
+};
+
+const isLiteral = (text) => LITERAL.test(text);
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** How many times the case body declares `name`, whatever keyword binds it. */
+const declarationsOf = (body, name) =>
+  body.match(new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`, "g"))?.length ??
+  0;
+
+/**
+ * Whether the body binds `name` as a `const` initialised to exactly this
+ * literal, optionally behind a type annotation or a trailing `as …`.
+ */
+const bindsLiteral = (body, name, literal) =>
+  new RegExp(
+    `\\bconst\\s+${name}\\s*(?::[^;=]*)?=\\s*${escapeRegExp(literal)}\\s*(?:as\\s[^;,)\\n]+)?\\s*(?:[;,)}]|\\n|$)`,
+  ).test(body);
+
+const literalExpectations = (source) => {
+  const violations = [];
+
+  for (const testCase of casesOf(source)) {
+    if (!testCase.runs) {
+      continue;
+    }
+
+    for (const assertion of equalityAssertionsOf(testCase.body)) {
+      const { subject, expected } = assertion;
+
+      if (!isLiteral(expected)) {
+        continue;
+      }
+
+      const literalActual = isLiteral(subject) && subject === expected;
+      const fixedByBinding =
+        IDENTIFIER.test(subject) &&
+        !isLiteral(subject) &&
+        declarationsOf(testCase.body, subject) === 1 &&
+        bindsLiteral(testCase.body, subject, expected);
+
+      if (literalActual || fixedByBinding) {
+        violations.push({
+          line: lineOf(source, testCase.start + assertion.index),
+          rule: "literal-expectation",
+        });
+      }
+    }
+  }
+
+  return violations;
+};
+
 const caseViolations = (source) => {
   const violations = [];
 
@@ -431,6 +597,8 @@ const MESSAGES = {
     "the expectation re-uses its own subject, so it cannot fail (§8.4)",
   "trivial-only": "every assertion in this case is a shape check (§8.4)",
   "assertion-free": "the case asserts nothing (§8.4)",
+  "literal-expectation":
+    "the expectation is a literal its binding fixes, so it cannot fail (§8.4)",
 };
 
 const violations = [];
@@ -447,7 +615,11 @@ for (const file of files) {
 
   const text = withoutComments(source);
 
-  for (const violation of [...selfComparison(text), ...caseViolations(text)]) {
+  for (const violation of [
+    ...selfComparison(text),
+    ...caseViolations(text),
+    ...literalExpectations(text),
+  ]) {
     violations.push({ file, ...violation });
   }
 }
