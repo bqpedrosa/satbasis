@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 
 type MockProviderProps = {
@@ -7,11 +8,30 @@ type MockProviderProps = {
   enabled: boolean;
 };
 
+type WorkerState = "starting" | "ready" | "failed";
+
+const startWorker = async (): Promise<boolean> => {
+  try {
+    const { startMockWorker } = await import("@/mocks/browser");
+
+    await startMockWorker();
+
+    return true;
+  } catch (error) {
+    console.error("[msw] failed to start worker", error);
+
+    return false;
+  }
+};
+
 export const MockProvider = ({
   children,
   enabled,
 }: Readonly<MockProviderProps>) => {
-  const [ready, setReady] = useState(!enabled);
+  const t = useTranslations("Errors");
+  const [state, setState] = useState<WorkerState>(
+    enabled ? "starting" : "ready",
+  );
 
   useEffect(() => {
     if (!enabled) {
@@ -20,23 +40,30 @@ export const MockProvider = ({
 
     let active = true;
 
-    void import("@/mocks/browser")
-      .then(({ startMockWorker }) => startMockWorker())
-      .then(() => {
-        if (active) {
-          setReady(true);
-        }
-      })
-      .catch((error) => {
-        console.error("[msw] failed to start worker", error);
-      });
+    void startWorker().then((started) => {
+      if (active) {
+        setState(started ? "ready" : "failed");
+      }
+    });
 
     return () => {
       active = false;
     };
   }, [enabled]);
 
-  if (!ready) {
+  if (state === "failed") {
+    return (
+      <p
+        role="alert"
+        data-testid="mock-start-error"
+        className="p-6 text-sm text-destructive"
+      >
+        {t("mockWorkerStart")}
+      </p>
+    );
+  }
+
+  if (state === "starting") {
     return null;
   }
 

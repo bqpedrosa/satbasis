@@ -350,6 +350,16 @@ test.describe("portfolio card", () => {
 
     await page.goto("/");
 
+    const settled = page
+      .getByTestId("mock-start-error")
+      .or(page.getByTestId("portfolio-empty"));
+
+    await expect(
+      settled,
+      "the mocked app never rendered: the mock worker did not start, and the page did not say so",
+    ).toBeVisible();
+    await expect(page.getByTestId("mock-start-error")).toHaveCount(0);
+
     await expect(page.getByTestId("portfolio-empty")).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Add a source" }),

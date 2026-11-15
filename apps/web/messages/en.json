@@ -4,6 +4,7 @@
     "description": "Bitcoin-native trading and explorer dashboard"
   },
   "Errors": {
+    "mockWorkerStart": "The mock service worker did not start, so this build cannot load any data. Reload the page to try again.",
     "storageWrite": "Couldn't save that change in this browser. This site may be out of storage space — free some up and try again."
   },
   "Shell": {
