@@ -158,3 +158,9 @@ autoApprove = true
 # default — a tracker write nothing asked for is not a default — so this table is
 # the asking.
 every = "saturday"
+
+# The label the ticket carries, and never one intake reads: `agent:ready` and
+# `ready-for-human` answer whether a window is worth a run, which is a person's
+# decision, so the engine refuses a label `driver.toml` names for intake
+# (dark-factory ADR-0158 §6, ADR-0122). The ticket starts nothing.
+label = "debt"
