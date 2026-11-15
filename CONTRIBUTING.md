@@ -169,11 +169,11 @@ type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
 
 ### 4.6 Named Exports vs Default Exports
 
-Oracle: Biome `style/noDefaultExport`, with the allowlisted entry points in `biome.json`.
+Oracle: Biome `style/noDefaultExport`, with the allowlisted entry points in `biome.json` and §9.1's inline suppression where a framework's loader takes no named export.
 
 Use named exports for components, functions, hooks, helpers and schemas. Declare them as `export const name = (...) => …` rather than a `function` declaration, which is fine where hoisting or recursion needs it.
 
-A default export is allowed only where a framework requires one: the Next.js special files under `apps/web/src/app/` (`page`, `layout`, `route`, `error`, `global-error`, `loading`, `not-found`, `template`, `default`), `apps/web/src/i18n/request.ts`, and `*.config.*` files. `biome.json` allowlists exactly these; a component or helper colocated under `app/**/_components` or `app/**/_lib` keeps named exports.
+A default export is allowed only where a framework requires one: the Next.js special files under `apps/web/src/app/` (`page`, `layout`, `route`, `error`, `global-error`, `loading`, `not-found`, `template`, `default`), `apps/web/src/i18n/request.ts`, and `*.config.*` files. `biome.json` allowlists exactly these; a component or helper colocated under `app/**/_components` or `app/**/_lib` keeps named exports. A pi extension's factory under `scripts/` is the one case `biome.json` does not list: pi's loader imports a module's default export and cannot take a named one, so the file carries §9.1's inline `// biome-ignore lint/style/noDefaultExport: <reason>` instead.
 
 ### 4.7 Standard API Response Envelope
 

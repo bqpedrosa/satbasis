@@ -11,7 +11,7 @@
     "check:mutation-evidence": "node scripts/mutation-evidence.mjs",
     "check:hooks": "node scripts/check-hooks.mjs",
     "check:test-assertions": "node scripts/check-test-assertions.mjs",
-    "test:scripts": "node --test scripts/check-constants.test.mjs scripts/check-duplication.test.mjs scripts/check-hooks.test.mjs scripts/check-test-assertions.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/coverage-changed.test.mjs scripts/coverage-changed.test.mjs scripts/lib/mutation-changed.test.mjs scripts/mutation-evidence.test.mjs",
+    "test:scripts": "node --test scripts/check-constants.test.mjs scripts/check-duplication.test.mjs scripts/check-hooks.test.mjs scripts/check-test-assertions.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/coverage-changed.test.mjs scripts/coverage-changed.test.mjs scripts/lib/mutation-changed.test.mjs scripts/mutation-evidence.test.mjs scripts/mwg-extension.test.mjs",
     "check:commits": "node scripts/check-commits.mjs",
     "check:pr": "node scripts/check-pull-request.mjs",
     "security": "node scripts/security.mjs",
@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "modern-web-guidance": "1.0.0",
     "turbo": "^2.11.7"
   },
   "packageManager": "pnpm@12.4.2"
