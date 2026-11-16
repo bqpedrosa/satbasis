@@ -17,6 +17,22 @@ test.describe("mock page", () => {
   });
 });
 
+test.describe("when the demo seed cannot reach the local store", () => {
+  test("names the demo seed instead of rendering nothing", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "indexedDB", { get: () => undefined });
+    });
+
+    await page.goto("/");
+
+    const alert = page.getByTestId("demo-seed-error");
+
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("demo data did not load");
+    await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
+  });
+});
+
 test.describe("when the browser refuses the mock worker", () => {
   test.use({ serviceWorkers: "block" });
 

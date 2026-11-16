@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { StateAlert } from "@/components/state-alert";
 
 type StorageWriteErrorProps = {
   testId: string;
@@ -12,8 +13,10 @@ export const StorageWriteError = ({
   const t = useTranslations("Errors");
 
   return (
-    <p role="alert" data-testid={testId} className="text-xs text-destructive">
-      {t("storageWrite")}
-    </p>
+    <StateAlert
+      testId={testId}
+      message={t("storageWrite")}
+      className="text-xs text-destructive"
+    />
   );
 };

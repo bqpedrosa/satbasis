@@ -6,7 +6,8 @@ import {
   makeUtxoId,
 } from "@zk-sats/core";
 import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearLocalData,
   hasAskedForPersistence,
@@ -22,6 +23,7 @@ import {
   sourceRepository,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
+import messages from "../../messages/en.json";
 import { LocalStoreProvider } from "./local-store-provider";
 
 const WALLET_ID = "src_wallet";
@@ -52,6 +54,15 @@ const makeUtxo = (): ChainStateUtxo => ({
   spentFeeSats: null,
 });
 
+const renderProvider = (demo = true) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <LocalStoreProvider demo={demo}>
+        <p>ready</p>
+      </LocalStoreProvider>
+    </NextIntlClientProvider>,
+  );
+
 beforeEach(async () => {
   window.localStorage.clear();
   await ledgerRepository.clear();
@@ -59,13 +70,13 @@ beforeEach(async () => {
   await clearChainState();
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("LocalStoreProvider", () => {
   it("seeds the demo fixtures before rendering children", async () => {
-    render(
-      <LocalStoreProvider demo>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider();
 
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(await screen.findByText("ready")).toBeInTheDocument();
@@ -74,23 +85,30 @@ describe("LocalStoreProvider", () => {
   });
 
   it("renders children immediately outside demo mode without seeding", async () => {
-    render(
-      <LocalStoreProvider demo={false}>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider(false);
 
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await sourceRepository.listSources()).toEqual([]);
   });
 
-  it("does not ask the browser to keep storage while seeding the demo", async () => {
-    render(
-      <LocalStoreProvider demo>
-        <p>ready</p>
-      </LocalStoreProvider>,
+  it("names the demo seed when it rejects instead of rendering nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(ledgerRepository, "listEvents").mockRejectedValue(
+      new Error("QuotaExceededError"),
     );
+
+    renderProvider();
+
+    const alert = await screen.findByTestId("demo-seed-error");
+
+    expect(alert).toHaveTextContent(messages.Errors.demoSeedFailed);
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mock-start-error")).not.toBeInTheDocument();
+  });
+
+  it("does not ask the browser to keep storage while seeding the demo", async () => {
+    renderProvider();
 
     await screen.findByText("ready");
 
@@ -98,11 +116,7 @@ describe("LocalStoreProvider", () => {
   });
 
   it("clears the persistence request on delete-all so the next write asks", async () => {
-    render(
-      <LocalStoreProvider demo={false}>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider(false);
 
     await noteStorageWrite();
     expect(hasAskedForPersistence()).toBe(true);
@@ -118,11 +132,7 @@ describe("LocalStoreProvider", () => {
     await recordAddresses([makeAddress()]);
     await recordUtxos([makeUtxo()]);
 
-    render(
-      <LocalStoreProvider demo={false}>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider(false);
 
     await waitFor(() => {
       expect(screen.getByText("ready")).toBeInTheDocument();
@@ -143,11 +153,7 @@ describe("LocalStoreProvider", () => {
     await recordAddresses([makeAddress()]);
     await recordUtxos([makeUtxo()]);
 
-    render(
-      <LocalStoreProvider demo={false}>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider(false);
 
     await waitFor(() => {
       expect(screen.getByText("ready")).toBeInTheDocument();

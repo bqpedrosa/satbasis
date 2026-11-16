@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { StateAlert } from "@/components/state-alert";
 
 type MockProviderProps = {
   children: ReactNode;
@@ -53,13 +54,11 @@ export const MockProvider = ({
 
   if (state === "failed") {
     return (
-      <p
-        role="alert"
-        data-testid="mock-start-error"
+      <StateAlert
+        testId="mock-start-error"
+        message={t("mockWorkerStart")}
         className="p-6 text-sm text-destructive"
-      >
-        {t("mockWorkerStart")}
-      </p>
+      />
     );
   }
 

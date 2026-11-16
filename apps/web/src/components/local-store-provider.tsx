@@ -1,6 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { StateAlert } from "@/components/state-alert";
 import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
   chainStateRepository,
@@ -15,11 +17,16 @@ type LocalStoreProviderProps = {
   demo: boolean;
 };
 
+type LocalStoreState = "starting" | "ready" | "failed";
+
 export const LocalStoreProvider = ({
   children,
   demo,
 }: Readonly<LocalStoreProviderProps>) => {
-  const [ready, setReady] = useState(!demo);
+  const t = useTranslations("Errors");
+  const [state, setState] = useState<LocalStoreState>(
+    demo ? "starting" : "ready",
+  );
 
   useEffect(() => {
     const unregisterLedger = registerLocalDataClearer(ledgerRepository.clear);
@@ -50,19 +57,37 @@ export const LocalStoreProvider = ({
 
     let active = true;
 
-    void seedDemoFixtures({ demo }).then(() => {
-      if (active) {
-        setReady(true);
-      }
-    });
+    void seedDemoFixtures({ demo })
+      .then(() => {
+        if (active) {
+          setState("ready");
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("[local store] failed to seed the demo fixtures", error);
+
+        if (active) {
+          setState("failed");
+        }
+      });
 
     return () => {
       active = false;
     };
   }, [demo]);
 
-  if (!ready) {
+  if (state === "starting") {
     return null;
+  }
+
+  if (state === "failed") {
+    return (
+      <StateAlert
+        testId="demo-seed-error"
+        message={t("demoSeedFailed")}
+        className="p-6 text-sm text-destructive"
+      />
+    );
   }
 
   return <>{children}</>;
