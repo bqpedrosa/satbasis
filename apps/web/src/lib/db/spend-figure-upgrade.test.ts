@@ -69,6 +69,10 @@ const changeRow = (overrides: RowOverrides = {}) =>
     ...overrides,
   });
 
+const expectNoUpdate = (event: LedgerEvent): void => {
+  expect(spendFigureUpdates([event], [spentRow(), changeRow()])).toEqual([]);
+};
+
 const rowsFor = (txid: string): ChainStateUtxo[] => [
   makeUtxo(WALLET, `in-${txid}`, 0, {
     valueSats: 120_000,
@@ -250,9 +254,7 @@ describe("spendFigureUpdates", () => {
       externalId: "strike-withdrawal-1",
     });
 
-    expect(spendFigureUpdates([imported], [spentRow(), changeRow()])).toEqual(
-      [],
-    );
+    expectNoUpdate(imported);
   });
 
   it("C16 — leaves another wallet's outflow alone", () => {
@@ -263,51 +265,29 @@ describe("spendFigureUpdates", () => {
       sourceLabel: "Paper wallet",
     });
 
-    expect(spendFigureUpdates([other], [spentRow(), changeRow()])).toEqual([]);
+    expectNoUpdate(other);
   });
 
   it("C16 — leaves a row whose id does not recompute alone", () => {
-    expect(
-      spendFigureUpdates(
-        [walletSpend({ id: "wallet-spend:src_spend_cold:tx" })],
-        [spentRow(), changeRow()],
-      ),
-    ).toEqual([]);
+    expectNoUpdate(walletSpend({ id: "wallet-spend:src_spend_cold:tx" }));
   });
 
   it("C16 — leaves an event that is not an outflow alone, even when it carries a spend-shaped identity", () => {
     const inbound = { ...walletSpend(), type: "selfTransferIn" as const };
 
-    expect(spendFigureUpdates([inbound], [spentRow(), changeRow()])).toEqual(
-      [],
-    );
+    expectNoUpdate(inbound);
   });
 
   it("C16 — leaves an outflow with no transaction id alone", () => {
-    expect(
-      spendFigureUpdates(
-        [walletSpend({ txid: null })],
-        [spentRow(), changeRow()],
-      ),
-    ).toEqual([]);
+    expectNoUpdate(walletSpend({ txid: null }));
   });
 
   it("C16 — leaves an outflow with no source id alone", () => {
-    expect(
-      spendFigureUpdates(
-        [walletSpend({ sourceId: null })],
-        [spentRow(), changeRow()],
-      ),
-    ).toEqual([]);
+    expectNoUpdate(walletSpend({ sourceId: null }));
   });
 
   it("C16 — leaves an outflow whose external id is not the wallet's and the transaction's alone", () => {
-    expect(
-      spendFigureUpdates(
-        [walletSpend({ externalId: "strike-withdrawal-1" })],
-        [spentRow(), changeRow()],
-      ),
-    ).toEqual([]);
+    expectNoUpdate(walletSpend({ externalId: "strike-withdrawal-1" }));
   });
 
   it("C17 — leaves a row alone when the transaction's rows are absent", () => {

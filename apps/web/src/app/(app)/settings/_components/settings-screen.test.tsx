@@ -79,17 +79,18 @@ describe("SettingsScreen", () => {
     );
   });
 
-  it("says the exchange key leaves only in the exported backup", () => {
+  it("says the descriptor and the exchange key leave only in the exported backup", () => {
     renderScreen();
 
     const shared = screen.getByTestId("settings-trust-shared");
 
     expect(shared).toHaveTextContent(
-      "your wallet descriptor is never transmitted at all",
+      "your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export",
     );
     expect(shared).toHaveTextContent(
       "only individual addresses are ever queried",
     );
+    expect(shared).not.toHaveTextContent("never transmitted");
     expect(shared).not.toHaveTextContent("never leaves this device");
     expect(shared).toHaveTextContent("encrypted backup file you export");
   });

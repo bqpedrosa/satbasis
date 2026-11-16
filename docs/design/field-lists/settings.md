@@ -120,7 +120,7 @@ both.
 | Section title, description | `Settings.trust.title`, `.description` | static copy |
 | Self-hosted column | `Settings.trust.selfHosted.title`, `.body` | static copy |
 | Hosted column | `Settings.trust.hosted.title`, `.body` | static copy |
-| Shared statement | `Settings.trust.shared` | static copy |
+| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, and that the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` file a person exports, as does a read-only Strike key kept on this device | static copy |
 | Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.zksats` file is | static copy |
 | Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
 
