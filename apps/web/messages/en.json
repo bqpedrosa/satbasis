@@ -87,7 +87,8 @@
       "confirmTitle": "Delete all local data?",
       "confirmDescription": "Every source, wallet, ledger entry and preference in this browser is removed. This cannot be undone.",
       "confirmCancel": "Keep my data",
-      "confirmAction": "Delete everything"
+      "confirmAction": "Delete everything",
+      "confirmPending": "Deleting…"
     },
     "strikeKey": {
       "title": "Strike API key",
@@ -96,7 +97,8 @@
       "confirmTitle": "Forget the stored key?",
       "confirmDescription": "The key is removed from this device. Your Strike source stays, and you can add the key again whenever you like. Revoke it on Strike's side to invalidate it there.",
       "confirmCancel": "Keep the key",
-      "confirmAction": "Forget key"
+      "confirmAction": "Forget key",
+      "confirmPending": "Forgetting…"
     },
     "trust": {
       "title": "What each mode can see",

@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useState } from "react";
+import { PendingConfirmDialog } from "@/components/pending-confirm-dialog";
 import { StorageWriteError } from "@/components/storage-write-error";
 import {
   Button,
@@ -15,16 +16,12 @@ import {
   CardTitle,
 } from "@/components/ui";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { usePendingSubmission } from "@/hooks/use-pending-submission";
 import { clearLocalData } from "@/lib";
 
 export const DeleteDataCard = () => {
@@ -33,6 +30,7 @@ export const DeleteDataCard = () => {
   const { setTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const { isPending, run } = usePendingSubmission();
 
   const handleConfirm = async () => {
     try {
@@ -70,33 +68,32 @@ export const DeleteDataCard = () => {
         </Button>
       </CardContent>
 
-      <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent data-testid="settings-delete-dialog">
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-destructive/10 text-destructive">
-              <Trash2 aria-hidden="true" />
-            </AlertDialogMedia>
-            <AlertDialogTitle>{t("confirmTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("confirmDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {storageError ? (
-            <StorageWriteError testId="settings-delete-error" />
-          ) : null}
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("confirmCancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              data-testid="settings-delete-confirm"
-              onClick={() => {
-                void handleConfirm();
-              }}
-            >
-              {t("confirmAction")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <PendingConfirmDialog
+        cancelLabel={t("confirmCancel")}
+        confirmLabel={t("confirmAction")}
+        confirmTestId="settings-delete-confirm"
+        dialogTestId="settings-delete-dialog"
+        isPending={isPending}
+        onConfirm={() => {
+          void run(handleConfirm);
+        }}
+        onOpenChange={setOpen}
+        open={open}
+        pendingLabel={t("confirmPending")}
+      >
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-destructive/10 text-destructive">
+            <Trash2 aria-hidden="true" />
+          </AlertDialogMedia>
+          <AlertDialogTitle>{t("confirmTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("confirmDescription")}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {storageError ? (
+          <StorageWriteError testId="settings-delete-error" />
+        ) : null}
+      </PendingConfirmDialog>
     </Card>
   );
 };

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { slowClear } from "./slow-clear";
 import { addStrikeKey, readStoredKey } from "./strike-key-helpers";
 
 const chooseCurrency = async (page: Page, name: string) => {
@@ -249,6 +250,10 @@ test.describe("settings screen", () => {
     await page.getByTestId("settings-theme").click();
     await page.getByRole("option", { name: "Dark" }).click();
     await expect(page.getByTestId("settings-theme")).toContainText("Dark");
+    await chooseCurrency(page, "Euro (EUR)");
+    await expect(page.getByTestId("settings-currency")).toContainText(
+      "Euro (EUR)",
+    );
 
     await page.getByTestId("settings-delete-open").click();
 
@@ -257,12 +262,52 @@ test.describe("settings screen", () => {
 
     await expect(page.getByTestId("settings-delete-dialog")).toHaveCount(0);
     await expect(page.getByTestId("settings-theme")).toContainText("System");
+    await expect(page.getByTestId("settings-currency")).toContainText(
+      "US dollar (USD)",
+    );
 
     await page.getByRole("link", { name: "Activity" }).click();
     await expect(page.getByTestId("activity-empty")).toBeVisible();
 
     await page.getByRole("link", { name: "Sources" }).click();
     await expect(page.getByTestId("sources-empty")).toBeVisible();
+
+    await page.getByRole("link", { name: "Home" }).click();
+    await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+  });
+
+  test("shows the pending state and refuses dismissal while deleting all local data", async ({
+    page,
+  }) => {
+    await slowClear(page);
+
+    await page.goto("/settings");
+    await page.getByTestId("settings-delete-open").click();
+
+    const dialog = page.getByTestId("settings-delete-dialog");
+
+    await expect(dialog).toBeVisible();
+
+    await page.getByTestId("settings-delete-confirm").click();
+
+    const confirm = page.getByTestId("settings-delete-confirm");
+
+    await expect(confirm).toBeDisabled();
+    await expect(confirm).toHaveAttribute("aria-busy", "true");
+    await expect(confirm).toContainText("Deleting…");
+    await expect(
+      page.getByTestId("settings-delete-confirm-spinner"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Keep my data" }),
+    ).toBeDisabled();
+
+    await page.keyboard.press("Escape");
+
+    await expect(dialog).toBeVisible();
+
+    await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId("settings-theme")).toContainText("System");
   });
 
   test("forgets the stored strike key without removing the source", async ({

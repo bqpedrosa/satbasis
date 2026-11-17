@@ -99,6 +99,7 @@ add-source flow (#96). This control forgets it without touching the source.
 | Forgetting | deletes the `strike-keys` row for each source that holds one, without reading any credential | derived |
 | Confirm title, description | `Settings.strikeKey.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.strikeKey.confirmAction`, `.confirmCancel` | static copy |
+| Pending confirm | `Settings.strikeKey.confirmPending` replaces `Settings.strikeKey.confirmAction` on the confirm for the whole forget: from the activation until every stored row is deleted and the `strikeKeys.all` invalidation it awaits has settled | static copy |
 
 ### Delete all local data
 
@@ -108,6 +109,7 @@ add-source flow (#96). This control forgets it without touching the source.
 | Action button | `Settings.danger.action` | static copy |
 | Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
+| Pending confirm | `Settings.danger.confirmPending` replaces `Settings.danger.confirmAction` on the confirm while the deletion runs | static copy |
 | Deletion | clears sources and the stored exchange keys, resets preferences (currency, backup age and theme), clears the locale cookie, clears the persistence-request flag so the next write asks the browser again, clears the query cache and the MSW ledger store | derived |
 
 ### Trust statement
