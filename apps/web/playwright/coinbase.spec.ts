@@ -1,6 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
-import { seedPreferences, skipDemoSeed } from "./ledger-helpers";
+import {
+  expandImportReports,
+  seedPreferences,
+  skipDemoSeed,
+} from "./ledger-helpers";
 
 const importCoinbaseExport = async (page: Page) => {
   await page.goto("/sources");
@@ -20,6 +24,8 @@ const importCoinbaseExport = async (page: Page) => {
   ]);
   await page.getByTestId("coinbase-csv-submit").click();
 
+  await expect(page.getByTestId("sources-import-report")).toBeVisible();
+  await expandImportReports(page);
   await expect(page.getByTestId("report-counts")).toContainText("5 imported");
   await expect(page.getByTestId("report-unrecognised")).toHaveCount(0);
 

@@ -54,6 +54,10 @@ const submit = (): void => {
   fireEvent.submit(form);
 };
 
+const expandReport = (): void => {
+  fireEvent.click(screen.getByTestId("report-file-toggle"));
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -121,6 +125,7 @@ describe("CoinbaseCsvForm", () => {
     submit();
 
     expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    expandReport();
     expect(screen.getByTestId("report-counts")).toHaveTextContent("5 imported");
     expect(
       screen.queryByTestId("report-unrecognised-row"),
@@ -150,6 +155,9 @@ describe("CoinbaseCsvForm", () => {
       }),
     );
     submit();
+
+    await screen.findByTestId("sources-import-report");
+    expandReport();
 
     expect(
       await screen.findByTestId("report-out-of-scope-row"),

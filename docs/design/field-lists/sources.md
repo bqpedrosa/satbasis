@@ -120,6 +120,9 @@ time.
 | Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — always none for this dialect, which emits no `unrecognisedAsset` row (ADR-0045, ADR-0046) | derived |
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
+| Import report: summary line | one line above the per-file detail: `imported`, `updated` and `duplicated` summed over every `CsvImportReport`, plus the not-read rows of `unrecognisedRows[]` counted by `csvImportRowClass(reason)`; the out-of-scope rows are counted on the same line under their own muted figure and are never added into the figure that could not be read (ADR-0045, ADR-0046) | derived |
+| Import report: per-file detail | collapsed by default behind one disclosure per `CsvImportReport.fileName`, which names the file (`aria-expanded`) and reveals that file's own counts and row lists; `skipped` stays per file, so the summary does not carry it | derived |
+| Import report: raw row | `CsvImportUnrecognisedRow.raw`, behind a disclosure that starts closed, under the row's line number and translated reason | parser output |
 | Receipts write failure | `Sources.strikeCsv.receiptsError`, shown beside the import report when the statement, its deposits and the per-file report were saved but the wallets' receipts were not | derived |
 | Partial import refusal | `Sources.strikeCsv.partial`, shown beside the import report when some files were stored and a later write failed; it names the account, the files that landed and the names that did not, and its empty form says nothing is left to import | derived |
 
@@ -172,6 +175,9 @@ followed by the same wallet receipt pass (ADR-0032, extended to this import).
 | Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — the rows holding no bitcoin (`unrecognisedAsset`), rendered as skipped under their own muted headline (ADR-0045, ADR-0046) | derived |
 | Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*`, including `unrecognisedAsset` and `unrecognisedCurrency` | derived |
+| Import report: summary line | one line above the per-file detail: `imported`, `updated` and `duplicated` summed over every `CsvImportReport`, plus the not-read rows of `unrecognisedRows[]` counted by `csvImportRowClass(reason)`; the out-of-scope rows are counted on the same line under their own muted figure and are never added into the figure that could not be read (ADR-0045, ADR-0046) | derived |
+| Import report: per-file detail | collapsed by default behind one disclosure per `CsvImportReport.fileName`, which names the file (`aria-expanded`) and reveals that file's own counts and row lists; `skipped` stays per file, so the summary does not carry it | derived |
+| Import report: raw row | `CsvImportUnrecognisedRow.raw`, behind a disclosure that starts closed, under the row's line number and translated reason | parser output |
 | Receipts write failure | `Sources.coinbaseCsv.receiptsError`, shown beside the import report when the statement and the per-file report were saved but the wallets' receipts were not | derived |
 | Partial import refusal | `Sources.coinbaseCsv.partial`, shown beside the import report when some files were stored and a later write failed; it names the account, the files that landed and the names that did not, and its empty form says nothing is left to import | derived |
 

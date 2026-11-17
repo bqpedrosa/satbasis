@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { makeDemoCsvImportReport } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
@@ -29,9 +29,104 @@ const renderReport = (reports = [makeDemoCsvImportReport()]) => {
   );
 };
 
+const fileToggle = (name?: string): HTMLElement => {
+  const toggles = screen.getAllByTestId("report-file-toggle");
+  const match =
+    name === undefined
+      ? toggles[0]
+      : toggles.find((toggle) => toggle.textContent?.includes(name));
+
+  if (match === undefined) {
+    throw new Error(`the report rendered no file toggle for ${name}`);
+  }
+
+  return match;
+};
+
+const expandFile = (name?: string): void => {
+  fireEvent.click(fileToggle(name));
+};
+
+const rowWithLine = (testId: string, line: number): HTMLElement => {
+  const match = screen
+    .getAllByTestId(testId)
+    .find((element) => element.textContent?.includes(`Line ${line}`));
+
+  if (match === undefined) {
+    throw new Error(`the report rendered no ${testId} for line ${line}`);
+  }
+
+  return match;
+};
+
+const revealRaw = (row: HTMLElement): void => {
+  fireEvent.click(within(row).getByTestId("report-row-raw-toggle"));
+};
+
 describe("ImportReport", () => {
+  it("sums every file's figures into one summary line", () => {
+    renderReport([
+      makeDemoCsvImportReport({ fileName: "a.csv" }),
+      makeDemoCsvImportReport({
+        fileName: "b.csv",
+        imported: 5,
+        updated: 2,
+        skipped: 1,
+        duplicated: 3,
+        unrecognisedRows: [{ line: 9, raw: "row-9", reason: "invalidAmount" }],
+      }),
+    ]);
+
+    const summary = screen.getByTestId("report-summary");
+
+    expect(summary).toHaveTextContent("417 imported");
+    expect(summary).toHaveTextContent("10 updated");
+    expect(summary).toHaveTextContent("4 duplicates");
+    expect(screen.getByTestId("report-summary-unreadable")).toHaveTextContent(
+      "3 rows couldn't be read",
+    );
+  });
+
+  it("counts the out-of-scope rows apart from the rows that could not be read", () => {
+    renderReport([
+      makeDemoCsvImportReport({
+        unrecognisedRows: [
+          ...makeDemoCsvImportReport().unrecognisedRows,
+          FIAT_ROW,
+        ],
+      }),
+    ]);
+
+    expect(screen.getByTestId("report-summary-unreadable")).toHaveTextContent(
+      "2 rows couldn't be read",
+    );
+    expect(screen.getByTestId("report-summary-out-of-scope")).toHaveTextContent(
+      "1 row skipped — no bitcoin in it",
+    );
+  });
+
+  it("leads with the summary and starts with every file collapsed", () => {
+    renderReport();
+
+    expect(screen.getByTestId("report-summary")).toBeVisible();
+    expect(fileToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("report-counts")).toBeNull();
+    expect(screen.queryAllByTestId("report-unrecognised-row")).toHaveLength(0);
+  });
+
+  it("expands one file to its own counts and rows", () => {
+    renderReport();
+
+    expandFile();
+
+    expect(fileToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("report-counts")).toHaveTextContent("3 skipped");
+    expect(screen.getAllByTestId("report-unrecognised-row")).toHaveLength(2);
+  });
+
   it("reports the counts the parser returned", () => {
     renderReport();
+    expandFile();
 
     expect(screen.getByTestId("report-counts")).toHaveTextContent(
       "412 imported",
@@ -45,6 +140,7 @@ describe("ImportReport", () => {
 
   it("shows every row that could not be read", () => {
     renderReport();
+    expandFile();
 
     expect(screen.getByTestId("report-unrecognised")).toHaveTextContent(
       "2 rows couldn't be read",
@@ -54,8 +150,28 @@ describe("ImportReport", () => {
     expect(screen.getByText(/Line 118/)).toHaveTextContent("unreadable date");
   });
 
+  it("keeps the raw row behind a disclosure that starts closed", () => {
+    renderReport();
+    expandFile();
+
+    const row = rowWithLine("report-unrecognised-row", 57);
+
+    expect(row).toHaveTextContent("Line 57");
+    expect(row).toHaveTextContent("missing amount");
+    expect(screen.queryByText("2024-02-11,,buy,0.0012")).toBeNull();
+
+    revealRaw(row);
+
+    expect(rowWithLine("report-unrecognised-row", 57)).toHaveTextContent(
+      "missing amount",
+    );
+    expect(screen.getByText("2024-02-11,,buy,0.0012")).toBeInTheDocument();
+  });
+
   it("shows the raw row so it can be found in the file", () => {
     renderReport();
+    expandFile();
+    revealRaw(rowWithLine("report-unrecognised-row", 57));
 
     expect(screen.getByText("2024-02-11,,buy,0.0012")).toBeInTheDocument();
   });
@@ -71,6 +187,7 @@ describe("ImportReport", () => {
 
     expect(screen.getByText("a.csv")).toBeInTheDocument();
     expect(screen.getByText("b.csv")).toBeInTheDocument();
+    expandFile("a.csv");
     expect(screen.queryAllByTestId("report-unrecognised")).toHaveLength(1);
   });
 
@@ -83,6 +200,7 @@ describe("ImportReport", () => {
         ],
       }),
     ]);
+    expandFile();
 
     expect(screen.getByTestId("report-out-of-scope")).toHaveTextContent(
       "1 row skipped — no bitcoin in it",
@@ -95,6 +213,7 @@ describe("ImportReport", () => {
     expect(screen.getByText(/Line 6/)).toHaveTextContent(
       "asset is not bitcoin",
     );
+    revealRaw(rowWithLine("report-out-of-scope-row", 6));
     expect(screen.getByText(FIAT_ROW.raw)).toBeInTheDocument();
   });
 
@@ -115,6 +234,7 @@ describe("ImportReport", () => {
         ],
       }),
     ]);
+    expandFile();
 
     expect(screen.getByTestId("report-unrecognised")).toHaveTextContent(
       "6 rows couldn't be read",
@@ -125,8 +245,10 @@ describe("ImportReport", () => {
 
   it("renders no skipped headline when no row is out of scope", () => {
     renderReport();
+    expandFile();
 
     expect(screen.queryByTestId("report-out-of-scope")).toBeNull();
+    expect(screen.queryByTestId("report-summary-out-of-scope")).toBeNull();
     expect(screen.queryAllByTestId("report-out-of-scope-row")).toHaveLength(0);
     expect(screen.getByTestId("report-counts").textContent).toBe(
       "412 imported8 updated3 skipped1 duplicate",
@@ -139,6 +261,7 @@ describe("ImportReport", () => {
         unrecognisedRows: [FIAT_ROW],
       }),
     ]);
+    expandFile();
 
     expect(screen.getByTestId("report-out-of-scope")).toHaveTextContent(
       "1 row skipped — no bitcoin in it",
@@ -156,6 +279,7 @@ describe("ImportReport", () => {
         ],
       }),
     ]);
+    expandFile();
 
     expect(screen.getByTestId("report-counts").textContent).toBe(
       "412 imported8 updated3 skipped1 duplicate",
@@ -163,6 +287,30 @@ describe("ImportReport", () => {
     expect(screen.getByTestId("report-out-of-scope").textContent).toBe(
       "1 row skipped — no bitcoin in it",
     );
+  });
+
+  it("renders a row from either class through the same markup", () => {
+    renderReport([
+      makeDemoCsvImportReport({
+        unrecognisedRows: [
+          ...makeDemoCsvImportReport().unrecognisedRows,
+          FIAT_ROW,
+        ],
+      }),
+    ]);
+    expandFile();
+
+    const outOfScope = rowWithLine("report-out-of-scope-row", 6);
+    const notRead = rowWithLine("report-unrecognised-row", 57);
+
+    expect(
+      within(outOfScope).getByTestId("report-row-raw-toggle"),
+    ).toHaveTextContent("Raw row");
+    expect(
+      within(notRead).getByTestId("report-row-raw-toggle"),
+    ).toHaveTextContent("Raw row");
+    revealRaw(outOfScope);
+    expect(within(outOfScope).getByText(FIAT_ROW.raw)).toBeInTheDocument();
   });
 
   it("keeps a message of its own for every reason", () => {
@@ -182,6 +330,7 @@ describe("ImportReport", () => {
         ],
       }),
     ]);
+    expandFile();
 
     expect(
       screen.getAllByTestId("report-out-of-scope-row")[0]?.textContent,

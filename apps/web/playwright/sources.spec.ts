@@ -4,6 +4,7 @@ import {
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
+import { expandImportReports } from "./ledger-helpers";
 import {
   addStrikeKey,
   findSourceId,
@@ -48,6 +49,34 @@ const addStatement = async (page: Page, name: string, text: string) => {
     },
   ]);
 };
+
+const statementFiles = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    name: `statement-${index + 1}.csv`,
+    mimeType: "text/csv",
+    buffer: Buffer.from(STRIKE_CSV_STATEMENT),
+  }));
+
+const popupScrollTop = async (page: Page): Promise<number> =>
+  page.getByTestId("add-source-dialog").evaluate((dialog) => {
+    dialog.scrollTop = 100;
+
+    return dialog.scrollTop;
+  });
+
+const dialogMetrics = async (page: Page) =>
+  page.getByTestId("add-source-dialog").evaluate((dialog) => {
+    const body = dialog.querySelector("[data-slot='dialog-body']");
+
+    return {
+      clientHeight: dialog.clientHeight,
+      scrollHeight: dialog.scrollHeight,
+      clientWidth: dialog.clientWidth,
+      scrollWidth: dialog.scrollWidth,
+      bodyClientHeight: body?.clientHeight ?? 0,
+      bodyScrollHeight: body?.scrollHeight ?? 0,
+    };
+  });
 
 test.describe("sources screen", () => {
   test("lists every configured source", async ({ page }) => {
@@ -115,6 +144,8 @@ test.describe("sources screen", () => {
     );
     await page.getByTestId("strike-csv-submit").click();
 
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -129,6 +160,8 @@ test.describe("sources screen", () => {
     await addStatement(page, "2026-inflows.csv", STRIKE_CSV_INFLOWS);
     await page.getByTestId("strike-csv-submit").click();
 
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("3 imported");
 
     await page.goto("/activity");
@@ -294,9 +327,14 @@ test.describe("sources screen", () => {
     await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
     await page.getByTestId("strike-csv-submit").click();
 
-    await expect(
-      page.getByTestId("report-unrecognised-row").first(),
-    ).toBeVisible();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
+
+    const row = page.getByTestId("report-unrecognised-row").first();
+
+    await expect(row).toBeVisible();
+    await row.getByTestId("report-row-raw-toggle").click();
+    await expect(row).toContainText("77777777-7777-4777-8777-777777777777");
 
     const overflow = await page
       .getByTestId("add-source-dialog")
@@ -408,6 +446,7 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-csv-submit").click();
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
     const counts = page.getByTestId("report-counts").first();
 
     await expect(page.getByTestId("report-counts")).toHaveCount(1);
@@ -423,6 +462,7 @@ test.describe("sources screen", () => {
     await expect(unrecognised.first()).toContainText(
       "unrecognised transaction type",
     );
+    await unrecognised.first().getByTestId("report-row-raw-toggle").click();
     await expect(unrecognised.first()).toContainText(
       "77777777-7777-4777-8777-777777777777",
     );
@@ -454,6 +494,7 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-csv-submit").click();
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
 
     const counts = page.getByTestId("report-counts");
 
@@ -526,6 +567,8 @@ test.describe("sources screen", () => {
     await chooseIntake(page, "Strike statements");
     await page.getByTestId("sources-csv-input").setInputFiles([statement]);
     await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -541,6 +584,8 @@ test.describe("sources screen", () => {
     await page.getByTestId("sources-csv-input").setInputFiles([statement]);
     await page.getByTestId("strike-csv-submit").click();
 
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("0 imported");
     await expect(page.getByTestId("report-counts")).toContainText(
       "5 duplicates",
@@ -566,6 +611,8 @@ test.describe("sources screen", () => {
       },
     ]);
     await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -718,5 +765,140 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("source-row")).toHaveCount(2);
     await expect(page.getByText("Passport", { exact: true })).toHaveCount(0);
+  });
+
+  test("keeps the import action in view with eight statements chosen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Strike statements");
+    await page
+      .getByTestId("sources-csv-input")
+      .setInputFiles(statementFiles(8));
+
+    await expect(page.getByTestId("sources-csv-count")).toContainText(
+      "8 files ready",
+    );
+
+    const chosen = await dialogMetrics(page);
+
+    expect(await popupScrollTop(page)).toBe(0);
+    await expect(page.getByTestId("strike-csv-submit")).toBeInViewport({
+      ratio: 1,
+    });
+
+    const chosenFiles = await page
+      .getByTestId("sources-csv-files")
+      .evaluate((list) => ({
+        clientHeight: list.clientHeight,
+        scrollHeight: list.scrollHeight,
+      }));
+
+    expect(chosenFiles.clientHeight).toBeLessThanOrEqual(160);
+    expect(chosenFiles.scrollHeight).toBeGreaterThan(chosenFiles.clientHeight);
+    expect(chosen.scrollHeight - chosen.clientHeight).toBeLessThanOrEqual(0);
+
+    await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expect(page.getByTestId("strike-csv-done")).toBeInViewport({
+      ratio: 1,
+    });
+
+    const report = await dialogMetrics(page);
+
+    expect(report.bodyScrollHeight).toBeGreaterThan(report.bodyClientHeight);
+    expect(report.scrollWidth - report.clientWidth).toBeLessThanOrEqual(0);
+    expect(await popupScrollTop(page)).toBe(0);
+  });
+
+  test("keeps the close button clickable after the body scrolls to its end", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Strike statements");
+    await page
+      .getByTestId("sources-csv-input")
+      .setInputFiles(statementFiles(8));
+    await page.getByTestId("strike-csv-submit").click();
+
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+
+    const body = page.locator("[data-slot='dialog-body']");
+    const scrolled = await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+
+      return {
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        scrollTop: element.scrollTop,
+      };
+    });
+
+    expect(scrolled.scrollHeight).toBeGreaterThan(scrolled.clientHeight);
+    expect(scrolled.scrollTop).toBeGreaterThan(0);
+
+    await expect(page.locator("[data-slot='dialog-title']")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(
+      page.locator("[data-slot='dialog-description']"),
+    ).toBeInViewport({ ratio: 1 });
+
+    const close = page.getByRole("button", { name: "Close" });
+
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+  });
+
+  test("expands a file's rows and reveals a raw row from the keyboard", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Strike statements");
+    await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
+    await page.getByTestId("strike-csv-submit").click();
+
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+
+    const toggle = page.getByTestId("report-file-toggle").first();
+
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("report-summary-unreadable")).toContainText(
+      "5 rows couldn't be read",
+    );
+    await expect(page.getByTestId("report-counts")).toHaveCount(0);
+
+    await toggle.click();
+
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("report-counts")).toContainText("5 imported");
+    await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(5);
+
+    const rawToggle = page.getByTestId("report-row-raw-toggle").first();
+
+    await rawToggle.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(rawToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      page.getByTestId("report-unrecognised-row").first(),
+    ).toContainText("77777777-7777-4777-8777-777777777777");
+
+    await expect(page.getByTestId("strike-csv-done")).toBeInViewport({
+      ratio: 1,
+    });
+
+    const overflow = await page
+      .getByTestId("add-source-dialog")
+      .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 });

@@ -59,6 +59,10 @@ const submit = (): void => {
   fireEvent.submit(form);
 };
 
+const expandReport = (): void => {
+  fireEvent.click(screen.getByTestId("report-file-toggle"));
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -107,6 +111,7 @@ describe("StrikeCsvForm", () => {
     submit();
 
     expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    expandReport();
     expect(screen.getByTestId("report-counts")).toHaveTextContent("5 imported");
 
     fireEvent.click(screen.getByTestId("strike-csv-done"));

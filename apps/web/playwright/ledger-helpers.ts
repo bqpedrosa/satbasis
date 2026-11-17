@@ -74,6 +74,18 @@ export const seedLedgerRows = async (
   await page.reload();
 };
 
+export const expandImportReports = async (page: Page): Promise<void> => {
+  const toggles = page.getByTestId("report-file-toggle");
+
+  for (let index = 0; index < (await toggles.count()); index += 1) {
+    const toggle = toggles.nth(index);
+
+    if ((await toggle.getAttribute("aria-expanded")) === "false") {
+      await toggle.click();
+    }
+  }
+};
+
 export const importStatement = async (
   page: Page,
   fileName: string,
@@ -110,6 +122,11 @@ export const importStatement = async (
     },
   ]);
   await page.getByTestId("strike-csv-submit").click();
+
+  await expect(page.getByTestId("sources-import-report")).toBeVisible({
+    timeout,
+  });
+  await expandImportReports(page);
 
   await expect(page.getByTestId("report-counts")).toContainText(
     `${imported} imported`,

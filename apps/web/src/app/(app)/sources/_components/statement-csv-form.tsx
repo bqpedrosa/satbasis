@@ -5,13 +5,14 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
 import { Alert, AlertDescription, Button } from "@/components/ui";
-import { DialogFooter } from "@/components/ui/dialog";
+import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import type { CsvStatementSubmission } from "@/hooks";
 import type { WalletReceiptFailure } from "@/lib/wallet-receipts-batch";
 import { useAccountSelection } from "../_lib/use-account-selection";
 import { AccountFields } from "./account-fields";
 import { CsvDropzone } from "./csv-dropzone";
 import { ImportReport } from "./import-report";
+import { IntakeForm } from "./intake-form";
 
 export type CsvStatementIntake = "strikeCsv" | "coinbaseCsv";
 
@@ -114,38 +115,40 @@ export const StatementCsvForm = ({
 
   if (reports !== null) {
     return (
-      <div className="flex flex-col gap-4">
-        <ImportReport reports={reports} />
-        {partial === null ? null : (
-          <Alert
-            variant="destructive"
-            data-testid={`${preset.testIdPrefix}-partial-error`}
-          >
-            <AlertDescription>
-              {t(`${intake}.partial`, {
-                label: partial.label,
-                landed: reports.map((report) => report.fileName).join(", "),
-                missingCount: partial.notImported.length,
-                missing: partial.notImported.join(", "),
-              })}
-            </AlertDescription>
-          </Alert>
-        )}
-        {receiptFailures.length === 0 ? null : (
-          <Alert
-            variant="destructive"
-            data-testid={`${preset.testIdPrefix}-receipts-error`}
-          >
-            <AlertDescription>
-              {t(`${intake}.receiptsError`, {
-                count: receiptFailures.length,
-                labels: receiptFailures
-                  .map((failure) => failure.label)
-                  .join(", "),
-              })}
-            </AlertDescription>
-          </Alert>
-        )}
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <DialogBody className="flex flex-col gap-4">
+          <ImportReport reports={reports} />
+          {partial === null ? null : (
+            <Alert
+              variant="destructive"
+              data-testid={`${preset.testIdPrefix}-partial-error`}
+            >
+              <AlertDescription>
+                {t(`${intake}.partial`, {
+                  label: partial.label,
+                  landed: reports.map((report) => report.fileName).join(", "),
+                  missingCount: partial.notImported.length,
+                  missing: partial.notImported.join(", "),
+                })}
+              </AlertDescription>
+            </Alert>
+          )}
+          {receiptFailures.length === 0 ? null : (
+            <Alert
+              variant="destructive"
+              data-testid={`${preset.testIdPrefix}-receipts-error`}
+            >
+              <AlertDescription>
+                {t(`${intake}.receiptsError`, {
+                  count: receiptFailures.length,
+                  labels: receiptFailures
+                    .map((failure) => failure.label)
+                    .join(", "),
+                })}
+              </AlertDescription>
+            </Alert>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button
             type="button"
@@ -160,7 +163,20 @@ export const StatementCsvForm = ({
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+    <IntakeForm
+      onSubmit={handleSubmit}
+      footer={
+        <DialogFooter>
+          <Button
+            type="submit"
+            data-testid={`${preset.testIdPrefix}-submit`}
+            disabled={isPending || files.length === 0}
+          >
+            {isPending ? t(`${intake}.importing`) : t(`${intake}.import`)}
+          </Button>
+        </DialogFooter>
+      }
+    >
       <AccountFields
         selection={selection}
         testId={preset.accountTestId}
@@ -182,15 +198,6 @@ export const StatementCsvForm = ({
       {storageError ? (
         <StorageWriteError testId={`${preset.testIdPrefix}-write-error`} />
       ) : null}
-      <DialogFooter>
-        <Button
-          type="submit"
-          data-testid={`${preset.testIdPrefix}-submit`}
-          disabled={isPending || files.length === 0}
-        >
-          {isPending ? t(`${intake}.importing`) : t(`${intake}.import`)}
-        </Button>
-      </DialogFooter>
-    </form>
+    </IntakeForm>
   );
 };

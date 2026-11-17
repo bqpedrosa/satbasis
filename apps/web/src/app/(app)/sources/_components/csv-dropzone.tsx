@@ -86,7 +86,10 @@ export const CsvDropzone = ({
           <p data-testid="sources-csv-count" className="text-sm">
             {t(`${copyPrefix}.fileCount`, { count: files.length })}
           </p>
-          <ul className="flex flex-col gap-1">
+          <ul
+            data-testid="sources-csv-files"
+            className="flex max-h-40 flex-col gap-1 overflow-y-auto"
+          >
             {files.map((file) => (
               <li
                 key={file.name}

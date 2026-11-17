@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useSourceIntake } from "@/hooks";
 import { useAccountSelection } from "../_lib/use-account-selection";
 import { AccountFields } from "./account-fields";
+import { IntakeForm } from "./intake-form";
 
 type StrikeKeyFormProps = {
   onDone: () => void;
@@ -74,7 +75,20 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   };
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+    <IntakeForm
+      onSubmit={handleSubmit}
+      footer={
+        <DialogFooter>
+          <Button
+            type="submit"
+            data-testid="strike-key-submit"
+            disabled={isPending}
+          >
+            {t("strikeKey.submit")}
+          </Button>
+        </DialogFooter>
+      }
+    >
       <AccountFields
         selection={selection}
         testId="strike-account-select"
@@ -124,15 +138,6 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
       {storageError ? (
         <StorageWriteError testId="strike-key-write-error" />
       ) : null}
-      <DialogFooter>
-        <Button
-          type="submit"
-          data-testid="strike-key-submit"
-          disabled={isPending}
-        >
-          {t("strikeKey.submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+    </IntakeForm>
   );
 };

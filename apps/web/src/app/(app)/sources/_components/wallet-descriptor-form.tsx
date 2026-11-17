@@ -18,7 +18,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DialogFooter } from "@/components/ui/dialog";
+import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
   Progress,
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select";
 import { useSourceIntake } from "@/hooks";
 import { getScanProgress, hasNoUsedAddresses } from "../_lib/sources";
+import { IntakeForm } from "./intake-form";
 import { SourceLabelField } from "./source-label-field";
 
 type WalletDescriptorFormProps = {
@@ -178,13 +179,18 @@ export const WalletDescriptorForm = ({
 
     if (failure !== null) {
       return (
-        <div data-testid="wallet-scan" className="flex flex-col gap-4">
-          <Alert variant="destructive" data-testid="wallet-scan-failed">
-            <AlertTitle>{t("wallet.scanFailedTitle")}</AlertTitle>
-            <AlertDescription>
-              {t(`wallet.failure.${failure}`)}
-            </AlertDescription>
-          </Alert>
+        <div
+          data-testid="wallet-scan"
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          <DialogBody className="flex flex-col gap-4">
+            <Alert variant="destructive" data-testid="wallet-scan-failed">
+              <AlertTitle>{t("wallet.scanFailedTitle")}</AlertTitle>
+              <AlertDescription>
+                {t(`wallet.failure.${failure}`)}
+              </AlertDescription>
+            </Alert>
+          </DialogBody>
           <DialogFooter>
             <Button
               type="button"
@@ -199,75 +205,85 @@ export const WalletDescriptorForm = ({
     }
 
     return (
-      <div data-testid="wallet-scan" className="flex flex-col gap-4">
-        {isPending ? (
-          <Progress value={progress.percent} data-testid="wallet-progress">
-            <ProgressLabel>{t("wallet.scanning")}</ProgressLabel>
-            <ProgressValue>
-              {() =>
-                t("wallet.progress", {
-                  scanned: progress.scanned,
-                  total: progress.total,
-                })
-              }
-            </ProgressValue>
-          </Progress>
-        ) : (
-          <div data-testid="wallet-results" className="flex flex-col gap-3">
-            <p className="text-sm font-medium">{t("wallet.resultsTitle")}</p>
-            <p data-testid="wallet-scan-done" className="text-sm">
-              {t("wallet.scanDone")} ·{" "}
-              {t("wallet.utxos", { count: scan.utxoCount })}
-            </p>
-            {hasNoUsedAddresses(scan) ? (
-              <Alert variant="destructive" data-testid="wallet-empty-scan">
-                <AlertDescription>{t("wallet.emptyScan")}</AlertDescription>
-              </Alert>
-            ) : null}
-            {receiptsError ? (
-              <Alert variant="destructive" data-testid="wallet-receipts-error">
-                <AlertDescription>{t("wallet.receiptsError")}</AlertDescription>
-              </Alert>
-            ) : null}
-            <dl className="flex flex-col gap-2">
-              {SCAN_CHAINS.map((chain) => {
-                const entry = scan.chains[chain];
+      <div
+        data-testid="wallet-scan"
+        className="flex min-h-0 flex-1 flex-col gap-4"
+      >
+        <DialogBody className="flex flex-col gap-4">
+          {isPending ? (
+            <Progress value={progress.percent} data-testid="wallet-progress">
+              <ProgressLabel>{t("wallet.scanning")}</ProgressLabel>
+              <ProgressValue>
+                {() =>
+                  t("wallet.progress", {
+                    scanned: progress.scanned,
+                    total: progress.total,
+                  })
+                }
+              </ProgressValue>
+            </Progress>
+          ) : (
+            <div data-testid="wallet-results" className="flex flex-col gap-3">
+              <p className="text-sm font-medium">{t("wallet.resultsTitle")}</p>
+              <p data-testid="wallet-scan-done" className="text-sm">
+                {t("wallet.scanDone")} ·{" "}
+                {t("wallet.utxos", { count: scan.utxoCount })}
+              </p>
+              {hasNoUsedAddresses(scan) ? (
+                <Alert variant="destructive" data-testid="wallet-empty-scan">
+                  <AlertDescription>{t("wallet.emptyScan")}</AlertDescription>
+                </Alert>
+              ) : null}
+              {receiptsError ? (
+                <Alert
+                  variant="destructive"
+                  data-testid="wallet-receipts-error"
+                >
+                  <AlertDescription>
+                    {t("wallet.receiptsError")}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+              <dl className="flex flex-col gap-2">
+                {SCAN_CHAINS.map((chain) => {
+                  const entry = scan.chains[chain];
 
-                return (
-                  <div
-                    key={chain}
-                    data-testid={`wallet-chain-${chain}`}
-                    className="flex flex-col rounded-lg border px-2.5 py-2 text-sm"
-                  >
-                    <dt className="font-medium">
-                      {t(`wallet.chains.${chain}`)}
-                    </dt>
-                    <dd className="text-muted-foreground">
-                      {t("wallet.scanned", {
-                        count: entry.scannedAddresses,
-                      })}{" "}
-                      · {t("wallet.used", { count: entry.usedAddresses })}
-                    </dd>
-                    {entry.boundaryState === null ? null : (
-                      <dd
-                        data-testid={`wallet-boundary-${chain}`}
-                        className={
-                          entry.boundaryState === "limitReachedBoundaryUsed"
-                            ? "text-destructive"
-                            : "text-muted-foreground"
-                        }
-                      >
-                        {t(`wallet.boundaryStates.${entry.boundaryState}`, {
-                          gapLimit: entry.gapLimit,
-                        })}
+                  return (
+                    <div
+                      key={chain}
+                      data-testid={`wallet-chain-${chain}`}
+                      className="flex flex-col rounded-lg border px-2.5 py-2 text-sm"
+                    >
+                      <dt className="font-medium">
+                        {t(`wallet.chains.${chain}`)}
+                      </dt>
+                      <dd className="text-muted-foreground">
+                        {t("wallet.scanned", {
+                          count: entry.scannedAddresses,
+                        })}{" "}
+                        · {t("wallet.used", { count: entry.usedAddresses })}
                       </dd>
-                    )}
-                  </div>
-                );
-              })}
-            </dl>
-          </div>
-        )}
+                      {entry.boundaryState === null ? null : (
+                        <dd
+                          data-testid={`wallet-boundary-${chain}`}
+                          className={
+                            entry.boundaryState === "limitReachedBoundaryUsed"
+                              ? "text-destructive"
+                              : "text-muted-foreground"
+                          }
+                        >
+                          {t(`wallet.boundaryStates.${entry.boundaryState}`, {
+                            gapLimit: entry.gapLimit,
+                          })}
+                        </dd>
+                      )}
+                    </div>
+                  );
+                })}
+              </dl>
+            </div>
+          )}
+        </DialogBody>
         {isPending ? null : (
           <DialogFooter>
             <Button
@@ -290,7 +306,20 @@ export const WalletDescriptorForm = ({
       : describeFailure(invalid));
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+    <IntakeForm
+      onSubmit={handleSubmit}
+      footer={
+        <DialogFooter>
+          <Button
+            type="submit"
+            data-testid="wallet-descriptor-submit"
+            disabled={isPending}
+          >
+            {t("wallet.submit")}
+          </Button>
+        </DialogFooter>
+      }
+    >
       <div className="flex flex-col gap-2">
         <Label htmlFor={accountTypeId}>{t("wallet.accountTypeField")}</Label>
         <Select
@@ -372,15 +401,6 @@ export const WalletDescriptorForm = ({
       {storageError ? (
         <StorageWriteError testId="wallet-descriptor-write-error" />
       ) : null}
-      <DialogFooter>
-        <Button
-          type="submit"
-          data-testid="wallet-descriptor-submit"
-          disabled={isPending}
-        >
-          {t("wallet.submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+    </IntakeForm>
   );
 };

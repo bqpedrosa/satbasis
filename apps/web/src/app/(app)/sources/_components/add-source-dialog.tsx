@@ -52,11 +52,7 @@ export const AddSourceDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        closeLabel={t("close")}
-        data-testid="add-source-dialog"
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-      >
+      <DialogContent closeLabel={t("close")} data-testid="add-source-dialog">
         <DialogHeader>
           <DialogTitle>{t("addTitle")}</DialogTitle>
           <DialogDescription>{t("addDescription")}</DialogDescription>

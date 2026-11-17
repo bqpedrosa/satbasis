@@ -421,6 +421,11 @@
       "unrecognised": "{count, plural, one {# row couldn't be read} other {# rows couldn't be read}}",
       "outOfScope": "{count, plural, one {# row skipped — no bitcoin in it} other {# rows skipped — no bitcoin in them}}",
       "line": "Line {line}",
+      "rawRow": "Raw row",
+      "toggle": {
+        "expand": "Show this file's rows",
+        "collapse": "Hide this file's rows"
+      },
       "reasons": {
         "unrecognisedColumns": "unrecognised columns",
         "missingAmount": "missing amount",
