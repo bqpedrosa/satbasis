@@ -318,6 +318,82 @@ const ACCEPTED = [
       "});",
     ),
   ],
+  [
+    "a name a parameter binds again",
+    inside(
+      'it("reports the flag the caller passes", () => {',
+      "  const flag = false;",
+      "  const check = ({ flag }: { flag: boolean }) => {",
+      "    expect(flag).toBe(false);",
+      "  };",
+      "  check({ flag: true });",
+      "});",
+    ),
+  ],
+  [
+    "a name a plain parameter binds again",
+    inside(
+      'it("reports the flag the caller passes", () => {',
+      "  const flag = false;",
+      "  const check = (flag: boolean) => {",
+      "    expect(flag).toBe(false);",
+      "  };",
+      "  check(true);",
+      "});",
+    ),
+  ],
+  [
+    "a name a function parameter binds again",
+    inside(
+      'it("reports the flag a nested function binds", () => {',
+      "  const flag = false;",
+      "  function check(flag: boolean) {",
+      "    expect(flag).toBe(false);",
+      "  }",
+      "  check(true);",
+      "});",
+    ),
+  ],
+  [
+    "a name a method parameter binds again",
+    inside(
+      'it("reports the flag a method binds", () => {',
+      "  const flag = false;",
+      "  const check = {",
+      "    run(flag: boolean) {",
+      "      expect(flag).toBe(false);",
+      "    },",
+      "  };",
+      "  check.run(true);",
+      "});",
+    ),
+  ],
+  [
+    "a name a catch clause binds again",
+    inside(
+      'it("reports the flag a catch clause binds", () => {',
+      "  const flag = false;",
+      "  try {",
+      "    run();",
+      "  } catch (flag) {",
+      "    expect(flag).toBe(false);",
+      "  }",
+      "});",
+    ),
+  ],
+  [
+    "a name a destructuring pattern binds again",
+    inside(
+      'it("reads the flag a nested scope binds", () => {',
+      "  const flag = false;",
+      "",
+      "  {",
+      "    const { flag } = row;",
+      "    expect(flag).toBe(false);",
+      "  }",
+      "});",
+    ),
+  ],
 ];
 
 describe("check-test-assertions", () => {

@@ -68,8 +68,11 @@
 //     asserted inside a case is not reached, because resolving it needs
 //     shadowing awareness a line cannot do soundly. The file-wide sweep above
 //     counted what such a rule would have seen, and found nothing.
-//   * A name declared more than once in the body, under any keyword, is skipped
-//     rather than guessed.
+//   * A name bound more than once in the body, under any binder, is skipped
+//     rather than guessed: a declaration, a destructuring pattern, or a
+//     parameter. A call's argument list is not a binder, so `expect(ok)` leaves
+//     rule 4 firing, and a type annotation that mentions the name widens the
+//     skip instead, because the rule under-fires rather than mis-fires.
 //   * `let` and `var` are never rule 4's binding: `apps/web/playwright/
 //     settings.spec.ts:178,222` (`let downloads = 0`), `use-backup-export.
 //     test.tsx:33,52`, `use-backup-restore.test.tsx:40,72` and
@@ -96,12 +99,15 @@
 // withdrew the rule counted 1418 cases and 325 negated titles; the number that
 // decided it, 154, is the same under both. Prose is the oracle for prose.)
 //
-// *An assertion made only about a local fixture* cannot be told from a premise,
-// and the premise is load-bearing: #256 added two on purpose
-// (`expect(claimed.pairingStatus).toBe("pending")`,
-// `expect(group.outflowEventIds).toContain(outflow?.id)`) so the negative
-// assertions beside them cannot pass vacuously. A rule against the filler kills
-// the premise.
+// *An assertion made only about a local fixture* is not rule 4's shape: #256's
+// two premises (`expect(claimed.pairingStatus).toBe("pending")`,
+// `expect(group.outflowEventIds).toContain(outflow?.id)`) assert a property path
+// and a containment, so rule 4 passes them, and the premise is load-bearing — a
+// rule against the filler would kill it. What rule 4 does refuse is the bare
+// identifier the case body binds to a literal, `const shortfallSats = 0;
+// expect(shortfallSats).toBe(0)`, so what stays with the review is an assertion
+// about a fixture's property or a value read off it. Counting a binder can only
+// remove a firing, so the sweep above still stands.
 //
 // What is deliberately not a violation is as much a decision as what is:
 //
@@ -519,10 +525,111 @@ const isLiteral = (text) => LITERAL.test(text);
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** How many times the case body declares `name`, whatever keyword binds it. */
-const declarationsOf = (body, name) =>
-  body.match(new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`, "g"))?.length ??
-  0;
+/** Whether a destructuring pattern or a parameter list binds `name`. */
+const bindsInPattern = (pattern, name) =>
+  new RegExp(
+    `(?:^|[,{\\[:])\\s*\\.{0,3}\\s*${escapeRegExp(name)}\\s*(?=[,}\\]\\s=:]|$)`,
+  ).test(pattern);
+
+/**
+ * Keywords whose parenthesised expression is not a parameter list. `catch` is
+ * absent on purpose: its slot binds the error, so counting it is what the
+ * skip's own sentence promises.
+ */
+const NOT_A_PARAMETER_OWNER = new Set([
+  "if",
+  "for",
+  "while",
+  "switch",
+  "return",
+  "typeof",
+  "new",
+  "delete",
+  "void",
+  "throw",
+  "in",
+  "of",
+  "do",
+  "else",
+  "await",
+  "yield",
+  "instanceof",
+  "case",
+  "with",
+]);
+
+/**
+ * Whether the bracket at `open` opens a parameter list, read from the text
+ * before it and after its close: an arrow's list, a `function`'s, or a method
+ * shorthand's. A call's argument list is none of the three.
+ */
+const isParameterList = (before, after) => {
+  if (/^\s*(?::[^=;{}]*?)?=>/.test(after)) {
+    return true;
+  }
+
+  if (/\bfunction\b\s*\*?\s*[\w$]*\s*$/.test(before)) {
+    return true;
+  }
+
+  const owner = before.match(
+    /(?:^|[^\w$.])([A-Za-z_$][\w$]*)\s*(?:<[^<>]*>\s*)?$/,
+  );
+
+  return (
+    owner !== null &&
+    !NOT_A_PARAMETER_OWNER.has(owner[1]) &&
+    /^\s*(?::[^{};]*)?\{/.test(after)
+  );
+};
+
+/**
+ * How many times the case body binds `name`: a declaration, a destructuring
+ * pattern, or a parameter list. A call's argument list is not a binder, so
+ * `expect(ok)` never counts.
+ */
+const declarationsOf = (body, name) => {
+  const declared = /\b(?:const|let|var)\s+/g;
+  const direct = new RegExp(`^${escapeRegExp(name)}\\b`);
+  const arrowOnly = new RegExp(`\\b${escapeRegExp(name)}\\s*=>`);
+  let count = arrowOnly.test(body) ? 1 : 0;
+
+  for (const match of body.matchAll(declared)) {
+    const at = (match.index ?? 0) + match[0].length;
+    const head = body[at];
+
+    if (head === "{" || head === "[") {
+      const close = matchingBracket(body, at);
+
+      if (close !== -1 && bindsInPattern(body.slice(at, close + 1), name)) {
+        count += 1;
+      }
+    } else if (direct.test(body.slice(at))) {
+      count += 1;
+    }
+  }
+
+  for (
+    let open = body.indexOf("(");
+    open !== -1;
+    open = body.indexOf("(", open + 1)
+  ) {
+    const close = matchingBracket(body, open);
+
+    if (close === -1) {
+      continue;
+    }
+
+    if (
+      isParameterList(body.slice(0, open), body.slice(close + 1)) &&
+      bindsInPattern(body.slice(open + 1, close), name)
+    ) {
+      count += 1;
+    }
+  }
+
+  return count;
+};
 
 /**
  * Whether the body binds `name` as a `const` initialised to exactly this
