@@ -3,7 +3,11 @@ import {
   makeLedgerEventId,
   type UnderivedSpend,
 } from "@zk-sats/core";
-import { makeConsolidationChain, makeExcessPair } from "@zk-sats/core/fixtures";
+import {
+  makeConsolidationChain,
+  makeDemoSources,
+  makeExcessPair,
+} from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { makeDemoLedgerEvents } from "@/mocks";
 import {
@@ -20,6 +24,7 @@ import {
   getGroupCandidates,
   getPairCandidates,
   isOpenTransfer,
+  isSourceRemoved,
   isTransferWithoutRecordedCounterpart,
   residueOf,
 } from "./activity";
@@ -160,6 +165,40 @@ describe("isTransferWithoutRecordedCounterpart", () => {
     );
     expect(pending && isTransferWithoutRecordedCounterpart(pending)).toBe(true);
     expect(paired && isTransferWithoutRecordedCounterpart(paired)).toBe(false);
+  });
+});
+
+describe("isSourceRemoved", () => {
+  it("resolves a sourceId a stored source carries", () => {
+    expect(isSourceRemoved("src_strike", makeDemoSources())).toBe(false);
+  });
+
+  it("marks a sourceId no stored source carries", () => {
+    expect(isSourceRemoved("src_gone", makeDemoSources())).toBe(true);
+  });
+
+  it("marks a sourceId when the settled read found no source at all", () => {
+    expect(isSourceRemoved("src_strike", [])).toBe(true);
+  });
+
+  it("marks nothing when the event recorded no source id", () => {
+    expect(isSourceRemoved(null, makeDemoSources())).toBe(false);
+    expect(isSourceRemoved(null, [])).toBe(false);
+    expect(isSourceRemoved(null, null)).toBe(false);
+  });
+
+  it("marks nothing while the stored source set is unknown", () => {
+    expect(isSourceRemoved("src_strike", null)).toBe(false);
+    expect(isSourceRemoved("src_gone", null)).toBe(false);
+  });
+
+  it("marks an id the stored set does not carry, whatever labels it holds", () => {
+    const sources = makeDemoSources().map((source) => ({
+      ...source,
+      label: "Strike",
+    }));
+
+    expect(isSourceRemoved("src_gone", sources)).toBe(true);
   });
 });
 

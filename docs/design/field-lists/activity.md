@@ -51,13 +51,24 @@ folded away.
 | Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat, wherever the guard gives a number — a recorded `0` renders as a zero in the settlement currency's minor scale (`€0.00`), never as an absent amount (**#286**, ADR-0043); `Activity.noAmount` ("—") where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
-| Source cell | event `sourceLabel`; for a pair, `Activity.pairedSource` with both labels; `Activity.notProvided` when null | fetched + derived |
+| Source cell | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) when the event's `sourceId` is non-null and matches no stored source (**#166**, ADR-0023); for a pair, `Activity.pairedSource` with both labels, each qualified on its own, so a pair across a removed and a live source marks only the removed operand; `Activity.notProvided` when `sourceLabel` is null; no qualification while the stored sources are unknown (the read is pending or failed) | fetched + derived |
 | Row open button | selects the event id | internal |
 
 A row claimed by a stored group shows both badges: `Grouped`, and the member's
 own `Paired` — never `Unpaired`. ADR-0037 makes a member `paired` with a null
 `pairedEventId`, and ADR-0007 reads that status as a completed pairing, so the
 two badges say different things and neither replaces the other.
+
+The Source cell's qualification is ADR-0023's local-owned pair read as the
+screen: `sourceId` decides whether the account still exists, `sourceLabel`
+supplies the label, and the qualification is added beside it rather than inside
+it — a removed label never becomes part of what the event remembers (**#166**).
+The id is the only operand, so an event whose remembered label equals a live
+source's label is still marked when its id matches nothing, and two removed
+sources that shared a label leave indistinguishable marks. A `sourceId` of
+`null` never marks: no source was recorded, which is not the same absence as a
+source that is gone. Nothing is marked while the stored sources are unknown,
+because an unresolved read is not an absent source.
 
 ### Movement construction (`_lib/activity.ts`)
 
@@ -92,7 +103,7 @@ two badges say different things and neither replaces the other.
 | Note | event `note`, else `Activity.notProvided` | fetched |
 | Counterparty | event `counterparty`, else `Activity.notProvided` | fetched |
 | Reference | event `externalId`, else `Activity.notProvided` | fetched |
-| Source | event `sourceLabel`, else `Activity.notProvided` | fetched |
+| Source | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) under the Source cell's rule — removed when `sourceId` matches no stored source, never while the sources read is unsettled; `Activity.notProvided` when `sourceLabel` is null | fetched + derived |
 | Fee | event `feeSats`, formatted sats with the literal ` sats` suffix; `Activity.notProvided` when null | fetched |
 | Classification | event `classification` translated, read only on an `acquisition` or `unknownBasisAcquisition`; `Activity.notProvided` when null | fetched |
 | Basis provenance | event `basisProvenance` translated; a transfer carries none (ADR-0012, ADR-0007), so the row reads `Activity.notProvided` there | fetched |
@@ -272,7 +283,6 @@ decides each and names the change that delivers it.
 
 - `LedgerEvent.createdAt`, `LedgerEvent.updatedAt` (`SyncMetadata`) — not
   rendered here or on Sources.
-- `LedgerEvent.sourceId` — the source column uses `sourceLabel`.
 - `CursorPaginatedResponse.pagination.prevCursor` — the hook ignores it.
 - `LedgerEventsQuery.direction` — never sent by the client.
 - `activityMutations` are covered by their local-ledger writes; no other field is unread.

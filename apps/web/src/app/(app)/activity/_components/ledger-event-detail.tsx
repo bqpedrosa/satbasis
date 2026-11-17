@@ -7,6 +7,7 @@ import {
   type ReceiptClassification,
   readMovement,
   redecideReceiptForGroup,
+  type Source,
   type TransferEvent,
   type TransferGroup,
 } from "@zk-sats/core";
@@ -47,6 +48,7 @@ import {
   groupMembership,
   isIncoming,
   isOpenTransfer,
+  isSourceRemoved,
   isTransferWithoutRecordedCounterpart,
   type ResidueReading,
 } from "../_lib/activity";
@@ -60,6 +62,7 @@ type LedgerEventDetailProps = {
   event: LedgerEvent | null;
   events: LedgerEvent[];
   groups: readonly TransferGroup[];
+  storedSources: readonly Source[] | null;
   residue: ResidueReading | null;
   onClose: () => void;
 };
@@ -88,6 +91,7 @@ export const LedgerEventDetail = ({
   event,
   events,
   groups,
+  storedSources,
   residue,
   onClose,
 }: Readonly<LedgerEventDetailProps>) => {
@@ -233,7 +237,11 @@ export const LedgerEventDetail = ({
               {event.externalId ?? notProvided}
             </DetailRow>
             <DetailRow label={t("detail.source")}>
-              {event.sourceLabel ?? notProvided}
+              {event.sourceLabel === null
+                ? notProvided
+                : isSourceRemoved(event.sourceId, storedSources)
+                  ? t("removedSource", { label: event.sourceLabel })
+                  : event.sourceLabel}
             </DetailRow>
             <DetailRow label={t("detail.fee")}>
               {event.feeSats === null

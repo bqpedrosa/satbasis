@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import type {
+  AcquisitionEvent,
+  LedgerEvent,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
+  Source,
+} from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
+import { seedLedgerRows } from "./ledger-helpers";
 
 test.describe("activity screen", () => {
   test("filters the ledger by type", async ({ page }) => {
@@ -202,5 +210,145 @@ test.describe("activity screen", () => {
 
     await expect(page.getByRole("dialog")).toContainText("Mining reward");
     await expect(page.getByRole("dialog")).toContainText("123.45");
+  });
+});
+
+const SEED_AT = Date.UTC(2024, 7, 1);
+const HOUR_MS = 3_600_000;
+
+const seededSource = (id: string, label: string): Source => ({
+  id,
+  createdAt: SEED_AT,
+  updatedAt: SEED_AT,
+  kind: "strike",
+  label,
+  status: "active",
+  lastSyncedAt: null,
+  lastError: null,
+});
+
+const eventBase = {
+  settlementCurrency: "EUR",
+  feeSats: null,
+  note: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  basisProvenance: "recorded" as const,
+  classification: null,
+};
+
+const seededEvents = (): LedgerEvent[] => [
+  {
+    ...eventBase,
+    id: "evt_live",
+    type: "acquisition",
+    occurredAt: SEED_AT,
+    updatedAt: SEED_AT,
+    sats: 100_000,
+    amountMinor: 6_500,
+    description: "Live row",
+    sourceId: "src_live",
+    sourceLabel: "Strike",
+  } satisfies AcquisitionEvent,
+  {
+    ...eventBase,
+    id: "evt_gone",
+    type: "acquisition",
+    occurredAt: SEED_AT - HOUR_MS,
+    updatedAt: SEED_AT - HOUR_MS,
+    sats: 50_000,
+    amountMinor: 3_250,
+    description: "Vanished row",
+    sourceId: "src_gone",
+    sourceLabel: "Strike",
+  } satisfies AcquisitionEvent,
+  {
+    ...eventBase,
+    id: "evt_pair_out",
+    type: "selfTransferOut",
+    occurredAt: SEED_AT + HOUR_MS,
+    updatedAt: SEED_AT + HOUR_MS,
+    sats: 250_000,
+    description: "Pair row",
+    sourceId: "src_gone",
+    sourceLabel: "Gone Wallet",
+    pairingStatus: "paired",
+    pairedEventId: "evt_pair_in",
+  } satisfies SelfTransferOutEvent,
+  {
+    ...eventBase,
+    id: "evt_pair_in",
+    type: "selfTransferIn",
+    occurredAt: SEED_AT + 2 * HOUR_MS,
+    updatedAt: SEED_AT + 2 * HOUR_MS,
+    sats: 250_000,
+    description: null,
+    sourceId: "src_live",
+    sourceLabel: "Strike",
+    pairingStatus: "paired",
+    pairedEventId: "evt_pair_out",
+  } satisfies SelfTransferInEvent,
+];
+
+const seedOneLiveAccount = async (page: Page): Promise<void> => {
+  await seedLedgerRows(page, {
+    sources: [seededSource("src_live", "Renamed Strike")],
+    events: seededEvents(),
+  });
+  await page.goto("/activity");
+  await expect(page.getByTestId("activity-row")).toHaveCount(3);
+};
+
+const sourceCellOf = (page: Page, rowText: string): Locator =>
+  page
+    .getByTestId("activity-row")
+    .filter({ hasText: rowText })
+    .locator("td")
+    .last();
+
+const openRow = async (page: Page, rowText: string): Promise<void> => {
+  await page
+    .getByTestId("activity-row")
+    .filter({ hasText: rowText })
+    .getByTestId("activity-row-open")
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+};
+
+const detailSourceOf = (dialog: Locator): Locator =>
+  dialog.getByText("Source", { exact: true }).locator("..").locator("dd");
+
+test.describe("activity source mark", () => {
+  test("marks a row whose source is gone and leaves a live source unqualified", async ({
+    page,
+  }) => {
+    await seedOneLiveAccount(page);
+
+    await expect(sourceCellOf(page, "Live row")).toHaveText("Strike");
+    await expect(sourceCellOf(page, "Vanished row")).toHaveText(
+      "Strike (removed source)",
+    );
+    await expect(sourceCellOf(page, "Pair row")).toHaveText(
+      "Gone Wallet (removed source) → Strike",
+    );
+  });
+
+  test("marks the detail sheet's source row when the source is gone", async ({
+    page,
+  }) => {
+    await seedOneLiveAccount(page);
+
+    await openRow(page, "Vanished row");
+    await expect(detailSourceOf(page.getByRole("dialog"))).toHaveText(
+      "Strike (removed source)",
+    );
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await openRow(page, "Live row");
+    await expect(detailSourceOf(page.getByRole("dialog"))).toHaveText("Strike");
+    await expect(page.getByRole("dialog")).not.toContainText("removed source");
   });
 });

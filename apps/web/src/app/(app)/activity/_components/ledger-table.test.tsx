@@ -1,6 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
-import type { LedgerEvent } from "@zk-sats/core";
-import { makeConsolidationChain } from "@zk-sats/core/fixtures";
+import type { LedgerEvent, Source } from "@zk-sats/core";
+import {
+  makeConsolidationChain,
+  makeDemoSources,
+} from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import { makeDemoLedgerEvents, makeLedgerEvent } from "@/mocks";
@@ -18,6 +21,7 @@ const renderTable = (
   events: LedgerEvent[] = makeDemoLedgerEvents(),
   groups: Parameters<typeof buildLedgerMovements>[1] = [],
   onSelect = vi.fn(),
+  storedSources: readonly Source[] | null = makeDemoSources(),
 ) => {
   const movements = buildLedgerMovements(events, groups);
 
@@ -25,6 +29,7 @@ const renderTable = (
     <NextIntlClientProvider locale="en" messages={messages}>
       <LedgerTable
         movements={movements}
+        storedSources={storedSources}
         order="desc"
         onToggleOrder={() => undefined}
         onSelect={onSelect}
@@ -129,6 +134,120 @@ describe("LedgerTable", () => {
     screen.getAllByTestId("activity-row-open")[0]?.click();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+});
+
+const sourceCellOf = (row: HTMLElement): HTMLElement => {
+  const cell = within(row).getAllByRole("cell").at(-1);
+
+  if (cell === undefined) {
+    throw new Error("the row must render a source cell");
+  }
+
+  return cell;
+};
+
+describe("LedgerTable source cell", () => {
+  it("marks a row whose source is gone and leaves a live source unqualified", () => {
+    const gone = makeLedgerEvent({
+      id: "evt_source_gone",
+      description: "Seeded from a vanished account",
+      sourceId: "src_gone",
+      sourceLabel: "Strike",
+    });
+    const { movements } = renderTable([...makeDemoLedgerEvents(), gone]);
+
+    expect(sourceCellOf(rowOf(movements, "evt_source_gone"))).toHaveTextContent(
+      "Strike (removed source)",
+    );
+    expect(sourceCellOf(rowOf(movements, "evt_buy_1"))).toHaveTextContent(
+      "Strike",
+    );
+    expect(sourceCellOf(rowOf(movements, "evt_buy_1"))).not.toHaveTextContent(
+      "removed source",
+    );
+  });
+
+  it("keeps the remembered label when the stored source was renamed", () => {
+    const renamed = makeDemoSources().map((source) =>
+      source.id === "src_strike"
+        ? { ...source, label: "Renamed Strike" }
+        : source,
+    );
+    const { movements } = renderTable(
+      makeDemoLedgerEvents(),
+      [],
+      vi.fn(),
+      renamed,
+    );
+
+    expect(sourceCellOf(rowOf(movements, "evt_buy_1"))).toHaveTextContent(
+      "Strike",
+    );
+    expect(sourceCellOf(rowOf(movements, "evt_buy_1"))).not.toHaveTextContent(
+      "Renamed Strike",
+    );
+  });
+
+  it("leaves a row with no recorded source id unqualified", () => {
+    const { movements } = renderTable([
+      ...makeDemoLedgerEvents(),
+      makeLedgerEvent({
+        id: "evt_source_absent",
+        sourceId: null,
+        sourceLabel: "Strike",
+      }),
+    ]);
+
+    expect(
+      sourceCellOf(rowOf(movements, "evt_source_absent")),
+    ).toHaveTextContent("Strike");
+    expect(
+      sourceCellOf(rowOf(movements, "evt_source_absent")),
+    ).not.toHaveTextContent("removed source");
+  });
+
+  it("marks nothing while the stored sources are unknown", () => {
+    const gone = makeLedgerEvent({
+      id: "evt_source_gone",
+      description: "Seeded from a vanished account",
+      sourceId: "src_gone",
+      sourceLabel: "Strike",
+    });
+    const { movements } = renderTable(
+      [...makeDemoLedgerEvents(), gone],
+      [],
+      vi.fn(),
+      null,
+    );
+
+    expect(sourceCellOf(rowOf(movements, "evt_source_gone"))).toHaveTextContent(
+      "Strike",
+    );
+    expect(
+      sourceCellOf(rowOf(movements, "evt_source_gone")),
+    ).not.toHaveTextContent("removed source");
+  });
+
+  it("marks each side of a pair on its own", () => {
+    const events = makeDemoLedgerEvents().map((event) =>
+      event.id === "evt_transfer_out_paired"
+        ? { ...event, sourceId: "src_gone" }
+        : event,
+    );
+    const { movements } = renderTable(events);
+
+    expect(
+      sourceCellOf(rowOf(movements, "evt_transfer_out_paired")),
+    ).toHaveTextContent("Strike (removed source) → Cold storage");
+  });
+
+  it("leaves a pair of two live sources unqualified", () => {
+    const { movements } = renderTable();
+
+    expect(
+      sourceCellOf(rowOf(movements, "evt_transfer_out_paired")),
+    ).toHaveTextContent("Strike → Cold storage");
   });
 });
 

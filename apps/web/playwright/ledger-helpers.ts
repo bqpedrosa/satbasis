@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { LedgerEvent, Source } from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 
 export const skipDemoSeed = async (page: Page): Promise<void> => {
@@ -26,6 +27,51 @@ export const seedPreferences = async (
     },
     { currency, lastBackupAt },
   );
+};
+
+export const seedLedgerRows = async (
+  page: Page,
+  {
+    sources = [],
+    events = [],
+  }: { sources?: readonly Source[]; events?: readonly LedgerEvent[] } = {},
+): Promise<void> => {
+  await skipDemoSeed(page);
+  await page.goto("/");
+  await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+  await page.evaluate(
+    ({ sourceRows, eventRows }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("zk-sats");
+
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction(
+            ["sources", "events"],
+            "readwrite",
+          );
+
+          for (const row of sourceRows) {
+            transaction.objectStore("sources").put(row);
+          }
+
+          for (const row of eventRows) {
+            transaction.objectStore("events").put(row);
+          }
+
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    { sourceRows: sources, eventRows: events },
+  );
+
+  await page.reload();
 };
 
 export const importStatement = async (

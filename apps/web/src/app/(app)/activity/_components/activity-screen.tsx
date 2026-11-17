@@ -10,7 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
-import { useLedgerGroups, useUnderivedSpends } from "@/hooks";
+import { useLedgerGroups, useSources, useUnderivedSpends } from "@/hooks";
 import { useLedgerEvents } from "@/hooks/use-ledger-events";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
@@ -38,6 +38,7 @@ export const ActivityScreen = () => {
   } = useLedgerEvents({ type, order });
   const { groups } = useLedgerGroups();
   const underivedSpends = useUnderivedSpends();
+  const storedSources = useSources().data ?? null;
 
   if (isPending) {
     return <LedgerTableSkeleton />;
@@ -86,6 +87,7 @@ export const ActivityScreen = () => {
         ) : (
           <LedgerTable
             movements={movements}
+            storedSources={storedSources}
             order={order}
             onToggleOrder={toggleOrder}
             onSelect={setSelectedId}
@@ -128,6 +130,7 @@ export const ActivityScreen = () => {
         event={selected}
         events={events}
         groups={groups}
+        storedSources={storedSources}
         residue={
           selected === null ? null : residueOf(selected, underivedSpends)
         }

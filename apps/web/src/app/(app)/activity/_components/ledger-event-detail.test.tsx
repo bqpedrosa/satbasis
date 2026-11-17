@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { MovementSummary, TransferGroup } from "@zk-sats/core";
+import type { MovementSummary, Source, TransferGroup } from "@zk-sats/core";
 import {
   makeDemoLedgerEvents,
+  makeDemoSources,
   makeExcessPair,
   makeShortfallMovement,
 } from "@zk-sats/core/fixtures";
@@ -46,6 +47,7 @@ const renderDetail = (
   events = demoEvents,
   groups: readonly TransferGroup[] = [],
   residue: ResidueReading | null = null,
+  storedSources: readonly Source[] | null = makeDemoSources(),
 ) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -53,6 +55,7 @@ const renderDetail = (
         event={events.find((event) => event.id === id) ?? null}
         events={events}
         groups={groups}
+        storedSources={storedSources}
         residue={residue}
         onClose={vi.fn()}
       />
@@ -90,6 +93,46 @@ const shortfallGroup = (movement: ShortfallMovement): TransferGroup => ({
 afterEach(() => {
   state.failing = true;
   state.summary = null;
+});
+
+const sourceRowOf = (): HTMLElement => {
+  const row = screen.getByText("Source").parentElement;
+
+  if (row === null) {
+    throw new Error("the sheet must render a Source row");
+  }
+
+  return row;
+};
+
+describe("LedgerEventDetail source row", () => {
+  it("qualifies a source that is gone", () => {
+    const events = demoEvents.map((event) =>
+      event.id === "evt_buy_1" ? { ...event, sourceId: "src_gone" } : event,
+    );
+
+    renderDetail("evt_buy_1", events);
+
+    expect(sourceRowOf()).toHaveTextContent("Strike (removed source)");
+  });
+
+  it("leaves a source that resolves unqualified", () => {
+    renderDetail("evt_buy_1");
+
+    expect(sourceRowOf()).toHaveTextContent("Strike");
+    expect(sourceRowOf()).not.toHaveTextContent("removed source");
+  });
+
+  it("leaves a source that is gone unqualified while the stored set is unknown", () => {
+    const events = demoEvents.map((event) =>
+      event.id === "evt_buy_1" ? { ...event, sourceId: "src_gone" } : event,
+    );
+
+    renderDetail("evt_buy_1", events, [], null, null);
+
+    expect(sourceRowOf()).toHaveTextContent("Strike");
+    expect(sourceRowOf()).not.toHaveTextContent("removed source");
+  });
 });
 
 describe("LedgerEventDetail offer on a pending transfer", () => {

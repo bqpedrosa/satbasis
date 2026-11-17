@@ -1,6 +1,6 @@
 "use client";
 
-import type { LedgerOrder } from "@zk-sats/core";
+import type { LedgerOrder, Source } from "@zk-sats/core";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -17,6 +17,7 @@ import {
   formatSignedBtc,
   getFiatAmountMinor,
   isIncoming,
+  isSourceRemoved,
   type LedgerMovement,
 } from "../_lib/activity";
 
@@ -27,6 +28,7 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
 
 type LedgerTableProps = {
   movements: LedgerMovement[];
+  storedSources: readonly Source[] | null;
   order: LedgerOrder;
   onToggleOrder: () => void;
   onSelect: (id: string) => void;
@@ -34,12 +36,18 @@ type LedgerTableProps = {
 
 export const LedgerTable = ({
   movements,
+  storedSources,
   order,
   onToggleOrder,
   onSelect,
 }: Readonly<LedgerTableProps>) => {
   const t = useTranslations("Activity");
   const locale = useLocale();
+
+  const qualify = (label: string, sourceId: string | null): string =>
+    isSourceRemoved(sourceId, storedSources)
+      ? t("removedSource", { label })
+      : label;
 
   return (
     <Table data-testid="activity-table">
@@ -149,10 +157,13 @@ export const LedgerTable = ({
                   ? t("notProvided")
                   : counterpart?.sourceLabel
                     ? t("pairedSource", {
-                        from: event.sourceLabel,
-                        to: counterpart.sourceLabel,
+                        from: qualify(event.sourceLabel, event.sourceId),
+                        to: qualify(
+                          counterpart.sourceLabel,
+                          counterpart.sourceId,
+                        ),
                       })
-                    : event.sourceLabel}
+                    : qualify(event.sourceLabel, event.sourceId)}
               </TableCell>
             </TableRow>
           );

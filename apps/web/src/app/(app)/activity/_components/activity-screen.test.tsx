@@ -20,6 +20,10 @@ const chainStateRead = vi.hoisted(() => ({
   pending: new Promise<never>(() => undefined),
   rows: [] as ChainStateUtxo[],
 }));
+const sourcesRead = vi.hoisted(() => ({
+  failure: null as null | "error" | "pending",
+  pending: new Promise<never>(() => undefined),
+}));
 const storedWallet = vi.hoisted(
   (): Source => ({
     id: "wallet_floor",
@@ -50,7 +54,17 @@ vi.mock("@/lib/db", async (importOriginal) => ({
 }));
 vi.mock("@/lib/sources-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sources-store")>()),
-  listSources: () => Promise.resolve([storedWallet]),
+  listSources: () => {
+    if (sourcesRead.failure === "error") {
+      return Promise.reject(new Error("SOURCE_READ_UNAVAILABLE"));
+    }
+
+    if (sourcesRead.failure === "pending") {
+      return sourcesRead.pending;
+    }
+
+    return Promise.resolve([storedWallet]);
+  },
 }));
 vi.mock("@/hooks/use-online-status", () => ({ useOnlineStatus }));
 vi.mock("next/navigation", () => ({
@@ -132,6 +146,7 @@ beforeEach(() => {
   useOnlineStatus.mockReturnValue(true);
   chainStateRead.failure = null;
   chainStateRead.rows = [];
+  sourcesRead.failure = null;
 });
 
 describe("ActivityScreen states", () => {
@@ -194,6 +209,48 @@ describe("ActivityScreen while the chain-state read is unresolved", () => {
     await openTheOnlyRow();
 
     expectSheetWithoutResidue();
+  });
+});
+
+describe("ActivityScreen while the sources read is unresolved", () => {
+  it("leaves a source the stored set cannot confirm unqualified while it is pending", async () => {
+    sourcesRead.failure = "pending";
+    queryEvents.mockResolvedValue(
+      pageOf([flooredOutflowEvent({ sourceId: "src_gone" })]),
+    );
+
+    renderScreen();
+
+    const row = await screen.findByTestId("activity-row");
+    expect(row).toHaveTextContent("Cold wallet");
+    expect(row).not.toHaveTextContent("removed source");
+  });
+
+  it("leaves a source the stored set cannot confirm unqualified when the read fails", async () => {
+    sourcesRead.failure = "error";
+    queryEvents.mockResolvedValue(
+      pageOf([flooredOutflowEvent({ sourceId: "src_gone" })]),
+    );
+
+    renderScreen();
+
+    const row = await screen.findByTestId("activity-row");
+    expect(row).toHaveTextContent("Cold wallet");
+    expect(row).not.toHaveTextContent("removed source");
+  });
+
+  it("marks that source once the read settles without it", async () => {
+    queryEvents.mockResolvedValue(
+      pageOf([flooredOutflowEvent({ sourceId: "src_gone" })]),
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("activity-row")).toHaveTextContent(
+        "Cold wallet (removed source)",
+      );
+    });
   });
 });
 

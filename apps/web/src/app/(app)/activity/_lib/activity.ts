@@ -8,6 +8,7 @@ import {
   type LedgerEvent,
   type PairingStatus,
   readMovement,
+  type Source,
   type TransferEvent,
   type TransferGroup,
   type UnderivedSpend,
@@ -33,6 +34,14 @@ export const isTransferWithoutRecordedCounterpart = (
 
 export const isOpenTransfer = (event: LedgerEvent): event is TransferEvent =>
   isOpenOutflow(event) || isOpenInflow(event);
+
+export const isSourceRemoved = (
+  sourceId: string | null,
+  storedSources: readonly Source[] | null,
+): boolean =>
+  sourceId !== null &&
+  storedSources !== null &&
+  !storedSources.some((source) => source.id === sourceId);
 
 export const groupMembership = (
   groups: readonly TransferGroup[],

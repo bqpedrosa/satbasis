@@ -168,6 +168,7 @@
     "notProvided": "Not provided",
     "noAmount": "—",
     "pairedSource": "{from} → {to}",
+    "removedSource": "{label} (removed source)",
     "sort": {
       "toggle": "Toggle sort direction"
     },
