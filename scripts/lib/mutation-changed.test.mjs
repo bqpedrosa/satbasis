@@ -24,12 +24,21 @@ import {
   SURVIVORS_SHOWN,
   snapshotFiles,
 } from "./mutation-changed.mjs";
+import { selectChanged } from "./mutation-evidence.mjs";
 
 const ENTRY = {
   package: "@zk-sats/core",
   dir: "packages/core",
   slug: "core",
   files: ["src/wallet/thing.ts"],
+};
+
+const PACKAGE = {
+  package: "@zk-sats/core",
+  dir: "packages/core",
+  slug: "core",
+  include: "^packages/core/src/.*\\.ts$",
+  exclude: "^packages/core/src/(contract|fixtures|test)/",
 };
 
 const KILLED = { status: "Killed", location: { start: { line: 1 } } };
@@ -130,6 +139,45 @@ describe("judge", () => {
 
     assert.deepEqual(outcome.lines, [FAIL_LINE]);
   });
+
+  it("does not call a module of the change that declares only types stale", () => {
+    const source = "export const a = 1;\n";
+    const outcome = judge({
+      entry: { ...ENTRY, typeOnly: ["src/wallet/types.ts"] },
+      files: ENTRY.files,
+      report: {
+        files: {
+          "src/wallet/thing.ts": { source, mutants: [KILLED] },
+          "src/wallet/types.ts": { source: "export const t = 1;\n" },
+        },
+      },
+      readSource: current(source),
+    });
+
+    assert.deepEqual(outcome.lines, [PASS_LINE]);
+  });
+
+  it("still fails a mutant no test executes in an entry the change no longer mutates", () => {
+    const source = "export const a = 1;\n";
+    const outcome = judge({
+      entry: { ...ENTRY, typeOnly: ["src/wallet/types.ts"] },
+      files: ENTRY.files,
+      report: {
+        files: {
+          "src/wallet/thing.ts": { source, mutants: [KILLED] },
+          "src/wallet/types.ts": {
+            source: "export const t = 1;\n",
+            mutants: [UNCOVERED],
+          },
+        },
+      },
+      readSource: current(source),
+    });
+
+    assert.deepEqual(outcome.lines, [
+      failureLine("packages/core", "src/wallet/types.ts"),
+    ]);
+  });
 });
 
 describe("judgePass", () => {
@@ -169,6 +217,31 @@ describe("judgePass", () => {
 describe("the runs", () => {
   it("ran the selection with CI's own arguments", () => {
     const runs = runsFor([ENTRY]);
+
+    assert.equal(runs.length, 1);
+    assert.deepEqual(runs[0].args, [
+      "run",
+      "stryker.pull-request.config.json",
+      "--mutate",
+      "src/wallet/thing.ts",
+    ]);
+  });
+
+  it("mutates the module with behaviour and not the one that only declares types", () => {
+    const reader = (path) =>
+      path.endsWith("types.ts")
+        ? "export type Thing = string;\n"
+        : "export const thing = 1;\n";
+    const selected = selectChanged(
+      [PACKAGE],
+      [
+        "packages/core/src/wallet/thing.ts",
+        "packages/core/src/wallet/types.ts",
+      ],
+      reader,
+    );
+
+    const runs = runsFor(selected);
 
     assert.equal(runs.length, 1);
     assert.deepEqual(runs[0].args, [

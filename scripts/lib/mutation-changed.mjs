@@ -12,6 +12,7 @@ import { join } from "node:path";
 import {
   missingFromReport,
   REPORT_FILE,
+  recordedFiles,
   staleEvidence,
   survivingMutants,
   uncoveredFiles,
@@ -141,11 +142,7 @@ export const judge = ({ entry, files, report, readSource }) => {
     };
   }
 
-  const stale = staleEvidence(
-    report,
-    Object.keys(report.files ?? {}),
-    readSource,
-  );
+  const stale = staleEvidence(report, recordedFiles(report, entry), readSource);
   if (stale.length > 0) {
     const named = stale.map((file) => `${entry.dir}/${file}`).join(", ");
     return {

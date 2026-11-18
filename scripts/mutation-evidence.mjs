@@ -24,6 +24,7 @@ import { changedPaths, resolveBase } from "./lib/changed-paths.mjs";
 import {
   missingFromReport,
   REPORT_FILE,
+  recordedFiles,
   selectChanged,
   staleEvidence,
   uncoveredMutants,
@@ -37,8 +38,18 @@ const PACKAGES = JSON.parse(
 );
 
 const failures = [];
+
+const sourceReader = (path) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    // A source this tree cannot read is asked for evidence rather than exempted.
+    return null;
+  }
+};
+
 const base = resolveBase(process.argv[2]);
-const selected = selectChanged(PACKAGES, changedPaths(base));
+const selected = selectChanged(PACKAGES, changedPaths(base), sourceReader);
 
 if (selected.length === 0) {
   console.log("Mutation evidence: no changed sources to cover.");
@@ -61,15 +72,7 @@ for (const entry of selected) {
   }
 
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
-  const recorded = Object.keys(report.files ?? {});
-  const readSource = (file) => {
-    try {
-      return readFileSync(join(entry.dir, file), "utf8");
-    } catch {
-      // A report that names a file this tree no longer has is stale evidence.
-      return null;
-    }
-  };
+  const readSource = (file) => sourceReader(join(entry.dir, file));
 
   for (const file of missingFromReport(report, entry.files)) {
     failures.push(
@@ -79,7 +82,11 @@ for (const entry of selected) {
     );
   }
 
-  for (const file of staleEvidence(report, recorded, readSource)) {
+  for (const file of staleEvidence(
+    report,
+    recordedFiles(report, entry),
+    readSource,
+  )) {
     failures.push(
       `${entry.dir}/${file} is not the source ${shownReport} was written ` +
         "from, so its mutants say nothing about this tree. Re-run the " +

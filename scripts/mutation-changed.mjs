@@ -61,6 +61,15 @@ const PACKAGES = JSON.parse(
 
 const LOG_FILE = "reports/mutation/changed-files.log";
 
+/** The source a selected path holds, or null where this tree has none to read. */
+const sourceReader = (path) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+
 /** The Stryker entry CI's `pnpm exec stryker` resolves to, run without a shell. */
 const strykerBinary = (dir) => {
   const manifest = createRequire(resolve(dir, "package.json")).resolve(
@@ -115,7 +124,7 @@ const base = (() => {
 
 const selected = (() => {
   try {
-    return selectChanged(PACKAGES, changedPaths(base));
+    return selectChanged(PACKAGES, changedPaths(base), sourceReader);
   } catch (error) {
     return bail(`could not read the changed paths: ${error.message}`);
   }
