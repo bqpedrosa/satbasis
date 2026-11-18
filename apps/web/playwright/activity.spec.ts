@@ -352,3 +352,58 @@ test.describe("activity source mark", () => {
     await expect(page.getByRole("dialog")).not.toContainText("removed source");
   });
 });
+
+const soleEvent = (): LedgerEvent[] => [
+  {
+    ...eventBase,
+    id: "evt_sole",
+    type: "acquisition",
+    occurredAt: SEED_AT,
+    updatedAt: SEED_AT,
+    sats: 100_000,
+    amountMinor: 6_500,
+    description: "Only row",
+    sourceId: "src_sole",
+    sourceLabel: "Solo Strike",
+  } satisfies AcquisitionEvent,
+];
+
+test.describe("activity entry deletion", () => {
+  test("deletes an entry and then removes the emptied account", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await page.goto("/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+
+    await page.goto("/sources");
+    await page
+      .getByRole("button", { name: "Remove Solo Strike", exact: true })
+      .click();
+    await expect(page.getByTestId("remove-source-confirm")).toBeVisible();
+    await page.getByTestId("remove-source-confirm").click();
+
+    await expect(page.getByText("Solo Strike")).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByText("Solo Strike")).toHaveCount(0);
+
+    await page.goto("/activity");
+    await page.reload();
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+  });
+});

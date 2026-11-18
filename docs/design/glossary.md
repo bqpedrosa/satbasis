@@ -54,6 +54,21 @@ records; the shortfall is never written onto an event's `feeSats`. The movement'
 allocation order is `occurredAt`, then id, so two machines derive the same lots
 (ADR-0037, ADR-0050).
 
+**Deletion** — a person's removal of one stored ledger event from this device's
+ledger, confirmed in Activity. It writes the `events` store and nothing else: no
+counterpart, no `transfer-groups` row, no source, no stored key and no record of
+the removal. It is a hard delete, so the entry's own producer reads no evidence of
+it and writes the entry back on its next run — a re-import of its statement, or a
+wallet pass over its output — and durable deletion is #421 (ADR-0057).
+
+**Reassignment** — a person's move of one stored ledger event to another stored
+account, written as `sourceId` and `sourceLabel` from that one `Source` row in one
+update, with the event's `id`, `externalId` and pairing fields left as they were.
+It is not a re-import merge: no source row arrived and no identity changes
+(ADR-0014, ADR-0057). A target that is not stored is refused, and a producer pass
+that finds the row it wrote carries the pair rather than reclaiming it, so a
+reassignment survives a re-import and a rescan that a deletion does not.
+
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
 
@@ -313,6 +328,9 @@ source, so a re-import overwrites it with the incoming value: `occurredAt`,
 the engine, so a re-import never overwrites it: `type`, `classification`,
 `basisProvenance`, `note`, `counterparty`, `pairingStatus`, `pairedEventId` and
 `updatedAt` (ADR-0014), plus `sourceId` and `sourceLabel`, which move together
-and are set once by the first writer that records the event — a Strike import
-(ADR-0023) or, for a wallet's output, the producer (ADR-0027) — and which no
-later import or pass rewrites.
+and which three writers set — the Strike import that records the event
+(ADR-0023), the producer, for a wallet's output (ADR-0027), and the person, when
+Activity reassigns the entry to another stored account (ADR-0057). No later
+import or pass rewrites the pair: a re-import merges only source-owned fields,
+and a wallet pass that finds the row it wrote carries the stored pair rather than
+reclaiming it (ADR-0057).

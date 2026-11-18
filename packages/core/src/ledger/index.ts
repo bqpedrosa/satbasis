@@ -1,6 +1,7 @@
 import type {
   LedgerEvent,
   ReceiptClassification,
+  Source,
   TransferEvent,
 } from "../contract";
 import { readMovement } from "./group";
@@ -148,3 +149,14 @@ export const classifyLedgerReceipt = (
     updatedAt: now,
   };
 };
+
+export const reassignLedgerEventSource = (
+  event: LedgerEvent,
+  source: Source,
+  now: number,
+): LedgerEvent => ({
+  ...event,
+  sourceId: source.id,
+  sourceLabel: source.label,
+  updatedAt: now,
+});

@@ -10,6 +10,7 @@ import {
   classifyLedgerReceipt,
   isTransfer,
   pairLedgerEvents,
+  reassignLedgerEventSource,
   unpairLedgerEvent,
 } from "./index";
 
@@ -289,5 +290,48 @@ describe("classifyLedgerReceipt", () => {
     const classified = classifyLedgerReceipt(event, "mining", 12_345, 42);
 
     expect(classified).toBe(event);
+  });
+});
+
+describe("reassignLedgerEventSource", () => {
+  const source = {
+    id: "src_cold",
+    createdAt: 1,
+    updatedAt: 1,
+    kind: "wallet" as const,
+    label: "Cold storage",
+    status: "active" as const,
+    lastSyncedAt: null,
+    lastError: null,
+  };
+
+  it("writes the id and the label from the one stored source row", () => {
+    const event = makeReceipt({
+      id: "receipt",
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    });
+
+    const reassigned = reassignLedgerEventSource(event, source, 42);
+
+    expect(reassigned.sourceId).toBe("src_cold");
+    expect(reassigned.sourceLabel).toBe("Cold storage");
+    expect(reassigned.updatedAt).toBe(42);
+  });
+
+  it("keeps the event's id, external id and pairing fields", () => {
+    const event = makeTransferOut({
+      id: "out",
+      externalId: "strike_withdrawal_1",
+      pairingStatus: "paired",
+      pairedEventId: "in",
+    });
+
+    const reassigned = reassignLedgerEventSource(event, source, 42);
+
+    expect(reassigned.id).toBe("out");
+    expect(reassigned.externalId).toBe("strike_withdrawal_1");
+    expect(transferAt([reassigned], "out")?.pairingStatus).toBe("paired");
+    expect(transferAt([reassigned], "out")?.pairedEventId).toBe("in");
   });
 });

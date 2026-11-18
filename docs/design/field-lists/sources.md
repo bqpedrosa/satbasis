@@ -282,7 +282,9 @@ row written before this existed and a row the upstream said nothing about are th
 same state, and neither reads as a claim. An unconfirmed spend sets the txid with
 both block fields `null` and writes no ledger event until a later scan sees it
 confirmed. A recorded spend is monotone — a later write carrying `null` never
-erases it — because the spend's ledger event has no delete path (ADR-0036).
+erases it — because `observeUtxo` writes no clear for a recorded spend. Deleting
+the outflow in Activity leaves that row as it is, and the next wallet pass writes
+the outflow back (ADR-0036, ADR-0057).
 Sync now reads these per stored output after the walk: one outspend read per
 output not yet seen spent, paced across relay windows, and one transaction read
 per distinct spending transaction whose rows carry no fee. That is what lets the
@@ -305,7 +307,7 @@ equals the source's `id` (never by label).
 | Title | `Sources.removeTitle` with `Source.label` | derived |
 | Description, checking | `Sources.removeChecking` — says the account's holdings are being checked | derived (the ledger read has not settled since the dialog opened, or is fetching) |
 | Description, read failed | `Sources.removeCountFailed` — names the failed check, so no removal is offered | derived (the ledger read settled in error) |
-| Description, positive count | `Sources.removeDescription` — refuses the removal, naming the count and saying the ledger keeps those entries with the user's notes and pairings | derived (`events.sourceId === source.id`) |
+| Description, positive count | `Sources.removeDescription` — refuses the removal, naming the count, saying the ledger keeps those entries with the user's notes and pairings, and naming both remedies: delete them in Activity, or move them to another account there | derived (`events.sourceId === source.id`) |
 | Description, zero count | `Sources.removeAllowedDescription` | derived |
 | Revocation reminder | `Sources.removeRevoke`, shown iff the source holds a stored Strike key | derived (key records) |
 | Retry | `Sources.retry`, shown only while the read has failed; it re-runs the same read | derived |
@@ -322,9 +324,11 @@ in all three, and the revocation reminder follows the stored key rather than the
 state.
 
 Only a zero count removes the source and its stored key. An account that owns
-entries cannot be removed: there is no cascade, no per-entry deletion and no
-escape hatch. Nothing this code writes leaves an event resolving to a missing
-source, and an export/restore round trip cannot carry one (ADR-0023).
+entries cannot be removed by the dialog itself: removal stays a storage operation
+with no cascade and no event write. The remedy is Activity's per-entry delete or
+reassign action (ADR-0057), after which the count falls to zero and the dialog
+offers its confirm. Nothing this code writes leaves an event resolving to a
+missing source, and an export/restore round trip cannot carry one (ADR-0023).
 
 ## `Source` fields this screen renders
 

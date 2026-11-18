@@ -236,6 +236,7 @@ export const makeBackupDeps = (
   ledger: {
     upsertEvents: async () => {},
     listEvents: async () => [],
+    deleteEvents: async () => {},
     queryEvents: async () => ({
       data: [],
       pagination: { nextCursor: null, prevCursor: null, hasNextPage: false },

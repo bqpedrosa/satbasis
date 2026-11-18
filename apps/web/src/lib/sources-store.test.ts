@@ -2,10 +2,12 @@ import {
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
+  makeDemoLedgerEvents,
 } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetStrikeKey,
+  ledgerRepository,
   listSources,
   readStrikeKey,
   recordDelivery,
@@ -24,6 +26,7 @@ import {
 
 beforeEach(async () => {
   await resetSourceStore();
+  await ledgerRepository.clear();
 });
 
 describe("sources store", () => {
@@ -303,6 +306,29 @@ describe("sources store", () => {
 
     expect(await readStrikeKey("src_strike")).toBeNull();
     expect(await readStrikeKey("src_cold")).toBe("fake-strike-key-for-cold");
+  });
+
+  it("writes no event when an account with no entries is removed", async () => {
+    const source = await addSource({
+      kind: "strike",
+      label: "Empty account",
+    });
+
+    await saveStrikeKey(source.id, "fake-strike-key-for-tests");
+    await saveStrikeKey("src_strike", "fake-strike-key-for-strike");
+    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
+    const eventsBefore = await ledgerRepository.listEvents();
+
+    await removeSource(source.id);
+
+    expect(await ledgerRepository.listEvents()).toEqual(eventsBefore);
+    expect(await readStrikeKey(source.id)).toBeNull();
+    expect(await readStrikeKey("src_strike")).toBe(
+      "fake-strike-key-for-strike",
+    );
+    expect((await listStoreSources()).map((row) => row.id)).not.toContain(
+      source.id,
+    );
   });
 });
 

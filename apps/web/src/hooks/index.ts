@@ -2,6 +2,7 @@ export { useAddSource } from "./use-add-source";
 export { useBackupExport } from "./use-backup-export";
 export { useBackupRestore } from "./use-backup-restore";
 export { useChainState } from "./use-chain-state";
+export { useDeleteLedgerEvent } from "./use-delete-ledger-event";
 export { useGroupLedgerEvents } from "./use-group-ledger-events";
 export { useGroupSummary } from "./use-group-summary";
 export { useHealth } from "./use-health";
@@ -13,6 +14,7 @@ export {
 } from "./use-ledger-mutations";
 export { usePortfolio } from "./use-portfolio";
 export { usePriceSeries } from "./use-price-series";
+export { useReassignLedgerEvent } from "./use-reassign-ledger-event";
 export { useRemoveSource } from "./use-remove-source";
 export { useSourceEventCount } from "./use-source-event-count";
 export {

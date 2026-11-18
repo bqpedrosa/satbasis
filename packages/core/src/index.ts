@@ -184,6 +184,7 @@ export {
   pairLedgerEvents,
   planMovement,
   readMovement,
+  reassignLedgerEventSource,
   resolveGroups,
   transferGroupSchema,
   ungroupLedgerEvents,

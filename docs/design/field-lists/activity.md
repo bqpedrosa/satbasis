@@ -9,11 +9,12 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 ## Scope of this pass
 
 #39 builds the screen against MSW handlers. The events come from one paginated
-endpoint; pairing, unpairing and classification are mutations. The screen also
-builds a **movement** view: a paired `selfTransferIn` is folded into its
-`selfTransferOut` so a transfer renders as one row, and a transfer that belongs to
-a **transfer group** (ADR-0037) is shown with its group and its member inflows are
-folded away.
+endpoint; pairing, unpairing and classification are mutations, and so are the
+per-entry delete and the reassignment to another stored account (ADR-0057). The
+screen also builds a **movement** view: a paired `selfTransferIn` is folded into
+its `selfTransferOut` so a transfer renders as one row, and a transfer that
+belongs to a **transfer group** (ADR-0037) is shown with its group and its member
+inflows are folded away.
 
 ## URL state
 
@@ -131,6 +132,37 @@ detail rows, naming the relation the rows carry and no cause (ADR-0053).
 | Own outputs | the entry's `ownSats`, formatted sats | derived (`deriveUnderivedSpends`) |
 | Fee | the event's own `feeSats`, formatted sats — the figure the Fee row above already renders, never a second one | fetched |
 | Absent | when chain state is missing (a restore clears it, ADR-0026), pending or failed: the sheet renders every other row, with no error state and no zero for a missing sum. The line is read per render and never stored (ADR-0046) | derived |
+
+### Entry actions (delete and reassign)
+
+Both actions act on **the entry the sheet was opened for**, not on the movement
+the row folds: a paired entry's counterpart is left stored and reads as ADR-0033's
+broken pair, and a group member's deletion leaves the `transfer-groups` row and
+reads as ADR-0037's group record that does not apply (ADR-0057).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Delete control | `Activity.delete.action`; opens the confirmation for the selected entry | static copy |
+| Delete confirmation | title `Activity.delete.title`, description `Activity.delete.description`, confirm `Activity.delete.confirm`, cancel `Activity.delete.cancel`; the confirm is disabled while the write is pending. The description says the entry leaves this device's ledger and the other entries and accounts are untouched, and claims no permanence — a re-import or rescan writes the entry back (ADR-0057) | static copy |
+| Delete effect | removes exactly the selected event id from the `events` store through `deleteStoredLedgerEvent`; writes no counterpart, no group, no source and no stored key; a dismissed confirmation writes nothing; a failed write is reported at the control with `StorageWriteError` | user input |
+| Reassign label and select | `Activity.reassign.label`; options are the stored `sources` other than the entry's own, labelled by `Source.label`; `Activity.reassign.placeholder` | static copy + derived (`sources` store) |
+| Reassign confirm | `Activity.reassign.confirm`; disabled until an account is chosen; writes `sourceId` and `sourceLabel` from that one row in one update and keeps the event's `id`, `externalId` and pairing fields | static copy + user input |
+| No other account | `Activity.reassign.noTargets` in place of the select when no stored source other than the entry's own exists; the reassignment panel is absent while the stored sources are unknown | static copy + derived |
+| Failure | `StorageWriteError` at the control that was used | static copy |
+
+Any stored account is a legal target, a `wallet` one included. Because the
+reassignment keeps the event's `id` and `externalId`, a moved `wallet-spend`
+outflow fails the guard §"The residue line" states — `isWalletSpendOutflow`
+recomputes both from the row's new `sourceId` — so its residue line is never
+rendered and no later version-6 pass derives its `sats`; Home's `underivedSpend`
+count still counts the transaction, because it is read from the stored `utxos`
+rows. A receipt moved between wallets keeps its id, so `utxos.linkedEventId`
+still names it. A producer pass neither re-creates the row it did not write nor
+reclaims it: a deletion is written back, a reassignment is not (ADR-0057). A
+second stored `wallet` account that also spent the moved outflow's transaction
+does write its own outflow beside it, so that movement then shows two pending
+outflows and no receipt is written for its own output; ADR-0057 states the same
+limit.
 
 ### Pairing panel (shown for a transfer without a counterpart that has candidates)
 

@@ -87,6 +87,10 @@ export const upsertEvents = async (
 export const listEvents = async (): Promise<readonly LedgerEvent[]> =>
   db.events.toArray();
 
+export const deleteEvents = async (ids: readonly string[]): Promise<void> => {
+  await db.events.bulkDelete([...ids]);
+};
+
 export const countEvents = async (): Promise<number> => db.events.count();
 
 export const upsertGroups = async (
@@ -153,6 +157,7 @@ export const queryEvents = async ({
 export const ledgerRepository: LedgerRepository = {
   upsertEvents,
   listEvents,
+  deleteEvents,
   queryEvents,
   upsertGroups,
   listGroups,

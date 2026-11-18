@@ -21,6 +21,8 @@ import { LedgerEventDetail } from "./ledger-event-detail";
 const state = vi.hoisted(() => ({
   failing: true,
   summary: null as MovementSummary | null,
+  deleteEvent: vi.fn(),
+  reassignEvent: vi.fn(),
 }));
 
 vi.mock("@/hooks", () => {
@@ -32,9 +34,17 @@ vi.mock("@/hooks", () => {
 
   return {
     useClassifyLedgerEvent: mutation,
+    useDeleteLedgerEvent: () => ({
+      ...mutation(),
+      mutate: state.deleteEvent,
+    }),
     useGroupLedgerEvents: mutation,
     useGroupSummary: () => ({ summary: state.summary, isPending: false }),
     usePairLedgerEvents: mutation,
+    useReassignLedgerEvent: () => ({
+      ...mutation(),
+      mutate: state.reassignEvent,
+    }),
     useUngroupLedgerEvent: mutation,
     useUnpairLedgerEvent: mutation,
   };
@@ -93,6 +103,8 @@ const shortfallGroup = (movement: ShortfallMovement): TransferGroup => ({
 afterEach(() => {
   state.failing = true;
   state.summary = null;
+  state.deleteEvent.mockReset();
+  state.reassignEvent.mockReset();
 });
 
 const sourceRowOf = (): HTMLElement => {
@@ -349,5 +361,67 @@ describe("LedgerEventDetail grouping panel", () => {
     renderDetail(outflow.id, movement.events, [shortfallGroup(movement)]);
 
     expect(screen.getByText("Not recorded")).toBeInTheDocument();
+  });
+});
+
+describe("LedgerEventDetail entry actions", () => {
+  it("writes nothing until the deletion is confirmed", () => {
+    renderDetail("evt_buy_1");
+
+    fireEvent.click(screen.getByTestId("activity-delete-open"));
+
+    expect(screen.getByTestId("activity-delete-dialog")).toBeVisible();
+    expect(state.deleteEvent).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep entry" }));
+
+    expect(state.deleteEvent).not.toHaveBeenCalled();
+  });
+
+  it("deletes the entry the sheet was opened for", () => {
+    renderDetail("evt_buy_1");
+
+    fireEvent.click(screen.getByTestId("activity-delete-open"));
+    fireEvent.click(screen.getByTestId("activity-delete-confirm"));
+
+    expect(state.deleteEvent).toHaveBeenCalledWith({ id: "evt_buy_1" });
+  });
+
+  it("moves the entry to the chosen stored account", async () => {
+    renderDetail("evt_buy_1");
+
+    fireEvent.click(screen.getByTestId("activity-reassign-select"));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Cold storage" }),
+    );
+    fireEvent.click(screen.getByTestId("activity-reassign-confirm"));
+
+    expect(state.reassignEvent).toHaveBeenCalledWith({
+      id: "evt_buy_1",
+      sourceId: "src_cold",
+    });
+  });
+
+  it("names the absence of another account when only one is stored", () => {
+    renderDetail(
+      "evt_buy_1",
+      demoEvents,
+      [],
+      null,
+      makeDemoSources().filter((source) => source.id === "src_strike"),
+    );
+
+    expect(
+      screen.getByTestId("activity-reassign-no-targets"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no reassignment while the stored accounts are unknown", () => {
+    renderDetail("evt_buy_1", demoEvents, [], null, null);
+
+    expect(
+      screen.queryByTestId("activity-reassign-select"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("activity-delete-open")).toBeInTheDocument();
   });
 });

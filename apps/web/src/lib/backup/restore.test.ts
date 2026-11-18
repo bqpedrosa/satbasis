@@ -741,6 +741,7 @@ describe("restoreBackup side effects", () => {
                   hasNextPage: false,
                 },
               }),
+              deleteEvents: async () => {},
               upsertGroups: async () => {},
               listGroups: async () => [],
               deleteGroups: async () => {},

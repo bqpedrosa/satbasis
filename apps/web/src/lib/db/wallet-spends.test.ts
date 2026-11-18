@@ -14,6 +14,7 @@ import { db } from "./client";
 import {
   clear,
   clearChainState,
+  deleteStoredLedgerEvent,
   listEvents,
   listUtxos,
   recordUtxos,
@@ -180,6 +181,31 @@ describe("recordWalletReceipts: a wallet's spend", () => {
 
     expect(events).toHaveLength(2);
     expect(events).toEqual(first);
+  });
+
+  it("re-creates a deleted spend outflow on the next pass", async () => {
+    await seedPriorScanWallet(WALLET.id, [spentRow(WALLET.id)]);
+    await recordFor(WALLET.id, WALLET.label);
+
+    const outflowId = spendOutflowId(WALLET.id, SPEND_TXID);
+
+    expect(await deleteStoredLedgerEvent(outflowId)).toBe(true);
+    expect((await listEvents()).some((event) => event.id === outflowId)).toBe(
+      false,
+    );
+
+    await recordFor(WALLET.id, WALLET.label);
+
+    expect(await listEvents()).toHaveLength(2);
+    expect(
+      (await listEvents()).find((event) => event.id === outflowId),
+    ).toMatchObject({
+      type: "selfTransferOut",
+      sats: 120_000,
+      txid: SPEND_TXID,
+      sourceId: WALLET.id,
+      sourceLabel: WALLET.label,
+    });
   });
 
   it("C2 — writes nothing for an unconfirmed spend and one event once it is confirmed", async () => {

@@ -32,9 +32,11 @@ import {
 } from "@/components/ui/sheet";
 import {
   useClassifyLedgerEvent,
+  useDeleteLedgerEvent,
   useGroupLedgerEvents,
   useGroupSummary,
   usePairLedgerEvents,
+  useReassignLedgerEvent,
   useUngroupLedgerEvent,
   useUnpairLedgerEvent,
 } from "@/hooks";
@@ -52,6 +54,8 @@ import {
   isTransferWithoutRecordedCounterpart,
   type ResidueReading,
 } from "../_lib/activity";
+import { DeleteLedgerEventDialog } from "./delete-ledger-event-dialog";
+import { ReassignLedgerEvent } from "./reassign-ledger-event";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   dateStyle: "long",
@@ -102,7 +106,10 @@ export const LedgerEventDetail = ({
   const classifyMutation = useClassifyLedgerEvent();
   const groupMutation = useGroupLedgerEvents();
   const ungroupMutation = useUngroupLedgerEvent();
+  const deleteMutation = useDeleteLedgerEvent();
+  const reassignMutation = useReassignLedgerEvent();
   const [candidateId, setCandidateId] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
   const [classification, setClassification] =
     useState<ReceiptClassification | null>(null);
@@ -272,6 +279,40 @@ export const LedgerEventDetail = ({
               })}
             </p>
           )}
+
+          <div
+            data-testid="activity-entry-actions"
+            className="flex flex-col gap-3 rounded-lg border p-3"
+          >
+            {storedSources === null ? null : (
+              <ReassignLedgerEvent
+                sources={storedSources}
+                currentSourceId={event.sourceId}
+                onConfirm={(sourceId) =>
+                  reassignMutation.mutate({ id: event.id, sourceId })
+                }
+                isPending={reassignMutation.isPending}
+                isError={reassignMutation.isError}
+              />
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="activity-delete-open"
+              disabled={deleteMutation.isPending}
+              onClick={() => setDeleteOpen(true)}
+            >
+              {t("delete.action")}
+            </Button>
+            {deleteOpen ? (
+              <DeleteLedgerEventDialog
+                onOpenChange={setDeleteOpen}
+                onConfirm={() => deleteMutation.mutate({ id: event.id })}
+                isPending={deleteMutation.isPending}
+                isError={deleteMutation.isError}
+              />
+            ) : null}
+          </div>
 
           {group === null ? null : (
             <div className="flex flex-col gap-3 rounded-lg border p-3">

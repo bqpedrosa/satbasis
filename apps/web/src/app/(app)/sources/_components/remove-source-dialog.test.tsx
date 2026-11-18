@@ -98,6 +98,19 @@ describe("RemoveSourceDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("names deleting or moving the entries as the remedy", async () => {
+    renderDialog(makeDemoSource());
+
+    const description = await screen.findByText(/Delete them in Activity/);
+
+    expect(description).toHaveTextContent(
+      "Delete them in Activity, or move them to another account there, and then remove this one.",
+    );
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not count an event whose label matches but whose source id differs", async () => {
     renderDialog(makeDemoSource({ id: "src_other", label: "Strike" }));
 

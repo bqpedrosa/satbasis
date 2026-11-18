@@ -34,6 +34,7 @@ import {
   clear,
   clearChainState,
   clearSources,
+  deleteStoredLedgerEvent,
   listEvents,
   listGroups,
   listSources,
@@ -980,5 +981,26 @@ describe("recordWalletReceipts", () => {
       after.lots.filter((lot) => lot.acquisitionEventId === stored.id),
     ).toEqual([]);
     expect(after.coverage.estimatedSats).toBe(0);
+  });
+});
+
+describe("a deleted receipt and the wallet pass", () => {
+  it("re-creates the receipt when the wallet's outputs are recorded again", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const receiptId = makeLedgerEventId("wallet", `${TXID}:0`);
+
+    await seedWallet(WALLET.id, [output]);
+    await record();
+    expect(await deleteStoredLedgerEvent(receiptId)).toBe(true);
+
+    await record();
+
+    expect(
+      (await listEvents()).find((event) => event.id === receiptId),
+    ).toMatchObject({
+      type: "unknownBasisAcquisition",
+      sourceId: WALLET.id,
+      sourceLabel: WALLET.label,
+    });
   });
 });

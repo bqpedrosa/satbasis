@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import {
   type CsvImportFile,
+  deleteStoredLedgerEvent,
   importCoinbaseCsv,
   importStrikeCsv,
   listDeposits,
@@ -614,6 +615,30 @@ describe("importCoinbaseCsv", () => {
 
     expect(after).toEqual(before);
     expect(after.every((event) => event.sourceId === "src_coinbase")).toBe(
+      true,
+    );
+  });
+});
+
+describe("a deleted event and its producer", () => {
+  it("writes the deleted event back when the same statement is imported again", async () => {
+    await importStatement([statement()]);
+
+    const victim = (await listEvents())[0];
+
+    if (victim === undefined) {
+      throw new Error("the statement must import at least one event");
+    }
+
+    expect(await deleteStoredLedgerEvent(victim.id)).toBe(true);
+    expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
+      false,
+    );
+
+    const [report] = await importStatement([statement()]);
+
+    expect(report).toMatchObject({ imported: 1 });
+    expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
       true,
     );
   });

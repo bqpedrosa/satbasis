@@ -18,6 +18,7 @@ export type LedgerEventQuery = {
 export type LedgerRepository = {
   upsertEvents: (events: readonly LedgerEvent[]) => Promise<void>;
   listEvents: () => Promise<readonly LedgerEvent[]>;
+  deleteEvents: (ids: readonly string[]) => Promise<void>;
   queryEvents: (
     query?: LedgerEventQuery,
   ) => Promise<CursorPaginatedResponse<LedgerEvent>>;

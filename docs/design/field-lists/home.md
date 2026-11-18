@@ -141,11 +141,12 @@ the status badge and the failure code in `Source.lastError`. A `wallet` row also
 offers the **sync now** control, which retries the scan and clears the warning,
 and nothing in the running app writes `"error"` on a source of any other kind.
 A `strike`, `coinbase` or `manual` row a restored backup carries in `error`
-shows the badge and the code, and nothing on either screen clears its warning in
-the ordinary case: removal stops it, but removal is refused while the source
-owns events and a restore brings its events with it, so an account holding
-entries keeps the warning, because no per-entry deletion exists to reach a zero
-count (ADR-0023 §D3, R2; ADR-0044).
+shows the badge and the code, and removal is what stops its warning in the
+ordinary case: removal is refused while the source owns events and a restore
+brings its events with it, so the remedy is to reach a zero count — Activity's
+per-entry delete or reassign action (ADR-0057) — after which the Sources dialog
+offers its confirm, the source row goes and the warning with it (ADR-0023 §D3,
+R2; ADR-0044).
 
 ### Price card
 

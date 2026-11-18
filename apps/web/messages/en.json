@@ -229,6 +229,19 @@
       "basisLabel": "Basis amount",
       "basisPlaceholder": "0.00",
       "confirm": "Confirm basis"
+    },
+    "delete": {
+      "action": "Delete entry",
+      "title": "Delete this entry?",
+      "description": "This entry leaves this device's ledger. The other entries and accounts are untouched.",
+      "confirm": "Delete entry",
+      "cancel": "Keep entry"
+    },
+    "reassign": {
+      "label": "Move to another account",
+      "placeholder": "Select an account",
+      "confirm": "Move entry",
+      "noTargets": "No other account is stored. Add another account first."
     }
   },
   "Sources": {
@@ -296,7 +309,7 @@
     "removeTitle": "Remove {label}?",
     "removeChecking": "Checking what this account holds…",
     "removeCountFailed": "Couldn't check what this account holds, so it cannot be removed yet.",
-    "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. The account cannot be removed.",
+    "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. Delete them in Activity, or move them to another account there, and then remove this one.",
     "removeAllowedDescription": "This account holds no ledger entries. Removing it also forgets any Strike key stored on this device.",
     "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
     "removeConfirm": "Remove source",

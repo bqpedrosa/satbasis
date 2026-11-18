@@ -5,6 +5,7 @@ import {
   type LedgerEvent,
   pairLedgerEvents,
   type ReceiptClassification,
+  reassignLedgerEventSource,
   redecideReceiptForGroup,
   type TransferGroup,
   ungroupLedgerEvents,
@@ -12,6 +13,7 @@ import {
 } from "@zk-sats/core";
 import { db } from "./client";
 import { ledgerRepository } from "./ledger-repository";
+import { sourceRepository } from "./source-repository";
 
 const readEvents = (): Promise<readonly LedgerEvent[]> =>
   ledgerRepository.listEvents();
@@ -221,6 +223,43 @@ export const classifyStoredLedgerEvent = async (
     basisMinor,
     Date.now(),
   );
+  await ledgerRepository.upsertEvents([updated]);
+
+  return updated;
+};
+
+export const deleteStoredLedgerEvent = async (id: string): Promise<boolean> => {
+  const stored = (await readEvents()).some((event) => event.id === id);
+
+  if (!stored) {
+    return false;
+  }
+
+  await ledgerRepository.deleteEvents([id]);
+
+  return true;
+};
+
+export const reassignStoredLedgerEvent = async (
+  id: string,
+  sourceId: string,
+): Promise<LedgerEvent | null> => {
+  const [events, sources] = await Promise.all([
+    readEvents(),
+    sourceRepository.listSources(),
+  ]);
+  const target = events.find((event) => event.id === id);
+  const source = sources.find((candidate) => candidate.id === sourceId);
+
+  if (target === undefined || source === undefined) {
+    return null;
+  }
+
+  if (target.sourceId === source.id && target.sourceLabel === source.label) {
+    return target;
+  }
+
+  const updated = reassignLedgerEventSource(target, source, Date.now());
   await ledgerRepository.upsertEvents([updated]);
 
   return updated;

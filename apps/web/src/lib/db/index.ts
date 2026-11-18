@@ -24,17 +24,20 @@ export {
 } from "./deposit-repository";
 export {
   classifyStoredLedgerEvent,
+  deleteStoredLedgerEvent,
   type GroupRefusal,
   type GroupStoredOutcome,
   type GroupWritten,
   groupStoredLedgerEvents,
   pairStoredLedgerEvents,
+  reassignStoredLedgerEvent,
   ungroupStoredLedgerEvents,
   unpairStoredLedgerEvents,
 } from "./ledger-mutations";
 export {
   clear,
   countEvents,
+  deleteEvents,
   deleteGroups,
   ledgerRepository,
   listEvents,
