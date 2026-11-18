@@ -645,6 +645,9 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("remove-source-dialog")).toContainText(
       "The ledger keeps them, with your notes and pairings.",
     );
+    await expect(page.getByTestId("remove-source-dialog")).toContainText(
+      "still holds 27 ledger entries",
+    );
     await expect(page.getByTestId("remove-source-confirm")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Keep source" }).click();

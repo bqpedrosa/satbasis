@@ -303,11 +303,23 @@ equals the source's `id` (never by label).
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Sources.removeTitle` with `Source.label` | derived |
+| Description, checking | `Sources.removeChecking` — says the account's holdings are being checked | derived (the ledger read has not settled since the dialog opened, or is fetching) |
+| Description, read failed | `Sources.removeCountFailed` — names the failed check, so no removal is offered | derived (the ledger read settled in error) |
 | Description, positive count | `Sources.removeDescription` — refuses the removal, naming the count and saying the ledger keeps those entries with the user's notes and pairings | derived (`events.sourceId === source.id`) |
 | Description, zero count | `Sources.removeAllowedDescription` | derived |
 | Revocation reminder | `Sources.removeRevoke`, shown iff the source holds a stored Strike key | derived (key records) |
+| Retry | `Sources.retry`, shown only while the read has failed; it re-runs the same read | derived |
 | Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key | derived |
 | Cancel | `Sources.removeCancel` | static copy |
+
+The description is exactly one of three states, and the order between them is the
+rule: a read that has not settled since the dialog opened or is fetching is
+checking, a read that settled in error is failed, and only a read that succeeded
+and is not fetching is settled. Checking renders no count, and failed renders no
+count even when an earlier open cached one — the dialog never acts on a count it
+did not read itself. Confirm exists in the settled-zero state alone; cancel exists
+in all three, and the revocation reminder follows the stored key rather than the
+state.
 
 Only a zero count removes the source and its stored key. An account that owns
 entries cannot be removed: there is no cascade, no per-entry deletion and no

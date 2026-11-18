@@ -294,6 +294,8 @@
     "retry": "Retry",
     "remove": "Remove {label}",
     "removeTitle": "Remove {label}?",
+    "removeChecking": "Checking what this account holds…",
+    "removeCountFailed": "Couldn't check what this account holds, so it cannot be removed yet.",
     "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. The account cannot be removed.",
     "removeAllowedDescription": "This account holds no ledger entries. Removing it also forgets any Strike key stored on this device.",
     "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
