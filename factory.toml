@@ -11,8 +11,8 @@ gates = ["plan"]
 # refuses a runaway, so the ceiling is sized to the slowest stage a provider
 # really takes: across the runs in `.factory/runs`, implement's median is 594 s
 # and its ninetieth percentile 2 065 s, with nine dispatches in a hundred stopped
-# at the 2 400 s this replaces. That reading is right-censored at its own bound
-# and was taken on a faster model than the one named below, so the bound doubles.
+# at the 2 400 s this replaces. That reading is right-censored at its own bound,
+# so the bound doubles.
 timeoutSeconds = 4800
 
 # The engine raises a gate over a change that reaches one of these paths, and
@@ -78,7 +78,7 @@ validate = "pnpm check:commits && pnpm check:pr"
 
 [agent]
 command = "pi"
-provider = "opencode-go"
+provider = "deepseek"
 # A stage runs with extension discovery off, so a resource reaches it only
 # when it is named here. `builtin:mcp` connects the codebase-memory server and
 # `builtin:codemode` exposes its graph tools; pi-rtk filters tool output before
@@ -118,10 +118,10 @@ review = 2
 preflight = true
 
 [models]
-gather-context = "deepseek-v4.1-flash"
-plan = "deepseek-v4.1-flash"
-implement = "deepseek-v4.1-flash"
-review = "deepseek-v4.1-flash:high"
+gather-context = "deepseek-flash"
+plan = "deepseek-flash"
+implement = "deepseek-flash"
+review = "deepseek-flash:high"
 
 [retro]
 # A finished run records its lessons in the ledger, and the runs that repeat one
@@ -131,7 +131,7 @@ review = "deepseek-v4.1-flash:high"
 # caused is filed there as an issue, instead of by hand from here.
 auto = true
 owner = "bqpedrosa/dark-factory"
-model = "deepseek-v4.1-flash"
+model = "deepseek-flash"
 
 [standards]
 # Handed to every stage, so a rule the agent never opens is not a rule.
