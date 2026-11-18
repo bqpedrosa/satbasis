@@ -18,6 +18,7 @@ export {
   ChainUpstreamInvalidPayloadError,
   ChainUpstreamNotAllowedError,
   ChainUpstreamTimeoutError,
+  ChainUpstreamUnreachableError,
   ChainUtxoLimitExceededError,
   PriceProviderError,
   PriceProviderInvalidResponseError,

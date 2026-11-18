@@ -12,6 +12,7 @@ export type ChainQueryFailure =
   | { reason: "rate-limited"; retryAfterMs: number }
   | { reason: "upstream-error"; status: number }
   | { reason: "timeout" }
+  | { reason: "unreachable" }
   | { reason: "invalid-payload" };
 
 export type ChainQueryResult<T> =

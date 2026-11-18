@@ -6,6 +6,7 @@ import {
   ChainUpstreamError,
   ChainUpstreamInvalidPayloadError,
   ChainUpstreamTimeoutError,
+  ChainUpstreamUnreachableError,
   ChainUtxoLimitExceededError,
 } from "../../lib";
 import type { ChainPort, ChainQueryFailure } from "./chain.port";
@@ -37,6 +38,10 @@ const raiseFailure = (
     case "timeout":
       throw new ChainUpstreamTimeoutError(
         "Chain upstream did not answer within the timeout",
+      );
+    case "unreachable":
+      throw new ChainUpstreamUnreachableError(
+        "The chain upstream could not be reached",
       );
     case "invalid-payload":
       throw new ChainUpstreamInvalidPayloadError(

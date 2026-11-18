@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "../../test/json-response";
+import { stubRejectedFetch } from "../../test/transport-failure";
 import { createEsploraChainPort } from "./chain.esplora-adapter";
 import type { ChainConfig } from "./index";
 
@@ -189,6 +190,28 @@ describe("Esplora chain adapter failures", () => {
       ok: false,
       failure: { reason: "invalid-payload" },
     });
+  });
+
+  it("reports a rejected request as unreachable on every query", async () => {
+    const TXID = "4a".repeat(32);
+    const fetchMock = stubRejectedFetch();
+
+    const results = [
+      await port().fetchUtxos(ADDRESS),
+      await port().fetchHistory(ADDRESS),
+      await port().fetchTipHeight(),
+      await port().fetchOutspend(TXID, 0),
+      await port().fetchTransaction(TXID),
+    ];
+
+    expect(results).toEqual([
+      { ok: false, failure: { reason: "unreachable" } },
+      { ok: false, failure: { reason: "unreachable" } },
+      { ok: false, failure: { reason: "unreachable" } },
+      { ok: false, failure: { reason: "unreachable" } },
+      { ok: false, failure: { reason: "unreachable" } },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(results.length);
   });
 });
 

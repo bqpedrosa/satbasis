@@ -5,7 +5,8 @@ import {
   expectSuccess,
   jsonResponse,
 } from "../../test/json-response";
-import type { PriceSeriesResponse } from ".";
+import { stubRejectedFetch } from "../../test/transport-failure";
+import { fetchPriceSeries, type PriceSeriesResponse } from ".";
 
 const SERIES_PAYLOAD = {
   prices: [
@@ -148,5 +149,36 @@ describe("GET /api/v1/price/series", () => {
     expect((await expectError(res)).code).toBe(
       "PRICE_PROVIDER_INVALID_RESPONSE",
     );
+  });
+
+  it("maps a rejected provider request to a bad gateway", async () => {
+    stubRejectedFetch();
+
+    const res = await app.request("/api/v1/price/series?currency=USD");
+
+    expect(res.status).toBe(502);
+    expect((await expectError(res)).code).toBe("PRICE_PROVIDER_ERROR");
+  });
+});
+
+describe("fetchPriceSeries", () => {
+  it("C12 — keeps an aborted caller signal a rejection rather than a price refusal", async () => {
+    const rejection = new DOMException(
+      "The operation was aborted.",
+      "AbortError",
+    );
+    const fetchMock = vi.fn(async () => {
+      throw rejection;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(fetchPriceSeries("USD", controller.signal)).rejects.toBe(
+      rejection,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), {
+      signal: controller.signal,
+    });
   });
 });

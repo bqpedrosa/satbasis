@@ -194,6 +194,10 @@ const requestJson = async <T>(
       return { ok: false, failure: { reason: "invalid-payload" } };
     }
 
+    if (result.failure.reason === "unreachable") {
+      return { ok: false, failure: { reason: "unreachable" } };
+    }
+
     return { ok: false, failure: classify(result.failure.status) };
   } catch {
     return {

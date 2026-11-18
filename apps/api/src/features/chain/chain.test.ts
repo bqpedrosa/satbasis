@@ -11,6 +11,10 @@ import {
   expectSuccess,
   jsonResponse,
 } from "../../test/json-response";
+import {
+  stubRejectedFetch,
+  transportFailure,
+} from "../../test/transport-failure";
 import type { ChainHistoryResponse, ChainUtxosResponse } from "./index";
 
 const ADDRESS = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
@@ -59,12 +63,17 @@ const stubFetch = (respond: (url: string) => Response) => {
   return fetchMock;
 };
 
-const stubHangingFetch = () => {
+const stubHangingFetch = (
+  rejection: unknown = new DOMException(
+    "The operation was aborted.",
+    "AbortError",
+  ),
+) => {
   const fetchMock = vi.fn(
     (_input: string, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => {
-          reject(new DOMException("The operation was aborted.", "AbortError"));
+          reject(rejection);
         });
       }),
   );
@@ -273,6 +282,19 @@ describe("GET /api/v1/chain/utxos", () => {
     expect(await codeOf(res)).toBe("CHAIN_UPSTREAM_TIMEOUT");
   });
 
+  it("C3 — keeps a fired timeout a timeout when the rejection reads as a transport failure", async () => {
+    stubHangingFetch(transportFailure());
+    const { application } = setup({ CHAIN_UPSTREAM_TIMEOUT_MS: 5 });
+
+    const res = await request(
+      application,
+      `/api/v1/chain/utxos?address=${ADDRESS}`,
+    );
+
+    expect(res.status).toBe(504);
+    expect(await codeOf(res)).toBe("CHAIN_UPSTREAM_TIMEOUT");
+  });
+
   it("surfaces an unparseable payload as the invalid-payload code", async () => {
     stubFetch(() =>
       jsonResponse([
@@ -293,6 +315,38 @@ describe("GET /api/v1/chain/utxos", () => {
 
     expect(res.status).toBe(502);
     expect(await codeOf(res)).toBe("CHAIN_UPSTREAM_INVALID_PAYLOAD");
+  });
+
+  it("C1 — answers a rejected request as the unreachable code", async () => {
+    const fetchMock = stubRejectedFetch();
+    const { application } = setup();
+
+    const res = await request(
+      application,
+      `/api/v1/chain/utxos?address=${ADDRESS}`,
+    );
+
+    expect(res.status).toBe(502);
+    expect(await codeOf(res)).toBe("CHAIN_UPSTREAM_UNREACHABLE");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("C5 — keeps the address and the host out of an unreachable refusal", async () => {
+    stubRejectedFetch();
+    const { application } = setup();
+
+    const res = await request(
+      application,
+      `/api/v1/chain/utxos?address=${ADDRESS}`,
+    );
+    const refusal = await expectError(res);
+    const body = JSON.stringify(refusal);
+
+    expect(body).not.toContain(ADDRESS);
+    expect(body).not.toContain("mempool.space");
+    expect(body).not.toContain("ENOTFOUND");
+    expect(body).not.toContain("fetch failed");
+    expect(refusal.details).toBeUndefined();
   });
 });
 
@@ -731,9 +785,18 @@ describe("chain refusal codes", () => {
       ),
     );
 
+    stubRejectedFetch();
+    const unreachable = setup();
+    await record(
+      await request(
+        unreachable.application,
+        `/api/v1/chain/utxos?address=${ADDRESS}`,
+      ),
+    );
+
     const codes = scenarios.map((scenario) => scenario.code);
 
-    expect(codes).toHaveLength(9);
+    expect(codes).toHaveLength(10);
     expect(new Set(codes).size).toBe(codes.length);
     expect(codes).not.toContain("VALIDATION_ERROR");
     for (const scenario of scenarios) {
