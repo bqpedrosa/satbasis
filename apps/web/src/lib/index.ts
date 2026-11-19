@@ -1,4 +1,11 @@
 export { ApiError, apiClient, unwrapApi } from "./api-client";
+export {
+  buildContentSecurityPolicy,
+  CSP_NONCE_HEADER,
+  type CspEnvironment,
+  type CspOptions,
+  resolveCspApiOrigin,
+} from "./csp";
 export { type Currency, DEFAULT_CURRENCY } from "./currency";
 export { type Env, env, envSchema } from "./env";
 export {

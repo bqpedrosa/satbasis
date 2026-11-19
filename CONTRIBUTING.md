@@ -396,7 +396,7 @@ Oracle: review.
 
 These keep the trust model in `README.md` and §5.4 true at runtime.
 
-- **No third-party scripts and no analytics.** No external script tags, no tag managers, no telemetry. A strict Content-Security-Policy is part of the design, not a later hardening task.
+- **No third-party scripts and no analytics; one policy the browser enforces.** No external script tags, no tag managers, no telemetry. Every document response carries exactly one `Content-Security-Policy` header, built per request by `apps/web/src/proxy.ts` from `apps/web/src/lib/csp.ts`: `default-src 'self'`, `script-src 'self' 'nonce-<per-request>' 'strict-dynamic'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'` plus the validated `NEXT_PUBLIC_API_URL`'s origin when it differs, `worker-src 'self'`, `object-src 'none'` and `base-uri 'none'` ([docs/design/adr/0059](docs/design/adr/0059-the-origin-runs-only-what-a-per-request-nonce-names.md)). Adding a third-party origin is a decision for an ADR, not a configuration change, and `apps/web/playwright/csp.spec.ts` is where a render that violates the policy fails.
 - **Secrets are never rendered, logged, or cached.** A credential must not reach a rendered node, a log sink, an error reporter, or the TanStack Query cache. Read it from the local store at the call site and keep it out of every derived structure.
 - **Drag-and-drop is never the only way to supply a file.** Every dropzone pairs with a real `<input type="file">` that is operable by keyboard alone.
 
