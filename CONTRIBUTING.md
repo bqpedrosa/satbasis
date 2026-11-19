@@ -440,7 +440,7 @@ Oracle: `scripts/check-boundaries.mjs` for the `@/mocks` ban; review for the res
 
 ### 8.4 Test Code Conventions
 
-Oracle: review, with the barrel rule enforced by `scripts/check-boundaries.mjs` and a test's assertion strength by `scripts/check-test-assertions.mjs`.
+Oracle: review, with the barrel rule and production code's reach into `src/test/` enforced by `scripts/check-boundaries.mjs`, and a test's assertion strength by `scripts/check-test-assertions.mjs`.
 
 Tests are code and are held to the same naming (§4.4), formatting (§9.1) and type-checking (§9.2) standards as application code. Five rules differ.
 
