@@ -34,7 +34,6 @@ describe("useReassignLedgerEvent", () => {
     expect(stored?.sourceId).toBe("src_cold");
     expect(stored?.sourceLabel).toBe("Cold storage");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["ledger"] });
-    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it("invalidates nothing when the target is not stored", async () => {

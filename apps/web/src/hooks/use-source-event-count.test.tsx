@@ -25,6 +25,22 @@ afterEach(async () => {
   await ledgerRepository.clear();
 });
 
+const expectFailedState = (
+  count: ReturnType<typeof useSourceEventCount>,
+): void => {
+  expect(count).toEqual({ status: "failed", retry: expect.any(Function) });
+};
+
+const retryFailedState = (
+  count: ReturnType<typeof useSourceEventCount>,
+): void => {
+  act(() => {
+    if (count.status === "failed") {
+      count.retry();
+    }
+  });
+};
+
 describe("useSourceEventCount", () => {
   it("counts only the entries whose sourceId is the account's", async () => {
     const { result } = renderHook(() => useSourceEventCount("src_strike"), {
@@ -78,10 +94,7 @@ describe("useSourceEventCount", () => {
     });
 
     await waitFor(() => {
-      expect(result.current).toEqual({
-        status: "failed",
-        retry: expect.any(Function),
-      });
+      expectFailedState(result.current);
     });
   });
 
@@ -95,17 +108,10 @@ describe("useSourceEventCount", () => {
     });
 
     await waitFor(() => {
-      expect(result.current).toEqual({
-        status: "failed",
-        retry: expect.any(Function),
-      });
+      expectFailedState(result.current);
     });
 
-    act(() => {
-      if (result.current.status === "failed") {
-        result.current.retry();
-      }
-    });
+    retryFailedState(result.current);
 
     await waitFor(() => {
       expect(result.current).toEqual({ status: "settled", count: 2 });
@@ -133,17 +139,10 @@ describe("useSourceEventCount", () => {
     rejectFirst(new Error("the ledger is unavailable"));
 
     await waitFor(() => {
-      expect(result.current).toEqual({
-        status: "failed",
-        retry: expect.any(Function),
-      });
+      expectFailedState(result.current);
     });
 
-    act(() => {
-      if (result.current.status === "failed") {
-        result.current.retry();
-      }
-    });
+    retryFailedState(result.current);
 
     await waitFor(() => {
       expect(result.current).toEqual({ status: "checking" });
@@ -165,25 +164,15 @@ describe("useSourceEventCount", () => {
     });
 
     await waitFor(() => {
-      expect(result.current).toEqual({
-        status: "failed",
-        retry: expect.any(Function),
-      });
+      expectFailedState(result.current);
     });
 
-    act(() => {
-      if (result.current.status === "failed") {
-        result.current.retry();
-      }
-    });
+    retryFailedState(result.current);
 
     await waitFor(() => {
       expect(ledgerRepository.listEvents).toHaveBeenCalledTimes(2);
     });
-    expect(result.current).toEqual({
-      status: "failed",
-      retry: expect.any(Function),
-    });
+    expectFailedState(result.current);
   });
 
   it("reports failed after a failure while the cache holds an earlier count", async () => {
@@ -205,10 +194,7 @@ describe("useSourceEventCount", () => {
     });
 
     await waitFor(() => {
-      expect(result.current).toEqual({
-        status: "failed",
-        retry: expect.any(Function),
-      });
+      expectFailedState(result.current);
     });
     expect(
       queryClient.getQueryData(

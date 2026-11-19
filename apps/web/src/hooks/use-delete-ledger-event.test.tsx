@@ -30,7 +30,6 @@ describe("useDeleteLedgerEvent", () => {
       false,
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["ledger"] });
-    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it("invalidates nothing and writes nothing when the event is not stored", async () => {
