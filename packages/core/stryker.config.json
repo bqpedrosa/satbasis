@@ -9,7 +9,8 @@
     "!src/**/*.test.ts",
     "!src/**/index.ts",
     "!src/contract/**",
-    "!src/fixtures/**"
+    "!src/fixtures/**",
+    "!src/test/**"
   ],
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": {

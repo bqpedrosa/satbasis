@@ -1,9 +1,4 @@
 export {
-  STRIKE_CSV_INFLOWS,
-  STRIKE_CSV_QUOTED_BOM_CRLF,
-  STRIKE_CSV_STATEMENT,
-} from "../test/strike-csv";
-export {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
   DEMO_CHAIN_DESTINATION_ADDRESS,
@@ -51,6 +46,11 @@ export {
   makeDemoSources,
   makeDemoWalletScan,
 } from "./sources";
+export {
+  STRIKE_CSV_INFLOWS,
+  STRIKE_CSV_QUOTED_BOM_CRLF,
+  STRIKE_CSV_STATEMENT,
+} from "./strike-csv";
 export {
   CONSOLIDATION_DESTINATION_ID,
   CONSOLIDATION_SOURCE_ID,

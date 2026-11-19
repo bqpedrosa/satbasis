@@ -5,8 +5,8 @@ import {
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
 } from "../fixtures";
+import { STRIKE_CSV_MISSING_COLUMNS } from "../fixtures/strike-csv";
 import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
-import { STRIKE_CSV_MISSING_COLUMNS } from "../test/strike-csv";
 import { parseStrikeCsv } from "./parse-strike-csv";
 
 const NOW = Date.UTC(2026, 9, 1);
