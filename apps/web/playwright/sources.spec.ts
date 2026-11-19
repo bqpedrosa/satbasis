@@ -208,7 +208,9 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-key-input").fill(apiKey);
     await page.getByTestId("strike-key-opt-in").click();
     await expect(
-      page.getByText(/stored on this device and never leaves it/i),
+      page.getByText(
+        /kept on this device.*\.zksats backup.*passphrase-encrypted/i,
+      ),
     ).toBeVisible();
     await page.getByTestId("strike-key-submit").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();

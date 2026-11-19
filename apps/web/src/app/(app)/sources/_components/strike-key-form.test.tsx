@@ -228,21 +228,31 @@ describe("StrikeKeyForm", () => {
   it("keeps the opt-in off by default and states the key is not kept", () => {
     renderForm();
 
+    const notice = screen.getByText(/not kept after this session/i);
+
     expect(screen.getByTestId("strike-key-opt-in")).not.toBeChecked();
-    expect(
-      screen.getByText(/not kept after this session/i),
-    ).toBeInTheDocument();
+    expect(notice).toBeInTheDocument();
+    expect(notice).not.toHaveTextContent(/backup/i);
+    expect(notice).not.toHaveTextContent(/export/i);
+    expect(notice).not.toHaveTextContent(/\.zksats/i);
   });
 
-  it("states the key is stored on this device once the opt-in is chosen", () => {
+  it("states the key is kept on this device and rides only in an exported backup once the opt-in is chosen", () => {
     renderForm();
 
     fireEvent.click(screen.getByTestId("strike-key-opt-in"));
 
+    const notice = screen.getByText(/kept on this device/i);
+
     expect(screen.getByTestId("strike-key-opt-in")).toBeChecked();
-    expect(
-      screen.getByText(/stored on this device and never leaves it/i),
-    ).toBeInTheDocument();
+    expect(notice).toHaveTextContent(/^Read-only\./);
+    expect(notice).toHaveTextContent(
+      /an exported \.zksats backup carries it only inside the passphrase-encrypted file/,
+    );
+    expect(notice).toHaveTextContent(/never sent to our server/);
+    expect(notice).toHaveTextContent(/never logged/i);
+    expect(notice).toHaveTextContent(/never cached/i);
+    expect(notice).not.toHaveTextContent(/never leaves/i);
   });
 
   it("stores nothing unless the opt-in is chosen", async () => {

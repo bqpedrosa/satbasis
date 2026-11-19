@@ -100,9 +100,11 @@ account is read through ADR-0036's election (ADR-0049).
 With the opt-in off nothing durable is written, matching the original "never
 persisted" contract. With it on, the key is written to the dedicated
 `strike-keys` store keyed by the source id and read only through
-`readStrikeKey` (#96, #90); no list read returns it. A key may be added to an
-account that already holds statements; the account row is not created a second
-time.
+`readStrikeKey` (#96, #90); no list read returns it. A stored key leaves the
+device only inside the `.zksats` backup a person exports, which carries it in
+its passphrase-encrypted payload (ADR-0020), and a restore writes the rows back
+(ADR-0021). A key may be added to an account that already holds statements; the
+account row is not created a second time.
 
 Every refusal this control produces is true of what survived (ADR-0028). The key
 check runs before an account is resolved, so a rejected key leaves no row. An
@@ -492,7 +494,9 @@ Summarised here because #43 and #31 both need it:
   reach the TanStack caches, which outlive the form and are readable by
   unrelated code. When the user opts in it is also written to the `strike-keys`
   store, keyed by the source id and read only through `readStrikeKey`; when the
-  opt-in is off the component drops it on success and nothing is persisted.
+  opt-in is off the component drops it on success and nothing is persisted. A
+  stored key leaves the device only inside the exported `.zksats` file, whose
+  payload carries it in the passphrase-encrypted ciphertext (ADR-0020).
 - The descriptor follows the same rule. No list read returns it; the reads that
   do are `SourceRepository.listWalletDescriptors`, which the encrypted backup
   export uses to include it in the file (ADR-0020), the intake guard uses to
