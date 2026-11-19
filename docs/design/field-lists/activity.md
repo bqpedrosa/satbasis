@@ -80,16 +80,16 @@ because an unresolved read is not an absent source.
 | Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
 | Pairing status | the event's own `pairingStatus` (ADR-0007), or null for a row that is not a transfer | derived |
 | Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
-| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, and a group member's `paired`, which the group claim has already excluded) and that no group claims | derived |
+| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance, whose calibration is **#330**'s | derived |
 | Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037) | derived |
 
 ### Pagination
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Previous button | enabled when `pageIndex > 0` (local), never from `prevCursor` | internal |
-| Next button | enabled when response `pagination.hasNextPage`; advances to `pagination.nextCursor` | fetched |
-| Page label | `Activity.pagination.page` with `pageIndex + 1` | internal |
+| Previous button | enabled by `hasPreviousPage`, which `useLedgerEvents` derives as `pagination.prevCursor !== null`; going back re-queries with that cursor and `direction: "backward"`. The first page carries no `prevCursor`, so the button is disabled there (ADR-0018) | fetched + internal |
+| Next button | enabled by `hasNextPage`, which the hook derives as `pagination.nextCursor !== null`; advancing sends that cursor with `direction: "forward"` | fetched + internal |
+| Page label | `Activity.pagination.page` with the hook's `pageNumber + 1`; the position returns to the first page when the type filter or the order changes | internal |
 | Previous/next labels | `Activity.pagination.previous`, `.next` | static copy |
 
 ### Event detail sheet
@@ -101,8 +101,8 @@ because an unresolved read is not an absent source.
 | BTC | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Date | `occurredAt`, formatted long with time | fetched |
 | Description | event `description`, else `Activity.notProvided` | fetched |
-| Note | event `note`, else `Activity.notProvided` | fetched |
-| Counterparty | event `counterparty`, else `Activity.notProvided` | fetched |
+| Note | event `note`, else `Activity.notProvided` — kept rather than a removal candidate (ADR-0012), local-owned so a re-import and a wallet re-decision leave a stored value alone (ADR-0014), written by the edit affordance on this sheet that **#329** delivers | fetched |
+| Counterparty | event `counterparty`, else `Activity.notProvided` — the same reading as `note` (ADR-0012, ADR-0014, **#329**); the parser writes `null` and the demo fixtures' `"Strike"` is demo data, not a producer (ADR-0017) | fetched |
 | Reference | event `externalId`, else `Activity.notProvided` | fetched |
 | Source | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) under the Source cell's rule — removed when `sourceId` matches no stored source, never while the sources read is unsettled; `Activity.notProvided` when `sourceLabel` is null | fetched + derived |
 | Fee | event `feeSats`, formatted sats with the literal ` sats` suffix; `Activity.notProvided` when null | fetched |
@@ -221,7 +221,7 @@ limit.
 
 | Addition | Why | Confidence |
 | --- | --- | --- |
-| `GET /ledger/events` query (`cursor`, `limit`, `direction`, `order`, `type`) and `CursorPaginatedResponse<LedgerEvent>` response | The feed is cursor-paginated per §4.3 and filterable by type. `order` is a deliberate addition beyond §4.3 so the date column can sort. | Pagination envelope is **§4.3 fact**. `order` is a design decision. `direction` is **never sent by the client** — see unknowns. |
+| `LedgerEventQuery` (`cursor`, `limit`, `direction`, `order`, `type`) and `CursorPaginatedResponse<LedgerEvent>`, both declared in `packages/core` | The feed is cursor-paginated per §4.3, filterable by type and sortable by date. The port declares the query and the envelope (ADR-0018), and the screen pages the local store through `queryEvents` rather than an HTTP route. | The pagination envelope is **§4.3 fact**, owned by `packages/core` per ADR-0018. `prevCursor` is read and `direction` is sent (§Pagination). `order` is the feed's own query parameter and never replaces `direction` — every query sends both (see Unknowns). `type` filters the port query. |
 | `POST /ledger/events/:id/pair` with `PairLedgerEventRequestBody` | Manual pairing must be overridable (#30), and a persisted link stops a later import re-pairing a corrected movement. | Design decision. |
 | `DELETE /ledger/events/:id/pair` | Unpairing is the other half of an overridable link. | Design decision. |
 | `PATCH /ledger/events/:id/classification` with `ClassifyLedgerEventRequestBody` | An unknown-basis acquisition needs a user-supplied reason and basis (#30, #39). | Design decision. |
@@ -284,37 +284,52 @@ every event.
 
 ## Unknowns
 
-The seven unknowns below predate the accounting epic. #224 leaves the screens it
-does not touch alone, so this field list neither answers nor closes them; **#287**
-decides each and names the change that delivers it.
+None of the seven unknowns this section used to carry is open. **#287** decided
+each: four are answered by a decision record or by the tree — `prevCursor`,
+`direction`, the date-only sort and `order` — and three name the issue that owns
+the work still outstanding (**#330** for the calibration, **#329** for the two
+field producers).
 
-- **Pairing candidates are unfiltered by the automatic heuristic.** `getPairCandidates`
-  offers every opposite transfer that records no counterpart
-  (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired` and a
-  group member's `paired`, the last already excluded by the group claim), and
-  the panel now refuses the ones
-  `readMovement` rejects (an excess), but #30's amount tolerance and time window
-  remain the automatic producer's (ADR-0027), unchanged here.
-- **`prevCursor` is ignored.** The hook derives "previous" from a local page
-  index, not from `pagination.prevCursor`. Either wire it or remove it from the
-  envelope.
-- **`direction` is never sent.** The query schema has it; the client always
-  paginates forward with `order`. Remove it or use it.
-- **`note` is rendered but never written.** No screen creates a note. It is a
-  removal candidate until an edit affordance exists, and #30 says Activity needs
-  it.
-- **`counterparty` is rendered but never populated.** Neither the parser nor the
-  mocks set it. #30 introduces it for the Activity view; nothing produces it.
-- **Only the date column sorts.** The filter is type-only; no date range, no
-  source filter.
-- **`order` is outside §4.3.** The standard envelope has `direction` for this;
-  the screen added a domain-specific `order`. Reconcile the two before #30
-  freezes the query.
+- **The manual pair-candidate set stays unfiltered, and the calibration has an
+  owner.** `getPairCandidates` offers every opposite transfer that records no
+  counterpart (`isTransferWithoutRecordedCounterpart` admits `pending`,
+  `unpaired` and a group member's `paired`, the last already excluded by the
+  group claim), applies no amount or time filter, and the panel refuses the ones
+  `readMovement` rejects (an excess). The automatic producer's window and
+  tolerance are ADR-0027's, hold no core default and stay provisional; their
+  calibration against real statements is **#330**'s, never #33's — that issue
+  closed without measuring them (ADR-0015). ADR-0042's `unpaired` evidence reads
+  the same `windowMs` — `outflow.occurredAt + windowMs` — so a calibrated window
+  moves that bound with it.
+- **`prevCursor` is read.** `useLedgerEvents` derives `hasPreviousPage` from
+  `pagination.prevCursor !== null`, and going back re-queries with that cursor and
+  `direction: "backward"`. `queryEvents` returns a non-null `prevCursor` for a
+  cursor-requested forward page and `null` on the first page. It stays in the
+  envelope (ADR-0018).
+- **`direction` is sent on every query.** The first page and Next send `forward`,
+  Previous sends `backward`, and the store reverses a backward page before
+  returning it. It stays on `LedgerEventQuery` (ADR-0018).
+- **`note` is kept, and its producer is #329.** ADR-0012 retains it pending a
+  producer; it is local-owned (ADR-0014), so a re-import and a wallet re-decision
+  leave a stored value alone; a `null` renders `Activity.notProvided`; and the
+  edit affordance **#329** delivers on this sheet writes it.
+- **`counterparty` is kept, and its producer is #329.** It carries `note`'s
+  reading. The parser writes `null` and the demo fixtures set `"Strike"`, which
+  ADR-0017 makes demo data rather than a producer.
+- **Only the date column sorts, as this screen's scope.** The type filter and the
+  date order are what #39 required; no specification line asks for a date range or
+  a source filter, so no filter work is deferred.
+- **`order` is the feed's own query parameter, not a §4.3 conflict.** §4.3
+  enumerates `cursor`, `limit`, `direction` and the `CursorPaginatedResponse`
+  envelope and says nothing about a sort or a filter, and `type` sits outside
+  that list the same way. `order` never replaces `direction` — every query sends
+  both — and neither the standard nor the query changes for it (ADR-0018).
 
 ## Removal candidates — fields no element renders
 
 - `LedgerEvent.createdAt`, `LedgerEvent.updatedAt` (`SyncMetadata`) — not
   rendered here or on Sources.
-- `CursorPaginatedResponse.pagination.prevCursor` — the hook ignores it.
-- `LedgerEventsQuery.direction` — never sent by the client.
 - `activityMutations` are covered by their local-ledger writes; no other field is unread.
+
+The cursor envelope's `prevCursor` and the query's `direction` are read
+(§Pagination), so neither is a removal candidate.

@@ -48,10 +48,10 @@ removal is recorded here. No `apps/web` response type is hand-written.
 | `sats` | Activity BTC cell, detail BTC | rendered |
 | `feeSats` | Activity detail fee | rendered |
 | `description` | Activity description | rendered |
-| `note` | Activity detail note; never written | unknown |
+| `note` | Activity detail note; local-owned (ADR-0014), written by the edit **#329** delivers | rendered |
 | `sourceId` | the lot's source, and the breakdown groups the lots by it | domain (ADR-0041) |
 | `sourceLabel` | Activity source cell | rendered |
-| `counterparty` | Activity detail; never populated | unknown |
+| `counterparty` | Activity detail; local-owned (ADR-0014), written by the same edit (**#329**); the `"Strike"` in the demo fixtures is demo data (ADR-0017) | rendered |
 | `externalId` | Activity detail reference | rendered |
 | `txid` | nothing | domain (#33 pairing) |
 | `pairedEventId` | Activity movement derivation (fold and counterpart), `Unlink` | rendered |
@@ -109,7 +109,7 @@ counterparty, reference, source and fee
 | `PriceSeries.currency` | nothing | remove |
 | `PriceSeries.points` (`timestamp`, `price`) | spot value, change, chart | rendered |
 | `CursorPagination.nextCursor`, `.hasNextPage` | pagination | rendered |
-| `CursorPagination.prevCursor` | ignored by `use-ledger-events` | remove |
+| `CursorPagination.prevCursor` | Activity Previous, through `hasPreviousPage` | rendered (ADR-0018) |
 
 ## Shapes with no rendering element
 
@@ -161,8 +161,6 @@ Unclaimed:
 - `PortfolioSnapshot.currency`
 - `PriceSeries.currency`
 - `PortfolioWarning.id`
-- `CursorPagination.prevCursor`
-- `LedgerEventsQuery.direction`
 
 Not in the contract yet, listed for #30 when it defines them:
 
@@ -188,8 +186,10 @@ moment the response is declared the source of truth for the display currency.
    *recorded* counterpart — a group member is `paired` and records none.
 3. **`txid` vs `vout`.** A transaction has multiple outputs; pairing by `txid`
    alone may not identify a counterparty. #33 must confirm.
-4. **`note` and `counterparty` have no producer.** Either an edit path or a
-   producer is needed before they are kept.
+4. **`note` and `counterparty` are kept, and their producer is #329's.** Both are
+   local-owned (ADR-0014), so a re-import and a wallet re-decision leave them
+   alone, and **#329** delivers the edit on the Activity detail sheet that writes
+   them through the local repository.
 5. **`sourceId` vs `sourceLabel` on the event.** Only the label is rendered, but
    the id is the real key. Pick one or define both.
 6. **Sync metadata.** `createdAt`, `updatedAt`, `deviceId`, `isDeleted` and the
@@ -220,10 +220,14 @@ moment the response is declared the source of truth for the display currency.
     `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
     `CHAIN_STATE_WRITE_FAILED` — and the screen translates each code, falling
     back to the stored string for a legacy row.
-11. **`prevCursor` and `direction`.** Wire them or remove them from the
-    envelope and query.
-12. **`order` is outside §4.3.** §4.3 already has `direction`; reconcile the
-    two before the query is frozen.
+11. **`prevCursor` and `direction` are used.** `useLedgerEvents` derives Previous
+    from `pagination.prevCursor` and sends `direction: "backward"` to go back, so
+    both stay in ADR-0018's envelope and query, and the store produces
+    `prevCursor`.
+12. **`order` is the feed's own query parameter, not a §4.3 conflict.**
+    `CONTRIBUTING.md` §4.3 enumerates `cursor`, `limit`, `direction` and the
+    envelope; like `type`, `order` sits outside that list and never replaces
+    `direction`. Neither the standard nor the query changes.
 13. **`Address` and `Utxo` are not in the contract.** #30 requires them; no
     screen consumes them yet.
 
@@ -237,8 +241,11 @@ and 13 (`Address` and `Utxo`).
 portfolio and price unknowns — 7 (one money rule) and 8 (the reference time) —
 with **#285** rendering the freshness line the snapshot's `reference` carries,
 and **#223** the display currency a mixed-currency log leaves open. `txid` vs
-`vout` (3), the
-missing `note`/`counterparty` producers (4) and the envelope unknowns (11, 12)
-stay open. #230 resolves unknown 9, #165 implements 2, and 5's `sourceId` now
-groups the breakdown (ADR-0041), which also keeps `PortfolioWarning.sourceId`
-(see "Removal candidates" below).
+`vout` (3) stays with transfer pairing, the only consumer the `txid` row is
+retained for; the `note`/`counterparty` producers (4) are **#329**'s; and the
+envelope unknowns (11, 12) are answered — `prevCursor` and `direction` are what
+Previous and the backward page read (ADR-0018), and `order` and `type` are the
+feed's own query parameters, outside §4.3's enumerated list. #230 resolves
+unknown 9, #165 implements 2, and 5's `sourceId` now groups the breakdown
+(ADR-0041), which also keeps `PortfolioWarning.sourceId` (see "Removal
+candidates" below).
