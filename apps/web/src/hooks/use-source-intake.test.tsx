@@ -5,6 +5,7 @@ import {
   COINBASE_CSV_EXPORT,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
+  makeDemoLedgerEvents,
   makeDemoSource,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
@@ -35,7 +36,9 @@ import {
   listDeposits,
   listUtxos,
   readStrikeKey,
+  recordDelivery,
   recordWalletReceipts,
+  saveStrikeKey,
   sourceRepository,
   upsertSources,
 } from "@/lib/db";
@@ -96,6 +99,16 @@ const renderIntake = () => {
   const { queryClient, wrapper } = makeWrapper();
 
   return { queryClient, ...renderHook(() => useSourceIntake(), { wrapper }) };
+};
+
+const renderIntakeWithFailingKeyWrite = () => {
+  vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
+    new Error("quota exceeded"),
+  );
+  const { queryClient, result } = renderIntake();
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+  return { result, invalidate };
 };
 
 const statementFile = (name: string, text: string): File =>
@@ -235,12 +248,8 @@ describe("useSourceIntake", () => {
     expect(hasAskedForPersistence()).toBe(false);
   });
 
-  it("reports a storage refusal when an opted-in key cannot be stored", async () => {
-    vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
-      new Error("quota exceeded"),
-    );
-    const { queryClient, result } = renderIntake();
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  it("discards the account it created when the key cannot be stored and frees its label", async () => {
+    const { result, invalidate } = renderIntakeWithFailingKeyWrite();
 
     await act(async () => {
       const submission = await result.current.submitStrikeKey({
@@ -253,8 +262,235 @@ describe("useSourceIntake", () => {
       expect(submission).toEqual({ ok: false, reason: "storage" });
     });
 
-    expect(await labels()).toContain("Strike live");
+    expect(await listSources()).toEqual([]);
+    expect(await db["strike-keys"].count()).toBe(0);
+    expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
+
+    await act(async () => {
+      const retry = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      expect(retry.ok).toBe(true);
+    });
+
+    const [source] = await listSources();
+
+    expect(source?.label).toBe("Strike live");
+    expect(await readStrikeKey(source?.id ?? "")).toBe(KEY);
+  });
+
+  it("moves neither the key set nor the ledger when a created account's key write fails", async () => {
+    const { result, invalidate } = renderIntakeWithFailingKeyWrite();
+
+    await act(async () => {
+      await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: true,
+      });
+    });
+
+    expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
+    expectNotInvalidated(invalidate, QUERY_KEYS.ledger.all);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
+  });
+
+  it("names the account and says the key was not stored when an existing account's key write fails", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_keyed",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    const account = await findSource("Strike main");
+    const { result, invalidate } = renderIntakeWithFailingKeyWrite();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account,
+        label: "",
+        optIn: true,
+      });
+
+      expect(submission).toEqual({
+        ok: false,
+        reason: "keyNotStored",
+        source: account,
+      });
+    });
+
+    expect(await db.sources.get(account.id)).toEqual(account);
+    expect(await readStrikeKey(account.id)).toBeNull();
+    expectInvalidated(invalidate, QUERY_KEYS.sources.all);
+    expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
+    expectNotInvalidated(invalidate, QUERY_KEYS.ledger.all);
+  });
+
+  it("never discards a stored account whatever it owns", async () => {
+    const owned = makeDemoSource({
+      id: "src_owned",
+      kind: "strike",
+      label: "Strike owned",
+    });
+    const stamped = makeDemoSource({
+      id: "src_stamped",
+      kind: "strike",
+      label: "Strike stamped",
+    });
+    const keyed = makeDemoSource({
+      id: "src_keyed",
+      kind: "strike",
+      label: "Strike keyed",
+    });
+
+    await upsertSources([owned, stamped, keyed]);
+    await ledgerRepository.upsertEvents([
+      {
+        ...makeDemoLedgerEvents()[0],
+        id: "evt_owned",
+        sourceId: owned.id,
+        sourceLabel: owned.label,
+      },
+    ]);
+    await recordDelivery(stamped.id, IMPORT_NOW);
+    await saveStrikeKey(keyed.id, KEY);
+    vi.spyOn(db["strike-keys"], "put").mockRejectedValue(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+    const seeded = {
+      owned: await db.sources.get(owned.id),
+      stamped: await db.sources.get(stamped.id),
+      keyed: await db.sources.get(keyed.id),
+    };
+
+    for (const account of await listSources()) {
+      await act(async () => {
+        const submission = await result.current.submitStrikeKey({
+          apiKey: KEY,
+          account,
+          label: "",
+          optIn: true,
+        });
+
+        expect(submission).toEqual({
+          ok: false,
+          reason: "keyNotStored",
+          source: account,
+        });
+      });
+    }
+
+    expect(await db.sources.get(owned.id)).toEqual(seeded.owned);
+    expect(await db.sources.get(stamped.id)).toEqual(seeded.stamped);
+    expect(await db.sources.get(keyed.id)).toEqual(seeded.keyed);
+    expect(await readStrikeKey(keyed.id)).toBe(KEY);
+    expect(await ledgerRepository.listEvents()).toHaveLength(1);
+  });
+
+  it("reports its own refusal when the account it created cannot be removed", async () => {
+    vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    vi.spyOn(sourceRepository, "removeSource").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      expect(submission).toMatchObject({
+        ok: false,
+        reason: "keyNotStored",
+        source: { label: "Strike live" },
+      });
+    });
+
+    expect(await labels()).toEqual(["Strike live"]);
     expect(await readStrikeKey((await listSources())[0]?.id ?? "")).toBeNull();
+
+    await act(async () => {
+      const retry = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: true,
+      });
+
+      expect(retry).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Strike live",
+      });
+    });
+  });
+
+  it("invalidates no key when no source was resolved", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_taken",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await act(async () => {
+      const rejected = await result.current.submitStrikeKey({
+        apiKey: "nope",
+        account: null,
+        label: "Strike rejected",
+        optIn: true,
+      });
+
+      expect(rejected).toMatchObject({ ok: false, reason: "validation" });
+    });
+
+    await act(async () => {
+      const duplicate = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: " strike MAIN ",
+        optIn: true,
+      });
+
+      expect(duplicate).toEqual({
+        ok: false,
+        reason: "duplicateLabel",
+        label: "Strike main",
+      });
+    });
+
+    vi.spyOn(sourceRepository, "upsertSources").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    await act(async () => {
+      const failed = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike failing",
+        optIn: true,
+      });
+
+      expect(failed).toEqual({ ok: false, reason: "storage" });
+    });
+
+    expectNotInvalidated(invalidate, QUERY_KEYS.sources.all);
     expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
   });
 

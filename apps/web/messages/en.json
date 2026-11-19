@@ -317,6 +317,7 @@
     "strikeKey": {
       "description": "Paste a read-only Strike API key.",
       "field": "API key",
+      "notStored": "The key was not stored. {label} is saved on this device without a key.",
       "optIn": "Keep this key on this device",
       "privacy": "Read-only. It is never sent to our server, never logged and never cached. It is not kept after this session.",
       "privacyStored": "Read-only. It is stored on this device and never leaves it. It is never sent to our server, never logged and never cached.",

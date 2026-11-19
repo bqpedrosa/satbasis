@@ -1,14 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSources,
+  clearStrikeKeys,
   ledgerRepository,
   listSources,
   readStrikeKey,
   sourceRepository,
+  upsertSources,
 } from "@/lib/db";
+import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
 import { spyOnConsoleSinks } from "../../../../test/console-sinks";
 import { StrikeKeyForm } from "./strike-key-form";
@@ -47,6 +51,16 @@ const dumpCaches = (queryClient: QueryClient): string =>
       })),
   });
 
+const submitForm = (): void => {
+  const form = screen.getByTestId("strike-key-submit").closest("form");
+
+  if (form === null) {
+    throw new Error("the submit button is not inside a form");
+  }
+
+  fireEvent.submit(form);
+};
+
 const fillAndSubmit = (label: string, apiKey: string, optIn = false) => {
   fireEvent.change(screen.getByTestId("source-label-input"), {
     target: { value: label },
@@ -59,13 +73,7 @@ const fillAndSubmit = (label: string, apiKey: string, optIn = false) => {
     fireEvent.click(screen.getByTestId("strike-key-opt-in"));
   }
 
-  const form = screen.getByTestId("strike-key-submit").closest("form");
-
-  if (form === null) {
-    throw new Error("the submit button is not inside a form");
-  }
-
-  fireEvent.submit(form);
+  submitForm();
 };
 
 const storedKeyFor = async (label: string): Promise<string | null> => {
@@ -77,6 +85,7 @@ const storedKeyFor = async (label: string): Promise<string | null> => {
 beforeEach(async () => {
   await ledgerRepository.clear();
   await clearSources();
+  await clearStrikeKeys();
 });
 
 afterEach(() => {
@@ -148,11 +157,62 @@ describe("StrikeKeyForm", () => {
     );
     const { onDone } = renderForm();
 
+    await screen.findByTestId("source-label-input");
     fillAndSubmit("Strike live", SECRET);
 
     expect(
       await screen.findByTestId("strike-key-write-error"),
     ).toHaveTextContent("Couldn't save that change in this browser.");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("keeps the shared message when a new account's key cannot be stored", async () => {
+    vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { onDone } = renderForm();
+
+    await screen.findByTestId("source-label-input");
+    fillAndSubmit("Strike live", SECRET, true);
+
+    expect(
+      await screen.findByTestId("strike-key-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
+    expect(await listSources()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("shows the key-was-not-stored refusal naming the existing account", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_strike",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    vi.spyOn(db["strike-keys"], "put").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { onDone } = renderForm();
+
+    await screen.findByTestId("strike-account-select");
+    fireEvent.change(screen.getByTestId("strike-key-input"), {
+      target: { value: SECRET },
+    });
+    fireEvent.click(screen.getByTestId("strike-key-opt-in"));
+    submitForm();
+
+    expect(
+      await screen.findByTestId("strike-key-not-stored"),
+    ).toHaveTextContent(
+      "The key was not stored. Strike main is saved on this device without a key.",
+    );
+    expect(
+      screen.queryByTestId("strike-key-write-error"),
+    ).not.toBeInTheDocument();
+    expect(await listSources()).toHaveLength(1);
+    expect(await storedKeyFor("Strike main")).toBeNull();
+    expect(document.body.textContent).not.toContain(SECRET);
     expect(onDone).not.toHaveBeenCalled();
   });
 

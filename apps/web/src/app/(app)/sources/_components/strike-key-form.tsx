@@ -1,5 +1,6 @@
 "use client";
 
+import type { Source } from "@zk-sats/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
@@ -30,6 +31,7 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   }>({ label: null, key: null });
   const [isPending, setIsPending] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [notStoredAccount, setNotStoredAccount] = useState<Source | null>(null);
   const { submitStrikeKey } = useSourceIntake();
   const selection = useAccountSelection("strike");
 
@@ -44,6 +46,7 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
     setIsPending(true);
     setErrors({ label: null, key: null });
     setStorageError(false);
+    setNotStoredAccount(null);
     const result = await submitStrikeKey({
       apiKey,
       account: selection.account,
@@ -63,6 +66,11 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
 
       if (result.reason === "storage") {
         setStorageError(true);
+        return;
+      }
+
+      if (result.reason === "keyNotStored") {
+        setNotStoredAccount(result.source);
         return;
       }
 
@@ -138,6 +146,13 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
       {storageError ? (
         <StorageWriteError testId="strike-key-write-error" />
       ) : null}
+      {notStoredAccount === null ? null : (
+        <Alert variant="destructive" data-testid="strike-key-not-stored">
+          <AlertDescription>
+            {t("strikeKey.notStored", { label: notStoredAccount.label })}
+          </AlertDescription>
+        </Alert>
+      )}
     </IntakeForm>
   );
 };

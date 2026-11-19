@@ -95,6 +95,7 @@ account is read through ADR-0036's election (ADR-0049).
 | Keep-on-this-device opt-in | `Sources.strikeKey.optIn`, off by default | user input |
 | Privacy statement | `Sources.strikeKey.privacy` when the opt-in is off, `Sources.strikeKey.privacyStored` when it is on | static copy |
 | Rejection message | `Sources.strikeKey.rejected` | derived from the key check |
+| Key-was-not-stored refusal | `Sources.strikeKey.notStored` with the account's `label`, shown when the account is kept and its key is not | derived |
 
 With the opt-in off nothing durable is written, matching the original "never
 persisted" contract. With it on, the key is written to the dedicated
@@ -102,6 +103,20 @@ persisted" contract. With it on, the key is written to the dedicated
 `readStrikeKey` (#96, #90); no list read returns it. A key may be added to an
 account that already holds statements; the account row is not created a second
 time.
+
+Every refusal this control produces is true of what survived (ADR-0028). The key
+check runs before an account is resolved, so a rejected key leaves no row. An
+account this submission created whose key write then fails is removed again
+inside the same submission, so the shared `Errors.storageWrite` message
+("nothing was saved") is true and the label is free for the next attempt; only
+the row this submission created is removed, and a stored account is never
+discarded whatever it owns — an event, a delivery stamp or a stored key
+(ADR-0023 D3). An account that was already stored keeps its row, its label and
+its stamp, and the control names it under `Sources.strikeKey.notStored` instead
+of the shared message; a created account reports that same refusal when its own
+removal fails and the row survives, which is why a retry with that label is
+still refused as a duplicate. This control writes no event and no delivery
+stamp, so a refusal leaves neither behind (ADR-0060).
 
 ### Strike CSV export
 

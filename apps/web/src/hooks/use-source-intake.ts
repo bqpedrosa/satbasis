@@ -51,6 +51,12 @@ type DescriptorDuplicateRefusal = {
 
 type StorageRefusal = { ok: false; reason: "storage" };
 
+type StrikeKeyNotStoredRefusal = {
+  ok: false;
+  reason: "keyNotStored";
+  source: Source;
+};
+
 type CsvStatementKind = Extract<SourceKind, "strike" | "coinbase">;
 
 const storageRefusal = (): StorageRefusal => ({ ok: false, reason: "storage" });
@@ -60,7 +66,8 @@ export type StrikeKeySubmission =
   | { ok: false; reason: "validation"; validation: StrikeKeyValidation }
   | DuplicateLabelRefusal
   | DescriptorDuplicateRefusal
-  | StorageRefusal;
+  | StorageRefusal
+  | StrikeKeyNotStoredRefusal;
 
 export type CsvStatementSubmission =
   | {
@@ -126,15 +133,20 @@ const createOrRefuse = async (
   }
 };
 
+const discardSourceRow = async (sourceId: string): Promise<boolean> => {
+  try {
+    await sourceRepository.removeSource(sourceId);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const discardWalletIntake = async (sourceId: string): Promise<void> => {
   await chainStateRepository
     .removeWalletChainState(sourceId)
     .catch(() => undefined);
-  await sourceRepository.removeSource(sourceId).catch(() => undefined);
-};
-
-const discardStatementIntake = async (sourceId: string): Promise<void> => {
-  await sourceRepository.removeSource(sourceId).catch(() => undefined);
+  await discardSourceRow(sourceId);
 };
 
 export const useSourceIntake = () => {
@@ -179,12 +191,23 @@ export const useSourceIntake = () => {
     }
 
     const source = resolution.source;
+    const createdRow = account === null;
 
     if (optIn) {
       try {
         await saveStrikeKey(source.id, apiKey);
       } catch {
-        return storageRefusal();
+        const discarded = createdRow
+          ? await discardSourceRow(source.id)
+          : false;
+
+        await queryClient.invalidateQueries({
+          queryKey: QUERY_KEYS.sources.all,
+        });
+
+        return createdRow && discarded
+          ? storageRefusal()
+          : { ok: false, reason: "keyNotStored", source };
       }
 
       await queryClient.invalidateQueries({
@@ -251,7 +274,7 @@ export const useSourceIntake = () => {
 
     const refuseNothingStored = async (): Promise<StorageRefusal> => {
       if (createdRow) {
-        await discardStatementIntake(source.id);
+        await discardSourceRow(source.id);
       }
 
       await queryClient.invalidateQueries({
