@@ -61,7 +61,7 @@ Oracle: `node scripts/check-pull-request.mjs`, run as `pnpm check:pr` before ope
 
 Pull request titles match `<type>[optional scope]: <description>` (§2.2). Example: `feat(api): add hmac signing for exchange order gateway`.
 
-The same check requires acceptance criteria in the description whenever the change touches `apps/*/src`, `packages/*/src` or `scripts/`.
+The same check requires acceptance criteria in the description whenever the change touches `apps/*/src`, `packages/*/src` or `scripts/`. They go under `## Acceptance criteria` and are `- [ ]` / `- [x]` task-list items, the shape `.github/pull_request_template.md` shows, because the check counts those items and reads no other form: a table of criteria counts as none — #395, whose eleven criteria were a table.
 
 ### 3.2 Work in Progress
 
