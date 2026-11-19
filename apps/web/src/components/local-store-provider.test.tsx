@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import {
   type Address,
   type ChainStateUtxo,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import messages from "../../messages/en.json";
+import { createDeferred } from "../test/create-deferred";
 import { LocalStoreProvider } from "./local-store-provider";
 
 const WALLET_ID = "src_wallet";
@@ -71,6 +72,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -105,6 +107,131 @@ describe("LocalStoreProvider", () => {
     expect(alert).toHaveTextContent(messages.Errors.demoSeedFailed);
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(screen.queryByTestId("mock-start-error")).not.toBeInTheDocument();
+  });
+
+  it("says the demo data is not loaded yet when the seed has not settled after the wait", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      new Promise<never>(() => undefined),
+    );
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(3_999);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    const alert = screen.getByTestId("demo-seed-stalled");
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(alert).toHaveTextContent(messages.Errors.demoSeedStalled);
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+  });
+
+  it("shows the app and never the stalled state when the seed settles before the wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const seedRead = createDeferred();
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      seedRead.promise.then(() => makeDemoLedgerEvents()),
+    );
+    vi.spyOn(sourceRepository, "listSources").mockResolvedValue(
+      makeDemoSources(),
+    );
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    await act(async () => {
+      seedRead.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("replaces the stalled state with the app when a late seed settles", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const seedRead = createDeferred();
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      seedRead.promise.then(() => makeDemoLedgerEvents()),
+    );
+    vi.spyOn(sourceRepository, "listSources").mockResolvedValue(
+      makeDemoSources(),
+    );
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByTestId("demo-seed-stalled")).toBeInTheDocument();
+
+    await act(async () => {
+      seedRead.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("clears the pending wait when the provider unmounts before the seed settles", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      new Promise<never>(() => undefined),
+    );
+
+    const { unmount } = renderProvider();
+
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never reaches the stalled state outside demo mode", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    renderProvider(false);
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("does not ask the browser to keep storage while seeding the demo", async () => {

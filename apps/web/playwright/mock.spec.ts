@@ -33,6 +33,33 @@ test.describe("when the demo seed cannot reach the local store", () => {
   });
 });
 
+test.describe("when the demo seed never settles", () => {
+  test.describe.configure({ retries: 0 });
+
+  test("says the demo data is not loaded yet instead of rendering nothing", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = (() => ({
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+        onupgradeneeded: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })) as unknown as IDBFactory["open"];
+    });
+
+    await page.goto("/");
+
+    const alert = page.getByTestId("demo-seed-stalled");
+
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("has not loaded yet");
+    await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
+  });
+});
+
 test.describe("when the browser refuses the mock worker", () => {
   test.use({ serviceWorkers: "block" });
 

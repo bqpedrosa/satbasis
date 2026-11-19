@@ -17,7 +17,22 @@ type LocalStoreProviderProps = {
   demo: boolean;
 };
 
-type LocalStoreState = "starting" | "ready" | "failed";
+type LocalStoreState = "starting" | "ready" | "failed" | "stalled";
+
+const DEMO_SEED_STALL_MS = 4_000;
+
+const STATE_ALERTS = {
+  failed: {
+    testId: "demo-seed-error",
+    message: "demoSeedFailed",
+    tone: "text-destructive",
+  },
+  stalled: {
+    testId: "demo-seed-stalled",
+    message: "demoSeedStalled",
+    tone: "text-muted-foreground",
+  },
+} as const;
 
 export const LocalStoreProvider = ({
   children,
@@ -56,15 +71,23 @@ export const LocalStoreProvider = ({
     }
 
     let active = true;
+    const stallTimer = setTimeout(() => {
+      if (active) {
+        setState("stalled");
+      }
+    }, DEMO_SEED_STALL_MS);
 
     void seedDemoFixtures({ demo })
       .then(() => {
+        clearTimeout(stallTimer);
+
         if (active) {
           setState("ready");
         }
       })
       .catch((error: unknown) => {
         console.error("[local store] failed to seed the demo fixtures", error);
+        clearTimeout(stallTimer);
 
         if (active) {
           setState("failed");
@@ -73,6 +96,7 @@ export const LocalStoreProvider = ({
 
     return () => {
       active = false;
+      clearTimeout(stallTimer);
     };
   }, [demo]);
 
@@ -80,12 +104,14 @@ export const LocalStoreProvider = ({
     return null;
   }
 
-  if (state === "failed") {
+  if (state === "failed" || state === "stalled") {
+    const alert = STATE_ALERTS[state];
+
     return (
       <StateAlert
-        testId="demo-seed-error"
-        message={t("demoSeedFailed")}
-        className="p-6 text-sm text-destructive"
+        testId={alert.testId}
+        message={t(alert.message)}
+        className={`p-6 text-sm ${alert.tone}`}
       />
     );
   }

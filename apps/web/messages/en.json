@@ -5,6 +5,7 @@
   },
   "Errors": {
     "demoSeedFailed": "The demo data did not load, so this build cannot show anything yet. Reload the page to try again.",
+    "demoSeedStalled": "The demo data has not loaded yet. This page will update as soon as it is ready.",
     "mockWorkerStart": "The mock service worker did not start, so this build cannot load any data. Reload the page to try again.",
     "storageWrite": "Couldn't save that change in this browser. This site may be out of storage space — free some up and try again."
   },
