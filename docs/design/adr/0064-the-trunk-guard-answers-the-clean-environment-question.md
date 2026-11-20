@@ -157,15 +157,16 @@ bypass.
 
 ## Consequences
 
-- **The guard's duration is unmeasured and owed.** Nothing has pushed to `master`
-  through it when this record is written, so no number here is a measurement, and
-  the ticket's ≈60 s is an **unearned estimate**: it is a warm Turbo cache, and a
-  push to `master` has no earlier job on its sha, so its cache restore is weaker
-  and a cold build may cost two to three minutes. The figure will be recorded by a
-  follow-up commit once GitHub has run the guard on `master`, as
-  `gh run view <id> --json jobs` prints it. Until that commit lands, this record
-  claims no duration, and a reader should treat any number anyone quotes for it as
-  the estimate it is.
+- **The guard costs 78 seconds per landing.** Measured on run `44797320716`, the
+  guard on `437ae31`, the commit that landed this record, as
+  `gh run view 44797320716 --json jobs` prints it: the job took 73 s — checkout
+  2 s, the setup action's frozen-lockfile install 16 s, `pnpm build` 40 s, and the
+  10 s Post Setup — and the run 78 s end to end. `Checks` and `Integration tests`
+  were skipped, so 78 seconds is the whole of what a landing now re-checks where
+  it re-checked 471. The ticket's ≈60 s estimate, taken from a warm Turbo cache,
+  was low by about a third: a push to `master` has no earlier job on its sha, so
+  its cache restore is weaker than a pull request's. The first push is one
+  sample, warm by this repository's standard and cold by nothing.
 - **The named risk is accepted: a failure only Linux produces now lands.** An
   import whose case differs from its filename, a CRLF dependency, a native module
   — that is the whole of the class. It is repaired on the trunk by the run that
