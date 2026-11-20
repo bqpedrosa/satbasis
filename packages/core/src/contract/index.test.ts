@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHAIN_RELAY_FAILURE_CODES,
+  type ChainRelayFailureCode,
   CSV_IMPORT_ROW_CLASS_BY_REASON,
   csvImportRowClass,
+  isChainRelayFailureCode,
   PORTFOLIO_BUCKET_KINDS,
   PORTFOLIO_WARNING_KINDS,
   portfolioSourceBreakdownSchema,
   portfolioWarningSchema,
+  SCAN_FAILURE_CODES,
   SOURCE_KINDS,
+  scanFailureCodeSchema,
 } from "./index";
 
 const breakdownRow = (kind: string) => ({
@@ -76,6 +81,24 @@ describe("portfolio contract kinds", () => {
       success: true,
       data: syncError,
     });
+  });
+});
+
+describe("chain failure codes", () => {
+  it("takes the relay's upstream-unreachable code as a relay failure code", () => {
+    const unreachable: ChainRelayFailureCode = "CHAIN_UPSTREAM_UNREACHABLE";
+
+    expect(CHAIN_RELAY_FAILURE_CODES).toHaveLength(10);
+    expect(isChainRelayFailureCode(unreachable)).toBe(true);
+    expect(CHAIN_RELAY_FAILURE_CODES).toContain(unreachable);
+  });
+
+  it("parses the upstream-unreachable code as a scan failure code and still refuses one outside the list", () => {
+    expect(scanFailureCodeSchema.parse("CHAIN_UPSTREAM_UNREACHABLE")).toBe(
+      "CHAIN_UPSTREAM_UNREACHABLE",
+    );
+    expect(SCAN_FAILURE_CODES).toContain("CHAIN_UPSTREAM_UNREACHABLE");
+    expect(scanFailureCodeSchema.safeParse("NOT_A_CODE").success).toBe(false);
   });
 });
 

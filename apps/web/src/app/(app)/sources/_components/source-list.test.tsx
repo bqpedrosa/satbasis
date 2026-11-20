@@ -223,6 +223,54 @@ describe("SourceList", () => {
     );
   });
 
+  it("shows an unreachable chain upstream's message, not its code", () => {
+    renderList({
+      sources: [
+        makeDemoSource({
+          id: "src_unreachable",
+          kind: "wallet",
+          label: "Cold storage",
+          status: "error",
+          lastSyncedAt: null,
+          lastError: "CHAIN_UPSTREAM_UNREACHABLE",
+        }),
+      ],
+      summaries: { src_unreachable: EMPTY },
+    });
+
+    const error = within(rowFor("Cold storage")).getByTestId("source-error");
+
+    expect(error).toHaveTextContent(
+      "The chain service could not be reached from the relay.",
+    );
+    expect(error).not.toHaveTextContent("CHAIN_UPSTREAM_UNREACHABLE");
+    expect(error).not.toHaveTextContent("Check your connection");
+  });
+
+  it("keeps a null last error and a legacy prose last error as they are", () => {
+    renderList({
+      sources: [
+        makeDemoSource({ id: "src_ok", kind: "wallet", label: "No failure" }),
+        makeDemoSource({
+          id: "src_legacy",
+          kind: "wallet",
+          label: "Legacy row",
+          status: "error",
+          lastSyncedAt: null,
+          lastError: "The node dropped the connection after 40 addresses.",
+        }),
+      ],
+      summaries: { src_ok: COMPLETE, src_legacy: EMPTY },
+    });
+
+    expect(
+      within(rowFor("No failure")).queryByTestId("source-error"),
+    ).toBeNull();
+    expect(
+      within(rowFor("Legacy row")).getByTestId("source-error"),
+    ).toHaveTextContent("The node dropped the connection after 40 addresses.");
+  });
+
   it("renders a deeper-scan control only for a summary that offers one", () => {
     renderList();
 

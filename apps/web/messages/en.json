@@ -434,6 +434,7 @@
         "CHAIN_UPSTREAM_ERROR": "The chain service could not answer.",
         "CHAIN_UPSTREAM_TIMEOUT": "The chain service timed out. Try again in a moment.",
         "CHAIN_UPSTREAM_INVALID_PAYLOAD": "The chain service answered with something unreadable.",
+        "CHAIN_UPSTREAM_UNREACHABLE": "The chain service could not be reached from the relay. Try again in a moment.",
         "CHAIN_RELAY_UNREACHABLE": "The chain service could not be reached. Check your connection and try again.",
         "CHAIN_QUERY_FAILED": "The chain query failed.",
         "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device.",

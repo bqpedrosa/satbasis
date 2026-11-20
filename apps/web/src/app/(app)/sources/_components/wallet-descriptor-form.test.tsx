@@ -379,6 +379,23 @@ describe("WalletDescriptorForm", () => {
     expect(screen.getByTestId("wallet-scan-failed-button")).toBeInTheDocument();
   });
 
+  it("presents an unreachable chain upstream as itself in the scan panel", async () => {
+    scanMock.failure.current = "CHAIN_UPSTREAM_UNREACHABLE";
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    const panel = await screen.findByTestId("wallet-scan-failed");
+
+    expect(panel).toHaveTextContent(
+      "The chain service could not be reached from the relay.",
+    );
+    expect(panel).not.toHaveTextContent("MISSING_MESSAGE");
+    expect(panel).not.toHaveTextContent("CHAIN_UPSTREAM_UNREACHABLE");
+    expect(panel).not.toHaveTextContent("Check your connection");
+  });
+
   it("warns when a completed scan found no used addresses", async () => {
     scanMock.override.current = scanMock.empty;
     renderForm();

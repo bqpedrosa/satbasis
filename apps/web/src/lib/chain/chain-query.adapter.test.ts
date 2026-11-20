@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
-import { ChainQueryFailure } from "@/lib/chain";
+import { ChainQueryFailure, type ChainQueryPort } from "@/lib/chain";
 import { server } from "@/mocks";
 import { createChainQueryPort } from "./chain-query.adapter";
 
@@ -19,6 +19,15 @@ const answerHistory = (body: Record<string, unknown>, status = 200): void => {
 const answerUtxos = (body: Record<string, unknown>, status = 200): void => {
   server.use(
     http.get("*/api/v1/chain/utxos", () => HttpResponse.json(body, { status })),
+  );
+};
+
+const answerEveryChainRead = (
+  body: Record<string, unknown>,
+  status = 200,
+): void => {
+  server.use(
+    http.get("*/api/v1/chain/*", () => HttpResponse.json(body, { status })),
   );
 };
 
@@ -212,6 +221,34 @@ describe("the chain-query adapter", () => {
 
     expect(failure.code).toBe("CHAIN_RATE_LIMITED");
     expect(failure.retryAfterMs).toBeUndefined();
+  });
+
+  it("keeps the upstream-unreachable code on every query the port exposes", async () => {
+    answerEveryChainRead(
+      {
+        success: false,
+        error: {
+          code: "CHAIN_UPSTREAM_UNREACHABLE",
+          message: "The chain service could not be reached",
+        },
+      },
+      502,
+    );
+
+    const port = createChainQueryPort();
+    const reads: Record<keyof ChainQueryPort, () => Promise<unknown>> = {
+      history: () => port.history(ADDRESS),
+      utxos: () => port.utxos(ADDRESS),
+      outspend: () => port.outspend(TXID, 0),
+      transaction: () => port.transaction(TXID),
+    };
+
+    for (const member of Object.keys(port) as Array<keyof ChainQueryPort>) {
+      const failure = await failureOf(reads[member]);
+
+      expect(failure.code).toBe("CHAIN_UPSTREAM_UNREACHABLE");
+      expect(failure.retryAfterMs).toBeUndefined();
+    }
   });
 
   it("carries the wait the relay names in its details", async () => {

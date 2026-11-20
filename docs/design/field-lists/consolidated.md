@@ -216,7 +216,8 @@ moment the response is declared the source of truth for the display currency.
    producer in #271: `derivePortfolioSnapshot` appends one row per stored source
    in `status: "error"`, linking to `/sources` (ADR-0044).
 10. **`Source.lastError` was free prose.** Resolved in #184: it is one of
-    `SCAN_FAILURE_CODES` — the relay's nine refusal codes plus
+    `SCAN_FAILURE_CODES` — the relay's ten refusal codes, `CHAIN_UPSTREAM_UNREACHABLE`
+    among them (ADR-0058), plus
     `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
     `CHAIN_STATE_WRITE_FAILED` — and the screen translates each code, falling
     back to the stored string for a legacy row.

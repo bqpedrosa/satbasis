@@ -433,9 +433,10 @@ Three follow-ups this creates:
   so it is discarded when the dialog closes. Nothing in #30 requires it to be
   stored.
 - **Resolved — `Source.lastError` is a failure code.** #184 stores one of
-  `SCAN_FAILURE_CODES` (the relay's nine refusal codes — now including
-  `CHAIN_TRANSACTION_NOT_FOUND`, mapped only from the transaction read's `404` —
-  plus
+  `SCAN_FAILURE_CODES` (the relay's ten refusal codes — now including
+  `CHAIN_UPSTREAM_UNREACHABLE`, the relay's own failed hop to the chain service
+  (ADR-0058), and `CHAIN_TRANSACTION_NOT_FOUND`, mapped only from the
+  transaction read's `404` — plus
   `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
   `CHAIN_STATE_WRITE_FAILED`), never prose, never `Error.message`. The screen
   translates a known code through `Sources.wallet.failure.*` and falls back to
