@@ -148,6 +148,7 @@ const spendOptions = (
 ): Parameters<typeof produceWalletSpendOutflows>[0] => ({
   outputs: [],
   events: [],
+  deletedEventIds: [],
   wallet: { id: "wallet_a", label: "Cold wallet" },
   walletSources: [],
   settlementCurrency: "USD",
@@ -160,6 +161,7 @@ const outputOptions = (
 ): ProduceWalletOutputDecisionsOptions => ({
   outputs: [],
   events: [],
+  deletedEventIds: [],
   wallet: { id: "wallet_a", label: "Cold wallet" },
   walletSources: [],
   settlementCurrency: "USD",
@@ -342,6 +344,37 @@ describe("produceWalletSpendOutflows", () => {
 
     expect(again).toEqual(first);
     expect(withEvent).toEqual([]);
+  });
+
+  it("C7 — produceWalletSpendOutflows writes no outflow whose id a tombstone holds and leaves every other outflow unchanged", () => {
+    const tombstoned = makeLedgerEventId(
+      LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+      `wallet_a:${SPEND_TXID}`,
+    );
+    const otherTxid = "dd".repeat(32);
+    const otherSpend = makeSpentRow({
+      id: "wallet_a:tx1:1",
+      vout: 1,
+      spentByTxid: otherTxid,
+    });
+    const withoutTombstone = produceWalletSpendOutflows(
+      spendOptions({ outputs: [makeSpentRow(), otherSpend] }),
+    );
+    const withTombstone = produceWalletSpendOutflows(
+      spendOptions({
+        outputs: [makeSpentRow(), otherSpend],
+        deletedEventIds: [tombstoned],
+      }),
+    );
+
+    expect(withoutTombstone.map((outflow) => outflow.txid)).toEqual([
+      SPEND_TXID,
+      otherTxid,
+    ]);
+    expect(withTombstone.map((outflow) => outflow.txid)).toEqual([otherTxid]);
+    expect(withTombstone[0]).toEqual(
+      withoutTombstone.find((outflow) => outflow.txid === otherTxid),
+    );
   });
 
   it("C9 — leaves an event already at the id exactly as it was written", () => {

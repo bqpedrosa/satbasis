@@ -55,11 +55,15 @@ allocation order is `occurredAt`, then id, so two machines derive the same lots
 (ADR-0037, ADR-0050).
 
 **Deletion** — a person's removal of one stored ledger event from this device's
-ledger, confirmed in Activity. It writes the `events` store and nothing else: no
-counterpart, no `transfer-groups` row, no source, no stored key and no record of
-the removal. It is a hard delete, so the entry's own producer reads no evidence of
-it and writes the entry back on its next run — a re-import of its statement, or a
-wallet pass over its output — and durable deletion is #421 (ADR-0057).
+ledger, confirmed in Activity. The `events` row goes, and beside it — in the same
+transaction — a **tombstone** is written into the `deleted-events` store: the
+removed event's `id` and the deletion's `deletedAt`, and nothing else. It writes
+no counterpart, no `transfer-groups` row, no source and no stored key. It is a
+hard delete, so no view lists, counts or draws the tombstone; what reads it is the
+producer that wrote the entry, which then writes nothing back — a re-import of its
+statement and a wallet pass over its output both leave the entry deleted. The
+tombstone travels inside the encrypted backup, so a restore writes it back
+(ADR-0057, ADR-0062).
 
 **Reassignment** — a person's move of one stored ledger event to another stored
 account, written as `sourceId` and `sourceLabel` from that one `Source` row in one
@@ -249,10 +253,12 @@ than carrying it across (ADR-0026).
 ## Backup
 
 **Backup file** — an encrypted `.zksats` file holding the local ledger, its
-transfer groups, deposits, sources (with their wallet descriptors), the opt-in
-exchange keys and the preferences, and never the price cache. The format version
-travels in the authenticated header, so a v1 file (no groups) still restores
-(ADR-0020, ADR-0037). The format version, KDF parameters
+transfer groups, its deleted entries' tombstones, deposits, sources (with their
+wallet descriptors), the opt-in exchange keys and the preferences, and never the
+price cache. The format version travels in the authenticated header, so a v1 file
+(no groups) and a v2 file (no tombstones) still restore, while a reader that
+predates the tombstones refuses a v3 file rather than strip them (ADR-0020,
+ADR-0037, ADR-0062). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is
 self-describing and the KDF cannot be downgraded (ADR-0020).
 
@@ -260,9 +266,9 @@ self-describing and the KDF cannot be downgraded (ADR-0020).
 PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
 forgotten one cannot be recovered (ADR-0020).
 
-**Restore** — replacing the five local database stores (`events`, `deposits`,
-`sources`, `strike-keys`, `transfer-groups`) from a `.zksats` file in one
-transaction that also
+**Restore** — replacing the six local database stores (`events`, `deposits`,
+`sources`, `strike-keys`, `transfer-groups`, `deleted-events`) from a `.zksats`
+file in one transaction that also
 clears the derived chain state, after exporting the current data encrypted under
 the passphrase that opened the file, and then applying the file's currency and
 export time as the preferences. A restore replaces rather than merges, and the
@@ -278,12 +284,15 @@ monthly account statement, or Coinbase's transaction-history export. It is a
 delivery into that account's source. For Strike it is the ledger of record
 (ADR-0002); importing a later statement adds no source (ADR-0023, ADR-0035).
 
-**Import report** — the result of parsing a statement: counts of imported,
-skipped, updated and duplicated rows, and every row that produced no event —
-each such row classed by its reason code: an `unrecognisedAsset` row is skipped
-(it holds no bitcoin) and every other code is not read. The card counts the two
-classes from the rows it renders rather than from a stored figure (ADR-0046).
-The UI renders it (#30).
+**Import report** — the result of parsing and merging a statement: counts of
+imported, skipped, updated and duplicated rows. A skipped row is one the import
+did not take, for both reasons it counts: an unfinished status the parser could
+not read, and an event id a `deleted-events` tombstone holds, which a re-import
+passes over so a deleted entry stays deleted (ADR-0062). A row that produced no
+event is classed by its reason code — an `unrecognisedAsset` row holds no
+bitcoin, and every other code is not read — and the card counts the two classes
+from the rows it renders rather than from a stored figure (ADR-0046). The UI
+renders it (#30).
 
 **Unrecognised row** — a source row that could not become an event, kept with
 its line number, raw text and a reason code. Never dropped silently. A row whose

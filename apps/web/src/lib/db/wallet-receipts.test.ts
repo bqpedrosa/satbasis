@@ -35,6 +35,7 @@ import {
   clearChainState,
   clearSources,
   deleteStoredLedgerEvent,
+  listDeletedEvents,
   listEvents,
   listGroups,
   listSources,
@@ -985,7 +986,7 @@ describe("recordWalletReceipts", () => {
 });
 
 describe("a deleted receipt and the wallet pass", () => {
-  it("re-creates the receipt when the wallet's outputs are recorded again", async () => {
+  it("C6 — writes no receipt whose id a tombstone holds when the wallet pass runs again", async () => {
     const output = makeUtxo(WALLET.id, TXID, 0);
     const receiptId = makeLedgerEventId("wallet", `${TXID}:0`);
 
@@ -993,14 +994,13 @@ describe("a deleted receipt and the wallet pass", () => {
     await record();
     expect(await deleteStoredLedgerEvent(receiptId)).toBe(true);
 
-    await record();
+    expect(await record()).toBe(0);
 
-    expect(
-      (await listEvents()).find((event) => event.id === receiptId),
-    ).toMatchObject({
-      type: "unknownBasisAcquisition",
-      sourceId: WALLET.id,
-      sourceLabel: WALLET.label,
-    });
+    expect((await listEvents()).some((event) => event.id === receiptId)).toBe(
+      false,
+    );
+    expect(await listDeletedEvents()).toEqual([
+      { id: receiptId, deletedAt: expect.any(Number) },
+    ]);
   });
 });

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADDRESSES_STORE,
   DATABASE_NAME,
+  DELETED_EVENTS_STORE,
   DEPOSITS_STORE,
   db,
   EVENTS_STORE,
@@ -88,6 +89,15 @@ const STORE_LADDER: readonly Record<string, string>[] = [
     utxos: UTXOS_STORE,
     "transfer-groups": TRANSFER_GROUPS_STORE,
   },
+  {
+    events: EVENTS_STORE,
+    deposits: DEPOSITS_STORE,
+    sources: SOURCES_STORE,
+    "strike-keys": STRIKE_KEYS_STORE,
+    addresses: ADDRESSES_STORE,
+    utxos: UTXOS_STORE,
+    "transfer-groups": TRANSFER_GROUPS_STORE,
+  },
 ];
 
 const openAtVersion = async (throughVersion: number): Promise<Dexie> => {
@@ -103,8 +113,8 @@ const openAtVersion = async (throughVersion: number): Promise<Dexie> => {
 };
 
 describe("ledger database schema", () => {
-  it("declares version 6 with the events, deposits, sources, strike-keys, addresses, utxos and transfer-groups stores", () => {
-    expect(db.verno).toBe(6);
+  it("declares version 7 with the events, deposits, sources, strike-keys, addresses, utxos, transfer-groups and deleted-events stores", () => {
+    expect(db.verno).toBe(7);
     expect(db.events.schema.primKey.name).toBe("id");
     expect(db.deposits.schema.primKey.name).toBe("transactionId");
     expect(db.sources.schema.primKey.name).toBe("id");
@@ -114,6 +124,7 @@ describe("ledger database schema", () => {
     expect(db["transfer-groups"].schema.primKey.name).toBe(
       TRANSFER_GROUPS_STORE,
     );
+    expect(db["deleted-events"].schema.primKey.name).toBe(DELETED_EVENTS_STORE);
   });
 
   it("indexes events by occurredAt then id, by type then occurredAt then id, and by txid", () => {
@@ -138,11 +149,12 @@ describe("ledger database schema", () => {
     expect(indexes).toEqual(["addressId", "linkedEventId", "walletId"].sort());
   });
 
-  it("repeats every store version 4 declared beside the new one", () => {
+  it("repeats every store version 6 declared beside the new one", () => {
     const declared = db.tables.map((table) => table.name).sort();
 
     expect(declared).toEqual([
       "addresses",
+      "deleted-events",
       "deposits",
       "events",
       "sources",
@@ -160,6 +172,7 @@ describe("ledger database schema", () => {
     expect(ADDRESSES_STORE).toBe("id, walletId, address");
     expect(UTXOS_STORE).toBe("id, walletId, addressId, linkedEventId");
     expect(TRANSFER_GROUPS_STORE).toBe("id");
+    expect(DELETED_EVENTS_STORE).toBe("id");
   });
 
   it("keeps the database name that holds the stored ledger", () => {
@@ -181,7 +194,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.toArray()).toEqual([]);
@@ -215,7 +228,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -242,7 +255,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -271,7 +284,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -326,7 +339,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -427,7 +440,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -449,5 +462,72 @@ describe("ledger database schema", () => {
       ...outflow,
       sats: 51_000,
     });
+  });
+
+  it("C14 — upgrades a version-6 database, keeping a row of each of its seven stores and adding an empty deleted-events", async () => {
+    db.close();
+    await Dexie.delete(DATABASE_NAME);
+
+    const versionSix = await openAtVersion(6);
+    const walletId = "src_version_six";
+    const event = makeAcquisition("evt_version_six");
+    const deposit = makeDeposit("txn_version_six");
+    const source = makeSource(walletId);
+    const strikeKey = { sourceId: walletId, key: "v6-exchange-key" };
+    const address = {
+      id: "addr_version_six",
+      walletId,
+      chain: 0 as const,
+      index: 0,
+      address: "bc1qversionsix",
+      derivationPath: "m/84'/0'/0'/0/0",
+      used: false,
+    };
+    const utxo = {
+      id: "utxo_version_six",
+      walletId,
+      addressId: address.id,
+      txid: "f6".repeat(32),
+      vout: 0,
+      valueSats: 90_000,
+      blockHeight: 810_000,
+      blockTime: 1_710_000_000_000,
+      linkedEventId: null,
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    };
+    const group = {
+      id: "grp_version_six",
+      createdAt: 100,
+      updatedAt: 100,
+      outflowEventIds: ["evt_self_transfer_out"],
+      inflowEventIds: ["evt_self_transfer_in"],
+      redecidedInflowIds: [],
+    };
+
+    expect(versionSix.verno).toBe(6);
+
+    await versionSix.table("events").put(event);
+    await versionSix.table("deposits").put(deposit);
+    await versionSix.table("sources").put(source);
+    await versionSix.table("strike-keys").put(strikeKey);
+    await versionSix.table("addresses").put(address);
+    await versionSix.table("utxos").put(utxo);
+    await versionSix.table("transfer-groups").put(group);
+    versionSix.close();
+
+    await db.open();
+
+    expect(db.verno).toBe(7);
+    expect(await db.events.get(event.id)).toEqual(event);
+    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
+    expect(await db.sources.get(source.id)).toEqual(source);
+    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
+    expect(await db.addresses.get(address.id)).toEqual(address);
+    expect(await db.utxos.get(utxo.id)).toEqual(utxo);
+    expect(await db["transfer-groups"].get(group.id)).toEqual(group);
+    expect(await db["deleted-events"].toArray()).toEqual([]);
   });
 });

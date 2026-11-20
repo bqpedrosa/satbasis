@@ -149,8 +149,8 @@ reads as ADR-0037's group record that does not apply (ADR-0057).
 | Element | Value | Source |
 | --- | --- | --- |
 | Delete control | `Activity.delete.action`; opens the confirmation for the selected entry | static copy |
-| Delete confirmation | title `Activity.delete.title`, description `Activity.delete.description`, confirm `Activity.delete.confirm`, cancel `Activity.delete.cancel`; the confirm is disabled while the write is pending. The description says the entry leaves this device's ledger and the other entries and accounts are untouched, and claims no permanence — a re-import or rescan writes the entry back (ADR-0057) | static copy |
-| Delete effect | removes exactly the selected event id from the `events` store through `deleteStoredLedgerEvent`; writes no counterpart, no group, no source and no stored key; a dismissed confirmation writes nothing; a failed write is reported at the control with `StorageWriteError` | user input |
+| Delete confirmation | title `Activity.delete.title`, description `Activity.delete.description`, confirm `Activity.delete.confirm`, cancel `Activity.delete.cancel`; the confirm is disabled while the write is pending. The description says the entry leaves this device's ledger and the other entries and accounts are untouched, and it promises no return: the deletion leaves a `deleted-events` tombstone beside the removed row, so a re-import of its statement and a rescan of its wallet write nothing back (ADR-0062) | static copy |
+| Delete effect | removes exactly the selected event id from the `events` store through `deleteStoredLedgerEvent`, and writes the id with the deletion's `deletedAt` into the `deleted-events` store inside the same transaction, so the producers that wrote the entry write nothing for it again; writes no counterpart, no group, no source and no stored key; a dismissed confirmation writes nothing; a failed write leaves both stores as they were and is reported at the control with `StorageWriteError` (ADR-0028, ADR-0062) | user input |
 | Reassign label and select | `Activity.reassign.label`; options are the stored `sources` other than the entry's own, labelled by `Source.label`; `Activity.reassign.placeholder` | static copy + derived (`sources` store) |
 | Reassign confirm | `Activity.reassign.confirm`; disabled until an account is chosen; writes `sourceId` and `sourceLabel` from that one row in one update and keeps the event's `id`, `externalId` and pairing fields | static copy + user input |
 | No other account | `Activity.reassign.noTargets` in place of the select when no stored source other than the entry's own exists; the reassignment panel is absent while the stored sources are unknown | static copy + derived |
@@ -164,8 +164,10 @@ rendered and no later version-6 pass derives its `sats`; Home's `underivedSpend`
 count still counts the transaction, because it is read from the stored `utxos`
 rows. A receipt moved between wallets keeps its id, so `utxos.linkedEventId`
 still names it. A producer pass neither re-creates the row it did not write nor
-reclaims it: a deletion is written back, a reassignment is not (ADR-0057). A
-second stored `wallet` account that also spent the moved outflow's transaction
+reclaims it: a deletion is not written back, because the tombstone it leaves
+stops the producer that would have written it, while a reassignment is not
+reclaimed at all (ADR-0057, ADR-0062). A second stored `wallet` account that
+also spent the moved outflow's transaction
 does write its own outflow beside it, so that movement then shows two pending
 outflows and no receipt is written for its own output; ADR-0057 states the same
 limit.

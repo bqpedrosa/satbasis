@@ -237,7 +237,7 @@ export const deleteStoredLedgerEvent = async (id: string): Promise<boolean> => {
     return false;
   }
 
-  await ledgerRepository.deleteEvents([id]);
+  await ledgerRepository.deleteEvents([id], Date.now());
 
   return true;
 };

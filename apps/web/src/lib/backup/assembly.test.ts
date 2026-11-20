@@ -78,6 +78,20 @@ describe("readBackupPayload over the repositories", () => {
     expect(payload.deposits).toEqual([makeDeposit()]);
   });
 
+  it("C11 — carries every stored tombstone", async () => {
+    await db["deleted-events"].bulkPut([
+      { id: "evt_gone", deletedAt: 1_700_000_400_000 },
+      { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
+    ]);
+
+    const payload = await readBackupPayload();
+
+    expect(payload.deletedEvents).toEqual([
+      { id: "evt_gone", deletedAt: 1_700_000_400_000 },
+      { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
+    ]);
+  });
+
   it("does not mutate the stores while reading", async () => {
     await upsertEvents(makeLedgerEvents());
     await upsertDeposits([makeDeposit()]);
@@ -230,7 +244,7 @@ describe("readBackupPayload source membership", () => {
 });
 
 describe("readBackupPayload chain-state exclusion", () => {
-  it("carries exactly five members and no stored address or outpoint", async () => {
+  it("carries exactly seven members and no stored address or outpoint", async () => {
     const address = makeAddress();
     const utxo = makeUtxo();
 
@@ -243,6 +257,7 @@ describe("readBackupPayload chain-state exclusion", () => {
     const serialised = JSON.stringify(payload);
 
     expect(Object.keys(payload).sort()).toEqual([
+      "deletedEvents",
       "deposits",
       "events",
       "groups",

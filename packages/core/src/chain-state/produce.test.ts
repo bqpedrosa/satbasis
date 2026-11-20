@@ -16,6 +16,7 @@ import { makeUtxo } from "../test/chain-state";
 import {
   type ProduceWalletOutputDecisionsOptions,
   produceWalletOutputDecisions,
+  produceWalletPassDecisions,
   produceWalletSpendOutflows,
   redecideReceiptForGroup,
   type WalletOutputDecision,
@@ -103,6 +104,7 @@ const makeOptions = (
 ): ProduceWalletOutputDecisionsOptions => ({
   outputs: [],
   events: [],
+  deletedEventIds: [],
   wallet: { id: "wallet_a", label: "Cold wallet" },
   walletSources: [],
   settlementCurrency: "USD",
@@ -689,6 +691,41 @@ describe("a confirmed output with one candidate withdrawal", () => {
   });
 });
 
+describe("a tombstoned receipt", () => {
+  it("C6 — writes no receipt whose id a tombstone holds on the create path", () => {
+    const decisions = produceWalletOutputDecisions(
+      makeOptions({ outputs: [makeUtxo()], deletedEventIds: [walletEventId] }),
+    );
+
+    expect(decisions).toEqual([]);
+  });
+
+  it("C6 — suppresses a replaced receipt and keeps the outflow it would have paired with", () => {
+    const earlier = makeUtxo({ blockTime: BLOCK_TIME - 1_000 });
+    const later = makeUtxo({
+      id: "wallet_a:tx2:1",
+      txid: "tx2",
+      vout: 1,
+      blockTime: BLOCK_TIME,
+    });
+    const laterReceipt = makeStoredReceipt({
+      id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, "tx2:1"),
+      externalId: "tx2:1",
+      txid: "tx2",
+    });
+    const pass = produceWalletPassDecisions(
+      makeOptions({
+        outputs: [later, earlier],
+        events: [makeStoredReceipt(), laterReceipt, makeOutflow()],
+        deletedEventIds: [walletEventId],
+      }),
+    );
+
+    expect(pass.receipts).toEqual([]);
+    expect(pass.outflows.map((outflow) => outflow.id)).toEqual(["outflow_1"]);
+  });
+});
+
 describe("an ambiguous output", () => {
   it("yields nothing and leaves both outflows untouched", () => {
     const first = makeOutflow();
@@ -1010,6 +1047,7 @@ describe("candidate selection", () => {
         }),
       ],
       events: [],
+      deletedEventIds: [],
       wallet: { id: "wallet_a", label: "Cold wallet" },
       walletSources: [
         { sourceId: "wallet_a", descriptor: "shared", createdAt: 1 },

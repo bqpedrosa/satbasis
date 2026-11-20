@@ -13,6 +13,10 @@ export {
   type LedgerEventCursor,
 } from "./cursor";
 export {
+  type DeletedEvent,
+  deletedEventSchema,
+} from "./deletion";
+export {
   type ApplicableGroup,
   claimedEventIds,
   compareLedgerEvents,

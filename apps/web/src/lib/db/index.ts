@@ -9,7 +9,7 @@ export {
   recordUtxos,
   removeWalletChainState,
 } from "./chain-state-repository";
-export { TRANSFER_GROUPS_STORE } from "./client";
+export { DELETED_EVENTS_STORE, TRANSFER_GROUPS_STORE } from "./client";
 export {
   type CsvImportFile,
   type CsvImportOptions,
@@ -41,6 +41,7 @@ export {
   deleteEvents,
   deleteGroups,
   ledgerRepository,
+  listDeletedEvents,
   listEvents,
   listGroups,
   queryEvents,

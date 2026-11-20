@@ -155,6 +155,7 @@ export {
   walletSchema,
 } from "./contract";
 export type {
+  DeletedEvent,
   DepositRepository,
   LedgerEventCursor,
   LedgerEventIdNamespace,
@@ -170,6 +171,7 @@ export {
   classifyLedgerReceipt,
   compareLedgerEvents,
   decodeLedgerEventCursor,
+  deletedEventSchema,
   effectiveFeeSats,
   encodeLedgerEventCursor,
   groupIdOfMembers,

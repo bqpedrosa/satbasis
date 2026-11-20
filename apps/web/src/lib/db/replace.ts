@@ -1,4 +1,5 @@
 import type {
+  DeletedEvent,
   LedgerEvent,
   StrikeCsvDeposit,
   TransferGroup,
@@ -11,6 +12,7 @@ export type ReplaceStoresInput = {
   sources: readonly StoredSource[];
   strikeKeys: readonly StoredStrikeKey[];
   groups: readonly TransferGroup[];
+  deletedEvents: readonly DeletedEvent[];
 };
 
 export const replaceStores = async (
@@ -26,6 +28,7 @@ export const replaceStores = async (
       db.addresses,
       db.utxos,
       db["transfer-groups"],
+      db["deleted-events"],
     ],
     async () => {
       await db.events.clear();
@@ -35,11 +38,13 @@ export const replaceStores = async (
       await db.addresses.clear();
       await db.utxos.clear();
       await db["transfer-groups"].clear();
+      await db["deleted-events"].clear();
       await db.events.bulkPut([...input.events]);
       await db.deposits.bulkPut([...input.deposits]);
       await db.sources.bulkPut([...input.sources]);
       await db["strike-keys"].bulkPut([...input.strikeKeys]);
       await db["transfer-groups"].bulkPut([...input.groups]);
+      await db["deleted-events"].bulkPut([...input.deletedEvents]);
     },
   );
 };

@@ -54,6 +54,7 @@ const clearAll = async (): Promise<void> => {
   await db.addresses.clear();
   await db.utxos.clear();
   await db["transfer-groups"].clear();
+  await db["deleted-events"].clear();
 };
 
 const snapshot = async () => ({
@@ -64,6 +65,7 @@ const snapshot = async () => ({
   addresses: await db.addresses.toArray(),
   utxos: await db.utxos.toArray(),
   groups: await db["transfer-groups"].toArray(),
+  deletedEvents: await db["deleted-events"].toArray(),
 });
 
 beforeEach(clearAll);
@@ -86,6 +88,7 @@ describe("replaceStores", () => {
       sources: [{ ...makeSource({ id: "src_restored" }), descriptor: "zpub" }],
       strikeKeys: [{ sourceId: "src_restored", key: "restored-key" }],
       groups: [],
+      deletedEvents: [],
     });
 
     expect(await db.events.count()).toBe(1);
@@ -111,6 +114,7 @@ describe("replaceStores", () => {
       sources: [],
       strikeKeys: [],
       groups: [],
+      deletedEvents: [],
     });
 
     expect(await snapshot()).toEqual({
@@ -121,6 +125,7 @@ describe("replaceStores", () => {
       addresses: [],
       utxos: [],
       groups: [],
+      deletedEvents: [],
     });
   });
 
@@ -140,6 +145,7 @@ describe("replaceStores", () => {
       sources: [makeSource({ id: "src_restored" })],
       strikeKeys: [],
       groups: [],
+      deletedEvents: [],
     });
 
     expect(await db.addresses.toArray()).toEqual([]);
@@ -169,13 +175,14 @@ describe("replaceStores", () => {
           } as unknown as StoredStrikeKey,
         ],
         groups: [],
+        deletedEvents: [],
       }),
     ).rejects.toThrow();
 
     expect(await snapshot()).toEqual(before);
   });
 
-  it("opens one read-write transaction over all seven stores", async () => {
+  it("C19 — opens one read-write transaction over all eight stores", async () => {
     const transaction = vi.spyOn(db, "transaction");
 
     await replaceStores({
@@ -184,6 +191,7 @@ describe("replaceStores", () => {
       sources: [],
       strikeKeys: [],
       groups: [],
+      deletedEvents: [],
     });
 
     expect(transaction).toHaveBeenCalledTimes(1);
@@ -197,6 +205,7 @@ describe("replaceStores", () => {
         db.addresses,
         db.utxos,
         db["transfer-groups"],
+        db["deleted-events"],
       ],
       expect.any(Function),
     );
@@ -205,9 +214,10 @@ describe("replaceStores", () => {
   });
 
   it("declares no schema version of its own", () => {
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(db.tables.map((table) => table.name).sort()).toEqual([
       "addresses",
+      "deleted-events",
       "deposits",
       "events",
       "sources",

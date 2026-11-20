@@ -38,7 +38,7 @@ consequences worth carrying into #43:
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
 | Row: type | `Source.kind` (`strike`, `coinbase`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
-| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its `utxos` rows, and the sum of their `valueSats` — confirmed and unconfirmed alike | derived from chain state (ADR-0026) |
+| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its `utxos` rows, and the sum of their `valueSats` — confirmed and unconfirmed alike. The figure is the stored chain state and not the ledger, so it keeps counting an output whose receipt a person deleted; `apps/web/src/lib/wallet-summary.ts` sums it and `source-list.tsx` renders it, and the deletion moves neither | derived from chain state (ADR-0026, ADR-0062) |
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |
@@ -131,7 +131,7 @@ stamp, so a refusal leaves neither behind (ADR-0060).
 | File count | derived from the chosen names | derived |
 | Import report: per file name | `CsvImportReport.fileName` | parser output |
 | Import report: imported | `CsvImportReport.imported` — the merge's new events over the event log plus the deposits this import newly stored | derived |
-| Import report: skipped | `CsvImportReport.skipped` — rows with an unfinished status | parser output |
+| Import report: skipped | `CsvImportReport.skipped` — the rows the import did not take, for both reasons it counts: a row with an unfinished status, and a row whose event id a `deleted-events` tombstone holds, which a re-import passes over so a deleted entry stays deleted (ADR-0062) | parser output + merge result |
 | Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
 | Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log plus the deposits already in the deposits store | derived |
 | Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — always none for this dialect, which emits no `unrecognisedAsset` row (ADR-0045, ADR-0046) | derived |
@@ -186,7 +186,7 @@ followed by the same wallet receipt pass (ADR-0032, extended to this import).
 | File count | derived from the chosen names | derived |
 | Import report: per file name | `CsvImportReport.fileName` | parser output |
 | Import report: imported | `CsvImportReport.imported` — the merge's new events over the event log | derived |
-| Import report: skipped | `CsvImportReport.skipped` — always `0` for this dialect | parser output |
+| Import report: skipped | `CsvImportReport.skipped` — the rows the import did not take, for both reasons it counts: a row with an unfinished status, and a row whose event id a `deleted-events` tombstone holds, which a re-import passes over so a deleted entry stays deleted (ADR-0062) | parser output + merge result |
 | Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
 | Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log | derived |
 | Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — the rows holding no bitcoin (`unrecognisedAsset`), rendered as skipped under their own muted headline (ADR-0045, ADR-0046) | derived |
@@ -301,7 +301,8 @@ both block fields `null` and writes no ledger event until a later scan sees it
 confirmed. A recorded spend is monotone — a later write carrying `null` never
 erases it — because `observeUtxo` writes no clear for a recorded spend. Deleting
 the outflow in Activity leaves that row as it is, and the next wallet pass writes
-the outflow back (ADR-0036, ADR-0057).
+nothing for it, because the deletion left a `deleted-events` tombstone the pass
+reads before it computes the outflow (ADR-0036, ADR-0062).
 Sync now reads these per stored output after the walk: one outspend read per
 output not yet seen spent, paced across relay windows, and one transaction read
 per distinct spending transaction whose rows carry no fee. That is what lets the

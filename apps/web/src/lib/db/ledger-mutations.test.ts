@@ -30,8 +30,10 @@ import {
   clear,
   clearChainState,
   clearSources,
+  countEvents,
   deleteStoredLedgerEvent,
   ledgerRepository,
+  listDeletedEvents,
   listEvents,
   listGroups,
   listSources,
@@ -310,6 +312,95 @@ describe("deleteStoredLedgerEvent", () => {
     expect(after.totalBasisMinor).toBe(
       before.totalBasisMinor - (removed?.basisMinor ?? 0),
     );
+  });
+});
+
+describe("the tombstone a deletion leaves", () => {
+  const occurredAtOf = async (id: string): Promise<number | undefined> =>
+    (await listEvents()).find((event) => event.id === id)?.occurredAt;
+
+  it("C1 — writes the id and its deletedAt and removes the row in one transaction", async () => {
+    const transaction = vi.spyOn(db, "transaction");
+    const occurredAt = await occurredAtOf("evt_buy_1");
+    const at = Date.now();
+
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(true);
+
+    const marks = await listDeletedEvents();
+    const [mark] = marks;
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenCalledWith(
+      "rw",
+      [db.events, db["deleted-events"]],
+      expect.any(Function),
+    );
+    expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
+      false,
+    );
+    expect(marks).toHaveLength(1);
+    expect(mark?.id).toBe("evt_buy_1");
+    expect(mark?.deletedAt).toBeGreaterThanOrEqual(at);
+    expect(mark?.deletedAt).toBeLessThanOrEqual(Date.now());
+    expect(mark?.deletedAt).not.toBe(occurredAt);
+    expect(Object.keys(mark ?? {}).sort()).toEqual(["deletedAt", "id"]);
+  });
+
+  it("C2 — a second deletion of the same id writes nothing and keeps the first deletedAt", async () => {
+    await deleteStoredLedgerEvent("evt_buy_1");
+    const first = await db["deleted-events"].get("evt_buy_1");
+
+    await ledgerRepository.deleteEvents(
+      ["evt_buy_1"],
+      (first?.deletedAt ?? 0) + 1_000,
+    );
+
+    expect(await db["deleted-events"].get("evt_buy_1")).toEqual(first);
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(false);
+    expect(await deleteStoredLedgerEvent("evt_missing")).toBe(false);
+    expect(await listDeletedEvents()).toEqual(
+      first === undefined ? [] : [first],
+    );
+  });
+
+  it("C3 — a failed removal leaves both stores exactly as they were", async () => {
+    const eventsBefore = await listEvents();
+    const marksBefore = await listDeletedEvents();
+
+    vi.spyOn(db.events, "bulkDelete").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    await expect(deleteStoredLedgerEvent("evt_buy_1")).rejects.toThrow(
+      "quota exceeded",
+    );
+
+    expect(await listEvents()).toEqual(eventsBefore);
+    expect(await listDeletedEvents()).toEqual(marksBefore);
+  });
+
+  it("C10 — an account emptied by deletions reads a zero count and keeps its source row and key", async () => {
+    await upsertSources(makeDemoSources());
+    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
+
+    const events = await listEvents();
+    const sourcesBefore = await listSources();
+    const keyIdsBefore = await listStrikeKeySourceIds();
+    const owned = events.filter((event) => event.sourceId === "src_strike");
+
+    expect(owned.length).toBeGreaterThan(0);
+
+    for (const event of owned) {
+      expect(await deleteStoredLedgerEvent(event.id)).toBe(true);
+    }
+
+    expect(
+      (await listEvents()).filter((event) => event.sourceId === "src_strike"),
+    ).toEqual([]);
+    expect(await countEvents()).toBe(events.length - owned.length);
+    expect(await listDeletedEvents()).toHaveLength(owned.length);
+    expect(await listSources()).toEqual(sourcesBefore);
+    expect(await listStrikeKeySourceIds()).toEqual(keyIdsBefore);
   });
 });
 

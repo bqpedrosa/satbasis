@@ -1,4 +1,5 @@
 import {
+  deletedEventSchema,
   ledgerEventSchema,
   SUPPORTED_CURRENCIES,
   sourceSchema,
@@ -32,6 +33,7 @@ export const backupPayloadSchema = z.object({
   sources: z.array(backupSourceSchema),
   strikeKeys: z.array(backupStrikeKeySchema),
   groups: z.array(transferGroupSchema).default([]),
+  deletedEvents: z.array(deletedEventSchema).default([]),
   preferences: backupPreferencesSchema,
 });
 

@@ -6,8 +6,15 @@ import type {
   SelfTransferOutEvent,
   Source,
 } from "@zk-sats/core";
-import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
-import { seedLedgerRows } from "./ledger-helpers";
+import {
+  DEMO_WALLET_DESCRIPTOR,
+  STRIKE_CSV_QUOTED_BOM_CRLF,
+} from "@zk-sats/core/fixtures";
+import {
+  expandImportReports,
+  importStatement,
+  seedLedgerRows,
+} from "./ledger-helpers";
 
 test.describe("activity screen", () => {
   test("filters the ledger by type", async ({ page }) => {
@@ -405,6 +412,59 @@ test.describe("activity entry deletion", () => {
     await page.goto("/activity");
     await page.reload();
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
+  });
+
+  test("C22 — keeps a deleted entry deleted across a re-import of the same statement", async ({
+    page,
+  }) => {
+    const deletedRow = "Bought, via an on-chain transaction";
+
+    await page.goto("/sources");
+    await importStatement(
+      page,
+      "quoted.csv",
+      STRIKE_CSV_QUOTED_BOM_CRLF,
+      "Quoted Strike",
+      1,
+    );
+
+    await page.goto("/activity");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: deletedRow }),
+    ).toHaveCount(1);
+
+    await openRow(page, deletedRow);
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: deletedRow }),
+    ).toHaveCount(0);
+
+    await page.goto("/sources");
+    await page.getByTestId("sources-add").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeVisible();
+    await page.getByTestId("add-source-intake").click();
+    await page.getByRole("option", { name: "Strike statements" }).click();
+    await page.getByTestId("sources-csv-input").setInputFiles([
+      {
+        name: "quoted.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(STRIKE_CSV_QUOTED_BOM_CRLF),
+      },
+    ]);
+    await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
+    await expect(page.getByTestId("report-counts")).toContainText("0 imported");
+    await expect(page.getByTestId("report-counts")).toContainText("1 skipped");
+    await page.getByTestId("strike-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await page.goto("/activity");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: deletedRow }),
+    ).toHaveCount(0);
   });
 });
 

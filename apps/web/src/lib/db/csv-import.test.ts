@@ -59,6 +59,7 @@ beforeEach(async () => {
   await db.open();
   await db.events.clear();
   await db.deposits.clear();
+  await db["deleted-events"].clear();
 });
 
 afterEach(() => {
@@ -620,26 +621,66 @@ describe("importCoinbaseCsv", () => {
   });
 });
 
+const deleteOneStoredEvent = async (): Promise<string> => {
+  const victim = (await listEvents())[0];
+
+  if (victim === undefined) {
+    throw new Error("the import must store at least one event");
+  }
+
+  expect(await deleteStoredLedgerEvent(victim.id)).toBe(true);
+  expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
+    false,
+  );
+
+  return victim.id;
+};
+
 describe("a deleted event and its producer", () => {
-  it("writes the deleted event back when the same statement is imported again", async () => {
-    await importStatement([statement()]);
-
-    const victim = (await listEvents())[0];
-
-    if (victim === undefined) {
-      throw new Error("the statement must import at least one event");
-    }
-
-    expect(await deleteStoredLedgerEvent(victim.id)).toBe(true);
-    expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
-      false,
-    );
+  it("C4 — writes no event for an id a tombstone holds and counts that row as skipped", async () => {
+    const [first] = await importStatement([statement()]);
+    const unfinishedRows = first?.skipped ?? 0;
+    const storedBefore = await listEvents();
+    const victimId = await deleteOneStoredEvent();
 
     const [report] = await importStatement([statement()]);
 
-    expect(report).toMatchObject({ imported: 1 });
-    expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
-      true,
+    expect(unfinishedRows).toBe(2);
+    expect(storedBefore).toHaveLength(4);
+    expect(report).toMatchObject({
+      imported: 0,
+      updated: 0,
+      duplicated: 4,
+      skipped: unfinishedRows + 1,
+    });
+    expect(report?.unrecognisedRows).toEqual(first?.unrecognisedRows);
+    expect(first?.unrecognisedRows.length).toBeGreaterThan(0);
+    expect(await listEvents()).toHaveLength(3);
+    expect((await listEvents()).some((event) => event.id === victimId)).toBe(
+      false,
+    );
+    expect(await db["deleted-events"].get(victimId)).toMatchObject({
+      id: victimId,
+    });
+  });
+
+  it("C5 — a Coinbase row whose id a tombstone holds is skipped the same way", async () => {
+    const [first] = await importCoinbase([coinbaseFile()]);
+    const victimId = await deleteOneStoredEvent();
+
+    const [report] = await importCoinbase([coinbaseFile()]);
+
+    expect(first?.skipped).toBe(0);
+    expect(report).toMatchObject({
+      imported: 0,
+      updated: 0,
+      duplicated: 4,
+      skipped: 1,
+    });
+    expect(report?.unrecognisedRows).toEqual([]);
+    expect(await listEvents()).toHaveLength(4);
+    expect((await listEvents()).some((event) => event.id === victimId)).toBe(
+      false,
     );
   });
 });

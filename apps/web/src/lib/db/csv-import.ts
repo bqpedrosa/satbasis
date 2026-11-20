@@ -41,7 +41,12 @@ const importStatementCsv = async (
   parse: StatementParser,
 ): Promise<CsvImportReport[]> => {
   const reports: CsvImportReport[] = [];
-  let events = [...(await ledgerRepository.listEvents())];
+  const [events, deletedEvents] = await Promise.all([
+    ledgerRepository.listEvents(),
+    ledgerRepository.listDeletedEvents(),
+  ]);
+  let ledgerEvents = [...events];
+  const deletedEventIds = deletedEvents.map((mark) => mark.id);
   const deposits = new Map(
     (await depositRepository.listDeposits()).map((deposit) => [
       deposit.transactionId,
@@ -56,8 +61,13 @@ const importStatementCsv = async (
       sourceLabel,
       now,
     });
-    const merge = mergeImportedEvents(events, parsed.events, now);
-    events = merge.events;
+    const merge = mergeImportedEvents(
+      ledgerEvents,
+      parsed.events,
+      now,
+      deletedEventIds,
+    );
+    ledgerEvents = merge.events;
 
     const parsedDeposits = "deposits" in parsed ? parsed.deposits : [];
     const newDeposits: StrikeCsvDeposit[] = [];
@@ -78,6 +88,7 @@ const importStatementCsv = async (
 
     reports.push({
       ...parsed.report,
+      skipped: parsed.report.skipped + merge.skipped,
       imported: merge.imported + newDeposits.length,
       updated: merge.updated,
       duplicated:

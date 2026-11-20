@@ -23,6 +23,7 @@ import {
 import {
   depositRepository,
   ledgerRepository,
+  listDeletedEvents,
   readStrikeKey,
   sourceRepository,
   strikeKeyRepository,
@@ -76,12 +77,13 @@ const frameVersionOneHeader = (headerBytes: Uint8Array): Uint8Array => {
   return frame;
 };
 
-const makeVersionOneBackup = async (
-  payload: Omit<BackupPayload, "groups">,
+const makeLegacyBackup = async (
+  version: number,
+  payload: object,
 ): Promise<Uint8Array> => {
   const headerBytes = ENCODER.encode(
     JSON.stringify({
-      version: 1,
+      version,
       kdf: { id: "PBKDF2-HMAC-SHA256", iterations: ITERATIONS },
       salt: base64(V1_SALT),
       iv: base64(V1_IV),
@@ -143,6 +145,7 @@ const normalize = (payload: BackupPayload): BackupPayload => ({
     left.sourceId.localeCompare(right.sourceId),
   ),
   groups: payload.groups,
+  deletedEvents: payload.deletedEvents,
   preferences: payload.preferences,
 });
 
@@ -368,8 +371,8 @@ describe("restoreBackup away from the UI", () => {
     });
     const payload = await decryptBackup(reexport.bytes, PASSPHRASE);
 
-    expect(readBackupHeader(reexport.bytes).version).toBe(2);
-    expect(BACKUP_FORMAT_VERSION).toBe(2);
+    expect(readBackupHeader(reexport.bytes).version).toBe(3);
+    expect(BACKUP_FORMAT_VERSION).toBe(3);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -386,7 +389,7 @@ describe("restoreBackup away from the UI", () => {
   it("restores a version-1 file with no groups", async () => {
     await seedStores();
     const { groups: _groups, ...versionOnePayload } = makeBackupPayload();
-    const bytes = await makeVersionOneBackup(versionOnePayload);
+    const bytes = await makeLegacyBackup(1, versionOnePayload);
 
     expect(readBackupHeader(bytes).version).toBe(1);
 
@@ -396,6 +399,58 @@ describe("restoreBackup away from the UI", () => {
       sortEvents(versionOnePayload.events),
     );
     expect(await ledgerRepository.listGroups()).toEqual([]);
+  });
+
+  it("C12 — restores a version-2 file, which carries groups and no tombstones", async () => {
+    await seedStores();
+    const { deletedEvents: _deletedEvents, ...versionTwoPayload } =
+      makeBackupPayload();
+    const bytes = await makeLegacyBackup(2, versionTwoPayload);
+
+    expect(readBackupHeader(bytes).version).toBe(2);
+
+    await restoreFile(bytes);
+
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(versionTwoPayload.events),
+    );
+    expect(await ledgerRepository.listGroups()).toEqual([]);
+    expect(await listDeletedEvents()).toEqual([]);
+  });
+
+  it("C11, C12 — carries tombstones through the .zksats round trip and writes back exactly the file's", async () => {
+    await seedStores();
+    const tombstones = [
+      { id: "evt_deleted_earlier", deletedAt: FILE_EXPORTED_AT - 2_000 },
+      { id: "evt_deleted_later", deletedAt: FILE_EXPORTED_AT - 1_000 },
+    ];
+
+    await db["deleted-events"].bulkPut(tombstones);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.deletedEvents).toEqual(tombstones);
+
+    await wipe();
+    await db["deleted-events"].bulkPut([
+      { id: "evt_only_on_this_device", deletedAt: 1 },
+    ]);
+    await restoreFile(bytes);
+
+    expect(await listDeletedEvents()).toEqual(tombstones);
+  });
+
+  it("C12 — a file carrying no tombstones restores its own contents and writes none", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+
+    await db["deleted-events"].bulkPut([
+      { id: "evt_only_on_this_device", deletedAt: 1 },
+    ]);
+    await restoreFile(bytes);
+
+    expect(await listDeletedEvents()).toEqual([]);
   });
 
   it("carries groups through the .zksats round trip", async () => {
@@ -408,7 +463,7 @@ describe("restoreBackup away from the UI", () => {
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
     expect(payload.groups).toEqual([group]);
-    expect(readBackupHeader(bytes).version).toBe(2);
+    expect(readBackupHeader(bytes).version).toBe(3);
 
     await ledgerRepository.clear();
     await restoreFile(bytes);
@@ -437,7 +492,7 @@ describe("restoreBackup away from the UI", () => {
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
     expect(payload.events).toEqual(expect.arrayContaining([outflow]));
-    expect(readBackupHeader(bytes).version).toBe(2);
+    expect(readBackupHeader(bytes).version).toBe(3);
 
     await wipe();
     await restoreFile(bytes);
@@ -661,6 +716,7 @@ describe("restoreBackup side effects", () => {
         ],
         strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
         groups: [],
+        deletedEvents: [],
         preferences: {
           currency: "EUR",
           lastBackupAt: PRE_RESTORE_BACKUP_AT,
@@ -742,6 +798,7 @@ describe("restoreBackup side effects", () => {
                 },
               }),
               deleteEvents: async () => {},
+              listDeletedEvents: async () => [],
               upsertGroups: async () => {},
               listGroups: async () => [],
               deleteGroups: async () => {},
@@ -796,6 +853,7 @@ describe("restoreBackup side effects", () => {
       ],
       strikeKeys: [{ sourceId: "src_file_strike", key: "file-strike-key" }],
       groups: [],
+      deletedEvents: [],
       preferences: { currency: "USD", lastBackupAt: null },
     } satisfies BackupPayload;
     const bytes = await encryptPayload(file);

@@ -1,5 +1,6 @@
 import {
   type CursorPaginatedResponse,
+  type DeletedEvent,
   decodeLedgerEventCursor,
   encodeLedgerEventCursor,
   type LedgerEvent,
@@ -87,9 +88,28 @@ export const upsertEvents = async (
 export const listEvents = async (): Promise<readonly LedgerEvent[]> =>
   db.events.toArray();
 
-export const deleteEvents = async (ids: readonly string[]): Promise<void> => {
-  await db.events.bulkDelete([...ids]);
+export const deleteEvents = async (
+  ids: readonly string[],
+  deletedAt: number,
+): Promise<void> => {
+  await db.transaction("rw", [db.events, db["deleted-events"]], async () => {
+    const stored = await db.events
+      .where("id")
+      .anyOf([...ids])
+      .toArray();
+    const storedIds = stored.map((event) => event.id);
+    const marks = await db["deleted-events"].bulkGet(storedIds);
+    const tombstones = storedIds.flatMap((id, index) =>
+      marks[index] === undefined ? [{ id, deletedAt }] : [],
+    );
+
+    await db["deleted-events"].bulkPut(tombstones);
+    await db.events.bulkDelete(storedIds);
+  });
 };
+
+export const listDeletedEvents = async (): Promise<readonly DeletedEvent[]> =>
+  db["deleted-events"].toArray();
 
 export const countEvents = async (): Promise<number> => db.events.count();
 
@@ -107,10 +127,15 @@ export const deleteGroups = async (ids: readonly string[]): Promise<void> => {
 };
 
 export const clear = async (): Promise<void> => {
-  await db.transaction("rw", [db.events, db["transfer-groups"]], async () => {
-    await db.events.clear();
-    await db["transfer-groups"].clear();
-  });
+  await db.transaction(
+    "rw",
+    [db.events, db["transfer-groups"], db["deleted-events"]],
+    async () => {
+      await db.events.clear();
+      await db["transfer-groups"].clear();
+      await db["deleted-events"].clear();
+    },
+  );
 };
 
 export const queryEvents = async ({
@@ -158,6 +183,7 @@ export const ledgerRepository: LedgerRepository = {
   upsertEvents,
   listEvents,
   deleteEvents,
+  listDeletedEvents,
   queryEvents,
   upsertGroups,
   listGroups,

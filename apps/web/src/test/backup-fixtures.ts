@@ -68,7 +68,7 @@ export const tamperExportedAt = (bytes: Uint8Array): Uint8Array =>
 
 export const tamperVersion = (bytes: Uint8Array): Uint8Array =>
   replaceHeaderText(bytes, (header) =>
-    header.replace('"version":2', '"version":3'),
+    header.replace('"version":3', '"version":4'),
   );
 
 export const tamperIterations = (
@@ -226,6 +226,7 @@ export const makeBackupPayload = (
   sources: [{ ...makeSource(), descriptor: "zpub-test-descriptor" }],
   strikeKeys: [],
   groups: [],
+  deletedEvents: [],
   preferences: { currency: "USD", lastBackupAt: null },
   ...overrides,
 });
@@ -237,6 +238,7 @@ export const makeBackupDeps = (
     upsertEvents: async () => {},
     listEvents: async () => [],
     deleteEvents: async () => {},
+    listDeletedEvents: async () => [],
     queryEvents: async () => ({
       data: [],
       pagination: { nextCursor: null, prevCursor: null, hasNextPage: false },

@@ -9,6 +9,7 @@ describe("backupPayloadSchema", () => {
       "sources",
       "strikeKeys",
       "groups",
+      "deletedEvents",
       "preferences",
     ]);
   });
@@ -23,6 +24,34 @@ describe("backupPayloadSchema", () => {
     });
 
     expect(parsed.groups).toEqual([]);
+  });
+
+  it("C12 — defaults the tombstone array to empty when a version-2 payload omits it", () => {
+    const parsed = backupPayloadSchema.parse({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      groups: [],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.deletedEvents).toEqual([]);
+  });
+
+  it("C11 — keeps a tombstone's id and deletedAt as the file carries them", () => {
+    const parsed = backupPayloadSchema.parse({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      deletedEvents: [{ id: "evt_deleted", deletedAt: 1_700_000_500_000 }],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.deletedEvents).toEqual([
+      { id: "evt_deleted", deletedAt: 1_700_000_500_000 },
+    ]);
   });
 
   it("rejects a group with no members", () => {

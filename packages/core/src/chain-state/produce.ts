@@ -28,6 +28,7 @@ import {
 export type ProduceWalletOutputDecisionsOptions = {
   outputs: readonly ChainStateUtxo[];
   events: readonly LedgerEvent[];
+  deletedEventIds: readonly string[];
   wallet: Pick<Source, "id" | "label">;
   walletSources: readonly WalletDescriptorRecord[];
   settlementCurrency: Currency;
@@ -39,6 +40,7 @@ export type ProduceWalletOutputDecisionsOptions = {
 export type ProduceWalletSpendOutflowsOptions = {
   outputs: readonly ChainStateUtxo[];
   events: readonly LedgerEvent[];
+  deletedEventIds: readonly string[];
   wallet: Pick<Source, "id" | "label">;
   walletSources: readonly WalletDescriptorRecord[];
   settlementCurrency: Currency;
@@ -336,7 +338,7 @@ const decideOutput = (
   };
 };
 
-export const produceWalletOutputDecisions = (
+const decideOutputs = (
   options: ProduceWalletOutputDecisionsOptions,
 ): WalletOutputDecision[] => {
   const decisions: WalletOutputDecision[] = [];
@@ -397,6 +399,16 @@ export const produceWalletOutputDecisions = (
   }
 
   return decisions;
+};
+
+export const produceWalletOutputDecisions = (
+  options: ProduceWalletOutputDecisionsOptions,
+): WalletOutputDecision[] => {
+  const deleted = new Set(options.deletedEventIds);
+
+  return decideOutputs(options).filter(
+    (decision) => !deleted.has(decision.receipt.id),
+  );
 };
 
 const compareSources = (
@@ -520,6 +532,7 @@ export const produceWalletSpendOutflows = (
   }
 
   const outflows: SelfTransferOutEvent[] = [];
+  const deletedEventIds = new Set(options.deletedEventIds);
 
   for (const [txid, rows] of [...spentByTxid.entries()].sort((left, right) =>
     compareCodeUnits(left[0], right[0]),
@@ -528,6 +541,10 @@ export const produceWalletSpendOutflows = (
       LEDGER_EVENT_ID_NAMESPACE.walletSpend,
       `${options.wallet.id}:${txid}`,
     );
+
+    if (deletedEventIds.has(eventId)) {
+      continue;
+    }
 
     if (options.events.some((event) => event.id === eventId)) {
       continue;
@@ -565,13 +582,17 @@ export const produceWalletPassDecisions = (
 ): WalletPassDecisions => {
   const underivedSpends = deriveUnderivedSpends(options.outputs);
   const created = produceWalletSpendOutflows(options);
-  const receipts = produceWalletOutputDecisions({
+  const decisions = decideOutputs({
     ...options,
     events: [...options.events, ...created],
   });
+  const deletedEventIds = new Set(options.deletedEventIds);
+  const receipts = decisions.filter(
+    (decision) => !deletedEventIds.has(decision.receipt.id),
+  );
   const outflows = new Map<string, SelfTransferOutEvent>();
 
-  for (const decision of receipts) {
+  for (const decision of decisions) {
     if (decision.outflow !== null) {
       outflows.set(decision.outflow.id, decision.outflow);
     }

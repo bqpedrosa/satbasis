@@ -2,6 +2,7 @@ import "client-only";
 import type {
   Address,
   ChainStateUtxo,
+  DeletedEvent,
   LedgerEvent,
   Source,
   StrikeCsvDeposit,
@@ -15,6 +16,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_DELETED_EVENTS = 7;
 const SCHEMA_VERSION_WITH_THE_SPEND_FIGURE = 6;
 const SCHEMA_VERSION_WITH_TRANSFER_GROUPS = 5;
 const SCHEMA_VERSION_WITH_CHAIN_STATE = 4;
@@ -32,6 +34,7 @@ export const STRIKE_KEYS_STORE = "sourceId";
 export const ADDRESSES_STORE = "id, walletId, address";
 export const UTXOS_STORE = "id, walletId, addressId, linkedEventId";
 export const TRANSFER_GROUPS_STORE = "id";
+export const DELETED_EVENTS_STORE = "id";
 
 export type StoredSource = Omit<Source, "kind"> & {
   kind: StoredSourceKind;
@@ -47,6 +50,7 @@ export class LedgerDatabase extends Dexie {
   declare addresses: Table<Address, string>;
   declare utxos: Table<ChainStateUtxo, string>;
   declare "transfer-groups": Table<TransferGroup, string>;
+  declare "deleted-events": Table<DeletedEvent, string>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -107,6 +111,16 @@ export class LedgerDatabase extends Dexie {
             .update(update.id, { sats: update.sats });
         }
       });
+    this.version(SCHEMA_VERSION_WITH_DELETED_EVENTS).stores({
+      events: EVENTS_STORE,
+      deposits: DEPOSITS_STORE,
+      sources: SOURCES_STORE,
+      "strike-keys": STRIKE_KEYS_STORE,
+      addresses: ADDRESSES_STORE,
+      utxos: UTXOS_STORE,
+      "transfer-groups": TRANSFER_GROUPS_STORE,
+      "deleted-events": DELETED_EVENTS_STORE,
+    });
   }
 }
 

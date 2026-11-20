@@ -10,7 +10,7 @@ import {
 } from "@zk-sats/core";
 import { listAddresses, listUtxos } from "./chain-state-repository";
 import { db } from "./client";
-import { listEvents } from "./ledger-repository";
+import { listDeletedEvents, listEvents } from "./ledger-repository";
 import { listSources } from "./source-repository";
 
 const WALLET_PAIRING_WINDOW_MS = 86_400_000;
@@ -65,9 +65,15 @@ export const recordWalletReceipts = async ({
   now,
   walletSources,
 }: WalletReceiptsOptions): Promise<number> => {
+  const [outputs, ledgerEvents, deletedEvents] = await Promise.all([
+    listUtxos(sourceId),
+    listEvents(),
+    listDeletedEvents(),
+  ]);
   const { receipts, outflows } = produceWalletPassDecisions({
-    outputs: await listUtxos(sourceId),
-    events: await listEvents(),
+    outputs,
+    events: ledgerEvents,
+    deletedEventIds: deletedEvents.map((mark) => mark.id),
     wallet: { id: sourceId, label: sourceLabel },
     settlementCurrency,
     windowMs: WALLET_PAIRING_WINDOW_MS,
