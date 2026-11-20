@@ -43,6 +43,12 @@
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with
 # `pnpm test:integration:setup`.
+#
+# The build is a gate of its own, beside lint and typecheck. After
+# docs/design/adr/0064 the only thing CI runs on a push to master is the setup
+# action and `pnpm build`, so a tree that does not build is a red trunk the run
+# that landed has to repair. A build failure costs this run one line and one
+# attempt; the same failure found after the landing costs a repair round.
 set -uo pipefail
 
 failed=0
@@ -62,6 +68,7 @@ check() {
 # Checks without test names carry the check itself as the signature.
 check lint pnpm lint
 check typecheck pnpm typecheck
+check build pnpm build
 
 # Unit tests name each failure. Capture the run, print it only when it failed,
 # and turn each failing test into one signature.

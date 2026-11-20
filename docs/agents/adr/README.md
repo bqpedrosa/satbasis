@@ -16,7 +16,7 @@ is a judgement call in review rather than a `Hard` finding.
 | --- | --- |
 | [0001](0001-review-runs-attended-on-a-worker.md) | The review runs attended, on a worker |
 | [0002](0002-agent-is-a-role.md) | Agent is a role, not an execution |
-| [0003](0003-consolidated-pull-request-checks.md) | Pull-request checks are consolidated, and the heavy passes run weekly |
+| [0003](0003-consolidated-pull-request-checks.md) | Pull-request checks are consolidated, and the heavy passes run weekly — superseded by [0064](../../design/adr/0064-the-trunk-guard-answers-the-clean-environment-question.md) for its push-trigger consequence and the broken-merge consequence drawn from it |
 | [0004](0004-agent-executions-run-locally.md) | The agent executions are removed from CI |
 | [0005](0005-a-workbook-sequences-skills.md) | A job's skill is a workbook that sequences other skills |
 | [0006](0006-a-harness-is-deterministic-and-an-execution-script-only-sequences.md) | A harness is deterministic; an execution script may only sequence |

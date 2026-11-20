@@ -73,8 +73,12 @@ change = "gh issue view {ticket} --json number,title,body,url"
 # passed: the engine counts the signatures and hands the gates to the review
 # (dark-factory ADR-0065), so a green verify records what it ran.
 verify = "bash scripts/factory-verify.sh"
-# Run after the engine opens the draft, where check:pr can read it.
-validate = "pnpm check:commits && pnpm check:pr"
+# Run after the engine pushes, where the run's own record is complete: `{id}`
+# names the run whose published description and ticket it reads. A landing has no
+# pull request, so the criteria are the ticket's — `gh issue view` of the number
+# `change.md` carries — and a change with no ticket falls back to the description
+# (docs/design/adr/0064, CONTRIBUTING.md 3.1).
+validate = "pnpm check:commits && pnpm check:pr --run {id}"
 
 [agent]
 command = "pi"
