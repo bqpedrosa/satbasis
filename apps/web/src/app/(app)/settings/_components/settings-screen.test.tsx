@@ -41,7 +41,10 @@ const renderScreen = () => {
 let unregisterSourceClearer: () => void = () => {};
 
 beforeEach(() => {
-  unregisterSourceClearer = registerLocalDataClearer(sourceRepository.clear);
+  unregisterSourceClearer = registerLocalDataClearer(
+    "sources",
+    sourceRepository.clear,
+  );
 });
 
 afterEach(async () => {

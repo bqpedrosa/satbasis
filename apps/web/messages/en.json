@@ -89,7 +89,17 @@
       "confirmDescription": "Every source, wallet, ledger entry and preference in this browser is removed. This cannot be undone.",
       "confirmCancel": "Keep my data",
       "confirmAction": "Delete everything",
-      "confirmPending": "Deleting…"
+      "confirmPending": "Deleting…",
+      "partial": "Removed {removed}, but the rest could not be removed. Try again to finish deleting everything.",
+      "removed": {
+        "preferences": "your currency and backup-age preferences",
+        "locale": "your language cookie",
+        "ledger": "the ledger",
+        "sources": "the sources",
+        "strikeKeys": "the stored exchange keys",
+        "chainState": "the derived chain state",
+        "persistence": "the request to keep storage on this device"
+      }
     },
     "strikeKey": {
       "title": "Strike API key",

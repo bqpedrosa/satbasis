@@ -44,15 +44,24 @@ export const LocalStoreProvider = ({
   );
 
   useEffect(() => {
-    const unregisterLedger = registerLocalDataClearer(ledgerRepository.clear);
-    const unregisterSources = registerLocalDataClearer(sourceRepository.clear);
+    const unregisterLedger = registerLocalDataClearer(
+      "ledger",
+      ledgerRepository.clear,
+    );
+    const unregisterSources = registerLocalDataClearer(
+      "sources",
+      sourceRepository.clear,
+    );
     const unregisterStrikeKeys = registerLocalDataClearer(
+      "strikeKeys",
       strikeKeyRepository.clear,
     );
     const unregisterChainState = registerLocalDataClearer(
+      "chainState",
       chainStateRepository.clear,
     );
     const unregisterPersistence = registerLocalDataClearer(
+      "persistence",
       forgetPersistenceRequest,
     );
 

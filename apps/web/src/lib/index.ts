@@ -23,7 +23,13 @@ export {
   fromMinorUnits,
   toMinorUnits,
 } from "./formatters";
-export { clearLocalData, registerLocalDataClearer } from "./local-data";
+export {
+  clearLocalData,
+  isLocalDataClearError,
+  LocalDataClearError,
+  type LocalDataClearPart,
+  registerLocalDataClearer,
+} from "./local-data";
 export { writeLocaleCookie } from "./locale-cookie";
 export {
   type DerivedPortfolioSnapshot,
