@@ -5,6 +5,7 @@ import type {
   TransferEvent,
 } from "../contract";
 import { readMovement } from "./group";
+import type { LedgerMergeOutcome } from "./merge";
 
 export {
   decodeLedgerEventCursor,
@@ -160,3 +161,28 @@ export const reassignLedgerEventSource = (
   sourceLabel: source.label,
   updatedAt: now,
 });
+
+export type SetLedgerEventTextInput = {
+  note: string | null;
+  counterparty: string | null;
+};
+
+const readText = (value: string | null): string | null => {
+  const trimmed = value?.trim() ?? "";
+
+  return trimmed === "" ? null : trimmed;
+};
+
+export const setLedgerEventText = (
+  event: LedgerEvent,
+  input: SetLedgerEventTextInput,
+): LedgerMergeOutcome => {
+  const note = readText(input.note);
+  const counterparty = readText(input.counterparty);
+
+  if (note === event.note && counterparty === event.counterparty) {
+    return { event, changed: false };
+  }
+
+  return { event: { ...event, note, counterparty }, changed: true };
+};

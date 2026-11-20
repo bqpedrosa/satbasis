@@ -7,6 +7,8 @@ import {
   type ReceiptClassification,
   reassignLedgerEventSource,
   redecideReceiptForGroup,
+  type SetLedgerEventTextInput,
+  setLedgerEventText,
   type TransferGroup,
   ungroupLedgerEvents,
   unpairLedgerEvent,
@@ -260,6 +262,27 @@ export const reassignStoredLedgerEvent = async (
   }
 
   const updated = reassignLedgerEventSource(target, source, Date.now());
+  await ledgerRepository.upsertEvents([updated]);
+
+  return updated;
+};
+
+export const setStoredLedgerEventText = async (
+  id: string,
+  input: SetLedgerEventTextInput,
+): Promise<LedgerEvent | null> => {
+  const target = (await readEvents()).find((event) => event.id === id);
+
+  if (target === undefined) {
+    return null;
+  }
+
+  const { event: updated, changed } = setLedgerEventText(target, input);
+
+  if (!changed) {
+    return null;
+  }
+
   await ledgerRepository.upsertEvents([updated]);
 
   return updated;

@@ -33,6 +33,7 @@ import {
 import {
   useClassifyLedgerEvent,
   useDeleteLedgerEvent,
+  useEditLedgerEventText,
   useGroupLedgerEvents,
   useGroupSummary,
   usePairLedgerEvents,
@@ -55,6 +56,7 @@ import {
   type ResidueReading,
 } from "../_lib/activity";
 import { DeleteLedgerEventDialog } from "./delete-ledger-event-dialog";
+import { EditLedgerEventText } from "./edit-ledger-event-text";
 import { ReassignLedgerEvent } from "./reassign-ledger-event";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -108,6 +110,7 @@ export const LedgerEventDetail = ({
   const ungroupMutation = useUngroupLedgerEvent();
   const deleteMutation = useDeleteLedgerEvent();
   const reassignMutation = useReassignLedgerEvent();
+  const editMutation = useEditLedgerEventText();
   const [candidateId, setCandidateId] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
@@ -295,6 +298,15 @@ export const LedgerEventDetail = ({
                 isError={reassignMutation.isError}
               />
             )}
+            <EditLedgerEventText
+              note={event.note}
+              counterparty={event.counterparty}
+              onSave={(values) =>
+                editMutation.mutateAsync({ id: event.id, ...values })
+              }
+              isPending={editMutation.isPending}
+              isError={editMutation.isError}
+            />
             <Button
               variant="outline"
               size="sm"

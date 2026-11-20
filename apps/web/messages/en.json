@@ -253,6 +253,11 @@
       "placeholder": "Select an account",
       "confirm": "Move entry",
       "noTargets": "No other account is stored. Add another account first."
+    },
+    "edit": {
+      "open": "Edit note and counterparty",
+      "save": "Save",
+      "cancel": "Cancel"
     }
   },
   "Sources": {

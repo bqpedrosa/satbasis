@@ -407,3 +407,111 @@ test.describe("activity entry deletion", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
   });
 });
+
+const detailTextRowOf = (dialog: Locator, label: string): Locator =>
+  dialog.getByText(label, { exact: true }).locator("..").locator("dd");
+
+const reachByTab = async (page: Page, target: Locator): Promise<void> => {
+  for (let press = 0; press < 8; press += 1) {
+    if (
+      await target.evaluate((element) => element === document.activeElement)
+    ) {
+      return;
+    }
+
+    await page.keyboard.press("Tab");
+  }
+};
+
+test.describe("activity text edit", () => {
+  test("writes a note and a counterparty and keeps them across a reload", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await page.goto("/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    const dialog = page.getByRole("dialog");
+
+    await expect(detailTextRowOf(dialog, "Note")).toHaveText("Not provided");
+
+    await page.getByTestId("activity-edit-open").click();
+    await page.getByLabel("Note").fill("rent");
+    await page.getByLabel("Counterparty").fill("Ana");
+    await page.getByTestId("activity-edit-save").click();
+
+    await expect(detailTextRowOf(dialog, "Note")).toHaveText("rent");
+    await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
+    await expect(page.getByTestId("activity-edit-save")).toHaveCount(0);
+
+    await page.reload();
+    await openRow(page, "Only row");
+
+    await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
+      "rent",
+    );
+    await expect(
+      detailTextRowOf(page.getByRole("dialog"), "Counterparty"),
+    ).toHaveText("Ana");
+
+    await page.getByTestId("activity-edit-open").click();
+    await expect(page.getByLabel("Note")).toHaveValue("rent");
+    await page.getByLabel("Note").fill("");
+    await page.getByTestId("activity-edit-save").click();
+
+    await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
+      "Not provided",
+    );
+
+    await page.reload();
+    await openRow(page, "Only row");
+
+    await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
+      "Not provided",
+    );
+    await expect(
+      detailTextRowOf(page.getByRole("dialog"), "Counterparty"),
+    ).toHaveText("Ana");
+  });
+
+  test("edits both fields from the keyboard alone", async ({ page }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await page.goto("/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    const dialog = page.getByRole("dialog");
+    const note = page.getByLabel("Note");
+    const counterparty = page.getByLabel("Counterparty");
+    const save = page.getByTestId("activity-edit-save");
+
+    await page.getByTestId("activity-edit-open").focus();
+    await page.keyboard.press("Enter");
+    await expect(note).toBeVisible();
+
+    await reachByTab(page, note);
+
+    await expect(note).toBeFocused();
+    await page.keyboard.type("rent");
+    await page.keyboard.press("Tab");
+
+    await expect(counterparty).toBeFocused();
+    await page.keyboard.type("Ana");
+    await page.keyboard.press("Tab");
+
+    await expect(save).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(detailTextRowOf(dialog, "Note")).toHaveText("rent");
+    await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
+  });
+});

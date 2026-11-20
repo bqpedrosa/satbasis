@@ -10,11 +10,11 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 
 #39 builds the screen against MSW handlers. The events come from one paginated
 endpoint; pairing, unpairing and classification are mutations, and so are the
-per-entry delete and the reassignment to another stored account (ADR-0057). The
-screen also builds a **movement** view: a paired `selfTransferIn` is folded into
-its `selfTransferOut` so a transfer renders as one row, and a transfer that
-belongs to a **transfer group** (ADR-0037) is shown with its group and its member
-inflows are folded away.
+per-entry delete, the reassignment to another stored account (ADR-0057) and the
+entry's note and counterparty edit. The screen also builds a **movement** view:
+a paired `selfTransferIn` is folded into its `selfTransferOut` so a transfer
+renders as one row, and a transfer that belongs to a **transfer group**
+(ADR-0037) is shown with its group and its member inflows are folded away.
 
 ## URL state
 
@@ -101,14 +101,20 @@ because an unresolved read is not an absent source.
 | BTC | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Date | `occurredAt`, formatted long with time | fetched |
 | Description | event `description`, else `Activity.notProvided` | fetched |
-| Note | event `note`, else `Activity.notProvided` — kept rather than a removal candidate (ADR-0012), local-owned so a re-import and a wallet re-decision leave a stored value alone (ADR-0014), written by the edit affordance on this sheet that **#329** delivers | fetched |
-| Counterparty | event `counterparty`, else `Activity.notProvided` — the same reading as `note` (ADR-0012, ADR-0014, **#329**); the parser writes `null` and the demo fixtures' `"Strike"` is demo data, not a producer (ADR-0017) | fetched |
+| Note | event `note`, else `Activity.notProvided` — kept rather than a removal candidate (ADR-0012), local-owned so a re-import and a wallet re-decision leave a stored value alone (ADR-0014), written by the edit affordance on this sheet (**#329**) | user input |
+| Counterparty | event `counterparty`, else `Activity.notProvided` — the same reading as `note` (ADR-0012, ADR-0014, **#329**); the parser writes `null` and the demo fixtures' `"Strike"` is demo data, not a producer (ADR-0017) | user input |
 | Reference | event `externalId`, else `Activity.notProvided` | fetched |
 | Source | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) under the Source cell's rule — removed when `sourceId` matches no stored source, never while the sources read is unsettled; `Activity.notProvided` when `sourceLabel` is null | fetched + derived |
 | Fee | event `feeSats`, formatted sats with the literal ` sats` suffix; `Activity.notProvided` when null | fetched |
 | Classification | event `classification` translated, read only on an `acquisition` or `unknownBasisAcquisition`; `Activity.notProvided` when null | fetched |
 | Basis provenance | event `basisProvenance` translated; a transfer carries none (ADR-0012, ADR-0007), so the row reads `Activity.notProvided` there | fetched |
 | Close control | `Activity.close` | static copy |
+| Edit control | `Activity.edit.open`; opens the two inputs and the save and cancel controls below, on the entry the sheet was opened for | static copy |
+| Note input | `Activity.detail.note` for its accessible name and its placeholder, seeded from the stored `note` each time the panel opens, so a refetch that lands while the panel is open leaves the typed draft in place; the Note row above keeps rendering the stored value while a draft is typed | static copy + user input |
+| Counterparty input | `Activity.detail.counterparty` the same way, seeded from the stored `counterparty` | static copy + user input |
+| Edit save | `Activity.edit.save`; writes `note` and `counterparty` and no other field through `setStoredLedgerEventText` (**#329**, ADR-0014), trimming each and storing `null` for an empty one; disabled while the write is pending, and the panel closes once the write lands | static copy + user input |
+| Edit cancel | `Activity.edit.cancel`; closes the panel and writes nothing | static copy |
+| Edit failure | `StorageWriteError` beside the save control, so a refused write leaves the panel open and both rows reading the stored values | static copy |
 
 The amount line is the copy #233 asks for — "Add the one line of detail-sheet
 copy that explains the empty cell" — so this field list states the line the
@@ -284,11 +290,11 @@ every event.
 
 ## Unknowns
 
-None of the seven unknowns this section used to carry is open. **#287** decided
-each: four are answered by a decision record or by the tree — `prevCursor`,
-`direction`, the date-only sort and `order` — and three name the issue that owns
-the work still outstanding (**#330** for the calibration, **#329** for the two
-field producers).
+None of the seven unknowns this section used to carry is open. **#287**
+decided each: four are answered by a decision record or by the tree —
+`prevCursor`, `direction`, the date-only sort and `order` — two are shipped by
+this change (the `note` and `counterparty` producers below), and one names the
+issue that owns the work still outstanding (**#330** for the calibration).
 
 - **The manual pair-candidate set stays unfiltered, and the calibration has an
   owner.** `getPairCandidates` offers every opposite transfer that records no
@@ -309,13 +315,15 @@ field producers).
 - **`direction` is sent on every query.** The first page and Next send `forward`,
   Previous sends `backward`, and the store reverses a backward page before
   returning it. It stays on `LedgerEventQuery` (ADR-0018).
-- **`note` is kept, and its producer is #329.** ADR-0012 retains it pending a
-  producer; it is local-owned (ADR-0014), so a re-import and a wallet re-decision
-  leave a stored value alone; a `null` renders `Activity.notProvided`; and the
-  edit affordance **#329** delivers on this sheet writes it.
-- **`counterparty` is kept, and its producer is #329.** It carries `note`'s
-  reading. The parser writes `null` and the demo fixtures set `"Strike"`, which
-  ADR-0017 makes demo data rather than a producer.
+- **`note` is kept, and its producer is the edit affordance on this sheet
+  (#329).** ADR-0012 retains it pending a producer; it is local-owned
+  (ADR-0014), so a re-import and a wallet re-decision leave a stored value
+  alone; a `null` renders `Activity.notProvided`; and the sheet's own edit
+  control writes it, trimming the input and storing `null` for an empty one.
+- **`counterparty` is kept, and its producer is the same edit on this sheet
+  (#329).** It carries `note`'s reading. The parser writes `null` and the demo
+  fixtures set `"Strike"`, which ADR-0017 makes demo data rather than a
+  producer.
 - **Only the date column sorts, as this screen's scope.** The type filter and the
   date order are what #39 required; no specification line asks for a date range or
   a source filter, so no filter work is deferred.

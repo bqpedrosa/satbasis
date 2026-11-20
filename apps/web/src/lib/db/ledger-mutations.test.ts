@@ -1,22 +1,35 @@
 import {
   computeLots,
   FIFO_LOT_STRATEGY,
+  LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEvent,
+  makeLedgerEventId,
   mergeImportedEvents,
   resolveGroups,
+  type SelfTransferOutEvent,
 } from "@zk-sats/core";
 import {
   makeDemoLedgerEvents,
   makeDemoSources,
   makeShortfallMovement,
 } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup, decryptBackup, restoreBackup } from "@/lib/backup";
 import { groupMovement, transferAt } from "../../test/ledger-helpers";
+import {
+  BLOCK_HEIGHT,
+  BLOCK_TIME,
+  makeUtxo,
+  OLD_NOW,
+  seedWallet,
+  VALUE_SATS,
+} from "../../test/wallet-fixtures";
 import { db } from "./client";
 import {
   classifyStoredLedgerEvent,
   clear,
+  clearChainState,
+  clearSources,
   deleteStoredLedgerEvent,
   ledgerRepository,
   listEvents,
@@ -26,7 +39,9 @@ import {
   pairStoredLedgerEvents,
   readStrikeKey,
   reassignStoredLedgerEvent,
+  recordWalletReceipts,
   saveStrikeKey,
+  setStoredLedgerEventText,
   unpairStoredLedgerEvents,
   upsertEvents,
   upsertSources,
@@ -411,5 +426,170 @@ describe("reassignStoredLedgerEvent", () => {
     });
 
     expect(await listEvents()).toEqual(events);
+  });
+});
+
+describe("setStoredLedgerEventText", () => {
+  const EDIT_WALLET = { id: "src_edit_cold", label: "Edit cold" };
+  const SPEND_TXID = "cc".repeat(32);
+  const OUTFLOW_ID = makeLedgerEventId(
+    LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+    `${EDIT_WALLET.id}:${SPEND_TXID}`,
+  );
+
+  const storedEvent = async (id: string): Promise<LedgerEvent> => {
+    const event = (await listEvents()).find((candidate) => candidate.id === id);
+
+    if (event === undefined) {
+      throw new Error(`no stored event with the id ${id}`);
+    }
+
+    return event;
+  };
+
+  it("writes the two fields on the named row and leaves every other row alone", async () => {
+    const before = await listEvents();
+    const othersBefore = before.filter((event) => event.id !== "evt_buy_1");
+    const groupsBefore = await listGroups();
+
+    const updated = await setStoredLedgerEventText("evt_buy_1", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    expect(updated?.note).toBe("rent");
+    expect(updated?.counterparty).toBe("Ana");
+    expect(
+      (await listEvents()).filter((event) => event.id !== "evt_buy_1"),
+    ).toEqual(othersBefore);
+    expect(await listGroups()).toEqual(groupsBefore);
+  });
+
+  it("changes nothing but the two text fields, updatedAt included", async () => {
+    const before = await storedEvent("evt_buy_1");
+
+    await setStoredLedgerEventText("evt_buy_1", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    const after = await storedEvent("evt_buy_1");
+
+    expect({ ...after, note: null, counterparty: null }).toEqual({
+      ...before,
+      note: null,
+      counterparty: null,
+    });
+    expect(after.updatedAt).toBe(before.updatedAt);
+  });
+
+  it("returns null and writes nothing for an id that is not stored", async () => {
+    const before = await listEvents();
+
+    const updated = await setStoredLedgerEventText("evt_missing", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    expect(updated).toBeNull();
+    expect(await listEvents()).toEqual(before);
+  });
+
+  it("returns null and writes nothing when both values already match", async () => {
+    const before = await storedEvent("evt_buy_1");
+    const snapshot = await listEvents();
+    const put = vi.spyOn(db.events, "bulkPut");
+
+    const updated = await setStoredLedgerEventText("evt_buy_1", {
+      note: before.note,
+      counterparty: before.counterparty,
+    });
+
+    expect(updated).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    expect(await listEvents()).toEqual(snapshot);
+  });
+
+  it("rejects and leaves the stored row as it was when the write fails", async () => {
+    const before = await storedEvent("evt_buy_1");
+
+    vi.spyOn(db.events, "bulkPut").mockRejectedValueOnce(
+      new Error("the event could not be written"),
+    );
+
+    await expect(
+      setStoredLedgerEventText("evt_buy_1", {
+        note: "rent",
+        counterparty: "Ana",
+      }),
+    ).rejects.toThrow();
+
+    expect(await storedEvent("evt_buy_1")).toEqual(before);
+  });
+
+  it("keeps the written value when the same statement is imported again", async () => {
+    await setStoredLedgerEventText("evt_buy_1", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    const merged = mergeImportedEvents(
+      await listEvents(),
+      makeDemoLedgerEvents(),
+      Date.now(),
+    );
+    const event = merged.events.find(
+      (candidate) => candidate.id === "evt_buy_1",
+    );
+
+    expect(event?.note).toBe("rent");
+    expect(event?.counterparty).toBe("Ana");
+  });
+
+  it("keeps the written value on a wallet-spend outflow through a rescan", async () => {
+    await clearChainState();
+    await clearSources();
+
+    const outflow: SelfTransferOutEvent = {
+      id: OUTFLOW_ID,
+      type: "selfTransferOut",
+      occurredAt: BLOCK_TIME,
+      updatedAt: OLD_NOW,
+      settlementCurrency: "EUR",
+      sats: VALUE_SATS,
+      feeSats: 500,
+      description: null,
+      note: "rent",
+      sourceId: EDIT_WALLET.id,
+      sourceLabel: EDIT_WALLET.label,
+      counterparty: "Ana",
+      externalId: `${EDIT_WALLET.id}:${SPEND_TXID}`,
+      txid: SPEND_TXID,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+    const spent = makeUtxo(EDIT_WALLET.id, SPEND_TXID, 0, {
+      spentByTxid: "dd".repeat(32),
+      spentBlockHeight: BLOCK_HEIGHT,
+      spentBlockTime: BLOCK_TIME,
+      spentFeeSats: 500,
+    });
+
+    await upsertEvents([outflow]);
+    await seedWallet(EDIT_WALLET.id, [spent]);
+
+    await recordWalletReceipts({
+      sourceId: EDIT_WALLET.id,
+      sourceLabel: EDIT_WALLET.label,
+      settlementCurrency: "EUR",
+      now: OLD_NOW,
+      walletSources: [],
+    });
+
+    const after = await storedEvent(OUTFLOW_ID);
+
+    expect(after.note).toBe("rent");
+    expect(after.counterparty).toBe("Ana");
+    expect(after.updatedAt).toBe(OLD_NOW);
   });
 });

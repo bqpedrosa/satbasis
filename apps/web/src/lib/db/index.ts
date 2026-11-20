@@ -31,6 +31,7 @@ export {
   groupStoredLedgerEvents,
   pairStoredLedgerEvents,
   reassignStoredLedgerEvent,
+  setStoredLedgerEventText,
   ungroupStoredLedgerEvents,
   unpairStoredLedgerEvents,
 } from "./ledger-mutations";

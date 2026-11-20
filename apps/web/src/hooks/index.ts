@@ -3,6 +3,7 @@ export { useBackupExport } from "./use-backup-export";
 export { useBackupRestore } from "./use-backup-restore";
 export { useChainState } from "./use-chain-state";
 export { useDeleteLedgerEvent } from "./use-delete-ledger-event";
+export { useEditLedgerEventText } from "./use-edit-ledger-event-text";
 export { useGroupLedgerEvents } from "./use-group-ledger-events";
 export { useGroupSummary } from "./use-group-summary";
 export { useHealth } from "./use-health";

@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { MovementSummary, Source, TransferGroup } from "@zk-sats/core";
+import type {
+  LedgerEvent,
+  MovementSummary,
+  Source,
+  TransferGroup,
+} from "@zk-sats/core";
 import {
   makeDemoLedgerEvents,
   makeDemoSources,
@@ -23,6 +28,7 @@ const state = vi.hoisted(() => ({
   summary: null as MovementSummary | null,
   deleteEvent: vi.fn(),
   reassignEvent: vi.fn(),
+  editEvent: vi.fn(() => Promise.resolve(null)),
 }));
 
 vi.mock("@/hooks", () => {
@@ -38,6 +44,10 @@ vi.mock("@/hooks", () => {
       ...mutation(),
       mutate: state.deleteEvent,
     }),
+    useEditLedgerEventText: () => ({
+      ...mutation(),
+      mutateAsync: state.editEvent,
+    }),
     useGroupLedgerEvents: mutation,
     useGroupSummary: () => ({ summary: state.summary, isPending: false }),
     usePairLedgerEvents: mutation,
@@ -52,26 +62,32 @@ vi.mock("@/hooks", () => {
 
 const demoEvents = makeDemoLedgerEvents();
 
-const renderDetail = (
+const detailTree = (
   id: string,
-  events = demoEvents,
+  events: readonly LedgerEvent[] = demoEvents,
   groups: readonly TransferGroup[] = [],
   residue: ResidueReading | null = null,
   storedSources: readonly Source[] | null = makeDemoSources(),
-) => {
-  render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <LedgerEventDetail
-        event={events.find((event) => event.id === id) ?? null}
-        events={events}
-        groups={groups}
-        storedSources={storedSources}
-        residue={residue}
-        onClose={vi.fn()}
-      />
-    </NextIntlClientProvider>,
-  );
-};
+) => (
+  <NextIntlClientProvider locale="en" messages={messages}>
+    <LedgerEventDetail
+      event={events.find((event) => event.id === id) ?? null}
+      events={[...events]}
+      groups={groups}
+      storedSources={storedSources}
+      residue={residue}
+      onClose={vi.fn()}
+    />
+  </NextIntlClientProvider>
+);
+
+const renderDetail = (
+  id: string,
+  events: readonly LedgerEvent[] = demoEvents,
+  groups: readonly TransferGroup[] = [],
+  residue: ResidueReading | null = null,
+  storedSources: readonly Source[] | null = makeDemoSources(),
+) => render(detailTree(id, events, groups, residue, storedSources));
 
 const selectEveryCandidate = () => {
   for (const checkbox of screen.getAllByRole("checkbox")) {
@@ -105,6 +121,8 @@ afterEach(() => {
   state.summary = null;
   state.deleteEvent.mockReset();
   state.reassignEvent.mockReset();
+  state.editEvent.mockReset();
+  state.editEvent.mockImplementation(() => Promise.resolve(null));
 });
 
 const sourceRowOf = (): HTMLElement => {
@@ -423,5 +441,104 @@ describe("LedgerEventDetail entry actions", () => {
       screen.queryByTestId("activity-reassign-select"),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("activity-delete-open")).toBeInTheDocument();
+  });
+});
+
+describe("LedgerEventDetail text edit", () => {
+  const noteRowOf = (): HTMLElement => {
+    const row = screen.getByText("Note").parentElement;
+
+    if (row === null) {
+      throw new Error("the sheet must render a Note row");
+    }
+
+    return row;
+  };
+
+  it.each([
+    "evt_buy_1",
+    "evt_sale_1",
+    "evt_transfer_out_paired",
+    "evt_transfer_in_paired",
+    "evt_receipt_unknown",
+  ])("offers the edit control on the sheet of %s", (id) => {
+    renderDetail(id);
+
+    expect(screen.getByTestId("activity-edit-open")).toBeInTheDocument();
+  });
+
+  it("writes nothing while both drafts are typed", () => {
+    state.failing = false;
+
+    renderDetail("evt_buy_1");
+    fireEvent.click(screen.getByTestId("activity-edit-open"));
+    fireEvent.change(screen.getByLabelText("Note"), {
+      target: { value: "rent" },
+    });
+    fireEvent.change(screen.getByLabelText("Counterparty"), {
+      target: { value: "Ana" },
+    });
+
+    expect(state.editEvent).not.toHaveBeenCalled();
+    expect(noteRowOf()).toHaveTextContent("Not provided");
+  });
+
+  it("saves both values from its two named inputs", () => {
+    state.failing = false;
+
+    renderDetail("evt_buy_1");
+    fireEvent.click(screen.getByTestId("activity-edit-open"));
+    fireEvent.change(screen.getByLabelText("Note"), {
+      target: { value: " rent " },
+    });
+    fireEvent.change(screen.getByLabelText("Counterparty"), {
+      target: { value: "Ana" },
+    });
+    fireEvent.click(screen.getByTestId("activity-edit-save"));
+
+    expect(state.editEvent).toHaveBeenCalledWith({
+      id: "evt_buy_1",
+      note: " rent ",
+      counterparty: "Ana",
+    });
+    expect(state.editEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders the refusal beside the save control and keeps the stored value", () => {
+    state.failing = true;
+    state.editEvent.mockImplementation(() => Promise.reject(new Error("nope")));
+
+    renderDetail("evt_buy_1");
+    fireEvent.click(screen.getByTestId("activity-edit-open"));
+    fireEvent.change(screen.getByLabelText("Note"), {
+      target: { value: "rent" },
+    });
+    fireEvent.click(screen.getByTestId("activity-edit-save"));
+
+    expect(screen.getByTestId("activity-edit-error")).toHaveTextContent(
+      "Couldn't save that change in this browser.",
+    );
+    expect(screen.getByTestId("activity-edit-save")).toBeInTheDocument();
+    expect(noteRowOf()).toHaveTextContent("Not provided");
+  });
+
+  it("re-reads the note it re-renders with and pre-fills the panel from it", () => {
+    const empty = demoEvents.map((event) =>
+      event.id === "evt_buy_1" ? { ...event, note: null } : event,
+    );
+    const { rerender } = renderDetail("evt_buy_1", empty);
+
+    expect(noteRowOf()).toHaveTextContent("Not provided");
+
+    const written = empty.map((event) =>
+      event.id === "evt_buy_1" ? { ...event, note: "rent" } : event,
+    );
+    rerender(detailTree("evt_buy_1", written));
+
+    expect(noteRowOf()).toHaveTextContent("rent");
+
+    fireEvent.click(screen.getByTestId("activity-edit-open"));
+
+    expect(screen.getByLabelText("Note")).toHaveValue("rent");
   });
 });

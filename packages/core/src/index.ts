@@ -162,6 +162,7 @@ export type {
   LedgerMergeOutcome,
   LedgerMergeResult,
   LedgerRepository,
+  SetLedgerEventTextInput,
   TransferGroup,
 } from "./ledger";
 export {
@@ -186,6 +187,7 @@ export {
   readMovement,
   reassignLedgerEventSource,
   resolveGroups,
+  setLedgerEventText,
   transferGroupSchema,
   ungroupLedgerEvents,
   unpairLedgerEvent,
