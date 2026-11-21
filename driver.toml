@@ -1,6 +1,6 @@
 [window]
 start = 9
-end = 24
+end = 1
 
 # Which tickets a run may be started for: intake may start one carrying `ready`,
 # and one carrying `hold` is passed over while the label is on. A project that
