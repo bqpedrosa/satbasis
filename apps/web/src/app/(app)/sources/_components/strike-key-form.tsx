@@ -1,17 +1,14 @@
 "use client";
 
-import type { Source } from "@zk-sats/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
-import { StorageWriteError } from "@/components/storage-write-error";
 import { Alert, AlertDescription, Button, Input } from "@/components/ui";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useSourceIntake } from "@/hooks";
-import { useAccountSelection } from "../_lib/use-account-selection";
-import { AccountFields } from "./account-fields";
-import { IntakeForm } from "./intake-form";
+import { useStrikeAccountSelection } from "../_lib/use-strike-account-selection";
+import { StrikeAccountFields } from "./strike-account-fields";
 
 type StrikeKeyFormProps = {
   onDone: () => void;
@@ -30,10 +27,8 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
     key: string | null;
   }>({ label: null, key: null });
   const [isPending, setIsPending] = useState(false);
-  const [storageError, setStorageError] = useState(false);
-  const [notStoredAccount, setNotStoredAccount] = useState<Source | null>(null);
   const { submitStrikeKey } = useSourceIntake();
-  const selection = useAccountSelection("strike");
+  const selection = useStrikeAccountSelection();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,8 +40,6 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
 
     setIsPending(true);
     setErrors({ label: null, key: null });
-    setStorageError(false);
-    setNotStoredAccount(null);
     const result = await submitStrikeKey({
       apiKey,
       account: selection.account,
@@ -64,16 +57,6 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
         return;
       }
 
-      if (result.reason === "storage") {
-        setStorageError(true);
-        return;
-      }
-
-      if (result.reason === "keyNotStored") {
-        setNotStoredAccount(result.source);
-        return;
-      }
-
       setErrors({ label: null, key: t("strikeKey.rejected") });
       return;
     }
@@ -83,23 +66,9 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   };
 
   return (
-    <IntakeForm
-      onSubmit={handleSubmit}
-      footer={
-        <DialogFooter>
-          <Button
-            type="submit"
-            data-testid="strike-key-submit"
-            disabled={isPending}
-          >
-            {t("strikeKey.submit")}
-          </Button>
-        </DialogFooter>
-      }
-    >
-      <AccountFields
+    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <StrikeAccountFields
         selection={selection}
-        testId="strike-account-select"
         labelId={labelId}
         label={label}
         labelError={errors.label}
@@ -143,16 +112,15 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
           {optIn ? t("strikeKey.privacyStored") : t("strikeKey.privacy")}
         </AlertDescription>
       </Alert>
-      {storageError ? (
-        <StorageWriteError testId="strike-key-write-error" />
-      ) : null}
-      {notStoredAccount === null ? null : (
-        <Alert variant="destructive" data-testid="strike-key-not-stored">
-          <AlertDescription>
-            {t("strikeKey.notStored", { label: notStoredAccount.label })}
-          </AlertDescription>
-        </Alert>
-      )}
-    </IntakeForm>
+      <DialogFooter>
+        <Button
+          type="submit"
+          data-testid="strike-key-submit"
+          disabled={isPending}
+        >
+          {t("strikeKey.submit")}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 };

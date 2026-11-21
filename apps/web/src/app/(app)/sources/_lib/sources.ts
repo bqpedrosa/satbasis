@@ -1,25 +1,13 @@
-import type {
-  Source,
-  SourceKind,
-  SourceStatus,
-  WalletScan,
-} from "@zk-sats/core";
+import type { Source, SourceStatus, WalletScan } from "@zk-sats/core";
 
 export const NEW_ACCOUNT_ID = "__new";
 
-export const INTAKE_KINDS = [
-  "strikeKey",
-  "strikeCsv",
-  "coinbaseCsv",
-  "wallet",
-] as const;
+export const INTAKE_KINDS = ["strikeKey", "strikeCsv", "wallet"] as const;
 
 export type IntakeKind = (typeof INTAKE_KINDS)[number];
 
-export const accountsOfKind = (
-  sources: readonly Source[],
-  kind: SourceKind,
-): Source[] => sources.filter((source) => source.kind === kind);
+export const strikeAccounts = (sources: readonly Source[]): Source[] =>
+  sources.filter((source) => source.kind === "strike");
 
 export const resolveAccountSelection = (
   accounts: readonly Source[],
@@ -61,26 +49,3 @@ export const hasNoUsedAddresses = (scan: WalletScan): boolean =>
   scan.status === "complete" &&
   scan.chains.external.usedAddresses === 0 &&
   scan.chains.internal.usedAddresses === 0;
-
-const MS_PER_MINUTE = 60_000;
-const MS_PER_HOUR = 3_600_000;
-const MS_PER_DAY = 86_400_000;
-
-export type AgeUnit = "minute" | "hour" | "day";
-
-export const ageParts = (
-  from: number,
-  now: number,
-): { unit: AgeUnit; count: number } => {
-  const elapsed = Math.max(0, now - from);
-
-  if (elapsed < MS_PER_HOUR) {
-    return { unit: "minute", count: Math.round(elapsed / MS_PER_MINUTE) };
-  }
-
-  if (elapsed < MS_PER_DAY) {
-    return { unit: "hour", count: Math.round(elapsed / MS_PER_HOUR) };
-  }
-
-  return { unit: "day", count: Math.round(elapsed / MS_PER_DAY) };
-};

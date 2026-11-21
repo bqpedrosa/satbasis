@@ -1,0 +1,30 @@
+name: Mutation (web)
+
+# The trigger and the package data. The steps and the gate live in
+# mutation-pr-run.yml, so the three packages cannot drift apart. This file
+# exists only so that `paths` can select the package before a runner is
+# allocated; see mutation-pr-run.yml.
+on:
+  pull_request:
+    paths:
+      - "apps/web/src/**"
+      - "apps/web/stryker.pull-request.config.json"
+      - "apps/web/vitest.stryker.config.mts"
+
+concurrency:
+  group: mutation-pr-web-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    uses: ./.github/workflows/mutation-pr-run.yml
+    with:
+      package: "@zk-sats/web"
+      dir: apps/web
+      slug: web
+      timeout: 40
+      includePattern: "^apps/web/src/(hooks|lib)/.*\\.tsx?$"
+      excludePattern: "^apps/web/src/lib/env\\.ts$"

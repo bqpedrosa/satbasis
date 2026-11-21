@@ -2,12 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "@/lib";
 import { ledgerRepository } from "@/lib/db";
 
-type SourceEventCount =
-  | { status: "checking" }
-  | { status: "failed"; retry: () => void }
-  | { status: "settled"; count: number };
-
-export const useSourceEventCount = (sourceId: string): SourceEventCount => {
+export const useSourceEventCount = (sourceId: string) => {
   const eventCount = useQuery({
     queryKey: QUERY_KEYS.ledger.sourceEventCount(sourceId),
     queryFn: async () => {
@@ -19,13 +14,10 @@ export const useSourceEventCount = (sourceId: string): SourceEventCount => {
     refetchOnMount: "always",
   });
 
-  if (!eventCount.isFetchedAfterMount || eventCount.isFetching) {
-    return { status: "checking" };
-  }
+  const isSettled =
+    eventCount.isFetchedAfterMount &&
+    eventCount.isSuccess &&
+    !eventCount.isFetching;
 
-  if (eventCount.isSuccess) {
-    return { status: "settled", count: eventCount.data };
-  }
-
-  return { status: "failed", retry: () => void eventCount.refetch() };
+  return { count: isSettled ? eventCount.data : undefined };
 };

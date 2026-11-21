@@ -6,14 +6,12 @@ import { CsvDropzone } from "./csv-dropzone";
 
 const renderDropzone = (
   files: File[] = [],
-  copyPrefix: "strikeCsv" | "coinbaseCsv" = "strikeCsv",
   onAddFiles = vi.fn(),
   onRemoveFile = vi.fn(),
 ) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <CsvDropzone
-        copyPrefix={copyPrefix}
         files={files}
         onAddFiles={onAddFiles}
         onRemoveFile={onRemoveFile}
@@ -50,19 +48,6 @@ describe("CsvDropzone", () => {
     input.focus();
 
     expect(document.activeElement).toBe(input);
-  });
-
-  it("resolves the coinbase intake's own copy namespace", () => {
-    const file = csvFile("a.csv");
-    renderDropzone([file], "coinbaseCsv");
-
-    expect(
-      screen.getByText("Drop CSV files here, or choose files"),
-    ).toBeVisible();
-    expect(screen.getByTestId("sources-csv-count")).toHaveTextContent(
-      "1 file ready",
-    );
-    expect(screen.getByRole("button", { name: "Remove a.csv" })).toBeVisible();
   });
 
   it("associates the dropzone text with the input", () => {

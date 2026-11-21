@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { skipDemoSeed } from "./ledger-helpers";
 
 test.describe("mock page", () => {
   test("renders the translated heading", async ({ page }) => {
@@ -14,63 +13,5 @@ test.describe("mock page", () => {
     await page.goto("/mock");
 
     await expect(page.getByTestId("health-status")).toHaveText("ok");
-  });
-});
-
-test.describe("when the demo seed cannot reach the local store", () => {
-  test("names the demo seed instead of rendering nothing", async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(window, "indexedDB", { get: () => undefined });
-    });
-
-    await page.goto("/");
-
-    const alert = page.getByTestId("demo-seed-error");
-
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText("demo data did not load");
-    await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
-  });
-});
-
-test.describe("when the demo seed never settles", () => {
-  test.describe.configure({ retries: 0 });
-
-  test("says the demo data is not loaded yet instead of rendering nothing", async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      IDBFactory.prototype.open = (() => ({
-        onsuccess: null,
-        onerror: null,
-        onblocked: null,
-        onupgradeneeded: null,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      })) as unknown as IDBFactory["open"];
-    });
-
-    await page.goto("/");
-
-    const alert = page.getByTestId("demo-seed-stalled");
-
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText("has not loaded yet");
-    await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
-  });
-});
-
-test.describe("when the browser refuses the mock worker", () => {
-  test.use({ serviceWorkers: "block" });
-
-  test("names the worker instead of rendering nothing", async ({ page }) => {
-    await skipDemoSeed(page);
-
-    await page.goto("/");
-
-    const alert = page.getByTestId("mock-start-error");
-
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText("mock service worker did not start");
   });
 });

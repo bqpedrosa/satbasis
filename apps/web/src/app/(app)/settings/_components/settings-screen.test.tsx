@@ -10,7 +10,6 @@ import {
   resetPreferences,
 } from "@/lib";
 import { readStrikeKey, saveStrikeKey, sourceRepository } from "@/lib/db";
-import { db } from "@/lib/db/client";
 import { addSource, listSources } from "@/lib/sources-store";
 import { resetSourceStore } from "@/mocks/source-store";
 import messages from "../../../../../messages/en.json";
@@ -41,17 +40,13 @@ const renderScreen = () => {
 let unregisterSourceClearer: () => void = () => {};
 
 beforeEach(() => {
-  unregisterSourceClearer = registerLocalDataClearer(
-    "sources",
-    sourceRepository.clear,
-  );
+  unregisterSourceClearer = registerLocalDataClearer(sourceRepository.clear);
 });
 
 afterEach(async () => {
   unregisterSourceClearer();
   await resetSourceStore();
   resetPreferences();
-  vi.restoreAllMocks();
 });
 
 describe("SettingsScreen", () => {
@@ -74,66 +69,6 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("settings-trust-hosted")).toHaveTextContent(
       "It can see which addresses you query — and nothing else.",
     );
-    expect(screen.getByTestId("settings-trust-storage")).toHaveTextContent(
-      "Data in this browser is not encrypted",
-    );
-    expect(screen.getByTestId("settings-trust-eviction")).toHaveTextContent(
-      "may clear this storage",
-    );
-  });
-
-  it("says the descriptor and the exchange key leave only in the exported backup", () => {
-    renderScreen();
-
-    const shared = screen.getByTestId("settings-trust-shared");
-
-    expect(shared).toHaveTextContent(
-      "your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export",
-    );
-    expect(shared).toHaveTextContent(
-      "only individual addresses are ever queried",
-    );
-    expect(shared).not.toHaveTextContent("never transmitted");
-    expect(shared).not.toHaveTextContent("never leaves this device");
-    expect(shared).toHaveTextContent("encrypted backup file you export");
-  });
-
-  it("surfaces a storage failure when the currency cannot be written", async () => {
-    renderScreen();
-
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota exceeded");
-    });
-
-    fireEvent.click(screen.getByTestId("settings-currency"));
-    const euro = await screen.findByRole("option", { name: "Euro (EUR)" });
-
-    fireEvent.pointerDown(euro, { pointerType: "mouse", button: 0 });
-    fireEvent.click(euro);
-
-    expect(
-      await screen.findByTestId("settings-currency-error"),
-    ).toHaveTextContent("Couldn't save that change in this browser.");
-  });
-
-  it("surfaces a storage failure when the key cannot be forgotten", async () => {
-    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
-    renderScreen();
-
-    await screen.findByTestId("settings-strike-key");
-
-    vi.spyOn(db["strike-keys"], "delete").mockRejectedValueOnce(
-      new Error("quota exceeded"),
-    );
-
-    fireEvent.click(screen.getByTestId("settings-strike-key-forget"));
-    fireEvent.click(screen.getByTestId("settings-strike-key-confirm"));
-
-    expect(
-      await screen.findByTestId("settings-strike-key-error"),
-    ).toHaveTextContent("Couldn't save that change in this browser.");
-    expect(await readStrikeKey("src_strike")).toBe("fake-strike-key-for-tests");
-    expect(screen.getByTestId("settings-strike-key-dialog")).toBeVisible();
   });
 
   it("reports that no backup exists yet", () => {

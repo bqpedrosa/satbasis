@@ -4,7 +4,11 @@ import {
   DEMO_YPUB_DESCRIPTOR,
 } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
-import { validateStrikeKey, validateWalletDescriptor } from "./source-intake";
+import {
+  scanWalletDescriptor,
+  validateStrikeKey,
+  validateWalletDescriptor,
+} from "./source-intake";
 
 const NATIVE_SEGWIT = {
   accountType: "nativeSegwit",
@@ -73,6 +77,26 @@ describe("validateWalletDescriptor", () => {
       valid: false,
       reason: "unsupportedAccountType",
       detectedPrefix: "ypub",
+    });
+  });
+});
+
+describe("scanWalletDescriptor", () => {
+  it("reports progress until the scan completes", async () => {
+    const progress: string[] = [];
+    const scan = await scanWalletDescriptor((step) =>
+      progress.push(step.status),
+    );
+
+    expect(progress).toEqual(["scanning", "scanning", "scanning", "complete"]);
+    expect(scan.status).toBe("complete");
+    expect(scan.utxoCount).toBe(4);
+    expect(scan.chains.internal.gapLimitReached).toBe(true);
+  });
+
+  it("runs without a progress listener", async () => {
+    await expect(scanWalletDescriptor()).resolves.toMatchObject({
+      status: "complete",
     });
   });
 });

@@ -1,59 +1,25 @@
 import { writeLocaleCookie } from "./locale-cookie";
 import { resetPreferences } from "./preferences-store";
 
-export type LocalDataClearPart =
-  | "preferences"
-  | "locale"
-  | "ledger"
-  | "sources"
-  | "strikeKeys"
-  | "chainState"
-  | "persistence";
-
 type LocalDataClearer = () => void | Promise<void>;
 
-const clearers = new Map<LocalDataClearPart, LocalDataClearer>();
-
-export class LocalDataClearError extends Error {
-  readonly removed: readonly LocalDataClearPart[];
-
-  constructor(removed: readonly LocalDataClearPart[], cause?: unknown) {
-    super("Local data could not be cleared", { cause });
-    this.name = "LocalDataClearError";
-    this.removed = removed;
-  }
-}
-
-export const isLocalDataClearError = (
-  error: unknown,
-): error is LocalDataClearError => error instanceof LocalDataClearError;
+const clearers = new Set<LocalDataClearer>();
 
 export const registerLocalDataClearer = (
-  part: LocalDataClearPart,
   clear: LocalDataClearer,
 ): (() => void) => {
-  clearers.set(part, clear);
+  clearers.add(clear);
 
   return () => {
-    if (clearers.get(part) === clear) {
-      clearers.delete(part);
-    }
+    clearers.delete(clear);
   };
 };
 
-clearers.set("preferences", resetPreferences);
-clearers.set("locale", () => writeLocaleCookie(null));
-
 export const clearLocalData = async (): Promise<void> => {
-  const removed: LocalDataClearPart[] = [];
+  resetPreferences();
+  writeLocaleCookie(null);
 
-  for (const [part, clear] of clearers) {
-    try {
-      await clear();
-    } catch (error) {
-      throw new LocalDataClearError(removed, error);
-    }
-
-    removed.push(part);
+  for (const clear of clearers) {
+    await clear();
   }
 };

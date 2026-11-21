@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { type BackupPayload, backupPayloadSchema } from "./payload";
 
-export const BACKUP_FORMAT_VERSION = 3;
-export const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3] as const;
+export const BACKUP_FORMAT_VERSION = 1;
 export const BACKUP_KDF_ID = "PBKDF2-HMAC-SHA256";
 export const BACKUP_KDF_ITERATIONS = 600_000;
 
@@ -16,7 +15,7 @@ const encoder = new TextEncoder();
 export type BackupBytes = Uint8Array<ArrayBuffer>;
 
 const backupHeaderSchema = z.object({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  version: z.literal(BACKUP_FORMAT_VERSION),
   kdf: z.object({
     id: z.literal(BACKUP_KDF_ID),
     iterations: z.number().int().positive(),
@@ -136,7 +135,7 @@ export const readBackupHeader = (bytes: Uint8Array): BackupHeader => {
   );
 
   if (!parsed.success) {
-    throw new Error("backup header is not a supported version");
+    throw new Error("backup header is not a supported v1 header");
   }
 
   return parsed.data;

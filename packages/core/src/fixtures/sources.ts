@@ -23,9 +23,6 @@ export const DEMO_VPUB_DESCRIPTOR =
 export const DEMO_NON_ACCOUNT_DESCRIPTOR =
   "zpub6kc1YcWLPFhjbvx4NsXQZak7k39P9gZdZWmkQy3FzwzDst5xafrdrzVs2J2UwQdVqML3HFvLV1TwPW1Z9bvSUnhy2GQYnAfNZcyg1DeYset";
 
-export const DEMO_SECOND_ACCOUNT_DESCRIPTOR =
-  "zpub6rFR7y4Q2AijF6Gk1bofHLs1d66hKFamhXWdWBup1Em25wfabZqkDqvaieV63fDQFaYmaatCG7jVNUpUiM2hAMo6SAVHcrUpSnHDpNzucB7";
-
 export const DEMO_CORRUPTED_DESCRIPTOR =
   "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYt";
 
@@ -35,7 +32,8 @@ const makeChainScan = (overrides: Partial<ChainScan> = {}): ChainScan => ({
   gapLimit: 20,
   scannedAddresses: 20,
   usedAddresses: 12,
-  boundaryState: "complete",
+  gapLimitReached: false,
+  scanComplete: true,
   ...overrides,
 });
 
@@ -47,8 +45,9 @@ export const makeDemoWalletScan = (
   chains: {
     external: makeChainScan(),
     internal: makeChainScan({
+      scannedAddresses: 20,
       usedAddresses: 20,
-      boundaryState: "limitReachedBoundaryUsed",
+      gapLimitReached: true,
     }),
   },
   ...overrides,

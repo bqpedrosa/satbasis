@@ -1,219 +1,87 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { RangeValue } from "@zk-sats/core";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it } from "vitest";
-import { QUERY_KEYS, resetPreferences, setLastBackupAt } from "@/lib";
-import { clearSources, ledgerRepository } from "@/lib/db";
+import { describe, expect, it } from "vitest";
 import {
-  makeLedgerEvent,
-  makePricePoint,
-  makePriceSeries,
+  makePortfolioSnapshot,
+  makePortfolioValuePoint,
   server,
 } from "@/mocks";
 import messages from "../../../../messages/en.json";
 import { PortfolioSection } from "./portfolio-section";
-
-const DAY_MS = 86_400_000;
-const JANUARY_10 = Date.UTC(2024, 0, 10);
-const FEBRUARY_20 = Date.UTC(2024, 1, 20);
-const FEBRUARY_29 = Date.UTC(2024, 1, 29);
-const MARCH_5 = Date.UTC(2024, 2, 5);
-
-beforeEach(async () => {
-  resetPreferences();
-  await ledgerRepository.clear();
-});
-
-const usdLog = () => [
-  makeLedgerEvent({
-    id: "evt_first",
-    occurredAt: JANUARY_10,
-    settlementCurrency: "USD",
-    sats: 1_000_000,
-    amountMinor: 20_000,
-  }),
-  makeLedgerEvent({
-    id: "evt_second",
-    occurredAt: FEBRUARY_20,
-    settlementCurrency: "USD",
-    sats: 500_000,
-    amountMinor: 15_000,
-  }),
-];
-
-const eurLog = () => [
-  makeLedgerEvent({
-    id: "evt_eur",
-    occurredAt: JANUARY_10,
-    settlementCurrency: "EUR",
-    sats: 1_000_000,
-    amountMinor: 20_000,
-  }),
-];
-
-const servePrices = (points = makePriceSeries().points) =>
-  server.use(
-    http.get("*/api/v1/price/series", () =>
-      HttpResponse.json({ success: true, data: { currency: "USD", points } }),
-    ),
-  );
-
-const failPrices = () =>
-  server.use(
-    http.get(
-      "*/api/v1/price/series",
-      () => new HttpResponse(null, { status: 502 }),
-    ),
-  );
 
 const renderSection = (range: RangeValue = "ALL") => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
 
-  const tree = (nextRange: RangeValue) => (
+  render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={queryClient}>
-        <PortfolioSection currency="USD" range={nextRange} />
+        <PortfolioSection currency="USD" range={range} />
       </QueryClientProvider>
-    </NextIntlClientProvider>
+    </NextIntlClientProvider>,
   );
-
-  const { rerender } = render(tree(range));
-
-  return {
-    queryClient,
-    rerender: (nextRange: RangeValue) => rerender(tree(nextRange)),
-  };
-};
-
-const waitForLedgerCount = async (queryClient: QueryClient) => {
-  await waitFor(() => {
-    expect(
-      queryClient.getQueryState(QUERY_KEYS.ledger.eventCount)?.status,
-    ).toBe("success");
-  });
 };
 
 describe("PortfolioSection", () => {
-  it("renders the figures the engine derives from the stored log", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-
+  it("renders the value, cost basis and the two profit figures", async () => {
     renderSection();
 
     await waitFor(() => {
       expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "$922.50",
+        "$2,340.25",
       );
     });
 
     expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
-      "0.01500000 BTC",
-    );
-    expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
-      "1,500,000 sats",
+      "0.03720000 BTC",
     );
     expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "$350.00",
+      "$1,720.00",
     );
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$572.50");
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+163.57%");
-    expect(screen.getByTestId("portfolio-change")).toHaveTextContent(
-      "+$320.00",
-    );
-    expect(screen.getByTestId("portfolio-change")).toHaveTextContent("+53.11%");
+    expect(screen.getByTestId("portfolio-gain")).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-change")).toBeInTheDocument();
+    expect(screen.getAllByText("Not yet computed")).toHaveLength(2);
   });
 
-  it("renders the breakdown and the backup warning", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
-    setLastBackupAt(Date.now() - 12 * DAY_MS);
-
+  it("renders the breakdown and links every warning to its screen", async () => {
     renderSection();
 
     await waitFor(() => {
       expect(screen.getByTestId("portfolio-breakdown")).toBeInTheDocument();
     });
 
+    expect(screen.getByText("Unknown basis")).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("portfolio-breakdown")).queryAllByRole(
-        "listitem",
+      screen.getByRole("link", { name: /lot has no known cost basis/ }),
+    ).toHaveAttribute("href", "/activity");
+    expect(
+      screen.getByRole("link", { name: /Last backup was 12 days ago/ }),
+    ).toHaveAttribute("href", "/settings");
+    expect(
+      screen.getByRole("link", { name: /could not be synced/ }),
+    ).toHaveAttribute("href", "/sources");
+  });
+
+  it("shows the empty state with the add-source action and no portfolio card", async () => {
+    server.use(
+      http.get("*/api/v1/portfolio", () =>
+        HttpResponse.json({
+          success: true,
+          data: makePortfolioSnapshot({
+            sats: 0,
+            costBasisMinor: 0,
+            points: [],
+            breakdown: [],
+            warnings: [],
+          }),
+        }),
       ),
-    ).toEqual([]);
-    expect(
-      await screen.findByRole("link", { name: /Last backup was 12 days ago/ }),
-    ).toHaveAttribute("href", "/settings");
-    expect(screen.getByTestId("portfolio-warnings")).toBeInTheDocument();
-  });
+    );
 
-  it("warns at three days and names the exact age", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
-    setLastBackupAt(Date.now() - 3 * DAY_MS);
-
-    renderSection();
-
-    expect(
-      await screen.findByRole("link", { name: /Last backup was 3 days ago/ }),
-    ).toHaveAttribute("href", "/settings");
-  });
-
-  it("does not warn about a two-day-old backup", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
-    setLastBackupAt(Date.now() - 2 * DAY_MS);
-
-    const { queryClient } = renderSection();
-
-    await waitForLedgerCount(queryClient);
-
-    expect(screen.queryByText(/Last backup was/)).not.toBeInTheDocument();
-  });
-
-  it("says no backup exists yet rather than counting zero days", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
-
-    renderSection();
-
-    const link = await screen.findByRole("link", {
-      name: /No backup yet/,
-    });
-
-    expect(link).toHaveAttribute("href", "/settings");
-    expect(screen.queryByText(/Last backup was 0 days ago/)).toBeNull();
-  });
-
-  it("omits every backup warning while the ledger is empty", async () => {
-    setLastBackupAt(Date.now() - 30 * DAY_MS);
-
-    const { queryClient } = renderSection();
-
-    await waitForLedgerCount(queryClient);
-
-    expect(screen.queryByText(/Last backup was/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/No backup yet/)).not.toBeInTheDocument();
-  });
-
-  it("drops the warning as soon as a backup is exported", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
-    setLastBackupAt(Date.now() - 5 * DAY_MS);
-
-    renderSection();
-
-    await screen.findByRole("link", {
-      name: /Last backup was 5 days ago/,
-    });
-
-    act(() => {
-      setLastBackupAt(Date.now());
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText(/Last backup was/)).not.toBeInTheDocument();
-    });
-  });
-
-  it("shows the empty state for an empty log with no portfolio card", async () => {
     renderSection();
 
     await waitFor(() => {
@@ -224,25 +92,53 @@ describe("PortfolioSection", () => {
       "/sources",
     );
     expect(screen.queryByTestId("portfolio-card")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("portfolio-breakdown")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
   });
 
-  it("shows the empty state even when the price request fails", async () => {
-    failPrices();
+  it("omits the warnings card when there are none", async () => {
+    server.use(
+      http.get("*/api/v1/portfolio", () =>
+        HttpResponse.json({
+          success: true,
+          data: makePortfolioSnapshot({ warnings: [] }),
+        }),
+      ),
+    );
 
     renderSection();
 
     await waitFor(() => {
-      expect(screen.getByTestId("portfolio-empty")).toBeInTheDocument();
+      expect(screen.getByTestId("portfolio-card")).toBeInTheDocument();
     });
-    expect(screen.queryByTestId("portfolio-error")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("portfolio-card")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
   });
 
-  it("renders an error state and offers a retry when the price request fails", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-    failPrices();
+  it("notes when the selected range has too little data", async () => {
+    server.use(
+      http.get("*/api/v1/portfolio", () =>
+        HttpResponse.json({
+          success: true,
+          data: makePortfolioSnapshot({
+            points: [makePortfolioValuePoint(1_700_000_000_000, 100_000)],
+          }),
+        }),
+      ),
+    );
+
+    renderSection("1D");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("portfolio-change-empty")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("portfolio-change")).not.toBeInTheDocument();
+  });
+
+  it("renders an error state and offers a retry", async () => {
+    server.use(
+      http.get(
+        "*/api/v1/portfolio",
+        () => new HttpResponse(null, { status: 500 }),
+      ),
+    );
 
     renderSection();
 
@@ -252,183 +148,5 @@ describe("PortfolioSection", () => {
       );
     });
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-  });
-
-  it("renders the card rather than the error when the series has no usable point", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-    servePrices([]);
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "Unavailable",
-      );
-    });
-    expect(screen.queryByTestId("portfolio-error")).not.toBeInTheDocument();
-  });
-
-  it("replaces the error with the card when a retry succeeds", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-    failPrices();
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-error")).toBeInTheDocument();
-    });
-
-    servePrices();
-    screen.getByRole("button", { name: "Retry" }).click();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "$922.50",
-      );
-    });
-    expect(screen.queryByTestId("portfolio-error")).not.toBeInTheDocument();
-  });
-
-  it("renders the skeleton while the log is pending", async () => {
-    renderSection();
-
-    expect(screen.getByTestId("portfolio-loading")).toBeInTheDocument();
-    expect(screen.queryByTestId("portfolio-value")).not.toBeInTheDocument();
-
-    await screen.findByTestId("portfolio-empty");
-  });
-
-  it("withholds every figure when no price point is usable", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-    servePrices([]);
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "Unavailable",
-      );
-    });
-
-    expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
-      "Unavailable",
-    );
-    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "Unavailable",
-    );
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
-      "Unavailable",
-    );
-  });
-
-  it("withholds only the total value when every event is after the price head", async () => {
-    await ledgerRepository.upsertEvents([
-      makeLedgerEvent({
-        id: "evt_late",
-        occurredAt: MARCH_5,
-        settlementCurrency: "USD",
-        sats: 1_000_000,
-        amountMinor: 20_000,
-      }),
-    ]);
-    servePrices();
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "Unavailable",
-      );
-    });
-
-    expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
-      "0.00000000 BTC",
-    );
-    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "$0.00",
-    );
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("$0.00");
-  });
-
-  it("withholds only the cost basis and the gain when currencies differ", async () => {
-    await ledgerRepository.upsertEvents(eurLog());
-    servePrices();
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "$615.00",
-      );
-    });
-
-    expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
-      "0.01000000 BTC",
-    );
-    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "Unavailable",
-    );
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
-      "Unavailable",
-    );
-    expect(
-      screen.getByTestId("portfolio-gain").querySelector("svg"),
-    ).toBeNull();
-    expect(screen.getByTestId("portfolio-gain")).not.toHaveTextContent("%");
-  });
-
-  it("omits the warnings card when there are none", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-    await clearSources();
-    setLastBackupAt(Date.now());
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-breakdown")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
-    expect(screen.getByTestId("portfolio-value")).toHaveTextContent("$922.50");
-  });
-
-  it("keeps the same snapshot when only the range changes", async () => {
-    await ledgerRepository.upsertEvents(usdLog());
-
-    const { queryClient, rerender } = renderSection("ALL");
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "$922.50",
-      );
-    });
-
-    const logState = queryClient.getQueryState(QUERY_KEYS.ledger.allEvents);
-
-    rerender("1W");
-
-    expect(screen.getByTestId("portfolio-value")).toHaveTextContent("$922.50");
-    expect(
-      queryClient.getQueryState(QUERY_KEYS.ledger.allEvents)?.dataUpdatedAt,
-    ).toBe(logState?.dataUpdatedAt);
-  });
-
-  it("notes when the selected range has too little data", async () => {
-    await ledgerRepository.upsertEvents([
-      makeLedgerEvent({
-        id: "evt_head",
-        occurredAt: FEBRUARY_29,
-        settlementCurrency: "USD",
-        sats: 1_000_000,
-        amountMinor: 20_000,
-      }),
-    ]);
-    servePrices([makePricePoint(FEBRUARY_29, 61_500)]);
-
-    renderSection("1D");
-
-    await waitFor(() => {
-      expect(screen.getByTestId("portfolio-change-empty")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("portfolio-change")).not.toBeInTheDocument();
   });
 });

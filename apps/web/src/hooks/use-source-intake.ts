@@ -3,38 +3,26 @@ import type {
   AccountType,
   CsvImportReport,
   DescriptorValidation,
-  ScanFailureCode,
   Source,
-  SourceKind,
   WalletScan,
 } from "@zk-sats/core";
 import {
-  noteStorageWrite,
   QUERY_KEYS,
   type StrikeKeyValidation,
+  scanWalletDescriptor,
   validateStrikeKey,
   validateWalletDescriptor,
 } from "@/lib";
 import {
-  chainStateRepository,
-  importCoinbaseCsv,
   importStrikeCsv,
   readCsvFile,
   recordDelivery,
   saveStrikeKey,
-  sourceRepository,
 } from "@/lib/db";
 import {
-  beginWalletSource,
-  DuplicateSourceDescriptorError,
+  addWalletSource,
   DuplicateSourceLabelError,
 } from "@/lib/sources-store";
-import {
-  listWalletSources,
-  runWalletReceiptsBatch,
-  type WalletReceiptFailure,
-} from "@/lib/wallet-receipts-batch";
-import { runWalletScan } from "@/lib/wallet-scan-run";
 import { useAddSource } from "./use-add-source";
 
 type DuplicateLabelRefusal = {
@@ -43,77 +31,24 @@ type DuplicateLabelRefusal = {
   label: string;
 };
 
-type DescriptorDuplicateRefusal = {
-  ok: false;
-  reason: "duplicateDescriptor";
-  label: string;
-};
-
-type StorageRefusal = { ok: false; reason: "storage" };
-
-type StrikeKeyNotStoredRefusal = {
-  ok: false;
-  reason: "keyNotStored";
-  source: Source;
-};
-
-type CsvStatementKind = Extract<SourceKind, "strike" | "coinbase">;
-
-const storageRefusal = (): StorageRefusal => ({ ok: false, reason: "storage" });
-
 export type StrikeKeySubmission =
   | { ok: true; source: Source }
   | { ok: false; reason: "validation"; validation: StrikeKeyValidation }
-  | DuplicateLabelRefusal
-  | DescriptorDuplicateRefusal
-  | StorageRefusal
-  | StrikeKeyNotStoredRefusal;
+  | DuplicateLabelRefusal;
 
-export type CsvStatementSubmission =
-  | {
-      ok: true;
-      source: Source;
-      reports: CsvImportReport[];
-      receiptFailures: WalletReceiptFailure[];
-    }
-  | {
-      ok: false;
-      reason: "partial";
-      source: Source;
-      reports: CsvImportReport[];
-      notImported: string[];
-    }
-  | DuplicateLabelRefusal
-  | DescriptorDuplicateRefusal
-  | StorageRefusal;
+export type StrikeCsvSubmission =
+  | { ok: true; source: Source; reports: CsvImportReport[] }
+  | DuplicateLabelRefusal;
 
 export type WalletDescriptorSubmission =
   | { ok: true; source: Source; scan: WalletScan }
   | { ok: false; reason: "validation"; validation: DescriptorValidation }
-  | DuplicateLabelRefusal
-  | DescriptorDuplicateRefusal
-  | StorageRefusal
-  | { ok: false; reason: "ledger"; source: Source; scan: WalletScan }
-  | {
-      ok: false;
-      reason: "scanFailed";
-      code: ScanFailureCode;
-      scan: WalletScan;
-    };
+  | DuplicateLabelRefusal;
 
-type CreationOutcome =
-  | { ok: true; source: Source }
-  | DuplicateLabelRefusal
-  | DescriptorDuplicateRefusal
-  | StorageRefusal;
+type CreationOutcome = { ok: true; source: Source } | DuplicateLabelRefusal;
 
 const isDuplicateLabel = (error: unknown): error is DuplicateSourceLabelError =>
   error instanceof DuplicateSourceLabelError;
-
-const isDuplicateDescriptor = (
-  error: unknown,
-): error is DuplicateSourceDescriptorError =>
-  error instanceof DuplicateSourceDescriptorError;
 
 const createOrRefuse = async (
   create: () => Promise<Source>,
@@ -125,46 +60,23 @@ const createOrRefuse = async (
       return { ok: false, reason: "duplicateLabel", label: error.label };
     }
 
-    if (isDuplicateDescriptor(error)) {
-      return { ok: false, reason: "duplicateDescriptor", label: error.label };
-    }
-
-    return storageRefusal();
+    throw error;
   }
-};
-
-const discardSourceRow = async (sourceId: string): Promise<boolean> => {
-  try {
-    await sourceRepository.removeSource(sourceId);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const discardWalletIntake = async (sourceId: string): Promise<void> => {
-  await chainStateRepository
-    .removeWalletChainState(sourceId)
-    .catch(() => undefined);
-  await discardSourceRow(sourceId);
 };
 
 export const useSourceIntake = () => {
   const addSource = useAddSource();
   const queryClient = useQueryClient();
 
-  const createAccount = async (
-    kind: SourceKind,
-    label: string,
-  ): Promise<Source> => addSource.mutateAsync({ kind, label });
+  const createAccount = async (label: string): Promise<Source> =>
+    addSource.mutateAsync({ kind: "strike", label });
 
   const resolveSource = async (
     account: Source | null,
     label: string,
-    kind: SourceKind,
   ): Promise<CreationOutcome> =>
     account === null
-      ? await createOrRefuse(() => createAccount(kind, label))
+      ? await createOrRefuse(() => createAccount(label))
       : { ok: true, source: account };
 
   const submitStrikeKey = async ({
@@ -184,143 +96,50 @@ export const useSourceIntake = () => {
       return { ok: false, reason: "validation", validation };
     }
 
-    const resolution = await resolveSource(account, label, "strike");
+    const resolution = await resolveSource(account, label);
 
     if (!resolution.ok) {
       return resolution;
     }
 
     const source = resolution.source;
-    const createdRow = account === null;
 
     if (optIn) {
-      try {
-        await saveStrikeKey(source.id, apiKey);
-      } catch {
-        const discarded = createdRow
-          ? await discardSourceRow(source.id)
-          : false;
-
-        await queryClient.invalidateQueries({
-          queryKey: QUERY_KEYS.sources.all,
-        });
-
-        return createdRow && discarded
-          ? storageRefusal()
-          : { ok: false, reason: "keyNotStored", source };
-      }
-
+      await saveStrikeKey(source.id, apiKey);
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.strikeKeys.all,
       });
-      void noteStorageWrite();
     }
 
     return { ok: true, source };
   };
 
-  const submitStatementCsv = async ({
-    kind,
+  const submitStrikeCsv = async ({
     files,
     account,
     label,
   }: {
-    kind: CsvStatementKind;
     files: readonly File[];
     account: Source | null;
     label: string;
-  }): Promise<CsvStatementSubmission> => {
-    const resolution = await resolveSource(account, label, kind);
+  }): Promise<StrikeCsvSubmission> => {
+    const resolution = await resolveSource(account, label);
 
     if (!resolution.ok) {
       return resolution;
     }
 
     const source = resolution.source;
-    const createdRow = account === null;
+
     const now = Date.now();
-    let wallets: Awaited<ReturnType<typeof listWalletSources>> = [];
-    const reports: CsvImportReport[] = [];
-    let landed = 0;
-    let failed = false;
+    const importFiles = await Promise.all(files.map(readCsvFile));
+    const reports = await importStrikeCsv(importFiles, {
+      sourceId: source.id,
+      sourceLabel: source.label,
+      now,
+    });
 
-    try {
-      wallets = await listWalletSources();
-
-      const importFiles = await Promise.all(files.map(readCsvFile));
-      const importCsv = kind === "strike" ? importStrikeCsv : importCoinbaseCsv;
-
-      for (const file of importFiles) {
-        const [report] = await importCsv([file], {
-          sourceId: source.id,
-          sourceLabel: source.label,
-          now,
-        });
-
-        if (report !== undefined) {
-          reports.push(report);
-        }
-
-        landed += 1;
-      }
-    } catch {
-      failed = true;
-    }
-
-    const stored = reports.some(
-      (report) => report.imported > 0 || report.updated > 0,
-    );
-    const notImported = files.slice(landed).map((file) => file.name);
-
-    const refuseNothingStored = async (): Promise<StorageRefusal> => {
-      if (createdRow) {
-        await discardSourceRow(source.id);
-      }
-
-      await queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.sources.all,
-      });
-
-      return storageRefusal();
-    };
-
-    if (failed && !stored) {
-      return await refuseNothingStored();
-    }
-
-    let stamped = true;
-
-    try {
-      await recordDelivery(source.id, now);
-    } catch {
-      stamped = false;
-    }
-
-    if (!stamped && !failed && !stored) {
-      return await refuseNothingStored();
-    }
-
-    if (failed || !stamped) {
-      void noteStorageWrite();
-      await queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.ledger.all,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.sources.all,
-      });
-
-      return {
-        ok: false,
-        reason: "partial",
-        source,
-        reports,
-        notImported: failed ? notImported : [],
-      };
-    }
-
-    void noteStorageWrite();
-
-    const receiptFailures = await runWalletReceiptsBatch({ wallets, now });
+    await recordDelivery(source.id, now);
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.ledger.all,
@@ -329,22 +148,8 @@ export const useSourceIntake = () => {
       queryKey: QUERY_KEYS.sources.all,
     });
 
-    return { ok: true, source, reports, receiptFailures };
+    return { ok: true, source, reports };
   };
-
-  const submitStrikeCsv = (input: {
-    files: readonly File[];
-    account: Source | null;
-    label: string;
-  }): Promise<CsvStatementSubmission> =>
-    submitStatementCsv({ ...input, kind: "strike" });
-
-  const submitCoinbaseCsv = (input: {
-    files: readonly File[];
-    account: Source | null;
-    label: string;
-  }): Promise<CsvStatementSubmission> =>
-    submitStatementCsv({ ...input, kind: "coinbase" });
 
   const submitWalletDescriptor = async ({
     descriptor,
@@ -368,57 +173,24 @@ export const useSourceIntake = () => {
       return { ok: false, reason: "validation", validation };
     }
 
+    const scan = await scanWalletDescriptor(onProgress);
+    const syncedAt = Date.now();
     const creation = await createOrRefuse(() =>
-      beginWalletSource({ label, descriptor }),
+      addWalletSource({ descriptor, label, syncedAt }),
     );
 
     if (!creation.ok) {
       return creation;
     }
 
-    const pending = creation.source;
-    const run = await runWalletScan({
-      walletId: pending.id,
-      deeper: false,
-      onProgress,
-    });
-
-    if (!run.ok && run.reason === "unavailable") {
-      await discardWalletIntake(pending.id);
-      return storageRefusal();
-    }
-
-    void noteStorageWrite();
-
-    if (run.ok) {
-      await queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.ledger.all,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.sources.all,
-      });
-
-      return { ok: true, source: run.source, scan: run.scan };
-    }
+    const source = creation.source;
 
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.sources.all,
     });
 
-    return run.reason === "receipts"
-      ? { ok: false, reason: "ledger", source: run.source, scan: run.scan }
-      : {
-          ok: false,
-          reason: "scanFailed",
-          code: run.code,
-          scan: run.scan,
-        };
+    return { ok: true, source, scan };
   };
 
-  return {
-    submitStrikeKey,
-    submitStrikeCsv,
-    submitCoinbaseCsv,
-    submitWalletDescriptor,
-  };
+  return { submitStrikeKey, submitStrikeCsv, submitWalletDescriptor };
 };

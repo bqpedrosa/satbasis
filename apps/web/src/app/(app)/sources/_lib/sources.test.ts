@@ -1,14 +1,13 @@
 import { makeDemoSource, makeDemoWalletScan } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
-  accountsOfKind,
-  ageParts,
   getScanProgress,
   hasNoUsedAddresses,
   INTAKE_KINDS,
   NEW_ACCOUNT_ID,
   resolveAccountSelection,
   STATUS_VARIANTS,
+  strikeAccounts,
 } from "./sources";
 
 describe("getScanProgress", () => {
@@ -28,13 +27,15 @@ describe("getScanProgress", () => {
           gapLimit: 20,
           scannedAddresses: 10,
           usedAddresses: 4,
-          boundaryState: null,
+          gapLimitReached: false,
+          scanComplete: false,
         },
         internal: {
           gapLimit: 20,
           scannedAddresses: 0,
           usedAddresses: 0,
-          boundaryState: null,
+          gapLimitReached: false,
+          scanComplete: false,
         },
       },
     });
@@ -60,13 +61,15 @@ describe("hasNoUsedAddresses", () => {
           gapLimit: 20,
           scannedAddresses: 20,
           usedAddresses: 0,
-          boundaryState: "complete",
+          gapLimitReached: false,
+          scanComplete: true,
         },
         internal: {
           gapLimit: 20,
           scannedAddresses: 20,
           usedAddresses: 0,
-          boundaryState: "complete",
+          gapLimitReached: false,
+          scanComplete: true,
         },
       },
     });
@@ -83,13 +86,15 @@ describe("hasNoUsedAddresses", () => {
           gapLimit: 20,
           scannedAddresses: 0,
           usedAddresses: 0,
-          boundaryState: null,
+          gapLimitReached: false,
+          scanComplete: false,
         },
         internal: {
           gapLimit: 20,
           scannedAddresses: 0,
           usedAddresses: 0,
-          boundaryState: null,
+          gapLimitReached: false,
+          scanComplete: false,
         },
       },
     });
@@ -100,12 +105,7 @@ describe("hasNoUsedAddresses", () => {
 
 describe("source screen constants", () => {
   it("offers one intake per feed, not one per storage kind", () => {
-    expect(INTAKE_KINDS).toEqual([
-      "strikeKey",
-      "strikeCsv",
-      "coinbaseCsv",
-      "wallet",
-    ]);
+    expect(INTAKE_KINDS).toEqual(["strikeKey", "strikeCsv", "wallet"]);
   });
 
   it("has a badge variant for every status", () => {
@@ -118,27 +118,15 @@ describe("source screen constants", () => {
   });
 });
 
-describe("account selection", () => {
+describe("strike account selection", () => {
   const newest = makeDemoSource({ id: "src_new", label: "Newest" });
   const older = makeDemoSource({ id: "src_old", label: "Older" });
   const wallet = makeDemoSource({ id: "src_wallet", kind: "wallet" });
-  const coinbase = makeDemoSource({
-    id: "src_coinbase",
-    kind: "coinbase",
-    label: "Coinbase",
-  });
 
-  it("offers only the intake's own kind", () => {
+  it("offers only strike accounts", () => {
     expect(
-      accountsOfKind([newest, wallet, coinbase, older], "strike").map(
-        (source) => source.id,
-      ),
+      strikeAccounts([newest, wallet, older]).map((source) => source.id),
     ).toEqual(["src_new", "src_old"]);
-    expect(
-      accountsOfKind([newest, wallet, coinbase, older], "coinbase").map(
-        (source) => source.id,
-      ),
-    ).toEqual(["src_coinbase"]);
   });
 
   it("defaults to the newest account", () => {
@@ -166,48 +154,6 @@ describe("account selection", () => {
     expect(resolveAccountSelection([], null)).toEqual({
       selectedId: NEW_ACCOUNT_ID,
       account: null,
-    });
-  });
-});
-
-describe("ageParts", () => {
-  const now = Date.UTC(2026, 9, 22, 12, 0);
-
-  it("states minutes under an hour", () => {
-    expect(ageParts(now - 5 * 60_000, now)).toEqual({
-      unit: "minute",
-      count: 5,
-    });
-  });
-
-  it("states hours under a day", () => {
-    expect(ageParts(now - 2 * 3_600_000, now)).toEqual({
-      unit: "hour",
-      count: 2,
-    });
-  });
-
-  it("states whole days beyond a day", () => {
-    expect(ageParts(now - 7 * 86_400_000, now)).toEqual({
-      unit: "day",
-      count: 7,
-    });
-  });
-
-  it("derives the age from the two timestamps alone", () => {
-    const from = now - 100 * 60_000;
-
-    expect(ageParts(from, now)).toEqual({ unit: "hour", count: 2 });
-    expect(ageParts(from, now - 20 * 60_000)).toEqual({
-      unit: "hour",
-      count: 1,
-    });
-  });
-
-  it("never reports an age in the future", () => {
-    expect(ageParts(now + 5 * 60_000, now)).toEqual({
-      unit: "minute",
-      count: 0,
     });
   });
 });

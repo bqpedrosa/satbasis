@@ -1,10 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
-  COINBASE_CSV_EXPORT,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
-import { expandImportReports } from "./ledger-helpers";
 import {
   addStrikeKey,
   findSourceId,
@@ -49,34 +47,6 @@ const addStatement = async (page: Page, name: string, text: string) => {
     },
   ]);
 };
-
-const statementFiles = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    name: `statement-${index + 1}.csv`,
-    mimeType: "text/csv",
-    buffer: Buffer.from(STRIKE_CSV_STATEMENT),
-  }));
-
-const popupScrollTop = async (page: Page): Promise<number> =>
-  page.getByTestId("add-source-dialog").evaluate((dialog) => {
-    dialog.scrollTop = 100;
-
-    return dialog.scrollTop;
-  });
-
-const dialogMetrics = async (page: Page) =>
-  page.getByTestId("add-source-dialog").evaluate((dialog) => {
-    const body = dialog.querySelector("[data-slot='dialog-body']");
-
-    return {
-      clientHeight: dialog.clientHeight,
-      scrollHeight: dialog.scrollHeight,
-      clientWidth: dialog.clientWidth,
-      scrollWidth: dialog.scrollWidth,
-      bodyClientHeight: body?.clientHeight ?? 0,
-      bodyScrollHeight: body?.scrollHeight ?? 0,
-    };
-  });
 
 test.describe("sources screen", () => {
   test("lists every configured source", async ({ page }) => {
@@ -144,8 +114,6 @@ test.describe("sources screen", () => {
     );
     await page.getByTestId("strike-csv-submit").click();
 
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -160,8 +128,6 @@ test.describe("sources screen", () => {
     await addStatement(page, "2026-inflows.csv", STRIKE_CSV_INFLOWS);
     await page.getByTestId("strike-csv-submit").click();
 
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("3 imported");
 
     await page.goto("/activity");
@@ -208,9 +174,7 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-key-input").fill(apiKey);
     await page.getByTestId("strike-key-opt-in").click();
     await expect(
-      page.getByText(
-        /kept on this device.*\.zksats backup.*passphrase-encrypted/i,
-      ),
+      page.getByText(/stored on this device and never leaves it/i),
     ).toBeVisible();
     await page.getByTestId("strike-key-submit").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -228,9 +192,7 @@ test.describe("sources screen", () => {
     expect(await readStoredKey(page, storedId)).toBe(apiKey);
   });
 
-  test("derives a zpub, scans it and reports each chain's boundary", async ({
-    page,
-  }) => {
+  test("derives a zpub and reports the gap limit", async ({ page }) => {
     await page.goto("/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
@@ -238,75 +200,19 @@ test.describe("sources screen", () => {
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
 
-    await expect(page.getByTestId("wallet-scan")).toBeVisible();
+    await expect(page.getByTestId("wallet-progress")).toBeVisible();
     await expect(page.getByTestId("wallet-results")).toBeVisible();
-    await expect(page.getByTestId("wallet-scan-done")).toContainText(
-      "4 UTXOs found",
-    );
     await expect(page.getByTestId("wallet-chain-external")).toContainText(
-      "2 used",
+      "12 used",
     );
-    await expect(page.getByTestId("wallet-boundary-external")).toContainText(
-      "may hold funds",
-    );
-    await expect(page.getByTestId("wallet-boundary-internal")).toContainText(
-      "Walked to the end of this chain's activity.",
+    await expect(page.getByTestId("wallet-gap-limit-internal")).toContainText(
+      "gap limit of 20",
     );
 
     await page.getByTestId("wallet-scan-done-button").click();
 
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
     await expect(page.getByTestId("source-row")).toHaveCount(4);
-
-    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
-
-    await expect(row).toContainText("Wallet");
-    await expect(row).toContainText("Active");
-    await expect(row).not.toContainText("Never");
-  });
-
-  // Pacing is proved by the walk seam's unit tests, not here: DEMO_CHAIN_ANSWERS
-  // fits one relay window, so this scenario passes with or without pacing.
-  test("syncs a stored wallet and scans deeper past its boundary", async ({
-    page,
-  }) => {
-    await page.goto("/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
-    await page.getByTestId("source-label-input").fill("Ledger");
-    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
-    await page.getByTestId("wallet-descriptor-submit").click();
-
-    await expect(page.getByTestId("wallet-results")).toBeVisible();
-    await page.getByTestId("wallet-scan-done-button").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
-
-    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
-
-    await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
-    await expect(row.getByTestId("wallet-scan-deeper")).toBeVisible();
-
-    await row.getByTestId("wallet-scan-now").click();
-    await expect(row.getByTestId("wallet-scan-now")).toBeEnabled({
-      timeout: 15_000,
-    });
-    await expect(row).toContainText("Active");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
-
-    await row.getByTestId("wallet-scan-deeper").click();
-
-    const answer = page.getByTestId("wallet-deeper-answer");
-
-    await expect(answer).toBeVisible({ timeout: 15_000 });
-    await expect(answer).toContainText("no further address was in use");
-    await expect(row.getByTestId("wallet-found")).toContainText(
-      "60 addresses",
-      { timeout: 15_000 },
-    );
-    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
   });
 
   test("keeps a long account key inside the dialog", async ({ page }) => {
@@ -314,29 +220,6 @@ test.describe("sources screen", () => {
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
-
-    const overflow = await page
-      .getByTestId("add-source-dialog")
-      .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
-
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
-
-  test("keeps a long rejected row inside the dialog", async ({ page }) => {
-    await page.goto("/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Strike statements");
-    await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
-    await page.getByTestId("strike-csv-submit").click();
-
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
-
-    const row = page.getByTestId("report-unrecognised-row").first();
-
-    await expect(row).toBeVisible();
-    await row.getByTestId("report-row-raw-toggle").click();
-    await expect(row).toContainText("77777777-7777-4777-8777-777777777777");
 
     const overflow = await page
       .getByTestId("add-source-dialog")
@@ -448,7 +331,6 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-csv-submit").click();
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
     const counts = page.getByTestId("report-counts").first();
 
     await expect(page.getByTestId("report-counts")).toHaveCount(1);
@@ -464,7 +346,6 @@ test.describe("sources screen", () => {
     await expect(unrecognised.first()).toContainText(
       "unrecognised transaction type",
     );
-    await unrecognised.first().getByTestId("report-row-raw-toggle").click();
     await expect(unrecognised.first()).toContainText(
       "77777777-7777-4777-8777-777777777777",
     );
@@ -496,7 +377,6 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-csv-submit").click();
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
 
     const counts = page.getByTestId("report-counts");
 
@@ -518,7 +398,7 @@ test.describe("sources screen", () => {
 
       await expect(row).toHaveCount(1);
       await expect(row).toContainText("Transfer in");
-      await expect(row).toContainText("Awaiting pairing");
+      await expect(row).toContainText("Unpaired");
       await expect(row).toContainText("Strike");
     }
 
@@ -562,15 +442,13 @@ test.describe("sources screen", () => {
     const strikeRow = page
       .getByTestId("source-row")
       .filter({ has: page.getByText("Strike", { exact: true }) });
-    const syncedAt = strikeRow.locator("td").nth(4);
+    const syncedAt = strikeRow.locator("td").nth(3);
     const stampBefore = await syncedAt.textContent();
 
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await page.getByTestId("sources-csv-input").setInputFiles([statement]);
     await page.getByTestId("strike-csv-submit").click();
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -586,8 +464,6 @@ test.describe("sources screen", () => {
     await page.getByTestId("sources-csv-input").setInputFiles([statement]);
     await page.getByTestId("strike-csv-submit").click();
 
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("0 imported");
     await expect(page.getByTestId("report-counts")).toContainText(
       "5 duplicates",
@@ -613,8 +489,6 @@ test.describe("sources screen", () => {
       },
     ]);
     await page.getByTestId("strike-csv-submit").click();
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -646,9 +520,6 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("remove-source-dialog")).toContainText(
       "The ledger keeps them, with your notes and pairings.",
-    );
-    await expect(page.getByTestId("remove-source-dialog")).toContainText(
-      "still holds 27 ledger entries",
     );
     await expect(page.getByTestId("remove-source-confirm")).toHaveCount(0);
 
@@ -724,15 +595,6 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
     await openAddFlow(page);
-    await chooseIntake(page, "Coinbase statements");
-    await page.getByTestId("source-label-input").fill("Coinbase export");
-    await addStatement(page, "coinbase-transactions.csv", COINBASE_CSV_EXPORT);
-    await page.getByTestId("coinbase-csv-submit").click();
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await page.getByTestId("coinbase-csv-done").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
-
-    await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
@@ -741,17 +603,14 @@ test.describe("sources screen", () => {
     await page.getByTestId("wallet-scan-done-button").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
-    await expect(page.getByTestId("source-row")).toHaveCount(7);
+    await expect(page.getByTestId("source-row")).toHaveCount(6);
 
     await page.reload();
 
-    await expect(page.getByTestId("source-row")).toHaveCount(7);
+    await expect(page.getByTestId("source-row")).toHaveCount(6);
     await expect(page.getByText("Strike live", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Strike export", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Coinbase export", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Ledger", { exact: true })).toBeVisible();
   });
@@ -770,140 +629,5 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("source-row")).toHaveCount(2);
     await expect(page.getByText("Passport", { exact: true })).toHaveCount(0);
-  });
-
-  test("keeps the import action in view with eight statements chosen", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Strike statements");
-    await page
-      .getByTestId("sources-csv-input")
-      .setInputFiles(statementFiles(8));
-
-    await expect(page.getByTestId("sources-csv-count")).toContainText(
-      "8 files ready",
-    );
-
-    const chosen = await dialogMetrics(page);
-
-    expect(await popupScrollTop(page)).toBe(0);
-    await expect(page.getByTestId("strike-csv-submit")).toBeInViewport({
-      ratio: 1,
-    });
-
-    const chosenFiles = await page
-      .getByTestId("sources-csv-files")
-      .evaluate((list) => ({
-        clientHeight: list.clientHeight,
-        scrollHeight: list.scrollHeight,
-      }));
-
-    expect(chosenFiles.clientHeight).toBeLessThanOrEqual(160);
-    expect(chosenFiles.scrollHeight).toBeGreaterThan(chosenFiles.clientHeight);
-    expect(chosen.scrollHeight - chosen.clientHeight).toBeLessThanOrEqual(0);
-
-    await page.getByTestId("strike-csv-submit").click();
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-    await expect(page.getByTestId("strike-csv-done")).toBeInViewport({
-      ratio: 1,
-    });
-
-    const report = await dialogMetrics(page);
-
-    expect(report.bodyScrollHeight).toBeGreaterThan(report.bodyClientHeight);
-    expect(report.scrollWidth - report.clientWidth).toBeLessThanOrEqual(0);
-    expect(await popupScrollTop(page)).toBe(0);
-  });
-
-  test("keeps the close button clickable after the body scrolls to its end", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Strike statements");
-    await page
-      .getByTestId("sources-csv-input")
-      .setInputFiles(statementFiles(8));
-    await page.getByTestId("strike-csv-submit").click();
-
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-
-    const body = page.locator("[data-slot='dialog-body']");
-    const scrolled = await body.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-
-      return {
-        clientHeight: element.clientHeight,
-        scrollHeight: element.scrollHeight,
-        scrollTop: element.scrollTop,
-      };
-    });
-
-    expect(scrolled.scrollHeight).toBeGreaterThan(scrolled.clientHeight);
-    expect(scrolled.scrollTop).toBeGreaterThan(0);
-
-    await expect(page.locator("[data-slot='dialog-title']")).toBeInViewport({
-      ratio: 1,
-    });
-    await expect(
-      page.locator("[data-slot='dialog-description']"),
-    ).toBeInViewport({ ratio: 1 });
-
-    const close = page.getByRole("button", { name: "Close" });
-
-    await expect(close).toBeInViewport({ ratio: 1 });
-    await close.click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
-  });
-
-  test("expands a file's rows and reveals a raw row from the keyboard", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Strike statements");
-    await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
-    await page.getByTestId("strike-csv-submit").click();
-
-    await expect(page.getByTestId("sources-import-report")).toBeVisible();
-
-    const toggle = page.getByTestId("report-file-toggle").first();
-
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(page.getByTestId("report-summary-unreadable")).toContainText(
-      "5 rows couldn't be read",
-    );
-    await expect(page.getByTestId("report-counts")).toHaveCount(0);
-
-    await toggle.click();
-
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByTestId("report-counts")).toContainText("5 imported");
-    await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(5);
-
-    const rawToggle = page.getByTestId("report-row-raw-toggle").first();
-
-    await rawToggle.focus();
-    await page.keyboard.press("Enter");
-
-    await expect(rawToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      page.getByTestId("report-unrecognised-row").first(),
-    ).toContainText("77777777-7777-4777-8777-777777777777");
-
-    await expect(page.getByTestId("strike-csv-done")).toBeInViewport({
-      ratio: 1,
-    });
-
-    const overflow = await page
-      .getByTestId("add-source-dialog")
-      .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
-
-    expect(overflow).toBeLessThanOrEqual(0);
   });
 });

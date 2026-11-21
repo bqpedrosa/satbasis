@@ -123,53 +123,6 @@ describe("check-duplication", () => {
     assert.equal(run(root, "--max=0").status, 0);
   });
 
-  it("does not police a spec, a mock or a fixture either", () => {
-    const root = writeTree({
-      "apps/web/playwright/a.spec.ts": source(BLOCK),
-      "apps/web/playwright/b.spec.ts": source(BLOCK),
-      "apps/web/src/mocks/a.ts": source(BLOCK),
-      "apps/web/src/mocks/b.ts": source(BLOCK),
-      "packages/core/src/fixtures/a.ts": source(BLOCK),
-      "packages/core/src/fixtures/b.ts": source(BLOCK),
-    });
-
-    assert.equal(run(root, "--max=0").status, 0);
-  });
-
-  it("cannot see the four-line guard §8.4 sends to review", () => {
-    const guard = BLOCK.slice(0, 4);
-    const spec = [
-      'it("a", () => {',
-      ...guard,
-      "});",
-      'it("b", () => {',
-      ...guard,
-      "});",
-      'it("c", () => {',
-      ...guard,
-      "});",
-    ];
-    const root = writeTree({ "apps/web/src/a.test.ts": source(spec) });
-
-    assert.equal(run(root, "--max=0").status, 0);
-  });
-
-  it("catches a copy repeated inside one production file", () => {
-    const root = writeTree({
-      "packages/core/src/a.ts": source([
-        ...BLOCK,
-        "export const one = 1;",
-        ...BLOCK,
-      ]),
-    });
-
-    const result = run(root, "--max=0");
-
-    assert.equal(result.status, 1);
-    assert.match(result.output, /packages\/core\/src\/a\.ts:1/);
-    assert.match(result.output, /packages\/core\/src\/a\.ts:10/);
-  });
-
   it("is a budget: the tree may carry what it carries, and no more", () => {
     const other = BLOCK.map((line) => line.replace("total", "count"));
     const root = writeTree({

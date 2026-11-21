@@ -36,10 +36,6 @@ const requestProviderJson = async <T>(
       );
     }
 
-    if (result.failure.reason === "unreachable") {
-      throw new PriceProviderError("The price provider could not be reached");
-    }
-
     throw new PriceProviderInvalidResponseError(
       "Price provider returned an unexpected payload",
     );

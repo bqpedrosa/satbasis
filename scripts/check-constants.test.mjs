@@ -69,7 +69,6 @@ const ACCEPTED = [
   ["const accumulator = [];\naccumulator.push(1);", "accumulator"],
   ['const label = "a" + suffix;', "label"],
   ["const ready = true && flags.ready;", "ready"],
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal is the input the checker must not flag.
   ["const template = `a${b}`;", "template"],
   [
     "const handler: Array<(req: Request) => Response> = [];",

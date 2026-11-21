@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { noteStorageWrite } from "@/lib";
 import { RestoreError, type RestoreFailure, restoreBackup } from "@/lib/backup";
 
 export const useBackupRestore = () => {
@@ -20,7 +19,6 @@ export const useBackupRestore = () => {
       const bytes = new Uint8Array(await file.arrayBuffer());
 
       await restoreBackup(bytes, passphrase);
-      void noteStorageWrite();
       queryClient.clear();
 
       return true;

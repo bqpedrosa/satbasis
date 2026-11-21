@@ -7,20 +7,13 @@
 baseBranch = "master"
 gates = ["plan"]
 
-# A stage is bounded (dark-factory ADR-0019). The census, not the clock, is what
-# refuses a runaway, so the ceiling is sized to the slowest stage a provider
-# really takes: across the runs in `.factory/runs`, implement's median is 594 s
-# and its ninetieth percentile 2 065 s, with nine dispatches in a hundred stopped
-# at the 2 400 s this replaces. That reading is right-censored at its own bound,
-# so the bound doubles.
-timeoutSeconds = 4800
+# A stage is bounded (dark-factory ADR-0019). Run 161's successful implement
+# took 1171 s against the engine's 1200 s default, so the ceiling stays above a
+# real implement; the census, not the clock, is what refuses a runaway.
+timeoutSeconds = 2400
 
-# The engine raises a gate over a change that reaches one of these paths, and
-# `[policy] autoApprove` approves that gate, signing the approval `policy`
-# rather than the pause's own actor (dark-factory ADR-0139). The run is not held
-# for a person: the path is reported in the digest, named with the diff that did
-# it and the command that undoes it. `autoApprove` is one boolean over every
-# planned pause, so turning it off holds the unprotected ones too.
+# A change here is a maintainer's decision, not the implementer's: the engine
+# pauses it at a gate no policy waives (dark-factory ADR-0009).
 protectedPaths = [
   ".github/",
   "scripts/",
@@ -31,54 +24,13 @@ protectedPaths = [
   "docs/design/adr/",
 ]
 
-# The four paths AGENTS.md's contract section names, and the only variable in it
-# (dark-factory ADR-0090): the engine owns the section's sentences and renders
-# these into it. A pointer left unset is dropped from the block rather than
-# defaulted, because a path the engine supplied would be a fact about this
-# repository that this repository never stated.
-[agents]
-standard = "CONTRIBUTING.md"
-decisions = "docs/design/adr/README.md"
-tests = "docs/agents/test-strategy.md"
-labels = "docs/agents/triage-labels.md"
-
-# A diff that reaches one of these paths is read twice per axis, and the stricter
-# reading decides (dark-factory ADR-0028). They are named here rather than
-# inherited from `protectedPaths`, which answers a different question: whether a
-# person must approve a change, not whether the code is dangerous to get wrong
-# (dark-factory ADR-0053). Each is a place where being wrong is silent, cannot be
-# undone, and no check decides it:
-#
-#   apps/web/src/lib/backup/       the encrypted backup, and the restore that
-#                                  replaces local state (ADR-0020, ADR-0021)
-#   apps/api/src/features/chain/   the relay: allowlist, rate limit, origin
-#                                  check, and never the address (ADR-0025)
-#   packages/core/src/wallet/      key parsing and address derivation (ADR-0026)
-#   apps/web/src/lib/db/client.ts  a Dexie version cannot be un-migrated (ADR-0019)
-#
-# Everything else is read once. A second reading costs tokens, not wall clock:
-# the readings run at once, so it is the review's bill and not its minutes.
-[review]
-riskPaths = [
-  "apps/web/src/lib/backup/",
-  "apps/api/src/features/chain/",
-  "packages/core/src/wallet/",
-  "apps/web/src/lib/db/client.ts",
-]
-
 [commands]
-# {ticket} is the ticket's number; {id} is the run's id (dark-factory ADR-0141).
-change = "gh issue view {ticket} --json number,title,body,url"
-# One `FAIL <signature>` line per failure and one `PASS <gate>` line per gate that
-# passed: the engine counts the signatures and hands the gates to the review
-# (dark-factory ADR-0065), so a green verify records what it ran.
+# {id} is the run's id — the issue number.
+change = "gh issue view {id} --json number,title,body,url"
+# One `FAIL <signature>` line per failure; the engine counts the signatures.
 verify = "bash scripts/factory-verify.sh"
-# Run after the engine pushes, where the run's own record is complete: `{id}`
-# names the run whose published description and ticket it reads. A landing has no
-# pull request, so the criteria are the ticket's — `gh issue view` of the number
-# `change.md` carries — and a change with no ticket falls back to the description
-# (docs/design/adr/0064, CONTRIBUTING.md 3.1).
-validate = "pnpm check:commits && pnpm check:pr --run {id}"
+# Run after the engine opens the draft, where check:pr can read it.
+validate = "pnpm check:commits && pnpm check:pr"
 
 [agent]
 command = "pi"
@@ -92,40 +44,18 @@ extensions = [
   "builtin:mcp",
   "builtin:codemode",
   "git:github.com/mcowger/pi-rtk",
-  "~/.pi/agent/extensions/guard.ts",
-  "scripts/mwg-extension.mjs",
 ]
-
-# Where a stage's process runs. `orca` spawns the same argv as a terminal Orca
-# creates in the run's worktree, so a person can watch a stage and read it
-# afterwards, and the round records the surface it ran on (dark-factory
-# ADR-0133). It costs a dependency: Orca must be running, and one that cannot be
-# run or that refuses the terminal stops the stage as `unstarted`, with Orca's
-# own error in the record and no attempt spent. `local` is the engine's default
-# and stays headless, so this line is the reason a stage here can be watched at
-# all. `command` is left unset: the default names the `orca` on the host.
-[spawn]
-strategy = "orca"
 
 [attempts]
 human = 3
 machine = 3
 review = 2
 
-[claims]
-# A delivery whose stage replies claim something the tree does not show is read
-# before the review, and sent back once instead of spending a review round on a
-# sentence the change cannot support (dark-factory ADR-0160). The pre-flight has a
-# bound of its own — one send-back per run, never a stop — so the worst a reader
-# that is wrong about a claim costs is one repair (ADR-0161). It reads with
-# `[models] review`'s model unless `[models] preflight` names another.
-preflight = true
-
 [models]
 gather-context = "deepseek-flash"
 plan = "deepseek-flash"
 implement = "deepseek-flash"
-review = "deepseek-flash:high"
+review = "deepseek-v4-pro"
 
 [retro]
 # A finished run records its lessons in the ledger, and the runs that repeat one
@@ -141,31 +71,3 @@ model = "deepseek-flash"
 # Handed to every stage, so a rule the agent never opens is not a rule.
 # CONTRIBUTING is the standard; the ADR index names the decisions to open.
 documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
-
-[policy]
-# A planned pause is approved by the policy instead of by a person, and the
-# approval is recorded with an actor of its own (policy:autoApprove), so a run's
-# history still says who waived it. The same boolean approves the gate a change
-# over `protectedPaths` raises, signed `policy` instead of `policy:autoApprove`
-# (dark-factory ADR-0139); what that path buys is the digest's report of it, not
-# a pause. A blocker is not a pause and no policy waives one: a blocker is a
-# stage's refusal to guess, and where a finding goes is dark-factory ADR-0070.
-# There is no per-path lever — turning this off holds every planned pause.
-autoApprove = true
-
-[debt]
-# The one write the driver makes on a schedule: a week is owed on its Saturday,
-# and the beat opens one ticket over the findings the runs filed since the
-# window's start, with a comment on each child saying which ticket collected it
-# (dark-factory ADR-0158, #301). A marker in a ticket's body states the window it
-# covers, so a window already covered opens nothing, and a driver down for three
-# Saturdays opens one ticket rather than three (#300). Off is the engine's
-# default — a tracker write nothing asked for is not a default — so this table is
-# the asking.
-every = "saturday"
-
-# The label the ticket carries, and never one intake reads: `agent:ready` and
-# `ready-for-human` answer whether a window is worth a run, which is a person's
-# decision, so the engine refuses a label `driver.toml` names for intake
-# (dark-factory ADR-0158 §6, ADR-0122). The ticket starts nothing.
-label = "debt"

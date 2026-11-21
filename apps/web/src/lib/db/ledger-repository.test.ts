@@ -9,7 +9,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
 import {
   clear,
-  countEvents,
   ledgerRepository,
   listEvents,
   queryEvents,
@@ -182,43 +181,6 @@ describe("listEvents and clear", () => {
   });
 });
 
-describe("a stored tombstone and the ledger's reads", () => {
-  it("C8 — reads, counts and pages exactly as they do with no tombstone stored", async () => {
-    await upsertEvents(SEEDED);
-    const before = {
-      list: ids(await listEvents()).sort(),
-      count: await countEvents(),
-      page: ids((await queryEvents({ limit: 100 })).data),
-    };
-
-    await db["deleted-events"].bulkPut([
-      { id: "evt_gone", deletedAt: 1_700_000_000_000 },
-    ]);
-
-    expect({
-      list: ids(await listEvents()).sort(),
-      count: await countEvents(),
-      page: ids((await queryEvents({ limit: 100 })).data),
-    }).toEqual(before);
-    expect(await db["deleted-events"].toArray()).toEqual([
-      { id: "evt_gone", deletedAt: 1_700_000_000_000 },
-    ]);
-  });
-
-  it("C19 — clear empties the tombstones with the events and the groups", async () => {
-    await upsertEvents(SEEDED);
-    await db["deleted-events"].bulkPut([
-      { id: "evt_gone", deletedAt: 1_700_000_000_000 },
-    ]);
-
-    await clear();
-
-    expect(await listEvents()).toEqual([]);
-    expect(await db["transfer-groups"].toArray()).toEqual([]);
-    expect(await db["deleted-events"].toArray()).toEqual([]);
-  });
-});
-
 describe("queryEvents", () => {
   it("filters by type, orders by occurredAt, and limits the page", async () => {
     await upsertEvents(SEEDED);
@@ -334,17 +296,8 @@ describe("ledgerRepository", () => {
 
     expect(ids(await ledgerRepository.listEvents())).toEqual(["evt_port"]);
 
-    expect(await ledgerRepository.listDeletedEvents()).toEqual([]);
-
-    await ledgerRepository.deleteEvents(["evt_port"], 1_700_000_000_000);
-
-    expect(await ledgerRepository.listEvents()).toEqual([]);
-    expect(await ledgerRepository.listDeletedEvents()).toEqual([
-      { id: "evt_port", deletedAt: 1_700_000_000_000 },
-    ]);
-
     await ledgerRepository.clear();
 
-    expect(await ledgerRepository.listDeletedEvents()).toEqual([]);
+    expect(await ledgerRepository.listEvents()).toEqual([]);
   });
 });

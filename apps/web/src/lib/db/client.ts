@@ -1,25 +1,12 @@
 import "client-only";
-import type {
-  Address,
-  ChainStateUtxo,
-  DeletedEvent,
-  LedgerEvent,
-  Source,
-  StrikeCsvDeposit,
-  TransferGroup,
-} from "@zk-sats/core";
+import type { LedgerEvent, Source, StrikeCsvDeposit } from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
 import type { StoredSourceKind } from "./source-kind";
-import { spendFigureUpdates } from "./spend-figure-upgrade";
 
 export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
-const SCHEMA_VERSION_WITH_DELETED_EVENTS = 7;
-const SCHEMA_VERSION_WITH_THE_SPEND_FIGURE = 6;
-const SCHEMA_VERSION_WITH_TRANSFER_GROUPS = 5;
-const SCHEMA_VERSION_WITH_CHAIN_STATE = 4;
 const SCHEMA_VERSION_WITH_STRIKE_KEYS = 3;
 const SCHEMA_VERSION_WITH_SOURCES = 2;
 const SCHEMA_VERSION_WITHOUT_SOURCES = 1;
@@ -31,10 +18,6 @@ export const EVENTS_STORE = `id, ${OCCURRED_AT_ID_INDEX}, ${TYPE_OCCURRED_AT_ID_
 export const DEPOSITS_STORE = "transactionId";
 export const SOURCES_STORE = "id";
 export const STRIKE_KEYS_STORE = "sourceId";
-export const ADDRESSES_STORE = "id, walletId, address";
-export const UTXOS_STORE = "id, walletId, addressId, linkedEventId";
-export const TRANSFER_GROUPS_STORE = "id";
-export const DELETED_EVENTS_STORE = "id";
 
 export type StoredSource = Omit<Source, "kind"> & {
   kind: StoredSourceKind;
@@ -47,10 +30,6 @@ export class LedgerDatabase extends Dexie {
   declare deposits: Table<StrikeCsvDeposit, string>;
   declare sources: Table<StoredSource, string>;
   declare "strike-keys": Table<StoredStrikeKey, string>;
-  declare addresses: Table<Address, string>;
-  declare utxos: Table<ChainStateUtxo, string>;
-  declare "transfer-groups": Table<TransferGroup, string>;
-  declare "deleted-events": Table<DeletedEvent, string>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -69,57 +48,6 @@ export class LedgerDatabase extends Dexie {
       deposits: DEPOSITS_STORE,
       sources: SOURCES_STORE,
       "strike-keys": STRIKE_KEYS_STORE,
-    });
-    this.version(SCHEMA_VERSION_WITH_CHAIN_STATE).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-      addresses: ADDRESSES_STORE,
-      utxos: UTXOS_STORE,
-    });
-    this.version(SCHEMA_VERSION_WITH_TRANSFER_GROUPS).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-      addresses: ADDRESSES_STORE,
-      utxos: UTXOS_STORE,
-      "transfer-groups": TRANSFER_GROUPS_STORE,
-    });
-    this.version(SCHEMA_VERSION_WITH_THE_SPEND_FIGURE)
-      .stores({
-        events: EVENTS_STORE,
-        deposits: DEPOSITS_STORE,
-        sources: SOURCES_STORE,
-        "strike-keys": STRIKE_KEYS_STORE,
-        addresses: ADDRESSES_STORE,
-        utxos: UTXOS_STORE,
-        "transfer-groups": TRANSFER_GROUPS_STORE,
-      })
-      .upgrade(async (transaction) => {
-        const events = (await transaction
-          .table("events")
-          .toArray()) as LedgerEvent[];
-        const utxos = (await transaction
-          .table("utxos")
-          .toArray()) as ChainStateUtxo[];
-
-        for (const update of spendFigureUpdates(events, utxos)) {
-          await transaction
-            .table("events")
-            .update(update.id, { sats: update.sats });
-        }
-      });
-    this.version(SCHEMA_VERSION_WITH_DELETED_EVENTS).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-      addresses: ADDRESSES_STORE,
-      utxos: UTXOS_STORE,
-      "transfer-groups": TRANSFER_GROUPS_STORE,
-      "deleted-events": DELETED_EVENTS_STORE,
     });
   }
 }

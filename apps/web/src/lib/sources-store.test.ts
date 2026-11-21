@@ -1,13 +1,6 @@
-import {
-  DEMO_SECOND_ACCOUNT_DESCRIPTOR,
-  DEMO_WALLET_DESCRIPTOR,
-  DEMO_XPUB_DESCRIPTOR,
-  makeDemoLedgerEvents,
-} from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   forgetStrikeKey,
-  ledgerRepository,
   listSources,
   readStrikeKey,
   recordDelivery,
@@ -17,8 +10,7 @@ import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
 import {
   addSource,
-  beginWalletSource,
-  DuplicateSourceDescriptorError,
+  addWalletSource,
   DuplicateSourceLabelError,
   listSources as listStoreSources,
   removeSource,
@@ -26,7 +18,6 @@ import {
 
 beforeEach(async () => {
   await resetSourceStore();
-  await ledgerRepository.clear();
 });
 
 describe("sources store", () => {
@@ -55,16 +46,6 @@ describe("sources store", () => {
     expect((await listStoreSources())[0]?.id).toBe(source.id);
   });
 
-  it("falls back to a time-based id without a random uuid", async () => {
-    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValueOnce(
-      undefined as unknown as ReturnType<typeof globalThis.crypto.randomUUID>,
-    );
-
-    const source = await addSource({ kind: "strike", label: "No uuid" });
-
-    expect(source.id).toMatch(/^src_\d+_[a-z0-9]+$/);
-  });
-
   it("stores the label trimmed", async () => {
     const source = await addSource({
       kind: "strike",
@@ -74,21 +55,17 @@ describe("sources store", () => {
     expect(source.label).toBe("Strike main");
   });
 
-  it("persists a wallet as syncing before its scan starts", async () => {
-    const source = await beginWalletSource({
+  it("uses the scan completion as the wallet's delivery", async () => {
+    const source = await addWalletSource({
       label: "Ledger",
       descriptor: "zpub-descriptor",
+      syncedAt: 1_700_000_000_000,
     });
 
-    expect(source.status).toBe("syncing");
-    expect(source.lastSyncedAt).toBeNull();
+    expect(source.lastSyncedAt).toBe(1_700_000_000_000);
     expect(
       (await listSources()).find((row) => row.id === source.id),
-    ).toMatchObject({
-      kind: "wallet",
-      status: "syncing",
-      lastSyncedAt: null,
-    });
+    ).toMatchObject({ kind: "wallet", lastSyncedAt: 1_700_000_000_000 });
   });
 
   it("refuses a label that collides after trimming and case folding", async () => {
@@ -98,9 +75,10 @@ describe("sources store", () => {
       addSource({ kind: "wallet", label: "  strike MAIN " }),
     ).rejects.toThrow(DuplicateSourceLabelError);
     await expect(
-      beginWalletSource({
+      addWalletSource({
         label: "STRIKE MAIN",
         descriptor: "zpub-descriptor",
+        syncedAt: 1,
       }),
     ).rejects.toThrow(DuplicateSourceLabelError);
 
@@ -128,168 +106,6 @@ describe("sources store", () => {
     ).rejects.toMatchObject({ label: "Old strike" });
   });
 
-  it("refuses a stored account's identical descriptor, naming its source", async () => {
-    await beginWalletSource({
-      label: "Ledger cold",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    const refusal = beginWalletSource({
-      label: "Ledger again",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    await expect(refusal).rejects.toThrow(DuplicateSourceDescriptorError);
-    await expect(refusal).rejects.toMatchObject({ label: "Ledger cold" });
-  });
-
-  it("refuses the other spelling of a stored account's descriptor", async () => {
-    await beginWalletSource({
-      label: "Ledger cold",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    await expect(
-      beginWalletSource({
-        label: "Ledger as xpub",
-        descriptor: DEMO_XPUB_DESCRIPTOR,
-      }),
-    ).rejects.toMatchObject({ label: "Ledger cold" });
-  });
-
-  it("refuses a padded descriptor against a stored one, on either side", async () => {
-    await beginWalletSource({
-      label: "Account zero",
-      descriptor: `  ${DEMO_WALLET_DESCRIPTOR}\n`,
-    });
-
-    await expect(
-      beginWalletSource({
-        label: "Zero again",
-        descriptor: DEMO_WALLET_DESCRIPTOR,
-      }),
-    ).rejects.toMatchObject({ label: "Account zero" });
-
-    await beginWalletSource({
-      label: "Account one",
-      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
-    });
-
-    await expect(
-      beginWalletSource({
-        label: "One again",
-        descriptor: `  ${DEMO_SECOND_ACCOUNT_DESCRIPTOR}\n`,
-      }),
-    ).rejects.toMatchObject({ label: "Account one" });
-  });
-
-  it("admits two accounts of one seed", async () => {
-    await beginWalletSource({
-      label: "Account zero",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    const second = await beginWalletSource({
-      label: "Account one",
-      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
-    });
-
-    expect(second.label).toBe("Account one");
-    expect(await db.sources.get(second.id)).toMatchObject({
-      kind: "wallet",
-      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
-    });
-  });
-
-  it("ignores a stored row that is not a wallet", async () => {
-    await db.sources.put({
-      id: "src_legacy_wallet_key",
-      kind: "strike-csv",
-      label: "Old strike",
-      status: "active",
-      lastSyncedAt: null,
-      lastError: null,
-      createdAt: 1,
-      updatedAt: 1,
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    const source = await beginWalletSource({
-      label: "Ledger cold",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    expect(source.label).toBe("Ledger cold");
-  });
-
-  it("ignores a stored wallet's status and label", async () => {
-    await db.sources.put({
-      id: "src_failed_wallet",
-      kind: "wallet",
-      label: "Failed wallet",
-      status: "error",
-      lastSyncedAt: null,
-      lastError: "CHAIN_QUERY_FAILED",
-      createdAt: 1,
-      updatedAt: 1,
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    await expect(
-      beginWalletSource({
-        label: "Looks new",
-        descriptor: DEMO_XPUB_DESCRIPTOR,
-      }),
-    ).rejects.toMatchObject({ label: "Failed wallet" });
-  });
-
-  it("does not refuse over a stored descriptor that does not decode", async () => {
-    await beginWalletSource({
-      label: "Placeholder one",
-      descriptor: "zpub-placeholder",
-    });
-
-    const second = await beginWalletSource({
-      label: "Placeholder two",
-      descriptor: "zpub-placeholder-again",
-    });
-
-    expect(second.label).toBe("Placeholder two");
-  });
-
-  it("writes no source, address or chain-state row when it refuses", async () => {
-    await beginWalletSource({
-      label: "Ledger cold",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-    const before = await listStoreSources();
-
-    await expect(
-      beginWalletSource({
-        label: "Ledger again",
-        descriptor: DEMO_XPUB_DESCRIPTOR,
-      }),
-    ).rejects.toThrow(DuplicateSourceDescriptorError);
-
-    expect(await listStoreSources()).toEqual(before);
-    expect(await db.addresses.count()).toBe(0);
-    expect(await db.utxos.count()).toBe(0);
-  });
-
-  it("reports the label collision first when both collide", async () => {
-    await beginWalletSource({
-      label: "Ledger cold",
-      descriptor: DEMO_WALLET_DESCRIPTOR,
-    });
-
-    await expect(
-      beginWalletSource({
-        label: "  ledger COLD ",
-        descriptor: DEMO_XPUB_DESCRIPTOR,
-      }),
-    ).rejects.toThrow(DuplicateSourceLabelError);
-  });
-
   it("removes a source", async () => {
     await removeSource("src_strike");
 
@@ -306,29 +122,6 @@ describe("sources store", () => {
 
     expect(await readStrikeKey("src_strike")).toBeNull();
     expect(await readStrikeKey("src_cold")).toBe("fake-strike-key-for-cold");
-  });
-
-  it("writes no event when an account with no entries is removed", async () => {
-    const source = await addSource({
-      kind: "strike",
-      label: "Empty account",
-    });
-
-    await saveStrikeKey(source.id, "fake-strike-key-for-tests");
-    await saveStrikeKey("src_strike", "fake-strike-key-for-strike");
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
-    const eventsBefore = await ledgerRepository.listEvents();
-
-    await removeSource(source.id);
-
-    expect(await ledgerRepository.listEvents()).toEqual(eventsBefore);
-    expect(await readStrikeKey(source.id)).toBeNull();
-    expect(await readStrikeKey("src_strike")).toBe(
-      "fake-strike-key-for-strike",
-    );
-    expect((await listStoreSources()).map((row) => row.id)).not.toContain(
-      source.id,
-    );
   });
 });
 
@@ -382,10 +175,7 @@ describe("recordDelivery", () => {
 
   it("does nothing for a source that no longer exists", async () => {
     await expect(recordDelivery("src_missing", 1_000)).resolves.toBeUndefined();
-
-    expect(await db.sources.toCollection().primaryKeys()).not.toContain(
-      "src_missing",
-    );
+    expect(await db.sources.get("src_missing")).toBeUndefined();
   });
 
   it("reads a stored legacy kind as strike without writing it back", async () => {

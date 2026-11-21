@@ -143,12 +143,6 @@ export const BackupCard = () => {
             {t("restore")}
           </Button>
         </div>
-        <p
-          data-testid="backup-not-encrypted"
-          className="text-xs text-muted-foreground"
-        >
-          {t("notEncrypted")}
-        </p>
       </CardContent>
 
       <Dialog

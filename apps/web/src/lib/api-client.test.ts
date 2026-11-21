@@ -37,39 +37,6 @@ describe("unwrapApi", () => {
     });
   });
 
-  it("carries the envelope's details on the typed error", async () => {
-    const request = unwrapApi(
-      createResponse(false, 429, {
-        success: false,
-        error: {
-          code: "CHAIN_RATE_LIMITED",
-          message: "Too many chain requests",
-          details: { retryAfterMs: 4500 },
-        },
-      }),
-    );
-
-    await expect(request).rejects.toMatchObject({
-      status: 429,
-      code: "CHAIN_RATE_LIMITED",
-      details: { retryAfterMs: 4500 },
-    });
-  });
-
-  it("leaves the details absent when the envelope carries none", async () => {
-    const request = unwrapApi(
-      createResponse(false, 502, {
-        success: false,
-        error: { code: "CHAIN_UPSTREAM_ERROR", message: "Upstream failed" },
-      }),
-    );
-
-    await expect(request).rejects.toMatchObject({
-      code: "CHAIN_UPSTREAM_ERROR",
-      details: undefined,
-    });
-  });
-
   it("falls back to UNKNOWN_ERROR when the envelope is malformed", async () => {
     const request = unwrapApi(
       createResponse(false, 500, {} as ApiResponse<unknown>),

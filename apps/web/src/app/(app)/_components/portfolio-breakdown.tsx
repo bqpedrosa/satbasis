@@ -1,16 +1,12 @@
 "use client";
 
+import type { PortfolioSnapshot } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
-import {
-  type Currency,
-  type DerivedPortfolioSnapshot,
-  formatFiat,
-  formatSats,
-} from "@/lib";
+import { type Currency, formatFiat, formatSats } from "@/lib";
 
 type PortfolioBreakdownProps = {
-  snapshot: Pick<DerivedPortfolioSnapshot, "breakdown">;
+  snapshot: PortfolioSnapshot;
   currency: Currency;
 };
 
@@ -20,20 +16,6 @@ export const PortfolioBreakdown = ({
 }: Readonly<PortfolioBreakdownProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
-  const labelOf = (
-    entry: DerivedPortfolioSnapshot["breakdown"][number],
-  ): string | null => {
-    switch (entry.kind) {
-      case "unknownBasis":
-        return t("breakdownUnknownBasis");
-      case "unknownSource":
-        return entry.label === null
-          ? t("breakdownUnknownSource")
-          : t("breakdownRemovedSource", { label: entry.label });
-      default:
-        return entry.label;
-    }
-  };
 
   return (
     <Card data-testid="portfolio-breakdown">
@@ -48,7 +30,11 @@ export const PortfolioBreakdown = ({
               className="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0"
             >
               <div className="flex flex-col">
-                <span className="text-sm font-medium">{labelOf(entry)}</span>
+                <span className="text-sm font-medium">
+                  {entry.kind === "unknown"
+                    ? t("breakdownUnknownBasis")
+                    : entry.label}
+                </span>
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {t("breakdownSats", { sats: formatSats(entry.sats, locale) })}
                 </span>

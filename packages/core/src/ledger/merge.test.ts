@@ -426,44 +426,6 @@ describe("mergeImportedEvents", () => {
     expect(result.events[0]).toBe(stored[0]);
   });
 
-  it("C4 — writes no event for an id a tombstone holds and counts it skipped, in no other count", () => {
-    const stored = [makeAcquisition({ id: "evt_kept" })];
-
-    const result = mergeImportedEvents(
-      stored,
-      [
-        makeAcquisition({ id: "evt_kept" }),
-        makeAcquisition({ id: "evt_deleted", externalId: "tx_deleted" }),
-      ],
-      42,
-      ["evt_deleted"],
-    );
-
-    expect(result.skipped).toBe(1);
-    expect(result.imported).toBe(0);
-    expect(result.updated).toBe(0);
-    expect(result.duplicated).toBe(1);
-    expect(result.events.map((event) => event.id)).toEqual(["evt_kept"]);
-  });
-
-  it("C4 — merges every other incoming row exactly as before a tombstone existed", () => {
-    const stored = [makeAcquisition({ id: "evt_kept", description: null })];
-    const incoming = [
-      makeAcquisition({ id: "evt_kept", description: "replaced" }),
-      makeAcquisition({ id: "evt_new", externalId: "tx_new" }),
-    ];
-
-    const withTombstones = mergeImportedEvents(stored, incoming, 42, [
-      "evt_absent",
-    ]);
-    const withoutTombstones = mergeImportedEvents(stored, incoming, 42);
-
-    expect(withTombstones).toEqual(withoutTombstones);
-    expect(withTombstones.skipped).toBe(withoutTombstones.skipped);
-    expect(withTombstones.updated).toBe(1);
-    expect(withTombstones.imported).toBe(1);
-  });
-
   it("appends a new event and counts it imported", () => {
     const result = mergeImportedEvents(
       [],
@@ -539,7 +501,6 @@ describe("mergeImportedEvents over the synthetic inflow rows", () => {
       imported: 0,
       updated: 0,
       duplicated: 3,
-      skipped: 0,
     });
   });
 

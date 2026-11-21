@@ -9,7 +9,6 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
-    public details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -33,7 +32,6 @@ export async function unwrapApi<T>(
       res.status,
       error?.code ?? "UNKNOWN_ERROR",
       error?.message ?? "An unexpected API error occurred",
-      error?.details,
     );
   }
 

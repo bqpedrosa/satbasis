@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui";
 import {
-  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -43,7 +42,7 @@ export const BackupDialog = ({
   return (
     <DialogContent data-testid={testId} closeLabel={closeLabel}>
       <form
-        className="flex min-h-0 flex-1 flex-col gap-4"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
@@ -53,7 +52,7 @@ export const BackupDialog = ({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogBody className="flex flex-col gap-4">{children}</DialogBody>
+        {children}
         <DialogFooter>
           <Button
             type="button"

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { jsonResponse } from "../test/json-response";
-import { stubRejectedFetch } from "../test/transport-failure";
 import { requestUpstreamJson } from "./upstream";
 
 const schema = z.object({ value: z.number() });
@@ -65,35 +64,5 @@ describe("requestUpstreamJson", () => {
     }
     expect(result.failure.url).toBe(URL);
     expect(result.failure.error.issues).toHaveLength(1);
-  });
-
-  it("reports a rejected request as unreachable", async () => {
-    stubRejectedFetch();
-
-    const result = await requestUpstreamJson(schema, URL);
-
-    expect(result).toEqual({
-      ok: false,
-      failure: { reason: "unreachable", url: URL },
-    });
-  });
-
-  it("rethrows the rejection when the caller's signal aborted", async () => {
-    const rejection = new DOMException(
-      "The operation was aborted.",
-      "AbortError",
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw rejection;
-      }),
-    );
-    const controller = new AbortController();
-    controller.abort();
-
-    await expect(
-      requestUpstreamJson(schema, URL, controller.signal),
-    ).rejects.toBe(rejection);
   });
 });

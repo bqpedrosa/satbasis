@@ -3,8 +3,7 @@
 import type { Source } from "@zk-sats/core";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { StorageWriteError } from "@/components/storage-write-error";
-import { Alert, AlertDescription, Button } from "@/components/ui";
+import { Alert, AlertDescription } from "@/components/ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,22 +21,18 @@ type RemoveSourceDialogProps = {
   source: Source;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
-  isPending: boolean;
-  isError: boolean;
 };
 
 export const RemoveSourceDialog = ({
   source,
   onOpenChange,
   onConfirm,
-  isPending,
-  isError,
 }: Readonly<RemoveSourceDialogProps>) => {
   const t = useTranslations("Sources");
-  const eventCount = useSourceEventCount(source.id);
+  const { count } = useSourceEventCount(source.id);
   const keySourceIds = useStrikeKeySourceIds();
+  const isRefused = count !== undefined && count > 0;
   const hasStoredKey = (keySourceIds.data ?? []).includes(source.id);
-  const isRemovable = eventCount.status === "settled" && eventCount.count === 0;
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
@@ -50,13 +45,11 @@ export const RemoveSourceDialog = ({
             {t("removeTitle", { label: source.label })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {eventCount.status === "checking"
-              ? t("removeChecking")
-              : eventCount.status === "failed"
-                ? t("removeCountFailed")
-                : eventCount.count > 0
-                  ? t("removeDescription", { count: eventCount.count })
-                  : t("removeAllowedDescription")}
+            {count === undefined
+              ? null
+              : isRefused
+                ? t("removeDescription", { count })
+                : t("removeAllowedDescription")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {hasStoredKey ? (
@@ -66,30 +59,16 @@ export const RemoveSourceDialog = ({
             </AlertDescription>
           </Alert>
         ) : null}
-        {isError ? (
-          <StorageWriteError testId="remove-source-write-error" />
-        ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel>{t("removeCancel")}</AlertDialogCancel>
-          {eventCount.status === "failed" ? (
-            <Button
-              type="button"
-              variant="outline"
-              data-testid="remove-source-count-retry"
-              onClick={eventCount.retry}
-            >
-              {t("retry")}
-            </Button>
-          ) : null}
-          {isRemovable ? (
+          {isRefused || count === undefined ? null : (
             <AlertDialogAction
               data-testid="remove-source-confirm"
-              disabled={isPending}
               onClick={onConfirm}
             >
               {t("removeConfirm")}
             </AlertDialogAction>
-          ) : null}
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

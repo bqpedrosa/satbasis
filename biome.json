@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.5.13/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -48,16 +48,6 @@
     }
   },
   "overrides": [
-    {
-      "includes": ["apps/web/src/lib/formatters.test.ts"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "useArrowFunction": "off"
-          }
-        }
-      }
-    },
     {
       "includes": ["apps/web/src/lib/locale-cookie.ts"],
       "linter": {

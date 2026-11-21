@@ -9,12 +9,9 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 ## Scope of this pass
 
 #39 builds the screen against MSW handlers. The events come from one paginated
-endpoint; pairing, unpairing and classification are mutations, and so are the
-per-entry delete, the reassignment to another stored account (ADR-0057) and the
-entry's note and counterparty edit. The screen also builds a **movement** view:
-a paired `selfTransferIn` is folded into its `selfTransferOut` so a transfer
-renders as one row, and a transfer that belongs to a **transfer group**
-(ADR-0037) is shown with its group and its member inflows are folded away.
+endpoint; pairing, unpairing and classification are mutations. The screen also
+builds a **movement** view: a paired `selfTransferIn` is folded into its
+`selfTransferOut` so a transfer renders as one row.
 
 ## URL state
 
@@ -45,51 +42,30 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Date cell | movement event's `occurredAt`, formatted `Mon D` | fetched |
 | Date sort button | toggles `order`; label `Activity.sort.toggle` | user input |
 | Type cell | event `type` translated `Activity.types.*` | fetched |
-| Paired badge | `movement.pairingStatus === "paired"`; `Activity.paired` ("Paired") | derived |
-| Grouped badge | `movement.group !== null` (the event belongs to a stored group) | derived |
-| Pending badge | `movement.pairingStatus === "pending"`; `Activity.pending` ("Awaiting pairing") | derived |
-| Unpaired badge | `movement.pairingStatus === "unpaired"`; `Activity.unpaired` ("Unpaired") | derived |
-| Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat, wherever the guard gives a number — a recorded `0` renders as a zero in the settlement currency's minor scale (`€0.00`), never as an absent amount (**#286**, ADR-0043); `Activity.noAmount` ("—") where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) | derived |
+| Paired badge | `movement.paired` (`pairedEventId !== null`) | derived |
+| Unpaired badge | `isUnpairedTransfer(event)` (`selfTransfer*` and `pairedEventId === null`) | derived |
+| Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat; `Activity.noAmount` when null | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
-| Source cell | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) when the event's `sourceId` is non-null and matches no stored source (**#166**, ADR-0023); for a pair, `Activity.pairedSource` with both labels, each qualified on its own, so a pair across a removed and a live source marks only the removed operand; `Activity.notProvided` when `sourceLabel` is null; no qualification while the stored sources are unknown (the read is pending or failed) | fetched + derived |
+| Source cell | event `sourceLabel`; for a pair, `Activity.pairedSource` with both labels; `Activity.notProvided` when null | fetched + derived |
 | Row open button | selects the event id | internal |
-
-A row claimed by a stored group shows both badges: `Grouped`, and the member's
-own `Paired` — never `Unpaired`. ADR-0037 makes a member `paired` with a null
-`pairedEventId`, and ADR-0007 reads that status as a completed pairing, so the
-two badges say different things and neither replaces the other.
-
-The Source cell's qualification is ADR-0023's local-owned pair read as the
-screen: `sourceId` decides whether the account still exists, `sourceLabel`
-supplies the label, and the qualification is added beside it rather than inside
-it — a removed label never becomes part of what the event remembers (**#166**).
-The id is the only operand, so an event whose remembered label equals a live
-source's label is still marked when its id matches nothing, and two removed
-sources that shared a label leave indistinguishable marks. A `sourceId` of
-`null` never marks: no source was recorded, which is not the same absence as a
-source that is gone. Nothing is marked while the stored sources are unknown,
-because an unresolved read is not an absent source.
 
 ### Movement construction (`_lib/activity.ts`)
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Rows | events filtered so a paired `selfTransferIn` and a group-member `selfTransferIn` are hidden, then mapped to a movement | derived (`_lib/activity.ts`) |
+| Rows | events filtered so a paired `selfTransferIn` is hidden, then mapped to a movement | derived |
 | Row key | event `id` | derived |
 | Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
-| Pairing status | the event's own `pairingStatus` (ADR-0007), or null for a row that is not a transfer | derived |
-| Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
-| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance, whose calibration is **#330**'s | derived |
-| Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037) | derived |
+| Pair candidates | events of the opposite transfer type with `pairedEventId === null` | derived |
 
 ### Pagination
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Previous button | enabled by `hasPreviousPage`, which `useLedgerEvents` derives as `pagination.prevCursor !== null`; going back re-queries with that cursor and `direction: "backward"`. The first page carries no `prevCursor`, so the button is disabled there (ADR-0018) | fetched + internal |
-| Next button | enabled by `hasNextPage`, which the hook derives as `pagination.nextCursor !== null`; advancing sends that cursor with `direction: "forward"` | fetched + internal |
-| Page label | `Activity.pagination.page` with the hook's `pageNumber + 1`; the position returns to the first page when the type filter or the order changes | internal |
+| Previous button | enabled when `pageIndex > 0` (local), never from `prevCursor` | internal |
+| Next button | enabled when response `pagination.hasNextPage`; advances to `pagination.nextCursor` | fetched |
+| Page label | `Activity.pagination.page` with `pageIndex + 1` | internal |
 | Previous/next labels | `Activity.pagination.previous`, `.next` | static copy |
 
 ### Event detail sheet
@@ -97,91 +73,28 @@ because an unresolved read is not an absent source.
 | Element | Value | Source |
 | --- | --- | --- |
 | Sheet title | event `type` translated | fetched |
-| Amount | `fiatMinor` absolute, formatted in minor scale, wherever `getFiatAmountMinor(event)` gives a number — a recorded `0` renders as the figure `€0.00` in that slot, never as the line (**#286**, ADR-0043); `Activity.detail.amountNotRecorded` in the same slot where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt | derived |
+| Amount | `fiatMinor` absolute, formatted; hidden when null | derived |
 | BTC | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Date | `occurredAt`, formatted long with time | fetched |
 | Description | event `description`, else `Activity.notProvided` | fetched |
-| Note | event `note`, else `Activity.notProvided` — kept rather than a removal candidate (ADR-0012), local-owned so a re-import and a wallet re-decision leave a stored value alone (ADR-0014), written by the edit affordance on this sheet (**#329**) | user input |
-| Counterparty | event `counterparty`, else `Activity.notProvided` — the same reading as `note` (ADR-0012, ADR-0014, **#329**); the parser writes `null` and the demo fixtures' `"Strike"` is demo data, not a producer (ADR-0017) | user input |
+| Note | event `note`, else `Activity.notProvided` | fetched |
+| Counterparty | event `counterparty`, else `Activity.notProvided` | fetched |
 | Reference | event `externalId`, else `Activity.notProvided` | fetched |
-| Source | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) under the Source cell's rule — removed when `sourceId` matches no stored source, never while the sources read is unsettled; `Activity.notProvided` when `sourceLabel` is null | fetched + derived |
-| Fee | event `feeSats`, formatted sats with the literal ` sats` suffix; `Activity.notProvided` when null | fetched |
-| Classification | event `classification` translated, read only on an `acquisition` or `unknownBasisAcquisition`; `Activity.notProvided` when null | fetched |
-| Basis provenance | event `basisProvenance` translated; a transfer carries none (ADR-0012, ADR-0007), so the row reads `Activity.notProvided` there | fetched |
+| Source | event `sourceLabel`, else `Activity.notProvided` | fetched |
+| Fee | event `feeSats`, formatted sats; else `Activity.notProvided` | fetched |
+| Classification | event `classification` translated, else `Activity.notProvided` | fetched |
+| Basis provenance | event `basisProvenance` translated | fetched |
 | Close control | `Activity.close` | static copy |
-| Edit control | `Activity.edit.open`; opens the two inputs and the save and cancel controls below, on the entry the sheet was opened for | static copy |
-| Note input | `Activity.detail.note` for its accessible name and its placeholder, seeded from the stored `note` each time the panel opens, so a refetch that lands while the panel is open leaves the typed draft in place; the Note row above keeps rendering the stored value while a draft is typed | static copy + user input |
-| Counterparty input | `Activity.detail.counterparty` the same way, seeded from the stored `counterparty` | static copy + user input |
-| Edit save | `Activity.edit.save`; writes `note` and `counterparty` and no other field through `setStoredLedgerEventText` (**#329**, ADR-0014), trimming each and storing `null` for an empty one; disabled while the write is pending, and the panel closes once the write lands | static copy + user input |
-| Edit cancel | `Activity.edit.cancel`; closes the panel and writes nothing | static copy |
-| Edit failure | `StorageWriteError` beside the save control, so a refused write leaves the panel open and both rows reading the stored values | static copy |
 
-The amount line is the copy #233 asks for — "Add the one line of detail-sheet
-copy that explains the empty cell" — so this field list states the line the
-ticket asked for rather than reading one back from the component (§8.5). It is
-one line in the slot the figure would occupy, and it names no event kind: the
-guard returns `null` for a transfer by shape (ADR-0012) and for an `amountMinor`
-that is `null`; a recorded `0` is not one of its exits, and reaches that slot as a
-figure (**#286**, ADR-0043).
-
-### The residue line (shown for a floored wallet spend)
-
-A `wallet-spend` outflow whose transaction reads as the floor shape — ADR-0052's
-`deriveUnderivedSpends` over stored chain state — renders one paragraph below the
-detail rows, naming the relation the rows carry and no cause (ADR-0053).
-
-| Element | Value | Source |
-| --- | --- | --- |
-| Shown for | a `wallet-spend` outflow its own writer wrote — `isWalletSpendOutflow` recomputes its `id` and `externalId` for the row's own `sourceId` (ADR-0040, ADR-0014) — whose `txid` carries an `UnderivedSpend` entry and which records a `feeSats`; never for an imported `selfTransferOut`, a `wallet-spend` id another wallet's writer computed, or any other row that happens to carry the same `txid`. The entry is keyed by `txid` alone, so a second source's own row over the same transaction renders the same figures | derived |
-| Copy | `Activity.detail.residue` with the three figures: the recorded figure is the sum of the rows the wallet spent, because the wallet's own outputs of that transaction sum to more than those rows, and the row's fee is named separately. It names no story — no co-spend, no other party, no unwalked history | static copy |
-| Spent rows | the entry's `spentSats`, formatted sats | derived (`deriveUnderivedSpends`) |
-| Own outputs | the entry's `ownSats`, formatted sats | derived (`deriveUnderivedSpends`) |
-| Fee | the event's own `feeSats`, formatted sats — the figure the Fee row above already renders, never a second one | fetched |
-| Absent | when chain state is missing (a restore clears it, ADR-0026), pending or failed: the sheet renders every other row, with no error state and no zero for a missing sum. The line is read per render and never stored (ADR-0046) | derived |
-
-### Entry actions (delete and reassign)
-
-Both actions act on **the entry the sheet was opened for**, not on the movement
-the row folds: a paired entry's counterpart is left stored and reads as ADR-0033's
-broken pair, and a group member's deletion leaves the `transfer-groups` row and
-reads as ADR-0037's group record that does not apply (ADR-0057).
-
-| Element | Value | Source |
-| --- | --- | --- |
-| Delete control | `Activity.delete.action`; opens the confirmation for the selected entry | static copy |
-| Delete confirmation | title `Activity.delete.title`, description `Activity.delete.description`, confirm `Activity.delete.confirm`, cancel `Activity.delete.cancel`; the confirm is disabled while the write is pending. The description says the entry leaves this device's ledger and the other entries and accounts are untouched, and it promises no return: the deletion leaves a `deleted-events` tombstone beside the removed row, so a re-import of its statement and a rescan of its wallet write nothing back (ADR-0062) | static copy |
-| Delete effect | removes exactly the selected event id from the `events` store through `deleteStoredLedgerEvent`, and writes the id with the deletion's `deletedAt` into the `deleted-events` store inside the same transaction, so the producers that wrote the entry write nothing for it again; writes no counterpart, no group, no source and no stored key; a dismissed confirmation writes nothing; a failed write leaves both stores as they were and is reported at the control with `StorageWriteError` (ADR-0028, ADR-0062) | user input |
-| Reassign label and select | `Activity.reassign.label`; options are the stored `sources` other than the entry's own, labelled by `Source.label`; `Activity.reassign.placeholder` | static copy + derived (`sources` store) |
-| Reassign confirm | `Activity.reassign.confirm`; disabled until an account is chosen; writes `sourceId` and `sourceLabel` from that one row in one update and keeps the event's `id`, `externalId` and pairing fields | static copy + user input |
-| No other account | `Activity.reassign.noTargets` in place of the select when no stored source other than the entry's own exists; the reassignment panel is absent while the stored sources are unknown | static copy + derived |
-| Failure | `StorageWriteError` at the control that was used | static copy |
-
-Any stored account is a legal target, a `wallet` one included. Because the
-reassignment keeps the event's `id` and `externalId`, a moved `wallet-spend`
-outflow fails the guard §"The residue line" states — `isWalletSpendOutflow`
-recomputes both from the row's new `sourceId` — so its residue line is never
-rendered and no later version-6 pass derives its `sats`; Home's `underivedSpend`
-count still counts the transaction, because it is read from the stored `utxos`
-rows. A receipt moved between wallets keeps its id, so `utxos.linkedEventId`
-still names it. A producer pass neither re-creates the row it did not write nor
-reclaims it: a deletion is not written back, because the tombstone it leaves
-stops the producer that would have written it, while a reassignment is not
-reclaimed at all (ADR-0057, ADR-0062). A second stored `wallet` account that
-also spent the moved outflow's transaction
-does write its own outflow beside it, so that movement then shows two pending
-outflows and no receipt is written for its own output; ADR-0057 states the same
-limit.
-
-### Pairing panel (shown for a transfer without a counterpart that has candidates)
+### Pairing panel (shown for an unpaired transfer with candidates)
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Activity.link.title` | static copy |
 | Candidate select | candidates rendered as `date · sourceLabel · signed BTC` | derived |
 | Candidate placeholder / aria label | `Activity.link.placeholder`, `.select` | static copy |
-| Confirm button | `Activity.link.confirm`; disabled until a candidate is chosen, while pending, or when the pair would create sats | static copy + derived |
-| Excess message | `Activity.link.excess` with the difference `readMovement` names; shown and the save disabled when `readMovement` refuses the pair | derived |
-| Effect | writes the reciprocal `pairedEventId` and `pairingStatus: "paired"` to the local ledger through `pairStoredLedgerEvents`; a refused assertion writes nothing | user input |
+| Confirm button | `Activity.link.confirm`; disabled until a candidate is chosen or while pending | static copy + internal |
+| Effect | writes the reciprocal `pairedEventId` and `pairingStatus: "paired"` to the local ledger through `pairStoredLedgerEvents` | user input |
 
 ### Classification panel (shown only for `unknownBasisAcquisition`)
 
@@ -193,47 +106,22 @@ limit.
 | Confirm button | `Activity.classify.confirm`; disabled until reason and a finite non-negative basis are entered | static copy + derived |
 | Effect | writes `classification` and the basis as `amountMinor` to the local ledger through `classifyStoredLedgerEvent` | user input |
 
-### Grouping panel (shown only where a single counterpart cannot balance the row)
-
-| Element | Value | Source |
-| --- | --- | --- |
-| Offered when | the row is an open transfer (`isOpenTransfer`), no pair candidate is accepted by `readMovement`, and at least one group candidate exists | derived |
-| Title / description | `Activity.group.title`, `.description` | static copy |
-| Candidate checkbox | one per group candidate, labelled `date · sourceLabel · signed BTC`; no new copy | derived |
-| Sums | `Activity.group.sums` renders `readMovement`'s own `outflowNetSats` and `inflowSats` | derived |
-| Excess message | `Activity.group.excess` with the difference; shown and the save disabled when `readMovement` refuses the selection | derived |
-| Shortfall | `Activity.group.residual` with the reading's own `unplacedSats`; shown only once the selection carries both an outflow and an inflow, the accepted direction, never an error | derived |
-| Confirm button | `Activity.group.confirm`; disabled until a selection makes a valid movement, while pending, or on an excess | static copy + derived |
-| Effect | re-decides the selected receipts in place, marks every member `paired` with `pairedEventId: null`, and writes the group in one transaction through `groupStoredLedgerEvents` | user input |
-| Refusal | writes nothing: no event, no group, no partial pairing | derived |
-
-### Saved movement (shown when the event belongs to a group)
-
-| Element | Value | Source |
-| --- | --- | --- |
-| Title | `Activity.group.saved` | static copy |
-| Members | `Activity.group.members` with the group's outflow and inflow counts | derived |
-| Outflows / inflows | `Activity.group.outflows`, `.inflows` from the group's `MovementSummary` | derived (`computeLots`) |
-| Unplaced | `Activity.group.unplaced` (`unplacedSats`) | derived (`computeLots`) |
-| Unplaced basis | `Activity.group.unplacedBasis` (`unplacedBasisMinor`), `Activity.group.noResidual` when the movement balances, `Activity.group.basisUnknown` when the unplaced sats were not drawn or the tail carries no recorded basis | derived (`computeLots`) |
-| Ungroup button | `Activity.ungroup`; deletes the group and returns its members to `pending`, restoring re-decided receipts | user input |
-
 ### Unlink
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Button | `Activity.unlink`, shown when `pairedEventId !== null` | derived |
-| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents`; a group member has no `pairedEventId`, so its affordance is **Ungroup** above | user input |
+| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents` | user input |
 
 ## Contract additions this screen forced
 
 | Addition | Why | Confidence |
 | --- | --- | --- |
-| `LedgerEventQuery` (`cursor`, `limit`, `direction`, `order`, `type`) and `CursorPaginatedResponse<LedgerEvent>`, both declared in `packages/core` | The feed is cursor-paginated per §4.3, filterable by type and sortable by date. The port declares the query and the envelope (ADR-0018), and the screen pages the local store through `queryEvents` rather than an HTTP route. | The pagination envelope is **§4.3 fact**, owned by `packages/core` per ADR-0018. `prevCursor` is read and `direction` is sent (§Pagination). `order` is the feed's own query parameter and never replaces `direction` — every query sends both (see Unknowns). `type` filters the port query. |
+| `GET /ledger/events` query (`cursor`, `limit`, `direction`, `order`, `type`) and `CursorPaginatedResponse<LedgerEvent>` response | The feed is cursor-paginated per §4.3 and filterable by type. `order` is a deliberate addition beyond §4.3 so the date column can sort. | Pagination envelope is **§4.3 fact**. `order` is a design decision. `direction` is **never sent by the client** — see unknowns. |
 | `POST /ledger/events/:id/pair` with `PairLedgerEventRequestBody` | Manual pairing must be overridable (#30), and a persisted link stops a later import re-pairing a corrected movement. | Design decision. |
 | `DELETE /ledger/events/:id/pair` | Unpairing is the other half of an overridable link. | Design decision. |
 | `PATCH /ledger/events/:id/classification` with `ClassifyLedgerEventRequestBody` | An unknown-basis acquisition needs a user-supplied reason and basis (#30, #39). | Design decision. |
-| `LedgerEvent.pairedEventId`, `.classification`, `.basisProvenance`, `.counterparty`, `.note`, `.feeSats`, `.externalId` | Every detail row and the pairing/classification panels read one or more of these. | Field presence and per-variant ownership are settled by ADR-0012: the base carries `counterparty`, `note`, `feeSats` and `externalId`, and `classification`, `basisProvenance` and the transfer-only fields belong to their variants. |
+| `LedgerEvent.pairedEventId`, `.classification`, `.basisProvenance`, `.counterparty`, `.note`, `.feeSats`, `.externalId` | Every detail row and the pairing/classification panels read one or more of these. | Field presence is #30; whether each belongs on **every** variant is the open question below. |
 
 Since #93 the screen writes pairing, unpairing and classification to the
 local store through the core repository port, not to the three mutation
@@ -242,104 +130,52 @@ against MSW; the routes are removed with the rest of the temporary ledger
 API in T4. The Activity field list below is the current specification for
 the screen.
 
-## The union decision, as this screen resolved it (ADR-0012)
+## Conflict with the union decision (ADR-0005, ADR-0011)
 
-The detail sheet used to render `note`, `counterparty`, `feeSats`, `classification`
-and `basisProvenance` for **every** event, and the table called `isTransfer`,
-`isIncoming` and `getFiatAmountMinor` on every event, while a discriminated union
-(ADR-0005, ADR-0011) gives some of those fields to some variants only. ADR-0012
-settled the fields per variant rather than on a shared flat base: `amountMinor` is
-absent from transfers, `classification` is absent from transfers and disposals,
-and `basisProvenance` is absent from transfers.
+The detail sheet renders `note`, `counterparty`, `feeSats`, `classification` and
+`basisProvenance` for **every** event, and the table calls `isTransfer`,
+`isIncoming` and `getFiatAmountMinor` on every event. Under a discriminated
+union those fields exist only on some variants. Either:
 
-The sheet therefore narrows per variant, and reads nothing a variant does not
-carry: the amount only where the event has one, the classification only on an
-`acquisition` or `unknownBasisAcquisition`, the basis provenance only where the
-variant carries it, and the pairing and grouping panels only on a transfer. The
-base still supplies the rows every variant has — date, description, note,
-counterparty, reference, source and fee — so those rows read the same shape for
-every event.
+- the detail sheet branches per variant (likely), or
+- the fields stay on a shared "base" present in all variants.
 
-## Readings this screen records
-
-- **A transfer has no fiat amount, not a zero one.** A `selfTransferOut` and a
-  `selfTransferIn` carry no `amountMinor` at all (ADR-0012), so
-  `getFiatAmountMinor` returns `null` for them and the amount cell reads
-  `Activity.noAmount` while the detail sheet renders
-  `Activity.detail.amountNotRecorded` rather than a figure. #224's non-goal is the
-  same answer: nothing was paid or received, so nothing is shown. The guard has
-  one further exit, and it reaches the same line: an `amountMinor` that is
-  `null`, the ordinary shape of every receipt the wallet producer writes, which
-  the producer never values (ADR-0027) — `makeReceipt` writes
-  `amountMinor: null`, a statement's candidate replaces the receipt with a paired
-  transfer, and a basis reaches it only through the user's classification, which
-  fills `amountMinor` and retypes it to `acquisition`. A recorded `0` does not
-  take that exit: since **#286** it reaches the figure slot as a zero (ADR-0043),
-  so a source that recorded nothing is not read as a source that said nothing.
-  ADR-0012 left that distinction to #32, which closed without it; ADR-0043
-  supersedes its sentences on this guard.
-- **A `pending` outflow is still counted as the user's.** Until a completed
-  counterparty search finds no match, a `pending` `selfTransferOut` consumes
-  nothing — the fee included — realises nothing, and its lot stays open against
-  the source it left, so its sats stay in the holdings and the `Pending` badge's
-  "Awaiting pairing" is the status of a provisional movement, not of a loss
-  (ADR-0033 §"The pending reading", ADR-0007). A search that completes with no
-  match writes `unpaired`, which is a disposal and realises; the wallet receipt
-  pass a statement import runs may write it (ADR-0032, ADR-0042), exactly as a
-  scan's pass does. Home's `pendingOutflow` warning says the same in one line —
-  those transfers are "still counted as yours" — and the two screens read one
-  engine state.
+This screen is where the flat-to-union rewrite will be felt most, and it should
+drive #30's variant field sets.
 
 ## Unknowns
 
-None of the seven unknowns this section used to carry is open. **#287**
-decided each: four are answered by a decision record or by the tree —
-`prevCursor`, `direction`, the date-only sort and `order` — two are shipped by
-this change (the `note` and `counterparty` producers below), and one names the
-issue that owns the work still outstanding (**#330** for the calibration).
-
-- **The manual pair-candidate set stays unfiltered, and the calibration has an
-  owner.** `getPairCandidates` offers every opposite transfer that records no
-  counterpart (`isTransferWithoutRecordedCounterpart` admits `pending`,
-  `unpaired` and a group member's `paired`, the last already excluded by the
-  group claim), applies no amount or time filter, and the panel refuses the ones
-  `readMovement` rejects (an excess). The automatic producer's window and
-  tolerance are ADR-0027's, hold no core default and stay provisional; their
-  calibration against real statements is **#330**'s, never #33's — that issue
-  closed without measuring them (ADR-0015). ADR-0042's `unpaired` evidence reads
-  the same `windowMs` — `outflow.occurredAt + windowMs` — so a calibrated window
-  moves that bound with it.
-- **`prevCursor` is read.** `useLedgerEvents` derives `hasPreviousPage` from
-  `pagination.prevCursor !== null`, and going back re-queries with that cursor and
-  `direction: "backward"`. `queryEvents` returns a non-null `prevCursor` for a
-  cursor-requested forward page and `null` on the first page. It stays in the
-  envelope (ADR-0018).
-- **`direction` is sent on every query.** The first page and Next send `forward`,
-  Previous sends `backward`, and the store reverses a backward page before
-  returning it. It stays on `LedgerEventQuery` (ADR-0018).
-- **`note` is kept, and its producer is the edit affordance on this sheet
-  (#329).** ADR-0012 retains it pending a producer; it is local-owned
-  (ADR-0014), so a re-import and a wallet re-decision leave a stored value
-  alone; a `null` renders `Activity.notProvided`; and the sheet's own edit
-  control writes it, trimming the input and storing `null` for an empty one.
-- **`counterparty` is kept, and its producer is the same edit on this sheet
-  (#329).** It carries `note`'s reading. The parser writes `null` and the demo
-  fixtures set `"Strike"`, which ADR-0017 makes demo data rather than a
-  producer.
-- **Only the date column sorts, as this screen's scope.** The type filter and the
-  date order are what #39 required; no specification line asks for a date range or
-  a source filter, so no filter work is deferred.
-- **`order` is the feed's own query parameter, not a §4.3 conflict.** §4.3
-  enumerates `cursor`, `limit`, `direction` and the `CursorPaginatedResponse`
-  envelope and says nothing about a sort or a filter, and `type` sits outside
-  that list the same way. `order` never replaces `direction` — every query sends
-  both — and neither the standard nor the query changes for it (ADR-0018).
+- **`pairedEventId === null` cannot distinguish "not searched" from "searched,
+  no match".** The unpaired badge and the pairing panel both fire on `null`.
+  ADR-0007 adds `pairingStatus`; this screen must adopt it and show `pending`
+  differently from `unpaired`.
+- **Pairing candidates are unfiltered.** `getPairCandidates` offers every
+  unpaired opposite transfer. #30 requires an amount tolerance net of fees and a
+  time window; the heuristic is not implemented.
+- **`prevCursor` is ignored.** The hook derives "previous" from a local page
+  index, not from `pagination.prevCursor`. Either wire it or remove it from the
+  envelope.
+- **`direction` is never sent.** The query schema has it; the client always
+  paginates forward with `order`. Remove it or use it.
+- **`note` is rendered but never written.** No screen creates a note. It is a
+  removal candidate until an edit affordance exists, and #30 says Activity needs
+  it.
+- **`counterparty` is rendered but never populated.** Neither the parser nor the
+  mocks set it. #30 introduces it for the Activity view; nothing produces it.
+- **`getFiatAmountMinor` returns null when `amountMinor === 0`.** That is how a
+  `selfTransferOut` shows "no amount", but it also hides a genuine zero. #32
+  should confirm a transfer has no fiat amount rather than zero.
+- **Only the date column sorts.** The filter is type-only; no date range, no
+  source filter.
+- **`order` is outside §4.3.** The standard envelope has `direction` for this;
+  the screen added a domain-specific `order`. Reconcile the two before #30
+  freezes the query.
 
 ## Removal candidates — fields no element renders
 
 - `LedgerEvent.createdAt`, `LedgerEvent.updatedAt` (`SyncMetadata`) — not
   rendered here or on Sources.
+- `LedgerEvent.sourceId` — the source column uses `sourceLabel`.
+- `CursorPaginatedResponse.pagination.prevCursor` — the hook ignores it.
+- `LedgerEventsQuery.direction` — never sent by the client.
 - `activityMutations` are covered by their local-ledger writes; no other field is unread.
-
-The cursor envelope's `prevCursor` and the query's `direction` are read
-(§Pagination), so neither is a removal candidate.

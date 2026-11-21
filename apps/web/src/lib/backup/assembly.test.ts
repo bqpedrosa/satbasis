@@ -1,19 +1,10 @@
-import {
-  type Address,
-  type ChainStateUtxo,
-  makeAddressId,
-  makeUtxoId,
-} from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clear,
-  clearChainState,
   clearSources,
   clearStrikeKeys,
   listDeposits,
   listEvents,
-  recordAddresses,
-  recordUtxos,
   upsertDeposits,
   upsertEvents,
 } from "@/lib/db";
@@ -26,39 +17,10 @@ import {
 } from "../../test/backup-fixtures";
 import { readBackupPayload } from "./assembly";
 
-const CHAIN_UTXO_TXID = "c0ffee00c0ffee00c0ffee00c0ffee00";
-
-const makeAddress = (): Address => ({
-  id: makeAddressId({ walletId: "src_wallet", chain: 0, index: 0 }),
-  walletId: "src_wallet",
-  chain: 0,
-  index: 0,
-  address: "bc1qchainstateaddress",
-  derivationPath: "m/84'/0'/0'/0/0",
-  used: true,
-});
-
-const makeUtxo = (): ChainStateUtxo => ({
-  id: makeUtxoId({ walletId: "src_wallet", txid: CHAIN_UTXO_TXID, vout: 0 }),
-  walletId: "src_wallet",
-  addressId: makeAddressId({ walletId: "src_wallet", chain: 0, index: 0 }),
-  txid: CHAIN_UTXO_TXID,
-  vout: 0,
-  valueSats: 50_000,
-  blockHeight: 800_000,
-  blockTime: 1_700_000_000_000,
-  linkedEventId: null,
-  spentByTxid: null,
-  spentBlockHeight: null,
-  spentBlockTime: null,
-  spentFeeSats: null,
-});
-
 beforeEach(async () => {
   await clear();
   await clearSources();
   await clearStrikeKeys();
-  await clearChainState();
   await db.deposits.clear();
 });
 
@@ -76,20 +38,6 @@ describe("readBackupPayload over the repositories", () => {
       [...makeLedgerEvents()].sort(byId),
     );
     expect(payload.deposits).toEqual([makeDeposit()]);
-  });
-
-  it("C11 — carries every stored tombstone", async () => {
-    await db["deleted-events"].bulkPut([
-      { id: "evt_gone", deletedAt: 1_700_000_400_000 },
-      { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
-    ]);
-
-    const payload = await readBackupPayload();
-
-    expect(payload.deletedEvents).toEqual([
-      { id: "evt_gone", deletedAt: 1_700_000_400_000 },
-      { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
-    ]);
   });
 
   it("does not mutate the stores while reading", async () => {
@@ -120,7 +68,7 @@ describe("readBackupPayload source membership", () => {
         ...deps.sources,
         listSources: async () => [wallet, strike],
         listWalletDescriptors: async () => [
-          { sourceId: "src_wallet", descriptor: "zpub-live", createdAt: 1 },
+          { sourceId: "src_wallet", descriptor: "zpub-live" },
         ],
       },
     });
@@ -228,44 +176,5 @@ describe("readBackupPayload source membership", () => {
       currency: "EUR",
       lastBackupAt: 1_600_000_000_000,
     });
-  });
-
-  it("carries no trace of the device storage request", async () => {
-    const payload = await readBackupPayload();
-
-    expect(Object.keys(payload.preferences).sort()).toEqual([
-      "currency",
-      "lastBackupAt",
-    ]);
-    expect(JSON.stringify(payload)).not.toContain(
-      "zk-sats.storage-persist-asked",
-    );
-  });
-});
-
-describe("readBackupPayload chain-state exclusion", () => {
-  it("carries exactly seven members and no stored address or outpoint", async () => {
-    const address = makeAddress();
-    const utxo = makeUtxo();
-
-    await recordAddresses([address]);
-    await recordUtxos([utxo]);
-    expect(await db.addresses.count()).toBe(1);
-    expect(await db.utxos.count()).toBe(1);
-
-    const payload = await readBackupPayload();
-    const serialised = JSON.stringify(payload);
-
-    expect(Object.keys(payload).sort()).toEqual([
-      "deletedEvents",
-      "deposits",
-      "events",
-      "groups",
-      "preferences",
-      "sources",
-      "strikeKeys",
-    ]);
-    expect(serialised).not.toContain(address.address);
-    expect(serialised).not.toContain(CHAIN_UTXO_TXID);
   });
 });

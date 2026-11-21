@@ -9,11 +9,9 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 
 ## Scope of this pass
 
-#42 builds the screen against MSW handlers. `usePriceSeries` fetches its typed
-response; `usePortfolio` derives its snapshot from the local event log, the
-stored sources and the price relay with the accounting engine in
-`packages/core` (ADR-0034, ADR-0041), so the contract here is the price series,
-the event log and the sources store, plus the range and currency inputs.
+#42 builds the screen against MSW handlers. `usePortfolio` and `usePriceSeries`
+fetch typed responses; the screen derives no value from the event log itself, so
+the contract here is the two response shapes plus the two inputs.
 
 `range` is a URL parameter shared with the rest of the app; `currency` is a user
 preference read from local storage.
@@ -44,19 +42,15 @@ preference read from local storage.
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Portfolio.title` | static copy |
-| Total value | `DerivedPortfolioSnapshot.points.at(-1).valueMinor`, formatted fiat; `Portfolio.unavailable` when there is no usable price point | derived (`valueSeries`) |
-| Holdings (BTC and sats) | `DerivedPortfolioSnapshot.sats`; `Portfolio.unavailable` when the engine reports none | derived (`valueSeries`) |
-| Freshness line | `Portfolio.freshness` with `DerivedPortfolioSnapshot.reference.timestamp` formatted (`dateStyle: "medium"`, `timeStyle: "short"`) and `reference.ageMs` formatted as a past age at the largest whole unit the distance reaches — `minute` under an hour, `hour` under a day, `day` from a day on, rounded to that unit, so a zero distance reads as zero minutes rather than a relative label — which is the unit convention `sources.md` states for a wallet's age; renders only while `reference` is non-null, which includes a head earlier than the ledger's first event, where the value beside it is `Portfolio.unavailable` | derived (`referenceTime`) |
-| Cost basis | `DerivedPortfolioSnapshot.costBasisMinor`, the gain figure's own basis; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
-| Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
-| Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
-| Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
-| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
-| Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
-| Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
-| "Not computed" caption | `Portfolio.notComputed`; reserved for the realised-P&L element, which is out of scope, so this card renders it nowhere | static copy |
-| Range change: absolute | `buildPortfolioRangeView(snapshot, range, snapshot.reference.timestamp).change.absolute`: the right edge is the snapshot's reference timestamp, and with `reference` null the view is empty with no clock-derived edge | derived (`referenceTime`) |
-| Range change: percent | the same view's `change.percent` | derived (`referenceTime`) |
+| Total value | `PortfolioSnapshot.points.at(-1).valueMinor`, formatted fiat | fetched + derived |
+| Holdings (BTC and sats) | `PortfolioSnapshot.sats` | fetched |
+| Cost basis | `PortfolioSnapshot.costBasisMinor` | fetched |
+| Unrealised gain: absolute | `points.at(-1).valueMinor - costBasisMinor` | derived |
+| Unrealised gain: percent | `gainMinor / costBasisMinor` (0 when basis is 0) | derived |
+| Unrealised gain: direction icon | sign of the gain | derived |
+| "Not computed" caption | `Portfolio.notComputed` (realised P&L is out of scope) | static copy |
+| Range change: absolute | `buildPortfolioRangeView(snapshot, range, headTimestamp).change.absolute` | derived |
+| Range change: percent | `…change.percent` | derived |
 | Range change: direction icon | sign of `change.absolute` | derived |
 | Change insufficient-data label | `Portfolio.insufficientData` | static copy |
 | Value chart: points | `…change` view's `points`, downsampled LTTB | derived |
@@ -71,200 +65,84 @@ preference read from local storage.
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Portfolio.breakdownTitle` | static copy |
-| Source row label | the stored `Source.label` of the source the row groups; the store wins over the lot's remembered `sourceLabel` | derived (event log + sources store) |
-| Source row kind | the stored `Source.kind`; one row per stored source holding open sats with a recorded basis | derived (event log + sources store) |
-| `unknownBasis` row label | `Portfolio.breakdownUnknownBasis`; one row for every open lot with no recorded basis, whatever its source | static copy + derived |
-| `unknownSource` row label, null group | `Portfolio.breakdownUnknownSource` | static copy |
-| `unknownSource` row label, stale source | `Portfolio.breakdownRemovedSource` with the lot's remembered `sourceLabel` as `{label}`, rendering "`<label>` (removed source)"; the qualification never enters `label` | static copy + derived (event log) |
-| Per-row sats | `PortfolioSourceBreakdown.sats` | derived (`composePortfolio`: the open lots at the head price point) |
-| Per-row value | `PortfolioSourceBreakdown.valueMinor`, formatted fiat | derived (`composePortfolio`: the row's sats at the head rate, ADR-0034) |
-| Row order | source rows ascending by `sourceId`, then the `unknownSource` rows (the null group first, then stale ids ascending), then the `unknownBasis` row | derived |
-| Rows sum | `Σ PortfolioSourceBreakdown.sats` equals `DerivedPortfolioSnapshot.sats` (`holdingsSats`), asserted over the derivation | derived |
-
-The breakdown is read at the same reference time as the card's holdings — the
-head price point, ADR-0034 — so no event after the head sits in a row and not in
-the headline. With no usable price point the breakdown is empty rather than a
-row with a fabricated or zeroed value, and the warnings are still produced.
+| Per-row label | `PortfolioSourceBreakdown.label`, or `Portfolio.breakdownUnknownBasis` when `kind === "unknown"` | fetched + derived |
+| Per-row sats | `PortfolioSourceBreakdown.sats` | fetched |
+| Per-row value | `PortfolioSourceBreakdown.valueMinor`, formatted fiat | fetched |
 
 ### Portfolio warnings
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Portfolio.warningsTitle` | static copy |
-| `unknownBasis` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the open lots whose `basisMinor` is `null`; absent when that number is zero | derived (`composePortfolio`) |
-| `pendingOutflow` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the events the lot walk reads as pending — a `pending` `selfTransferOut`, plus a `paired` one whose counterpart is missing, excluding group members and `unpaired` outflows; absent when that number is zero | derived (`composePortfolio`) |
-| `backupAge` warning | produced from `getPreferences().lastBackupAt` and the local `events` store; described below | derived |
-| `syncError` warning | one row per stored source whose `status` is `"error"`: `sourceId` the source's `id`, `label` its current `Source.label`, `count` null, `id` `sync-error-${source.id}`; absent for `active`, `syncing` and `disconnected`, for a source the store no longer holds, and for a store with no failing source | derived (`derivePortfolioSnapshot`) |
-| `underivedSpend` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the distinct spending transactions whose `deriveWalletSpendFigure` reading over stored chain-state rows is the `floor` shape (ADR-0040 rule order 3); a transaction whose rows two wallet copies hold counts once; absent when that number is zero, and absent when no chain-state row is stored, which is what a restore leaves | derived (`derivePortfolioSnapshot` over `deriveUnderivedSpends`) |
-| Warning text | `Portfolio.warnings.<kind>` with `count` and `label`; a `backupAge` warning with `count: null` renders `Portfolio.warnings.backupAgeNever`; a `syncError` warning renders `Portfolio.warnings.syncError`, which takes `{label}` and no `count`; an `underivedSpend` warning renders `Portfolio.warnings.underivedSpend`, one ICU plural over `{count}` that names the relation only — the transactions whose net figure could not be derived — and no cause or shape | static copy + derived |
-| Warning target | `unknownBasis` → `/activity`, `pendingOutflow` → `/activity`, `backupAge` → `/settings`, `syncError` → `/sources`, `underivedSpend` → `/activity`; one link per warning | derived (`PortfolioWarning.kind`) |
-
-The `backupAge` warning is produced web-side, not by `apps/api`. Home derives it
-from `getPreferences().lastBackupAt` plus the local `events` store, so it
-describes the backup the user actually made. It renders at three days or older
-(`BACKUP_AGE_WARNING_DAYS` in `settings/_lib/settings.ts`), renders the distinct
-`backupAgeNever` copy when `lastBackupAt` is `null`, and renders neither while
-the ledger holds no event. The label is `null` and the id is `backup-age`; it
-reaches `/settings` through the kind → target map. `apps/api` no longer emits
-`backupAge` and the MSW factory no longer fabricates one.
-
-A `pendingOutflow` row counts a movement that is still the user's. A `pending`
-`selfTransferOut` is provisional in ADR-0033's sense: its sats stay in the
-holdings, its lot stays open against the source it left, nothing is consumed —
-the fee included — and nothing realises, so the copy's "still counted as yours"
-reports the engine's own state rather than a hope. An `unpaired` outflow is a
-disposal that realises (ADR-0007), and a completed search that finds no match is
-what writes that status (ADR-0032, ADR-0042). `docs/design/field-lists/activity.md`
-records the same reading from the row that shows the badge.
-
-An `underivedSpend` row counts transactions whose `sats` is ADR-0040's floor
-rather than a derived figure. Home reads it from the stored chain-state rows the
-same derivation the wallet pass uses (`deriveUnderivedSpends`), so the count is a
-reading of the rows and not of a write: a statement import reports it exactly as
-a scan does, and a transaction the pass wrote nothing for still counts. One
-entry is one spending transaction, whatever number of wallet copies hold its
-rows. The copy names the relation only — a person reads how many transactions
-could not be derived, never which of the two stories produced the floor, because
-the rows carry neither: a co-spend another party funded and a `spent` side the
-walk never completed store the same rows and derive the same two sums
-(ADR-0040 §"The shape is an identity over the rows in hand", ADR-0052). The row
-links to `/activity`; the sums themselves reach the unit suite, not the screen
-(#358).
-
-A card renders only while the log holds an event. The breakdown and the two lot
-warnings are produced by `composePortfolio` from the same open lots the card's
-holdings read (ADR-0041), so the rows and the headline cannot name different lot
-states. The `syncError` warning is produced web-side instead: `derivePortfolioSnapshot`
-appends one row per stored source whose `status` is `"error"`, carrying the
-source's `id` and current `label`, and it reaches `/sources`, where the row shows
-the status badge and the failure code in `Source.lastError`. A `wallet` row also
-offers the **sync now** control, which retries the scan and clears the warning,
-and nothing in the running app writes `"error"` on a source of any other kind.
-A `strike`, `coinbase` or `manual` row a restored backup carries in `error`
-shows the badge and the code, and removal is what stops its warning in the
-ordinary case: removal is refused while the source owns events and a restore
-brings its events with it, so the remedy is to reach a zero count — Activity's
-per-entry delete or reassign action (ADR-0057) — after which the Sources dialog
-offers its confirm, the source row goes and the warning with it (ADR-0023 §D3,
-R2; ADR-0044).
+| Warning text | `Portfolio.warnings.<kind>` with `count` and `label` | static copy + fetched |
+| Warning target | `unknownBasis` → `/activity`, `backupAge` → `/settings`, `syncError` → `/sources` | derived (`PortfolioWarning.kind`) |
 
 ### Price card
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Price.title` | static copy |
-| Spot price | `headPrice(usablePrices(series.points)).price`, formatted fiat as a major unit; `Price.unavailable` when there is no usable price point | fetched + derived |
-| Range change | `buildRangeView(series, range, referenceTime(series, now).timestamp).change.percent`, shown as a multiple for `ALL` | derived |
+| Spot price | `PriceSeries.points.at(-1).price`, formatted fiat as a major unit; `Price.unavailable` when null | fetched + derived |
+| Range change | `buildRangeView(series, range, headTimestamp).change.percent`, shown as a multiple for `ALL` | derived |
 | Change label | `Price.change` | static copy |
 | Change insufficient-data label | `Price.insufficientData` | static copy |
 | Error message | `Price.error`, or `Price.offline` when offline | static copy + derived |
 | Retry button | `Price.retry` | static copy |
 | Price chart | same shape as the value chart, keyed `price` | derived |
 
-## What the screen consumes, and what settled it
+## Contract additions this screen forced
 
-These shapes are no longer guesses owned by a closed ticket. Each row names what
-the screen reads and the decision that fixed the shape.
-
-| Shape | What the screen reads from it | Settled by |
+| Addition | Why | Confidence |
 | --- | --- | --- |
-| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning) and ADR-0052 (the `underivedSpend` warning) |
-| `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
-| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
-| `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Five warnings rendered as links, each to the screen that owns the failure it names. | ADR-0041, ADR-0044, ADR-0052, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
-| `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus a bucket for lots with no recorded basis and a bucket for lots no stored source claims. | ADR-0041 |
-| `buildPortfolioRangeView`, `buildRangeView`, `downsampleValuePointsLttb`, `downsamplePricePointsLttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | The range selectors in `packages/core`, with the right edge at ADR-0034's head |
+| `PortfolioSnapshot` (`currency`, `sats`, `costBasisMinor`, `points`, `breakdown`, `warnings`) | One response drives the card, the breakdown and the warnings. `sats` and `costBasisMinor` are top-line figures that cannot be recomputed in the component without the whole engine. | Shape is a **guess**; #32 owns the accounting output and must confirm the field set. |
+| `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from. | **Guess**, as above. |
+| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label and an "unknown basis" bucket. | **Guess**, #32/#30. |
+| `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`) | Three warnings with three different targets rendered as links. | **Guess**, #31/#32/#33. |
+| `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknown` | The breakdown's buckets are the source kinds plus an unknown-basis bucket. | Derived from #30's `SourceKind`; safe. |
+| `buildPortfolioRangeView`, `buildRangeView`, `downsample*Lttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | Design decision, #32. |
 
 ## Two figures that must not be confused
 
 The card renders **unrealised gain** (value minus basis) and **range change**
 (`value(T) - value(T - window)`) in separate boxes with separate labels. #32
-requires this and the screen satisfies it. `notComputed` is not shown under
-either: it describes realised P&L, which no element on this screen computes, and
-it is reserved for the element that will own it.
+requires this and the screen satisfies it. The same `notComputed` caption is
+shown under both, which is currently ambiguous and is recorded below.
 
-## Readings this screen records
+## Unknowns
 
-The design left three questions implicit for the portfolio card. These are the
-readings that make the ticket's requirements agree, and the code obeys them:
-
-- **The coverage block spans the unknown population, not only the estimate.**
-  The block renders while the whole basis is not known: `estimatedSats > 0`,
-  `estimatedBasisMinor > 0` or `unknownSats > 0`, and within it the
-  estimated-basis line renders only while there is an estimate. A lot whose
-  basis is unknown and has no usable price point has no estimate, yet its sats
-  are uncovered, so the block names them with `Portfolio.coverageUnknown` rather
-  than counting them as zero (ADR-0034).
-- **The coverage block survives a withheld gain.** Its presence is decided by
-  `DerivedPortfolioSnapshot.coverage` and never by `gain`: ADR-0034 withholds the
-  gain and "the estimated-basis total" on a `notComparable` verdict, while "the
-  coverage pair still report".
-- **The not-comparable message names the recorded currency codes.** It renders
-  every string in `comparability.currenciesPresent` — the `settlementCurrency`
-  values the ledger records — joined through `formatList` in `@/lib`. It names
-  no localised currency and not the display currency, which every fiat figure on
-  the card already uses.
-
-## Former unknowns, and where each is decided
-
-The first pass of this field list carried five. Each is now either closed by the
-decision that answered it, or paired with the issue that owns what remains open;
-none is left asking its question.
-
-- **Two value scales in one contract.** Closed by ADR-0034's one money rule: a
-  `PriceSeries` carries a float in major units, quantised once at the series'
-  edge to an integer minor-unit rate (`Math.round(price × 10 ** minorUnit)`), and
-  `PortfolioValuePoint.valueMinor` is floored in `BigInt`
-  (`floor(sats × rateMinor / 100_000_000)`). The card's `scale: "minor"` and
-  `scale: "major"` are that rule — a price is asked for in major units and a
-  value is read in minor units — and not a standing ambiguity. `Math.round`
-  applies to the rate and never to an amount.
-- **Is `points.at(-1)` always "now"?** Closed by ADR-0034's reference time: the
-  right edge of every window is the head — the last **usable** price point — and
-  never the caller's clock. `referenceTime(prices, now)` reports the head's
-  `timestamp` and `ageMs = max(0, now − head)`, so a lagging series is shown as
-  lagging and a head dated in the future reports an age of zero. `valueSeries`
-  reports the same head as `referenceTimestamp`, the value series is read at it,
-  and `composePortfolio` composes the breakdown at it, so the card, its rows and
-  the warning populations name one time.
-- **The snapshot's `currency` and `PriceSeries.currency` are not rendered.** The
-  components use the `currency` prop from preferences instead. The derived
-  snapshot is struck in the price series' currency, and the series is requested
-  for the preference currency, so the two agree by construction. What the screen
-  does not decide is a stack recorded in another currency: ADR-0034's
-  comparability verdict reads every event's `settlementCurrency`, returns
-  `{ kind: "notComparable", currenciesPresent }` when they are not all the
-  display currency, withholds the gain and the estimated-basis total, and renders
-  `Portfolio.notComparable` naming the currencies present; nothing converts.
-  **#223** owns the open decision on a display currency that differs from the
-  recorded basis currency.
-- **No "last updated" time — closed by #285.** ADR-0034 reports the reference
-  time's age (`referenceTime(prices, now).ageMs`), and `valueSeries` reports the
-  same head as `referenceTimestamp`. `DerivedPortfolioSnapshot` now carries that
-  pair as `reference`, and `PortfolioCard` renders one freshness line from it
-  naming the head's time and its age. The card builds its range view from
-  `reference.timestamp` and passes no clock, so the
-  `head?.timestamp ?? Date.now()` read ADR-0034 forbids is gone.
-- **`PortfolioWarning.sourceId` is not rendered.** Kept, and decided by
-  ADR-0041 and ADR-0044: the link is chosen by `kind` through `WARNING_TARGETS`
-  and the field stays declared in `portfolioWarningSchema`. The two lot warnings,
-  the web-side `backupAge` warning and the `underivedSpend` warning write it
-  `null`; a `syncError` warning writes the stored source's `id`, which no element
-  renders, and its non-null `Source.label`, which `Portfolio.warnings.syncError`
-  renders as `{label}`, so the row names the source that failed. Nothing removes
-  it.
+- **Two value scales in one contract.** `PortfolioValuePoint.valueMinor` is a
+  minor unit (cents) while `PricePoint.price` is a major unit (euros). The card
+  passes `scale: "minor"` and `scale: "major"` accordingly. Two numeric scales
+  for "a fiat value" is a standing source of bugs; #32 should state the rule
+  explicitly or unify them.
+- **Is `points.at(-1)` always "now"?** The card treats the last point as the
+  current value, and uses its timestamp as the change window's right edge. A
+  series that lags the clock silently reports a stale value. #32 should define
+  the convention.
+- **`notComputed` under both gain and change is ambiguous.** It is currently the
+  caption for "realised P&L is not computed" but it sits under the range change
+  too. It should be scoped or renamed.
+- **`PortfolioSnapshot.currency` and `PriceSeries.currency` are not rendered.**
+  The components use the `currency` prop from preferences instead. Either the
+  responses are the source of truth or the preference is; both existing invites
+  a currency mismatch.
+- **Breakdown totals vs `PortfolioSnapshot.sats`.** Nothing asserts the
+  breakdown sums to the headline sats. #32 owns that invariant.
+- **Warnings have no producer yet.** `backupAge` is #31, `syncError` is #33,
+  `unknownBasis` is #32. The screen renders all three; only the shape is
+  designed.
+- **No "last updated" time.** The card shows a value with no freshness signal,
+  which conflicts with #31's requirement to surface backup staleness and with a
+  cached price series.
+- **`PortfolioWarning.sourceId` is not rendered.** The target is chosen by
+  `kind`; `label` identifies the source. Kept for the epic that produces the
+  warning, or removed.
 
 ## Removal candidates — fields no element renders
 
 - `PortfolioSnapshot.currency` — not rendered (the preference prop is used).
 - `PriceSeries.currency` — not rendered.
+- `PortfolioSourceBreakdown.sourceId` — used only as a React key, never shown.
+- `PortfolioWarning.sourceId` — not rendered; see above.
 - `PortfolioValuePoint` and `PricePoint` are consumed only through their
   `points` arrays; no element reads a point other than the head and the chart.
-
-`PortfolioSourceBreakdown.sourceId` is no longer a removal candidate: it keys the
-row, groups the lots and decides the removed-source qualification (ADR-0041).
-
-`PortfolioWarning.sourceId` is no longer one either: ADR-0041 and ADR-0044 keep
-it in `portfolioWarningSchema`, the link is chosen by `kind`, and the warnings
-that carry a subject — the per-source `syncError` rows — write it with the
-source's `id` and a non-null `label`.

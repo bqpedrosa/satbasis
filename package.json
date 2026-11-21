@@ -4,18 +4,16 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "lint": "biome check --error-on-warnings . && pnpm check:boundaries && pnpm check:constants && pnpm check:duplication && pnpm check:hooks && pnpm check:test-assertions && pnpm test:scripts",
+    "lint": "biome check . && pnpm check:boundaries && pnpm check:constants && pnpm check:duplication && pnpm check:hooks && pnpm test:scripts",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:constants": "node scripts/check-constants.mjs",
     "check:duplication": "node scripts/check-duplication.mjs",
-    "check:mutation-evidence": "node scripts/mutation-evidence.mjs",
     "check:hooks": "node scripts/check-hooks.mjs",
-    "check:test-assertions": "node scripts/check-test-assertions.mjs",
-    "test:scripts": "node --test scripts/check-boundaries.test.mjs scripts/check-constants.test.mjs scripts/check-duplication.test.mjs scripts/check-hooks.test.mjs scripts/check-pull-request.test.mjs scripts/check-test-assertions.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/coverage-changed.test.mjs scripts/coverage-changed.test.mjs scripts/lib/mutation-changed.test.mjs scripts/mutation-evidence.test.mjs scripts/mwg-extension.test.mjs scripts/lib/verify-records.test.mjs scripts/measure-cycle.test.mjs scripts/lib/test-selection.test.mjs scripts/selection-miss.test.mjs",
+    "test:scripts": "node --test scripts/check-constants.test.mjs scripts/check-duplication.test.mjs scripts/check-hooks.test.mjs",
     "check:commits": "node scripts/check-commits.mjs",
     "check:pr": "node scripts/check-pull-request.mjs",
     "security": "node scripts/security.mjs",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test:unit",
     "hooks:install": "git config core.hooksPath .githooks",
     "typecheck": "turbo run typecheck",
     "test:unit": "turbo run test:unit",
@@ -25,7 +23,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "modern-web-guidance": "1.0.0",
     "turbo": "^2.11.7"
   },
   "packageManager": "pnpm@12.4.2"

@@ -1,10 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  formatAge,
   formatBtc,
   formatDate,
   formatFiat,
-  formatList,
   formatMultiple,
   formatPercent,
   formatSats,
@@ -26,31 +24,6 @@ describe("formatFiat", () => {
     expect(formatFiat(123_456, "JPY", LOCALE, { scale: "minor" })).toBe(
       "¥123,456",
     );
-  });
-
-  it("falls back to two minor units when the currency is unreadable", () => {
-    const Original = Intl.NumberFormat;
-    let calls = 0;
-    const spy = vi.spyOn(Intl, "NumberFormat").mockImplementation(function (
-      locale?: string | string[],
-      options?: Intl.NumberFormatOptions,
-    ) {
-      calls += 1;
-
-      if (calls === 1) {
-        throw new RangeError("unreadable currency");
-      }
-
-      return new Original(locale, options);
-    } as unknown as typeof Intl.NumberFormat);
-
-    try {
-      expect(formatFiat(123_456, "USD", LOCALE, { scale: "minor" })).toBe(
-        "$1,234.56",
-      );
-    } finally {
-      spy.mockRestore();
-    }
   });
 
   it("honours an explicit minor unit override", () => {
@@ -165,42 +138,6 @@ describe("formatDate", () => {
     expect(
       formatDate(Date.UTC(2024, 0, 15), LOCALE, { dateStyle: "medium" }),
     ).toBe("Jan 15, 2024");
-  });
-});
-
-describe("formatAge", () => {
-  const MINUTE_MS = 60_000;
-  const HOUR_MS = 3_600_000;
-  const DAY_MS = 86_400_000;
-
-  it("states minutes under an hour", () => {
-    expect(formatAge(5 * MINUTE_MS, LOCALE)).toBe("5 minutes ago");
-    expect(formatAge(59 * MINUTE_MS, LOCALE)).toBe("59 minutes ago");
-  });
-
-  it("states hours under a day", () => {
-    expect(formatAge(HOUR_MS, LOCALE)).toBe("1 hour ago");
-    expect(formatAge(2 * HOUR_MS, LOCALE)).toBe("2 hours ago");
-    expect(formatAge(23 * HOUR_MS, LOCALE)).toBe("23 hours ago");
-  });
-
-  it("states days from a day onwards", () => {
-    expect(formatAge(DAY_MS, LOCALE)).toBe("1 day ago");
-    expect(formatAge(7 * DAY_MS, LOCALE)).toBe("7 days ago");
-  });
-
-  it("states a zero age as zero minutes rather than a relative label", () => {
-    expect(formatAge(0, LOCALE)).toBe("0 minutes ago");
-  });
-});
-
-describe("formatList", () => {
-  it("names a single value without a conjunction", () => {
-    expect(formatList(["EUR"], LOCALE)).toBe("EUR");
-  });
-
-  it("joins several values with the locale's conjunction", () => {
-    expect(formatList(["EUR", "USD"], LOCALE)).toBe("EUR and USD");
   });
 });
 

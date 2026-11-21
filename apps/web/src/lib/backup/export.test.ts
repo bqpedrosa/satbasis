@@ -34,10 +34,11 @@ describe("createBackup", () => {
     expect(readBackupHeader(bytes).exportedAt).toBe(1_700_000_000_000);
   });
 
-  it("C11 — assembles the payload from the ports before encrypting", async () => {
+  it("assembles the payload from the ports before encrypting", async () => {
     const base = makeBackupDeps();
     const deps = {
       ...base,
+      ledger: { ...base.ledger, listEvents: async () => makeLedgerEvents() },
       deposits: {
         ...base.deposits,
         listDeposits: async () => [makeDeposit()],
@@ -46,14 +47,7 @@ describe("createBackup", () => {
         ...base.sources,
         listSources: async () => [makeSource()],
         listWalletDescriptors: async () => [
-          { sourceId: "src_wallet", descriptor: "zpub", createdAt: 1 },
-        ],
-      },
-      ledger: {
-        ...base.ledger,
-        listEvents: async () => makeLedgerEvents(),
-        listDeletedEvents: async () => [
-          { id: "evt_deleted", deletedAt: 1_700_000_600_000 },
+          { sourceId: "src_wallet", descriptor: "zpub" },
         ],
       },
     };
@@ -67,9 +61,6 @@ describe("createBackup", () => {
     expect(restored.events).toEqual(makeLedgerEvents());
     expect(restored.deposits).toEqual([makeDeposit()]);
     expect(restored.sources).toEqual([{ ...makeSource(), descriptor: "zpub" }]);
-    expect(restored.deletedEvents).toEqual([
-      { id: "evt_deleted", deletedAt: 1_700_000_600_000 },
-    ]);
   });
 
   it("leaves the ledger and deposits unchanged", async () => {

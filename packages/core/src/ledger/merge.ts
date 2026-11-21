@@ -12,7 +12,6 @@ export type LedgerMergeResult = {
   imported: number;
   updated: number;
   duplicated: number;
-  skipped: number;
 };
 
 export type LedgerMergeOutcome = {
@@ -147,22 +146,14 @@ export const mergeImportedEvents = (
   stored: readonly LedgerEvent[],
   incoming: readonly LedgerEvent[],
   now: number,
-  deletedEventIds: readonly string[] = [],
 ): LedgerMergeResult => {
   const events = [...stored];
   const indexById = new Map(events.map((event, index) => [event.id, index]));
-  const deleted = new Set(deletedEventIds);
   let imported = 0;
   let updated = 0;
   let duplicated = 0;
-  let skipped = 0;
 
   for (const event of incoming) {
-    if (deleted.has(event.id)) {
-      skipped += 1;
-      continue;
-    }
-
     const index = indexById.get(event.id);
 
     if (index === undefined) {
@@ -183,5 +174,5 @@ export const mergeImportedEvents = (
     }
   }
 
-  return { events, imported, updated, duplicated, skipped };
+  return { events, imported, updated, duplicated };
 };

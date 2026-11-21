@@ -1,16 +1,15 @@
-import { base58, hex } from "@scure/base";
+import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
-  DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_TRUNCATED_DESCRIPTOR,
   DEMO_VPUB_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
   DEMO_YPUB_DESCRIPTOR,
 } from "../fixtures";
-import { descriptorKeyMaterial, validateDescriptor } from "./descriptor";
+import { validateDescriptor } from "./descriptor";
 
 const NATIVE_SEGWIT = {
   accountType: "nativeSegwit",
@@ -202,43 +201,5 @@ describe("validateDescriptor", () => {
 
     expect(xpubBody.subarray(4)).toEqual(zpubBody.subarray(4));
     expect(xpubVersion).not.toEqual(zpubVersion);
-  });
-});
-
-describe("descriptorKeyMaterial", () => {
-  it("returns one key material for one account in either spelling", () => {
-    expect(descriptorKeyMaterial(DEMO_WALLET_DESCRIPTOR)).toBe(
-      descriptorKeyMaterial(DEMO_XPUB_DESCRIPTOR),
-    );
-    expect(
-      descriptorKeyMaterial(`zpub${DEMO_XPUB_DESCRIPTOR.slice(4)}`),
-    ).not.toBe(descriptorKeyMaterial(DEMO_XPUB_DESCRIPTOR));
-  });
-
-  it("carries the account's chain code and public key, and nothing else", () => {
-    const payload = base58.decode(DEMO_WALLET_DESCRIPTOR);
-
-    expect(descriptorKeyMaterial(DEMO_WALLET_DESCRIPTOR)).toBe(
-      hex.encode(payload.subarray(13, 78)),
-    );
-  });
-
-  it("returns different key material for two accounts of one seed", () => {
-    expect(descriptorKeyMaterial(DEMO_SECOND_ACCOUNT_DESCRIPTOR)).not.toBe(
-      descriptorKeyMaterial(DEMO_WALLET_DESCRIPTOR),
-    );
-  });
-
-  it("returns null for a value that does not decode to an 82-byte payload", () => {
-    expect(descriptorKeyMaterial("")).toBeNull();
-    expect(descriptorKeyMaterial("zpub-descriptor")).toBeNull();
-    expect(descriptorKeyMaterial("not a key at all")).toBeNull();
-    expect(descriptorKeyMaterial(DEMO_TRUNCATED_DESCRIPTOR)).toBeNull();
-  });
-
-  it("trims the surrounding whitespace a paste carries", () => {
-    expect(descriptorKeyMaterial(`  ${DEMO_WALLET_DESCRIPTOR}\n`)).toBe(
-      descriptorKeyMaterial(DEMO_WALLET_DESCRIPTOR),
-    );
   });
 });

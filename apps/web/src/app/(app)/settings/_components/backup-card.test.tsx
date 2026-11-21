@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetPreferences, setLastBackupAt } from "@/lib";
+import { resetPreferences } from "@/lib";
 
 const { restoreSeam } = vi.hoisted(() => ({ restoreSeam: vi.fn() }));
 
@@ -170,37 +170,6 @@ describe("BackupCard restore", () => {
 
     expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(
       "newer version of zk-sats",
-    );
-  });
-
-  it("names a store write failure as a failed restore", async () => {
-    restoreSeam.mockRejectedValue(new Error("quota exceeded"));
-    renderCard();
-    openRestore();
-
-    chooseFile();
-    fillPassphrase();
-    fireEvent.click(screen.getByTestId("backup-restore-submit"));
-
-    expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(
-      "could not be restored",
-    );
-    expect(screen.getByTestId("backup-restore-dialog")).toBeVisible();
-  });
-
-  it("shows how long ago the last backup was made", () => {
-    setLastBackupAt(Date.now() - 5 * 86_400_000);
-
-    renderCard();
-
-    expect(screen.getByTestId("backup-last")).toHaveTextContent("5 days ago");
-  });
-
-  it("states that browser storage is not encrypted while the file is", () => {
-    renderCard();
-
-    expect(screen.getByTestId("backup-not-encrypted")).toHaveTextContent(
-      "not encrypted",
     );
   });
 

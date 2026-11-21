@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { noteStorageWrite, setLastBackupAt } from "@/lib";
+import { setLastBackupAt } from "@/lib";
 import { createBackup, downloadBackup } from "@/lib/backup";
 
 export const useBackupExport = () => {
@@ -15,7 +15,6 @@ export const useBackupExport = () => {
 
       downloadBackup(fileName, bytes);
       setLastBackupAt(Date.now());
-      void noteStorageWrite();
 
       return true;
     } catch {

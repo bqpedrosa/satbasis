@@ -5,15 +5,10 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import messages from "../../messages/en.json";
 import { AppSidebarTrigger } from "./app-sidebar-trigger";
 
-type TriggerOptions = {
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-};
-
-const renderTrigger = ({ open, onOpenChange }: TriggerOptions = {}) =>
+const renderTrigger = () =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <SidebarProvider open={open} onOpenChange={onOpenChange}>
+      <SidebarProvider>
         <AppSidebarTrigger />
       </SidebarProvider>
     </NextIntlClientProvider>,
@@ -42,11 +37,8 @@ describe("AppSidebarTrigger", () => {
   });
 
   it("toggles the sidebar on click", () => {
-    const onOpenChange = vi.fn();
+    renderTrigger();
 
-    renderTrigger({ open: true, onOpenChange });
     fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-
-    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

@@ -110,46 +110,13 @@ it is not a source kind, so renaming a kind cannot change a stored event's id.
 
 ## Import report
 
-`CsvImportReport` counts rows, not events, and each report describes one file:
+`CsvImportReport` counts rows, not events:
 
-- `imported` — rows applied: the ledger events the merge added plus the
-  deposits this import newly stored (ADR-0003). A duplicate adds nothing to it.
-- `skipped` — recognised rows not applied (unfinished status). This is the
-  parser's count (ADR-0014): a row is read into a deposit record only once its
-  status is completed, so an unfinished `Deposit` row is skipped here and never
-  reaches the store.
-- `updated` — the merge's count over stored events (ADR-0014); a re-sent
-  deposit never increments it.
-- `duplicated` — the merge's no-change count over stored events (ADR-0014)
-  **plus** the deposits already held in the deposits store (ADR-0016).
-- `unrecognisedRows` — rows that could not be read, with a reason code. None of
-  them is out of scope: this dialect emits no `unrecognisedAsset` row (ADR-0045),
-  so no row it reads is reported as skipped for holding no bitcoin, and the card
-  derives that class from the rows it renders (ADR-0046).
-
-The numbers a user sees are not the parser's: the import replaces `imported`,
-`updated` and `duplicated` after the merge and keeps the parser's `skipped` and
-`unrecognisedRows`.
-
-A completed `Deposit` whose `transactionId` is already stored is counted
-`duplicated` — not `skipped` and not `updated` — and the import writes nothing
-for that row. The stored record is kept whole: its `occurredAt`,
-`settlementCurrency` and `amountMinor` keep the values first stored, because a
-deposit is not field-merged the way an event is (ADR-0014's merge is
-events-only) and the store holds one record per `transactionId`. Identity is
-not account-scoped (ADR-0023 §D2), so importing a statement into a second
-`strike` account adds no record for an already-stored deposit: the record
-written first stands. The same file's other rows are still written, and
-`Source.lastSyncedAt` still advances to the submission's `now`.
-
-`duplicated` is a per-file figure. A row an earlier file of the same
-submission already stored is already in the store when the later file is
-merged, so the later report counts it `duplicated` while the earlier one did
-not.
-
-A deposit carries no account or statement field, so what a re-import cannot
-move is the stored record itself. Per-statement attribution is not recorded
-here, and is deferred to #162.
+- `imported` — rows applied (ledger events **and** deposits).
+- `skipped` — recognised rows not applied (unfinished status).
+- `updated` / `duplicated` — `0` from a single-file parse; the merge step
+  against the existing log computes them.
+- `unrecognisedRows` — rows that could not be read, with a reason code.
 
 ## Contract additions handed to #30
 

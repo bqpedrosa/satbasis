@@ -1,6 +1,6 @@
 "use client";
 
-import type { LedgerOrder, Source } from "@zk-sats/core";
+import type { LedgerOrder } from "@zk-sats/core";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -17,7 +17,7 @@ import {
   formatSignedBtc,
   getFiatAmountMinor,
   isIncoming,
-  isSourceRemoved,
+  isUnpairedTransfer,
   type LedgerMovement,
 } from "../_lib/activity";
 
@@ -28,7 +28,6 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
 
 type LedgerTableProps = {
   movements: LedgerMovement[];
-  storedSources: readonly Source[] | null;
   order: LedgerOrder;
   onToggleOrder: () => void;
   onSelect: (id: string) => void;
@@ -36,18 +35,12 @@ type LedgerTableProps = {
 
 export const LedgerTable = ({
   movements,
-  storedSources,
   order,
   onToggleOrder,
   onSelect,
 }: Readonly<LedgerTableProps>) => {
   const t = useTranslations("Activity");
   const locale = useLocale();
-
-  const qualify = (label: string, sourceId: string | null): string =>
-    isSourceRemoved(sourceId, storedSources)
-      ? t("removedSource", { label })
-      : label;
 
   return (
     <Table data-testid="activity-table">
@@ -105,19 +98,11 @@ export const LedgerTable = ({
               <TableCell>
                 <span className="flex items-center gap-2">
                   {t(`types.${event.type}`)}
-                  {movement.group !== null ? (
-                    <Badge variant="secondary">{t("grouped")}</Badge>
+                  {movement.paired ? (
+                    <Badge variant="secondary">{t("paired")}</Badge>
                   ) : null}
-                  {movement.pairingStatus !== null ? (
-                    <Badge
-                      variant={
-                        movement.pairingStatus === "paired"
-                          ? "secondary"
-                          : "outline"
-                      }
-                    >
-                      {t(movement.pairingStatus)}
-                    </Badge>
+                  {isUnpairedTransfer(event) ? (
+                    <Badge variant="outline">{t("unpaired")}</Badge>
                   ) : null}
                 </span>
               </TableCell>
@@ -157,13 +142,10 @@ export const LedgerTable = ({
                   ? t("notProvided")
                   : counterpart?.sourceLabel
                     ? t("pairedSource", {
-                        from: qualify(event.sourceLabel, event.sourceId),
-                        to: qualify(
-                          counterpart.sourceLabel,
-                          counterpart.sourceId,
-                        ),
+                        from: event.sourceLabel,
+                        to: counterpart.sourceLabel,
                       })
-                    : qualify(event.sourceLabel, event.sourceId)}
+                    : event.sourceLabel}
               </TableCell>
             </TableRow>
           );

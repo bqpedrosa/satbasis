@@ -1,9 +1,4 @@
-import type {
-  DeletedEvent,
-  LedgerEvent,
-  StrikeCsvDeposit,
-  TransferGroup,
-} from "@zk-sats/core";
+import type { LedgerEvent, StrikeCsvDeposit } from "@zk-sats/core";
 import { db, type StoredSource, type StoredStrikeKey } from "./client";
 
 export type ReplaceStoresInput = {
@@ -11,8 +6,6 @@ export type ReplaceStoresInput = {
   deposits: readonly StrikeCsvDeposit[];
   sources: readonly StoredSource[];
   strikeKeys: readonly StoredStrikeKey[];
-  groups: readonly TransferGroup[];
-  deletedEvents: readonly DeletedEvent[];
 };
 
 export const replaceStores = async (
@@ -20,31 +13,19 @@ export const replaceStores = async (
 ): Promise<void> => {
   await db.transaction(
     "rw",
-    [
-      db.events,
-      db.deposits,
-      db.sources,
-      db["strike-keys"],
-      db.addresses,
-      db.utxos,
-      db["transfer-groups"],
-      db["deleted-events"],
-    ],
+    db.events,
+    db.deposits,
+    db.sources,
+    db["strike-keys"],
     async () => {
       await db.events.clear();
       await db.deposits.clear();
       await db.sources.clear();
       await db["strike-keys"].clear();
-      await db.addresses.clear();
-      await db.utxos.clear();
-      await db["transfer-groups"].clear();
-      await db["deleted-events"].clear();
       await db.events.bulkPut([...input.events]);
       await db.deposits.bulkPut([...input.deposits]);
       await db.sources.bulkPut([...input.sources]);
       await db["strike-keys"].bulkPut([...input.strikeKeys]);
-      await db["transfer-groups"].bulkPut([...input.groups]);
-      await db["deleted-events"].bulkPut([...input.deletedEvents]);
     },
   );
 };

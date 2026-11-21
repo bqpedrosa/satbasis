@@ -1,11 +1,18 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReceiptClassification } from "@zk-sats/core";
+import { QUERY_KEYS } from "@/lib";
 import {
   classifyStoredLedgerEvent,
   pairStoredLedgerEvents,
   unpairStoredLedgerEvents,
 } from "@/lib/db";
-import { useInvalidateLedger } from "./use-invalidate-ledger";
+
+const useInvalidateLedger = () => {
+  const queryClient = useQueryClient();
+
+  return () =>
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ledger.all });
+};
 
 export const usePairLedgerEvents = () => {
   const invalidate = useInvalidateLedger();

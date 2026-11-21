@@ -1,4 +1,13 @@
-import type { AcquisitionEvent, PricePoint, PriceSeries } from "@zk-sats/core";
+import type {
+  AcquisitionEvent,
+  PortfolioBucketKind,
+  PortfolioSnapshot,
+  PortfolioSourceBreakdown,
+  PortfolioValuePoint,
+  PortfolioWarning,
+  PricePoint,
+  PriceSeries,
+} from "@zk-sats/core";
 
 const FIXTURE_EPOCH = Date.UTC(2024, 0, 1);
 
@@ -65,6 +74,162 @@ export const makePriceSeries = (
         price,
       );
     }),
+    ...overrides,
+  };
+};
+
+const SATS_PER_BTC = 100_000_000;
+const MINOR_UNITS_PER_MAJOR = 100;
+const PORTFOLIO_FIXTURE_DAY_MS = 86_400_000;
+const PORTFOLIO_FIXTURE_START = Date.UTC(2023, 0, 1);
+const PORTFOLIO_FIXTURE_DAY_COUNT = 400;
+const PORTFOLIO_FIXTURE_BASE_PRICE = 27_000;
+const PORTFOLIO_FIXTURE_DAILY_DRIFT = 90;
+const PORTFOLIO_FIXTURE_BACKUP_AGE_DAYS = 12;
+
+type PortfolioFixtureAcquisition = {
+  at: number;
+  sats: number;
+  costMinor: number;
+  sourceId: string | null;
+  label: string | null;
+  kind: PortfolioBucketKind;
+};
+
+const PORTFOLIO_FIXTURE_ACQUISITIONS: readonly PortfolioFixtureAcquisition[] = [
+  {
+    at: 40,
+    sats: 1_500_000,
+    costMinor: 70_000,
+    sourceId: "src_strike",
+    label: "Strike",
+    kind: "strike",
+  },
+  {
+    at: 150,
+    sats: 800_000,
+    costMinor: 42_000,
+    sourceId: "src_cold",
+    label: "Cold storage",
+    kind: "wallet",
+  },
+  {
+    at: 260,
+    sats: 600_000,
+    costMinor: 33_000,
+    sourceId: "src_cold",
+    label: "Cold storage",
+    kind: "wallet",
+  },
+  {
+    at: 340,
+    sats: 500_000,
+    costMinor: 27_000,
+    sourceId: "src_strike",
+    label: "Strike",
+    kind: "strike",
+  },
+  {
+    at: 395,
+    sats: 320_000,
+    costMinor: 0,
+    sourceId: null,
+    label: null,
+    kind: "unknown",
+  },
+];
+
+const toValueMinor = (sats: number, price: number): number =>
+  Math.round((sats / SATS_PER_BTC) * price * MINOR_UNITS_PER_MAJOR);
+
+export const makePortfolioValuePoint = (
+  timestamp: number,
+  valueMinor: number,
+): PortfolioValuePoint => ({ timestamp, valueMinor });
+
+const makeBreakdown = (lastPrice: number): PortfolioSourceBreakdown[] => {
+  const buckets = new Map<string, PortfolioSourceBreakdown>();
+
+  for (const acquisition of PORTFOLIO_FIXTURE_ACQUISITIONS) {
+    const key = `${acquisition.kind}:${acquisition.sourceId ?? "unknown"}`;
+    const bucket = buckets.get(key) ?? {
+      sourceId: acquisition.sourceId,
+      label: acquisition.label,
+      kind: acquisition.kind,
+      sats: 0,
+      valueMinor: 0,
+    };
+
+    bucket.sats += acquisition.sats;
+    buckets.set(key, bucket);
+  }
+
+  return [...buckets.values()].map((bucket) => ({
+    ...bucket,
+    valueMinor: toValueMinor(bucket.sats, lastPrice),
+  }));
+};
+
+const makeWarnings = (): PortfolioWarning[] => [
+  {
+    id: "unknown-basis",
+    kind: "unknownBasis",
+    sourceId: null,
+    label: null,
+    count: 1,
+  },
+  {
+    id: "backup-age",
+    kind: "backupAge",
+    sourceId: null,
+    label: null,
+    count: PORTFOLIO_FIXTURE_BACKUP_AGE_DAYS,
+  },
+  {
+    id: "sync-error",
+    kind: "syncError",
+    sourceId: "src_strike",
+    label: "Strike",
+    count: null,
+  },
+];
+
+export const makePortfolioSnapshot = (
+  overrides: Partial<PortfolioSnapshot> = {},
+): PortfolioSnapshot => {
+  const points = Array.from(
+    { length: PORTFOLIO_FIXTURE_DAY_COUNT },
+    (_, index) => {
+      const price =
+        PORTFOLIO_FIXTURE_BASE_PRICE + index * PORTFOLIO_FIXTURE_DAILY_DRIFT;
+      const sats = PORTFOLIO_FIXTURE_ACQUISITIONS.filter(
+        (acquisition) => acquisition.at <= index,
+      ).reduce((total, acquisition) => total + acquisition.sats, 0);
+
+      return makePortfolioValuePoint(
+        PORTFOLIO_FIXTURE_START + index * PORTFOLIO_FIXTURE_DAY_MS,
+        toValueMinor(sats, price),
+      );
+    },
+  );
+
+  const lastPrice =
+    PORTFOLIO_FIXTURE_BASE_PRICE +
+    (PORTFOLIO_FIXTURE_DAY_COUNT - 1) * PORTFOLIO_FIXTURE_DAILY_DRIFT;
+
+  return {
+    currency: overrides.currency ?? "USD",
+    sats: PORTFOLIO_FIXTURE_ACQUISITIONS.reduce(
+      (total, acquisition) => total + acquisition.sats,
+      0,
+    ),
+    costBasisMinor: PORTFOLIO_FIXTURE_ACQUISITIONS.reduce(
+      (total, acquisition) => total + acquisition.costMinor,
+      0,
+    ),
+    points,
+    breakdown: makeBreakdown(lastPrice),
+    warnings: makeWarnings(),
     ...overrides,
   };
 };

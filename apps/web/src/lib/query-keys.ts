@@ -13,13 +13,8 @@ const PORTFOLIO_KEYS = {
 
 const LEDGER_KEYS = {
   all: ["ledger"] as const,
-  allEvents: ["ledger", "all-events"] as const,
-  eventCount: ["ledger", "event-count"] as const,
   sourceEventCount: (sourceId: string) =>
     [...LEDGER_KEYS.all, "source-event-count", sourceId] as const,
-  groups: ["ledger", "groups"] as const,
-  groupSummary: (groupId: string) =>
-    [...LEDGER_KEYS.all, "group-summary", groupId] as const,
   events: ({
     type,
     order,
@@ -38,14 +33,6 @@ const LEDGER_KEYS = {
     ] as const,
 };
 
-const WALLET_KEYS = {
-  all: ["wallets"] as const,
-  summaries: (walletIds: readonly string[]) =>
-    [...WALLET_KEYS.all, "summaries", [...walletIds].sort()] as const,
-  chainState: (walletIds: readonly string[]) =>
-    [...WALLET_KEYS.all, "chain-state", [...walletIds].sort()] as const,
-};
-
 export const QUERY_KEYS = {
   health: {
     all: ["health"] as const,
@@ -59,5 +46,4 @@ export const QUERY_KEYS = {
   strikeKeys: {
     all: ["strike-keys"] as const,
   },
-  wallets: WALLET_KEYS,
 };

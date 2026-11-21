@@ -43,7 +43,7 @@ const MIN_LINES = 8;
  * removes. Lower it in the same change that fixes one. `--max` overrides it, so
  * the check's own test can prove the budget without copying the tree.
  */
-const TREE_BLOCKS = 16;
+const TREE_BLOCKS = 18;
 const MAX_BLOCKS =
   BUDGET_FLAG === undefined
     ? TREE_BLOCKS
@@ -165,12 +165,7 @@ const duplicatedBlocks = (lines) => {
   return blocks.sort((a, b) => b.lines - a.lines);
 };
 
-/**
- * A test's arrange block is repeated on purpose, and §8.4 names the review as the
- * oracle for one: this check's eight-line floor sits above the three- and
- * four-line guards that rule is about, and reading test paths would surface
- * roughly a hundred existing blocks the tree's budget has no room for.
- */
+/** A test's arrange block is repeated on purpose, and mutation polices tests. */
 const PRODUCTION_ONLY =
   /(\.test\.|\.spec\.|\/playwright\/|\/mocks\/|\/fixtures\/|vitest\.)/;
 

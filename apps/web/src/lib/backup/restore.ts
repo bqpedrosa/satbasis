@@ -1,14 +1,13 @@
-import type { TransferGroup } from "@zk-sats/core";
 import { ZodError } from "zod";
 import { type Preferences, setPreferences } from "@/lib";
 import { type ReplaceStoresInput, replaceStores } from "@/lib/db";
 import type { BackupDeps } from "./assembly";
 import {
+  BACKUP_FORMAT_VERSION,
   type BackupBytes,
   decryptBackup,
   readBackupHeader,
   readBackupVersion,
-  SUPPORTED_BACKUP_VERSIONS,
 } from "./codec";
 import { downloadBackup } from "./download";
 import { createBackup } from "./export";
@@ -90,16 +89,6 @@ const exportCurrentData = async (
   }
 };
 
-const restorableGroups = (payload: BackupPayload): TransferGroup[] => {
-  const eventIds = new Set(payload.events.map((event) => event.id));
-
-  return payload.groups.filter((group) =>
-    [...group.outflowEventIds, ...group.inflowEventIds].every((id) =>
-      eventIds.has(id),
-    ),
-  );
-};
-
 const swapStores = async (
   deps: RestoreDeps,
   payload: BackupPayload,
@@ -110,8 +99,6 @@ const swapStores = async (
       deposits: payload.deposits,
       sources: payload.sources,
       strikeKeys: payload.strikeKeys,
-      groups: restorableGroups(payload),
-      deletedEvents: payload.deletedEvents,
     });
   } catch {
     throw new RestoreError("failed");
@@ -141,7 +128,7 @@ export const restoreBackup = async (
   const deps = resolveDeps(overrides);
   const version = readVersion(bytes);
 
-  if (!SUPPORTED_BACKUP_VERSIONS.some((supported) => supported === version)) {
+  if (version !== BACKUP_FORMAT_VERSION) {
     throw new RestoreError("unsupported-version");
   }
 

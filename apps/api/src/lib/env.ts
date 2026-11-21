@@ -10,21 +10,6 @@ export const envSchema = z.object({
     .enum(["fatal", "error", "warn", "info", "debug", "trace"])
     .default("info"),
   PRICE_PROVIDER_BASE_URL: z.url().default("https://mempool.space"),
-  TRUSTED_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
-  CHAIN_UPSTREAM_BASE_URL: z.url().default("https://mempool.space"),
-  CHAIN_UPSTREAM_ALLOWED_HOSTS: z.string().default("mempool.space"),
-  CHAIN_RATE_LIMIT_BUDGET: z.coerce.number().int().positive().default(120),
-  CHAIN_RATE_LIMIT_WINDOW_MS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(60_000),
-  CHAIN_UPSTREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
-  CHAIN_UPSTREAM_RETRY_AFTER_MS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(2_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

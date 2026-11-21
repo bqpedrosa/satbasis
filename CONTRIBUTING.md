@@ -4,8 +4,6 @@ This guide covers the programming conventions, architectural boundaries, and pra
 
 Every section that states a rule names its **oracle**: the thing that decides whether the rule is honoured. Where a command, Biome rule or Semgrep rule is named, it fails independently and the reviewer need not restate the finding. `review` means no tool can decide it, so a reviewer judges it against the diff. `process` means the rule governs how work is done and is not checked against a diff. Grouping sections (`§2`, and `§4`–`§9`) state no rule of their own and defer to their subsections.
 
-Every rule here is this repository's own. The machinery that produces and judges work — the pipeline, its stages, the review, the agent roles — is [the factory](https://github.com/bqpedrosa/dark-factory)'s, and this file links it rather than describing it. A sentence in this file that would become false when the factory releases is a review finding (`review`), not a description to keep in sync; [docs/agents/README.md](docs/agents/README.md) states the test that decides which side of the split a fact falls on.
-
 ---
 
 ## 1. Branch Naming Convention
@@ -53,40 +51,31 @@ All commit messages follow the Conventional Commits specification:
 
 ---
 
-## 3. Landings
+## 3. Pull Requests
 
-Oracle: process.
+### 3.1 Title Convention
 
-A change reaches `master` by one of two paths.
+Oracle: `node scripts/check-pull-request.mjs`, run as `pnpm check:pr` before opening a pull request.
 
-- **A run's delivery.** The factory's engine pushes the certified tree onto `master` as one commit, and the trunk guard reads that commit: `ci.yml`'s `guard` job, which checks out the tree, installs from the lockfile and runs `pnpm build`, and answers nothing else ([docs/design/adr/0064](docs/design/adr/0064-the-trunk-guard-answers-the-clean-environment-question.md)). Everything the delivery machine already answered — lint, typecheck, the unit suite, the scenario suite — ran in the run's own `pnpm verify`, so a push repeats none of it. A landing has no pull request, and a red guard is the landing run's to repair.
-- **A pull request.** A change no run certified — a bot's, a person's, or a branch a delivery published — is opened as a pull request, which carries the full gate: `pnpm verify` and the integration tests in CI. §3.2's draft rules and §3.3's review rules are the pull request's; §3.1 is both paths'.
+Pull request titles match `<type>[optional scope]: <description>` (§2.2). Example: `feat(api): add hmac signing for exchange order gateway`.
 
-### 3.1 Title and Criteria
-
-Oracle: `node scripts/check-pull-request.mjs`, run as `pnpm check:pr` — in a run, by the engine as `commands.validate`, handed the run's id.
-
-A landing's commit subject and a pull request's title match `<type>[optional scope]: <description>` (§2.2). Example: `feat(api): add hmac signing for exchange order gateway`.
-
-The same check requires acceptance criteria whenever the change touches `apps/*/src`, `packages/*/src` or `scripts/`, and it requires them where the review reads them. A run's review is judged against `factory.toml`'s `commands.change`, which is `gh issue view {ticket}`, so **the ticket** is what must carry them: the check reads the ticket the run came from and the description the delivery publishes, and a ticket that states no criteria fails the delivery whatever the description says. A pull request has no ticket the review is handed, so its description carries them. Either way they go under `## Acceptance criteria` as `- [ ]` / `- [x]` task-list items, the shape `.github/pull_request_template.md` shows, because the check counts those items and reads no other form: a table of criteria counts as none — #395, whose eleven criteria were a table.
+The same check requires acceptance criteria in the description whenever the change touches `apps/*/src`, `packages/*/src` or `scripts/`.
 
 ### 3.2 Work in Progress
 
 Oracle: process.
 
-- Open a draft pull request while a change is in progress, and mark it ready for review once `pnpm verify` passes on the commit. `pnpm verify` includes `pnpm build`, so a tree that does not build does not pass it, and after [docs/design/adr/0064](docs/design/adr/0064-the-trunk-guard-answers-the-clean-environment-question.md) a build failure that reaches `master` is a red trunk. `pnpm verify` reads the files on disk, not a git object, so it is evidence about the commit only when the tree is clean and `HEAD` is the ref you are pushing. A review judges the commits the branch delivers, so an uncommitted change is part of what nobody judges.
-- Install the pre-push hook once per clone: `pnpm hooks:install`. It runs `pnpm verify` against `HEAD`, and skips with a message when the tree is dirty or the ref being pushed is not `HEAD`, because in either case the result would not be about the commit. It also runs `pnpm check:commits` against the commits actually being pushed — the range git hands it, or `origin/master..<local sha>` for a branch the remote does not have yet — so a message that breaches §2.2 is refused before it leaves the machine: no workflow reads a commit message any more. `git push --no-verify` bypasses both deliberately.
-- CI runs `pnpm verify` and the integration tests on the pull request once it is no longer a draft. A push to `master` runs neither: it runs the guard, which is the setup action and `pnpm build`, because a delivery's commit already passed the rest (§3). While a pull request is a draft, `pnpm verify` is the gate; the checks are not a per-push service. The security and mutation passes run weekly on the default branch. Their local equivalents are `pnpm security` — the same dependency audit, semgrep and gitleaks checks — and the Stryker run `docs/agents/test-strategy.md` names; no hook runs either of them for you. The changed-lines coverage rule in §8.5 is the factory run's gate: `pnpm verify`, CI's `checks` job and `.githooks/pre-push` do not run it, so no pull request, hook or draft gate fails a change on a line no unit test executes.
-- **`pnpm security` is deliberately outside `pnpm verify`, and a person is who runs it.** The oracle is `.github/workflows/security.yml`, on the default branch every Monday and on dispatch ([docs/agents/adr/0003](docs/agents/adr/0003-consolidated-pull-request-checks.md)); `scripts/security.mjs` is the same three checks locally — `pnpm audit --audit-level=high`, semgrep over `.semgrep/rules` and the public packs, and `gitleaks git .` over the whole history. Run it before a release, and on any change to `pnpm-lock.yaml` or `.semgrep/rules/`. Three reasons it is not a gate: semgrep and gitleaks are binaries the harness does not guarantee, and a gate that cannot start is a gate people learn to skip; gitleaks reads the entire history, so its cost grows with the repository rather than with the diff; and the audit answers to the registry, not to the diff — an advisory published overnight turns every unrelated branch red, so it is a reason to file the advisory, not to stop the change. A workflow the repository's settings disable is not an oracle either, and `gh workflow list --all` is how to see it: [docs/agents/adr/0011](docs/agents/adr/0011-an-oracle-runs-or-is-withdrawn.md) records which are switched off as this is written, and enabling one is a maintainer's setting rather than a change. #253 is where the missing sentence was found.
+- Open a draft pull request while a change is in progress, and mark it ready for review once `pnpm verify` passes on the commit. `pnpm verify` reads the files on disk, not a git object, so it is evidence about the commit only when the tree is clean and `HEAD` is the ref you are pushing. The review reads `merge-base...HEAD`, so an uncommitted change is part of what nobody judges.
+- Install the pre-push hook once per clone: `pnpm hooks:install`. It runs `pnpm verify` against `HEAD`, and skips with a message when the tree is dirty or the ref being pushed is not `HEAD`, because in either case the result would not be about the commit. `git push --no-verify` bypasses it deliberately.
+- CI runs `pnpm verify`, the build and the integration tests on the pull request once it is no longer a draft, and the changed-files mutation run for whichever package the change touches. While a pull request is a draft, `pnpm verify` is the gate; the checks are not a per-push service. It is one workflow per package, `mutation-pr-<package>`, so `paths` decides which one starts. The full mutation and security passes run weekly on the default branch. Their local equivalents are `pnpm security` — the same dependency audit, semgrep and gitleaks checks — and the Stryker run `docs/agents/test-strategy.md` names; no hook runs either of them for you.
 
 ### 3.3 Code Reviews and Merging
 
 Oracle: process; the AI review gate.
 
 - Use `git commit --fixup` during review iterations, and squash fixups before merging.
-- A pull request merges once discussions are resolved and CI passes; a delivery has landed by the moment the guard reads it, so a red guard is not a change that never landed — it is the landing run's repair (§3), and the ticket stays open until the guard concludes green.
-- Every pull request is reviewed, whoever opened it, and the review is of the diff the pull request delivers: a change to the branch after a review makes that review stale, and a stale review is a review again before the pull request leaves draft.
-- A change is ready to land when no finding against it names a rule this file states, every acceptance criterion it or its ticket states is met, and every finding a review raised against it is disposed of. A finding is disposed of when it is repaired in the change, filed as an issue carrying acceptance criteria and a readiness marker ([docs/agents/triage-labels.md](docs/agents/triage-labels.md)), or named as a non-goal in the description the change publishes. A finding with none of the three is not ready ([docs/agents/adr/0013](docs/agents/adr/0013-a-finding-is-disposed-of-in-one-of-three-records.md)).
+- Merge once discussions are resolved and CI passes.
+- Run the review with `factory review <pr>` before marking a pull request ready for review, and record its verdict on the pull request. The change is ready when the verdict reports no `Hard` finding and no unmet stated spec.
 
 ---
 
@@ -176,11 +165,11 @@ type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
 
 ### 4.6 Named Exports vs Default Exports
 
-Oracle: Biome `style/noDefaultExport`, with the allowlisted entry points in `biome.json` and §9.1's inline suppression where a framework's loader takes no named export.
+Oracle: Biome `style/noDefaultExport`, with the allowlisted entry points in `biome.json`.
 
 Use named exports for components, functions, hooks, helpers and schemas. Declare them as `export const name = (...) => …` rather than a `function` declaration, which is fine where hoisting or recursion needs it.
 
-A default export is allowed only where a framework requires one: the Next.js special files under `apps/web/src/app/` (`page`, `layout`, `route`, `error`, `global-error`, `loading`, `not-found`, `template`, `default`), `apps/web/src/i18n/request.ts`, and `*.config.*` files. `biome.json` allowlists exactly these; a component or helper colocated under `app/**/_components` or `app/**/_lib` keeps named exports. A pi extension's factory under `scripts/` is the one case `biome.json` does not list: pi's loader imports a module's default export and cannot take a named one, so the file carries §9.1's inline `// biome-ignore lint/style/noDefaultExport: <reason>` instead.
+A default export is allowed only where a framework requires one: the Next.js special files under `apps/web/src/app/` (`page`, `layout`, `route`, `error`, `global-error`, `loading`, `not-found`, `template`, `default`), `apps/web/src/i18n/request.ts`, and `*.config.*` files. `biome.json` allowlists exactly these; a component or helper colocated under `app/**/_components` or `app/**/_lib` keeps named exports.
 
 ### 4.7 Standard API Response Envelope
 
@@ -218,7 +207,7 @@ Oracle: `node scripts/check-duplication.mjs`, run by `pnpm lint` as `pnpm check:
 
 A run of eight or more consecutive lines that appears twice is one seam wearing two names: extract the function, hook or component the copies agree on. Indentation and blank lines are normalised away before the comparison, so reformatting a copy does not hide it.
 
-The check reads production source — `apps/*/src` and `packages/*/src` — and leaves tests, Playwright specs, mocks, fixtures and the vendored primitives alone: a test's arrange block is repeated on purpose, and a fixture is data written as literals a factory would obscure. §8.4 names the review as the oracle for a test file's repetition, and states the threshold the review applies there. `MAX_BLOCKS` in the script is the tree's debt, not a licence: it may only go down, and the change that fixes a block lowers it. A change that adds one fails at the count it reaches, and every block found is named with both of its sites.
+The check reads production source — `apps/*/src` and `packages/*/src` — and leaves tests, Playwright specs, mocks, fixtures and the vendored primitives alone: a test's arrange block is repeated on purpose, and a fixture factory is already the seam. `MAX_BLOCKS` in the script is the tree's debt, not a licence: it may only go down, and the change that fixes a block lowers it. A change that adds one fails at the count it reaches, and every block found is named with both of its sites.
 
 ---
 
@@ -403,7 +392,7 @@ Oracle: review.
 
 These keep the trust model in `README.md` and §5.4 true at runtime.
 
-- **No third-party scripts and no analytics; one policy the browser enforces.** No external script tags, no tag managers, no telemetry. Every document response carries exactly one `Content-Security-Policy` header, built per request by `apps/web/src/proxy.ts` from `apps/web/src/lib/csp.ts`: `default-src 'self'`, `script-src 'self' 'nonce-<per-request>' 'strict-dynamic'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'` plus the validated `NEXT_PUBLIC_API_URL`'s origin when it differs, `worker-src 'self'`, `object-src 'none'` and `base-uri 'none'` ([docs/design/adr/0059](docs/design/adr/0059-the-origin-runs-only-what-a-per-request-nonce-names.md)). Adding a third-party origin is a decision for an ADR, not a configuration change, and `apps/web/playwright/csp.spec.ts` is where a render that violates the policy fails.
+- **No third-party scripts and no analytics.** No external script tags, no tag managers, no telemetry. A strict Content-Security-Policy is part of the design, not a later hardening task.
 - **Secrets are never rendered, logged, or cached.** A credential must not reach a rendered node, a log sink, an error reporter, or the TanStack Query cache. Read it from the local store at the call site and keep it out of every derived structure.
 - **Drag-and-drop is never the only way to supply a file.** Every dropzone pairs with a real `<input type="file">` that is operable by keyboard alone.
 
@@ -447,19 +436,18 @@ Oracle: `scripts/check-boundaries.mjs` for the `@/mocks` ban; review for the res
 
 ### 8.4 Test Code Conventions
 
-Oracle: review, with the barrel rule and production code's reach into `src/test/` enforced by `scripts/check-boundaries.mjs`, and a test's assertion strength by `scripts/check-test-assertions.mjs`.
+Oracle: review, with the barrel rule enforced by `scripts/check-boundaries.mjs`.
 
-Tests are code and are held to the same naming (§4.4), formatting (§9.1) and type-checking (§9.2) standards as application code. Five rules differ.
+Tests are code and are held to the same naming (§4.4), formatting (§9.1) and type-checking (§9.2) standards as application code. Four rules differ.
 
 - **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. A test does not import a sibling module's internals when a barrel already exposes them: take every symbol you can from the barrel and keep an internal path only for one it withholds, such as `resetSourcesStore`.
 - **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string keeps the weekly scan red until it is out of the history, not only on the change that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
-- **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times, where one repetition is four or more consecutive lines after whitespace is normalised. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup. **In a test file the oracle is `review`, not `check-duplication`.** §4.11's check reads production source, and its own test pins that it leaves `.test.`, `.spec.`, `playwright/`, `mocks/` and `fixtures/` alone — a test's arrange block repeats on purpose, and the check's eight-line floor sits above the three- and four-line guards this rule is about. So this threshold binds the test lines a change touches: a test a change adds or repairs, whose copy appears a third time, gets the helper in that change. The arrange blocks the tree already carries are not this rule's work.
+- **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
-- **Assertions.** A test asserts something that can fail. `scripts/check-test-assertions.mjs` rejects four shapes and nothing else: an expectation computed from its own subject — `expect(event.pairingStatus).toBe(event.id.endsWith("_15") ? "pending" : event.pairingStatus)`, where the expectation is read off the actual — a case whose every assertion is a shape check (`toBeDefined`, `toBeUndefined`, `toBeTruthy`, `toBeFalsy`, `toBeTypeOf`), a case that asserts nothing, and an expectation over a literal its own binding fixes — `const notAnEvent: [Extract<ResolvedBasis, LedgerEvent>] extends [never] ? true : never = true;` followed by `expect(notAnEvent).toBe(true)`, where the declaration and `pnpm typecheck` (§9.2) carry the claim and the assertion cannot fail. The binding it reads is a `const` declarator in the case body initialised to the asserted literal; where the body binds the same name again — by a further declaration, a destructuring pattern or a parameter — the assertion reads that binding, so it can fail and is not reported. It leaves alone what no line can decide: a title that contradicts its body, an assertion about a fixture's property (the premise is load-bearing — #256 added two so the negative assertions beside them cannot pass vacuously), a recomputed call, which is a determinism claim rather than a tautology, and a literal bound through a call or read off an object property, which can differ. Those stay with the review, and the check's own header records the measurements behind the shapes it does not carry.
 
 ### 8.5 Deriving Tests from the Design Context
 
-Oracle: review; the criteria live on the ticket (§3.1), whose body `commands.change` hands the review.
+Oracle: review; the criteria live in the pull request description.
 
 A test is derived from the design, never from the implementation. A test written against the code it accompanies can only confirm what that code already does, so the two share whatever the code got wrong. Coverage does not catch this: `packages/core` has sat above 97% statement coverage with a merge rule the ADRs state having no assertion at all.
 
@@ -468,8 +456,8 @@ A test is derived from the design, never from the implementation. A test written
 - **Seams.** Test at a seam agreed while the spec was written, before any code existed. Prefer an existing seam to a new one, and the highest seam that reaches the behaviour.
 - **Unit or scenario.** Each criterion says where it is verified: `unit` for behaviour under §8.1, or `scenario` for a user-visible flow under §8.2. A criterion with neither is unfinished.
 - **A floor, not a ceiling.** The criteria are the minimum a change must show. Behaviour found while implementing is added to them; it does not fall outside the list.
-- **Mutation.** Mutation testing answers what the criteria cannot: which behaviour nothing asserts. It runs on `packages/core`, `apps/api` and `apps/web`. Survivors are reported, not blocking. Each package's `stryker.config.json` carries a `thresholds.break`, the floor its full-suite score already holds. Raise one when the score improves, and never lower one to land a change. The floor is the number the config needs; the score it trails is the run that set it, not prose. The per-change rule is coverage of the changed lines: the factory's verify, `scripts/factory-verify.sh`, runs `node scripts/coverage-changed.mjs` as its last gate, which reads the unit suites' coverage report for the changed source under `packages/core/src`, `apps/api/src` and `apps/web/src` and prints one `PASS coverage-changed` line, one `FAIL coverage-changed:<repository-relative source>:<line>` per changed line no test executes, or no line at all when the change judges no source. It is the run's gate, and no pull request, hook or draft gate runs it. `pnpm check:mutation-evidence` is what makes a report an oracle rather than a memory without paying for a run — a changed source with no report, a report written from another tree, and a mutant no test executes all fail there — and it is the command a person runs against their own tree, where `node scripts/mutation-changed.mjs` is the on-demand pass and the weekly `mutation.yml` carries the survivor report. A changed module that declares nothing executable — only imports, type aliases, interfaces, ambient `declare`s and re-exports — is asked for no evidence, because Stryker records only the files that produced a mutant; every module with behaviour still fails those three ways ([docs/agents/adr/0018](docs/agents/adr/0018-a-module-with-no-mutable-node-owes-no-mutation-evidence.md)). [docs/agents/adr/0015](docs/agents/adr/0015-the-gate-reads-coverage-of-the-changed-lines.md) is the decision, its measured cost, the paths it cannot see and what it withdraws; it supersedes [docs/agents/adr/0014](docs/agents/adr/0014-verify-runs-the-changed-files-mutation-check.md).
-- **Traceability.** The criteria a change is judged by belong in the ticket's `Acceptance criteria` section under `- [ ]` items (§3.1), because that is what the review's Spec axis is handed; a pull request states them in its description instead, and a delivery's description restates them. A criterion that lives only in a chat or a commit message is judged against nothing.
+- **Mutation.** Mutation testing answers what the criteria cannot: which behaviour nothing asserts. It runs on `packages/core`, `apps/api` and `apps/web`; on a pull request it mutates the changed files and the job fails when changed code is executed by no test. Survivors are reported, not blocking. Each package's `stryker.config.json` carries a `thresholds.break`, the floor its full-suite score already holds. Raise one when the score improves, and never lower one to land a change. The floor is the number the config needs; the score it trails is the run that set it, not prose.
+- **Traceability.** The criteria a change is judged by belong in the pull request description under `Acceptance criteria` (§3), not only on the issue tracker.
 
 [docs/agents/test-strategy.md](docs/agents/test-strategy.md) records which oracle is responsible for what.
 
@@ -481,9 +469,7 @@ A test is derived from the design, never from the implementation. A test written
 
 Oracle: `pnpm lint`.
 
-`pnpm lint` runs Biome (`biome check --error-on-warnings .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`, then `scripts/check-duplication.mjs`, then `scripts/check-hooks.mjs`, then `scripts/check-test-assertions.mjs`, then the scripts' own tests. Format with `pnpm biome check --write .`.
-
-`--error-on-warnings` is what makes §9.1 a rule rather than a report: a warning the tree carries is a rule nobody keeps, and two runs of carried warnings is what [#253](https://github.com/bqpedrosa/zk-sats/issues/253) was filed for. A warning a change introduces is fixed in the change, or turned off where it is wrong about the line — and §4.10 decides which of the two ways, because it leaves nowhere to write a reason inline in `apps/*/src` or `packages/*/src`. In `scripts/`, `// biome-ignore <rule>: <reason>` on the line; `scripts/check-constants.test.mjs` carries one, for the literal template string that is the checker's own input. In application and package source, a named path in `biome.json`'s `overrides`: `apps/web/src/lib/formatters.test.ts` carries one, for a spy whose implementation replaces `Intl.NumberFormat`, which the code under test constructs with `new`, so it cannot be the arrow the rule suggests. The vendored `components/ui` primitives are §4.10's third case: a rule they ship with is turned off for their paths, never suppressed line by line.
+`pnpm lint` runs Biome (`biome check .`), then `scripts/check-boundaries.mjs`, then `scripts/check-constants.mjs`, then `scripts/check-hooks.mjs`, then the scripts' own tests. Format with `pnpm biome check --write .`.
 
 `check-boundaries.mjs` mechanically enforces the import-shape rules, so a violation fails before review:
 
@@ -495,8 +481,6 @@ Oracle: `pnpm lint`.
 `biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, and `.semgrep/rules/` enforces §5.2, §5.4 and §5.5. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
 
 `check-hooks.mjs` mechanically enforces the colocated test §7.3.3 requires: a `use-*.ts(x)` module that imports TanStack Query must sit beside a `.test.ts(x)`. It judges nothing else in that section. `pnpm test:scripts` pins it too, and `pnpm check:hooks` runs it alone.
-
-`check-test-assertions.mjs` mechanically enforces the assertion strength §8.4 requires: an expectation computed from its own subject, a case whose every assertion is a shape check, a case that asserts nothing, and an expectation over a literal its binding fixes each fail `pnpm check:test-assertions`. It judges no other part of a test's claim — a title that contradicts its body, an assertion about a fixture's property, and a literal bound through a call or read off an object property stay with the review — and its header records the two rules it withdrew, with the measurement behind each. The fourth shape reads the case body's own bindings: a `const` declarator initialised to the asserted literal is refused, a name the body binds again — by a declaration, a destructuring pattern or a parameter — suppresses the finding, and a call's argument list is no binder. `pnpm test:scripts` pins the shapes it accepts and rejects, and `pnpm check:test-assertions` runs it alone.
 
 ### 9.2 Type Checking
 

@@ -1,6 +1,8 @@
 export {
   makeDemoLedgerEvents,
   makeLedgerEvent,
+  makePortfolioSnapshot,
+  makePortfolioValuePoint,
   makePricePoint,
   makePriceSeries,
 } from "./fixtures";

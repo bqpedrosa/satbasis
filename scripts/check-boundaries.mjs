@@ -5,8 +5,7 @@
 // §4.8  a barrel must not re-export a "use client" module, and production
 //       code takes symbols from the barrel (own path only for "use client")
 // §8.3.2 production code must not import from @/mocks
-// §8.4  a test must take a barrel-exposed symbol from the barrel, and production
-//       code must not import a test helper
+// §8.4  a test must take a barrel-exposed symbol from the barrel
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import {
@@ -149,26 +148,6 @@ const resolveSpecifier = (fromFile, specifier) => {
 const isIndex = (file) => /(^|[\\/])index\.[cm]?[jt]sx?$/.test(file);
 const isTest = (file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
 
-const TEST_DIRECTORY = /(^|\/)test\//;
-
-const inTestDirectory = (file) =>
-  TEST_DIRECTORY.test(toPosix(relative(ROOT, file)));
-
-// A test helper lives under a test/ directory and is imported by tests alone.
-// The specifier is matched as written and as resolved, so `../test/x` and
-// `@/test/x` are both seen and `../fixtures/x` never is.
-const reachesTestHelpers = (file, specifier) => {
-  if (TEST_DIRECTORY.test(specifier)) {
-    return true;
-  }
-
-  const target = resolveSpecifier(file, specifier);
-
-  return (
-    target !== null && TEST_DIRECTORY.test(toPosix(relative(ROOT, target)))
-  );
-};
-
 const isClientModule = (file) => {
   const source = read(file);
 
@@ -231,20 +210,6 @@ const violations = [];
 const report = (rule, file, message) =>
   violations.push({ rule, file: toPosix(relative(ROOT, file)), message });
 
-const reportTestHelperImports = (file, source) => {
-  for (const { specifier } of clausesOf(source)) {
-    if (!reachesTestHelpers(file, specifier)) {
-      continue;
-    }
-
-    report(
-      "§8.4",
-      file,
-      `imports ${specifier}; production code does not reach into the test tree`,
-    );
-  }
-};
-
 const files = walk(SRC);
 
 for (const file of files) {
@@ -278,10 +243,6 @@ for (const file of files) {
         report("§8.3.2", file, `imports ${specifier} from production code`);
       }
     }
-  }
-
-  if (!isTest(file) && !inTestDirectory(file)) {
-    reportTestHelperImports(file, source);
   }
 
   if (isTest(file)) {
@@ -415,8 +376,6 @@ if (isDirectory(CORE_SRC)) {
         `imports ${specifier}; packages/core must not reach apps, dexie or a platform built-in`,
       );
     }
-
-    reportTestHelperImports(file, source);
   }
 }
 

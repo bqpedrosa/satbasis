@@ -4,8 +4,7 @@ import { type Currency, SUPPORTED_CURRENCIES } from "@zk-sats/core";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { useId, useState } from "react";
-import { StorageWriteError } from "@/components/storage-write-error";
+import { useId } from "react";
 import {
   Card,
   CardContent,
@@ -23,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { usePreferences } from "@/hooks/use-preferences";
 import { isLocale, LOCALES } from "@/i18n";
-import { noteStorageWrite, setCurrency, writeLocaleCookie } from "@/lib";
+import { setCurrency, writeLocaleCookie } from "@/lib";
 import { THEME_OPTIONS } from "../_lib/settings";
 
 export const PreferencesCard = () => {
@@ -35,7 +34,6 @@ export const PreferencesCard = () => {
   const currencyId = useId();
   const localeId = useId();
   const themeId = useId();
-  const [storageError, setStorageError] = useState(false);
 
   const currencyItems = SUPPORTED_CURRENCIES.map((value) => ({
     value,
@@ -49,22 +47,6 @@ export const PreferencesCard = () => {
     value,
     label: t(`themes.${value}`),
   }));
-
-  const handleCurrencyChange = (next: Currency | null) => {
-    if (next === null) {
-      return;
-    }
-
-    try {
-      setCurrency(next);
-    } catch {
-      setStorageError(true);
-      return;
-    }
-
-    setStorageError(false);
-    void noteStorageWrite();
-  };
 
   const handleLocaleChange = (next: unknown) => {
     if (!isLocale(next)) {
@@ -87,7 +69,7 @@ export const PreferencesCard = () => {
           <Select
             items={currencyItems}
             value={currency}
-            onValueChange={handleCurrencyChange}
+            onValueChange={(next) => setCurrency(next as Currency)}
           >
             <SelectTrigger id={currencyId} data-testid="settings-currency">
               <SelectValue />
@@ -101,9 +83,6 @@ export const PreferencesCard = () => {
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">{t("currencyHelp")}</p>
-          {storageError ? (
-            <StorageWriteError testId="settings-currency-error" />
-          ) : null}
         </div>
 
         <div className="flex flex-col gap-2">

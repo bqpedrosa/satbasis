@@ -27,22 +27,15 @@ repository. Four consequences worth carrying into #43:
   reports the file's own export time as the backup age. The format is
   [ADR-0020](../adr/0020-zksats-v1-backup-format.md); the swap and the ordering
   are [ADR-0021](../adr/0021-restore-replaces-local-state.md).
-- **Delete-all runs one registry of clearers.** `clearLocalData`
-  (`apps/web/src/lib/local-data.ts`) runs one registry of clearers in order:
-  the preference reset (currency and backup age), the locale cookie, the Dexie
-  `events` ledger, its transfer groups and its `deleted-events` tombstones
-  ([ADR-0062](../adr/0062-a-deleted-entry-leaves-a-tombstone-the-producers-read.md))
-  through `ledgerRepository.clear`, the sources, the stored exchange keys
-  (#95, #96), the derived chain state
-  ([ADR-0026](../adr/0026-chain-state-is-derived.md)) and the persistence-request
-  flag, so the next write asks the browser again (#100). A completed clear also
-  returns the theme to `system` and clears the TanStack Query cache. The
-  composition root registers the store clearers through
-  `registerLocalDataClearer`, each with its id, so §8.3.2 is kept and the ledger
-  seam is in one place. The deletions survive a full page reload;
-  `mocks/ledger-store.ts` resets the same Dexie ledger for the test composition
-  and is not a store of its own. The registry holds those seven clearers and
-  nothing else: no clearer clears the `deposits` store (see §Unknowns).
+- **Delete-all reaches every durable store and the mock.** It clears the
+  sources store and the stored exchange keys (#95, #96), resets the
+  preferences, clears the locale cookie and clears the TanStack Query cache.
+  The MSW ledger store is cleared too, but the screen has no mock knowledge:
+  the mock composition root registers a clearer through
+  `registerLocalDataClearer` (`mocks/register-local-data.ts`), so §8.3.2 is kept
+  and the ledger seam is in one place. The sources and key deletions survive a
+  full page reload; the MSW ledger store stays mock-only until the ledger port
+  lands (#31).
 
 ## Screen
 
@@ -81,7 +74,6 @@ reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
 | Passphrase, confirmation fields | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
 | Mismatch message | `Settings.backup.mismatch`, shown when the confirmation differs | derived |
 | Failure message | `Settings.backup.error` | derived |
-| Encryption notice | `Settings.backup.notEncrypted` states that live browser storage is not encrypted and only the exported file is | static copy |
 | Not-recoverable note | `Settings.backup.notRecoverable` | static copy |
 | Cancel, export | `Settings.backup.cancel`, `.exportConfirm` | static copy |
 | Restore dialog: title, description | `Settings.backup.restoreTitle`, `.restoreDescription` | static copy |
@@ -105,7 +97,6 @@ add-source flow (#96). This control forgets it without touching the source.
 | Forgetting | deletes the `strike-keys` row for each source that holds one, without reading any credential | derived |
 | Confirm title, description | `Settings.strikeKey.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.strikeKey.confirmAction`, `.confirmCancel` | static copy |
-| Pending confirm | `Settings.strikeKey.confirmPending` replaces `Settings.strikeKey.confirmAction` on the confirm for the whole forget: from the activation until every stored row is deleted and the `strikeKeys.all` invalidation it awaits has settled | static copy |
 
 ### Delete all local data
 
@@ -115,11 +106,7 @@ add-source flow (#96). This control forgets it without touching the source.
 | Action button | `Settings.danger.action` | static copy |
 | Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
-| Pending confirm | `Settings.danger.confirmPending` replaces `Settings.danger.confirmAction` on the confirm while the deletion runs | static copy |
-| Deletion | runs `clearLocalData`'s clearers in order: the preference reset (currency and backup age), the locale cookie, the Dexie `events` ledger, its transfer groups and its `deleted-events` tombstones, the sources, the stored exchange keys, the derived chain state ([ADR-0026](../adr/0026-chain-state-is-derived.md)) and the persistence-request flag; a completed clear also returns the theme to `system` and clears the query cache, while a refusal drops the cache of the stores it emptied and leaves the rest ([ADR-0054](../adr/0054-a-query-is-invalidated-when-the-store-it-reads-changed.md)) | derived |
-| Partial-clear message | `Settings.danger.partial` with one `{removed}` placeholder, shown when the clear refused after completing a clearer | static copy |
-| Parts named as removed | the `Settings.danger.removed.*` labels of the parts the report names, joined with `Intl.ListFormat`: `preferences`, `locale`, `ledger`, `sources`, `strikeKeys`, `chainState`, `persistence` | derived (`LocalDataClearError.removed`) |
-| Refusal with nothing removed | `Errors.storageWrite`, the shared message, shown only when the report is empty or absent | static copy |
+| Deletion | clears sources and the stored exchange keys, resets preferences (currency, backup age and theme), clears the locale cookie, clears the query cache and the MSW ledger store | derived |
 
 ### Trust statement
 
@@ -131,9 +118,7 @@ both.
 | Section title, description | `Settings.trust.title`, `.description` | static copy |
 | Self-hosted column | `Settings.trust.selfHosted.title`, `.body` | static copy |
 | Hosted column | `Settings.trust.hosted.title`, `.body` | static copy |
-| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, and that the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` file a person exports, as does a read-only Strike key kept on this device | static copy |
-| Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.zksats` file is | static copy |
-| Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
+| Shared statement | `Settings.trust.shared` | static copy |
 
 ## Contract additions this screen forced
 
@@ -141,10 +126,10 @@ both.
 | --- | --- | --- |
 | `Preferences` (`currency`, `lastBackupAt`) in `lib/preferences-store.ts` | The first persistent local state the app owns. Currency is read app-wide (the home screen's price and portfolio queries), so it needs an observable store rather than component state. | Design decision. The real repository port (#30) may absorb this. |
 | `LOCALES`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`, `isLocale` in `i18n/config.ts` | Locale must be server-readable to select a message bundle, so it cannot live in the same `localStorage` store as currency. | Design decision. |
-| `clearSources` in `lib/sources-store.ts`, `resetLedgerStore` in `mocks/ledger-store.ts` | Delete-all needs a real empty state; the existing `reset*` functions restore demo data, which is the opposite. `resetLedgerStore` resets the Dexie ledger for the test composition. | Design decision. |
-| `clearLocalData` in `lib/local-data.ts` | One seam that #41 and the future repository port can both call, so the screen never reaches into two stores itself. It rejects with a `LocalDataClearError` carrying the ordered report of every clearer that completed before one refused, so the screen can name what was removed. | Design decision. |
-| `registerLocalDataClearer` in `lib/local-data.ts` | The ledger is served from local persistence and, in tests, from MSW, so delete-all cannot know about either. The composition root registers the clearer under an id from `LocalDataClearPart`, keeping §8.3.2's "no inline component mocks" intact and letting the report name the part. | Design decision. |
-| `replaceStores` in `lib/db/replace.ts` | No repository port covers a cross-store swap, and §5.1 confines Dexie to `lib/db`, so restore clears and rewrites the eight stores inside one transaction there: the six the payload carries (`events`, `deposits`, `sources`, `strike-keys`, `transfer-groups`, `deleted-events`), plus the derived `addresses` and `utxos`, which a restore clears rather than rewrites. | Design decision. A port that owns a transaction would supersede it ([ADR-0021](../adr/0021-restore-replaces-local-state.md)); the two derived stores join the swap by [ADR-0026](../adr/0026-chain-state-is-derived.md). |
+| `clearSources` in `lib/sources-store.ts`, `clearLedgerStore` in `mocks/ledger-store.ts` | Delete-all needs a real empty state; the existing `reset*` functions restore demo data, which is the opposite. | Design decision. |
+| `clearLocalData` in `lib/local-data.ts` | One seam that #41 and the future repository port can both call, so the screen never reaches into two stores itself. | Design decision. |
+| `registerLocalDataClearer` in `lib/local-data.ts` | The ledger is served from MSW today and from local persistence later, so delete-all cannot know about either. The composition root registers the clearer, keeping §8.3.2's "no inline component mocks" intact and making the future port a cleaner swap. | Design decision. |
+| `replaceStores` in `lib/db/replace.ts` | No repository port covers a cross-store swap, and §5.1 confines Dexie to `lib/db`, so restore clears and rewrites the four stores inside one transaction there. | Design decision. A port that owns a transaction would supersede it ([ADR-0021](../adr/0021-restore-replaces-local-state.md)). |
 
 ## Unknowns
 
@@ -162,12 +147,10 @@ both.
   keys and the preferences, never the price cache. The payload carries the
   stored `lastBackupAt`, while the header's export timestamp is authoritative
   for the reported age.
-- **Resolved — the deletion is durable.** Sources (#95), the stored exchange
-  key (#96) and the ledger are persisted, so `clearLocalData` empties them
-  through the clearers the composition root registers and the deletion survives
-  a reload. The ledger is the Dexie `events` store, cleared by
-  `ledgerRepository.clear`; `mocks/ledger-store.ts` resets the same store for
-  tests and is not a store of its own.
+- **Resolved — the deletion is durable.** Sources (#95) and the stored exchange
+  key (#96) are persisted, so `clearLocalData` empties both through their
+  registered clearers and the deletion survives a reload. The MSW ledger store
+  is still mock-only until the ledger repository port lands (#31).
 - **Resolved — preferences after a restore.** The payload's `currency` becomes
   the active currency and `lastBackupAt` is the header's `exportedAt`; the
   locale cookie and the theme are untouched because neither is in the payload
@@ -175,14 +158,6 @@ both.
 - **Is a one-option language selector worth showing?** It is honest about the
   preference existing and grows automatically, but it cannot do anything until a
   second message file ships.
-- **Does delete-all clear the `deposits` store? No.** The registry holds the
-  seven clearers §Scope enumerates and none of them touches `deposits`
-  (`apps/web/src/lib/db/deposit-repository.ts` declares no clear), so a Strike
-  statement's reconciliation rows survive a delete-all even though a restore
-  replaces them ([ADR-0021](../adr/0021-restore-replaces-local-state.md)).
-  Changing what `clearLocalData` clears is #168's Out of scope, so this list
-  names only the clearers the registry holds rather than claiming every
-  durable store is reached.
 
 ## Removal candidates — fields no element renders
 

@@ -7,10 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 
 const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   unknownBasis: "/activity",
-  pendingOutflow: "/activity",
   backupAge: "/settings",
   syncError: "/sources",
-  underivedSpend: "/activity",
 };
 
 type PortfolioWarningsProps = {
@@ -39,15 +37,10 @@ export const PortfolioWarnings = ({
                 href={WARNING_TARGETS[warning.kind]}
                 className="text-sm text-primary underline-offset-4 hover:underline"
               >
-                {t(
-                  warning.kind === "backupAge" && warning.count === null
-                    ? "warnings.backupAgeNever"
-                    : `warnings.${warning.kind}`,
-                  {
-                    count: warning.count ?? 0,
-                    label: warning.label ?? "",
-                  },
-                )}
+                {t(`warnings.${warning.kind}`, {
+                  count: warning.count ?? 0,
+                  label: warning.label ?? "",
+                })}
               </Link>
             </li>
           ))}
