@@ -9,10 +9,8 @@ export {
   recordUtxos,
   removeWalletChainState,
 } from "./chain-state-repository";
-export { DELETED_EVENTS_STORE, TRANSFER_GROUPS_STORE } from "./client";
 export {
   type CsvImportFile,
-  type CsvImportOptions,
   importCoinbaseCsv,
   importStrikeCsv,
   readCsvFile,
@@ -25,7 +23,6 @@ export {
 export {
   classifyStoredLedgerEvent,
   deleteStoredLedgerEvent,
-  type GroupRefusal,
   type GroupStoredOutcome,
   type GroupWritten,
   groupStoredLedgerEvents,
@@ -38,15 +35,12 @@ export {
 export {
   clear,
   countEvents,
-  deleteEvents,
-  deleteGroups,
   ledgerRepository,
   listDeletedEvents,
   listEvents,
   listGroups,
   queryEvents,
   upsertEvents,
-  upsertGroups,
 } from "./ledger-repository";
 export {
   type ReplaceStoresInput,
@@ -55,7 +49,6 @@ export {
 export { seedDemoFixtures } from "./seed";
 export {
   STORED_SOURCE_KINDS,
-  type StoredSourceKind,
   toSourceKind,
 } from "./source-kind";
 export {

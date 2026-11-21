@@ -8,8 +8,8 @@ import {
 } from "@zk-sats/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-export const TYPE_PARAM = "type";
-export const ORDER_PARAM = "order";
+const TYPE_PARAM = "type";
+const ORDER_PARAM = "order";
 
 const parseType = (value: string | null): LedgerEventType | null =>
   LEDGER_EVENT_TYPES.find((candidate) => candidate === value) ?? null;

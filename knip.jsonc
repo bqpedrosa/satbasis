@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "include": ["exports", "types"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs"]
+    },
+    "apps/web": {
+      "entry": ["playwright/**"],
+      "ignore": ["src/components/ui/**"]
+    }
+  }
+}

@@ -8,7 +8,7 @@ const CLIENT_IDENTIFIER_ALGORITHM = "sha256";
 const CLIENT_IDENTIFIER_SALT = randomBytes(32);
 const UNKNOWN_CLIENT_ADDRESS = "unknown";
 
-export type ClientAddressInput = {
+type ClientAddressInput = {
   xForwardedFor?: string | undefined;
   remoteAddress?: string | undefined;
   trustedProxyHops: number;
@@ -20,7 +20,7 @@ const normalise = (value: string | undefined): string | undefined => {
   return trimmed ? trimmed : undefined;
 };
 
-export const deriveClientAddress = ({
+const deriveClientAddress = ({
   xForwardedFor,
   remoteAddress,
   trustedProxyHops,
@@ -47,7 +47,7 @@ export const deriveClientAddress = ({
   return normalise(entries[index]) ?? peer;
 };
 
-export const hashClientAddress = (address: string): string =>
+const hashClientAddress = (address: string): string =>
   createHash(CLIENT_IDENTIFIER_ALGORITHM)
     .update(CLIENT_IDENTIFIER_SALT)
     .update(address)

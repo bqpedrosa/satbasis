@@ -18,7 +18,7 @@ export type ChainObservedOutspend =
       blockTime: number | null;
     };
 
-export type ChainObservedTransaction = {
+type ChainObservedTransaction = {
   feeSats: number;
 };
 
@@ -26,7 +26,7 @@ export type ChainHistoryOutpoint =
   | { txid: string; vout: number }
   | { txid: null; vout: null };
 
-export type ChainHistoryOutput = {
+type ChainHistoryOutput = {
   n: number;
   valueSats: number;
   address: string | null;

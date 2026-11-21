@@ -12,7 +12,7 @@ const REDACT_PATHS = [
   "*.token",
 ];
 
-export const createLogger = (destination?: pino.DestinationStream): Logger =>
+const createLogger = (destination?: pino.DestinationStream): Logger =>
   pino(
     {
       name: "zk-sats-api",

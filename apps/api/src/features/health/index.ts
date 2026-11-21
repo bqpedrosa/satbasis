@@ -1,7 +1,5 @@
 export { healthRoutes } from "./health.route";
-export {
-  type HealthQuery,
-  type HealthResponse,
-  healthQuerySchema,
-  healthResponseSchema,
+export type {
+  HealthQuery,
+  HealthResponse,
 } from "./health.schema";

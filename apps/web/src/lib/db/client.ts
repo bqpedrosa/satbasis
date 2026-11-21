@@ -42,7 +42,7 @@ export type StoredSource = Omit<Source, "kind"> & {
 };
 export type StoredStrikeKey = { sourceId: string; key: string };
 
-export class LedgerDatabase extends Dexie {
+class LedgerDatabase extends Dexie {
   declare events: Table<LedgerEvent, string>;
   declare deposits: Table<StrikeCsvDeposit, string>;
   declare sources: Table<StoredSource, string>;

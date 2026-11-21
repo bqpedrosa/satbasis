@@ -44,7 +44,7 @@ type WalletScanSourceStore = {
   listWalletDescriptors: () => Promise<readonly WalletDescriptorRecord[]>;
 };
 
-export type DeeperChainAnswer = {
+type DeeperChainAnswer = {
   chain: WalletChain;
   boundaryState: ChainBoundaryState | null;
   scannedAddresses: number;

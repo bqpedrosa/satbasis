@@ -23,7 +23,7 @@ export type ObservedOutpointSpend = {
   blockTime: number | null;
 };
 
-export type ObservedHistoryOutput = {
+type ObservedHistoryOutput = {
   txid: string;
   vout: number;
   valueSats: number;
@@ -32,7 +32,7 @@ export type ObservedHistoryOutput = {
   blockTime: number | null;
 };
 
-export type ObservedHistorySpend = {
+type ObservedHistorySpend = {
   spentByTxid: string;
   blockHeight: number | null;
   blockTime: number | null;

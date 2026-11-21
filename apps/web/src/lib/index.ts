@@ -1,27 +1,22 @@
-export { ApiError, apiClient, unwrapApi } from "./api-client";
+export { apiClient, unwrapApi } from "./api-client";
 export {
   buildContentSecurityPolicy,
   CSP_NONCE_HEADER,
   type CspEnvironment,
-  type CspOptions,
   resolveCspApiOrigin,
   SECURITY_HEADERS,
 } from "./csp";
 export { type Currency, DEFAULT_CURRENCY } from "./currency";
-export { type Env, env, envSchema } from "./env";
+export { env } from "./env";
 export {
-  type DeltaFormat,
-  type FiatScale,
   formatAge,
   formatBtc,
   formatDate,
   formatFiat,
   formatList,
   formatMultiple,
-  formatPercent,
   formatSats,
   formatSignedDelta,
-  fromMinorUnits,
   toMinorUnits,
 } from "./formatters";
 export {
@@ -35,7 +30,6 @@ export { writeLocaleCookie } from "./locale-cookie";
 export {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
-  type PortfolioSnapshotInputs,
 } from "./portfolio-snapshot";
 export {
   getPreferences,

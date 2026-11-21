@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type UpstreamFailure =
+type UpstreamFailure =
   | { reason: "request"; status: number; url: string }
   | { reason: "unreachable"; url: string }
   | { reason: "invalid-payload"; url: string; error: z.ZodError };

@@ -93,7 +93,7 @@ export const unpairStoredLedgerEvents = async (
   );
 };
 
-export type GroupRefusal = {
+type GroupRefusal = {
   outcome: "refused";
   excessSats: number;
   message: string;

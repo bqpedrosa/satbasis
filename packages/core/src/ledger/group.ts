@@ -69,7 +69,7 @@ export const movedSatsOf = (
   feeReadingIds: ReadonlySet<string>,
 ): number => outflow.sats - feeSatsOf(outflow, feeReadingIds);
 
-export type MovementReading = {
+type MovementReading = {
   outcome: "accepted";
   outflowSats: number;
   outflowNetSats: number;
@@ -77,7 +77,7 @@ export type MovementReading = {
   unplacedSats: number;
 };
 
-export type MovementRefusal = {
+type MovementRefusal = {
   outcome: "refused";
   outflowSats: number;
   outflowNetSats: number;
@@ -134,12 +134,12 @@ export const readMovement = (members: readonly TransferEvent[]): Movement => {
   };
 };
 
-export type MovementSegment = {
+type MovementSegment = {
   inflowId: string;
   sats: number;
 };
 
-export type MovementEntry = {
+type MovementEntry = {
   outflowId: string;
   movedSats: number;
   segments: MovementSegment[];

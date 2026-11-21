@@ -88,7 +88,7 @@ export const upsertEvents = async (
 export const listEvents = async (): Promise<readonly LedgerEvent[]> =>
   db.events.toArray();
 
-export const deleteEvents = async (
+const deleteEvents = async (
   ids: readonly string[],
   deletedAt: number,
 ): Promise<void> => {
@@ -113,7 +113,7 @@ export const listDeletedEvents = async (): Promise<readonly DeletedEvent[]> =>
 
 export const countEvents = async (): Promise<number> => db.events.count();
 
-export const upsertGroups = async (
+const upsertGroups = async (
   groups: readonly TransferGroup[],
 ): Promise<void> => {
   await db["transfer-groups"].bulkPut([...groups]);
@@ -122,7 +122,7 @@ export const upsertGroups = async (
 export const listGroups = async (): Promise<readonly TransferGroup[]> =>
   db["transfer-groups"].toArray();
 
-export const deleteGroups = async (ids: readonly string[]): Promise<void> => {
+const deleteGroups = async (ids: readonly string[]): Promise<void> => {
   await db["transfer-groups"].bulkDelete([...ids]);
 };
 

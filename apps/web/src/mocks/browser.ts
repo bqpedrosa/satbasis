@@ -3,7 +3,7 @@
 import { setupWorker } from "msw/browser";
 import { HANDLERS } from "./handlers";
 
-export const worker = setupWorker(...HANDLERS);
+const worker = setupWorker(...HANDLERS);
 
 let startPromise: Promise<unknown> | null = null;
 

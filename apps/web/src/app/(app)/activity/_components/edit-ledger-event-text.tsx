@@ -5,7 +5,7 @@ import { useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
 import { Button, Input } from "@/components/ui";
 
-export type EditLedgerEventTextValues = {
+type EditLedgerEventTextValues = {
   note: string | null;
   counterparty: string | null;
 };

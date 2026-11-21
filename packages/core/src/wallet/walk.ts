@@ -8,7 +8,7 @@ import {
   type WalletChain,
 } from "./bip84";
 
-export { CHAIN_BOUNDARY_STATES, type ChainBoundaryState } from "../contract";
+export { CHAIN_BOUNDARY_STATES } from "../contract";
 
 export const UNUSED_ADDRESS_GAP = 20;
 export const DEFAULT_ADDRESS_LIMIT = 20;

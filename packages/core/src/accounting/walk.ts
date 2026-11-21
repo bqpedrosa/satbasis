@@ -427,7 +427,7 @@ export const initialMovements = (walk: LogWalk): MovementAccumulator[] =>
     };
   });
 
-export const applyEvent = (
+const applyEvent = (
   state: LotState,
   event: LedgerEvent,
   walk: LogWalk,

@@ -9,7 +9,7 @@ import {
 } from "@zk-sats/core";
 import { listAddresses, listUtxos } from "./db";
 
-export type WalletChainSummary = {
+type WalletChainSummary = {
   addresses: number;
   outputs: number;
   sats: number;

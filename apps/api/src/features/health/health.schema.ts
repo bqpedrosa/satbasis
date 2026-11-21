@@ -6,7 +6,7 @@ export const healthQuerySchema = z.object({
 
 export type HealthQuery = z.infer<typeof healthQuerySchema>;
 
-export const healthResponseSchema = z.object({
+const healthResponseSchema = z.object({
   status: z.literal("ok"),
   service: z.string(),
   timestamp: z.iso.datetime(),

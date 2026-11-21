@@ -1,4 +1,4 @@
-export const ALLOWED_TYPES = [
+const ALLOWED_TYPES = [
   "feat",
   "fix",
   "chore",

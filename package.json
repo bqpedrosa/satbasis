@@ -4,9 +4,10 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "lint": "biome check --error-on-warnings . && pnpm check:boundaries && pnpm check:constants && pnpm check:duplication && pnpm check:hooks && pnpm check:test-assertions && pnpm test:scripts",
+    "lint": "biome check --error-on-warnings . && pnpm check:boundaries && pnpm check:constants && pnpm check:dead-exports && pnpm check:duplication && pnpm check:hooks && pnpm check:test-assertions && pnpm test:scripts",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:constants": "node scripts/check-constants.mjs",
+    "check:dead-exports": "knip",
     "check:duplication": "node scripts/check-duplication.mjs",
     "check:mutation-evidence": "node scripts/mutation-evidence.mjs",
     "check:hooks": "node scripts/check-hooks.mjs",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "knip": "6.47.0",
     "modern-web-guidance": "1.0.0",
     "turbo": "^2.11.7"
   },

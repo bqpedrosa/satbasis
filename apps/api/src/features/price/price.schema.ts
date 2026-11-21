@@ -7,6 +7,6 @@ export const priceQuerySchema = z.object({
 
 export type PriceQuery = z.infer<typeof priceQuerySchema>;
 
-export const priceSeriesResponseSchema = priceSeriesSchema;
+const priceSeriesResponseSchema = priceSeriesSchema;
 
 export type PriceSeriesResponse = z.infer<typeof priceSeriesResponseSchema>;

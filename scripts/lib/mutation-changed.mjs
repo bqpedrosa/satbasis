@@ -34,7 +34,7 @@ export const failureLine = (dir, file) => `${FAIL_LINE}:${dir}/${file}`;
 export const reportPath = (entry) => join(entry.dir, REPORT_FILE);
 
 /** The arguments of CI's run, so the local gate and the workflow cannot diverge. */
-export const strykerArgs = (files) => [
+const strykerArgs = (files) => [
   "run",
   "stryker.pull-request.config.json",
   "--mutate",

@@ -14,7 +14,7 @@ import { CsvDropzone } from "./csv-dropzone";
 import { ImportReport } from "./import-report";
 import { IntakeForm } from "./intake-form";
 
-export type CsvStatementIntake = "strikeCsv" | "coinbaseCsv";
+type CsvStatementIntake = "strikeCsv" | "coinbaseCsv";
 
 const INTAKE_PRESETS = {
   strikeCsv: {

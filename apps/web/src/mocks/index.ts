@@ -4,5 +4,5 @@ export {
   makePricePoint,
   makePriceSeries,
 } from "./fixtures";
-export { HANDLERS, MOCK_HEALTH } from "./handlers";
+export { MOCK_HEALTH } from "./handlers";
 export { server } from "./server";

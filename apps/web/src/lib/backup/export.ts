@@ -1,7 +1,7 @@
 import { type BackupDeps, readBackupPayload } from "./assembly";
 import { type BackupBytes, encryptBackup } from "./codec";
 
-export type CreateBackupOptions = {
+type CreateBackupOptions = {
   deps?: Partial<BackupDeps>;
   iterations?: number;
   now?: number;

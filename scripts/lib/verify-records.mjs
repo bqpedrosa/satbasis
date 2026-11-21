@@ -140,18 +140,3 @@ export const changedPathsInPatch = (text) =>
       if (header === null || /^deleted file mode /m.test(block)) return [];
       return [header[2]];
     });
-
-/** One run's numbers, from the three files it leaves. */
-export const runRecord = ({ id, status, history, verdicts = [] }) => {
-  const attempts = verifyAttempts(history);
-
-  return {
-    id,
-    cycle: cycleMs(status),
-    spent: stageMs(history),
-    verify: attempts.reduce((total, row) => total + row.ms, 0),
-    attempts: attempts.length,
-    skips: verifySkips(history).length,
-    verdicts,
-  };
-};

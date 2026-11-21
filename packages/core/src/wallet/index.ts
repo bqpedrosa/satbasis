@@ -7,8 +7,6 @@ export {
 export { descriptorKeyMaterial, validateDescriptor } from "./descriptor";
 export {
   boundaryStateOf,
-  CHAIN_BOUNDARY_STATES,
-  type ChainBoundaryState,
   type ChainWalk,
   type ChainWalkOptions,
   completedChainWalk,

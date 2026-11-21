@@ -18,7 +18,7 @@ export type MinorResult =
   | { ok: true; value: number }
   | { ok: false; reason: "missingAmount" | "invalidAmount" };
 
-export const parseDecimal = (raw: string, decimals: number): number | null => {
+const parseDecimal = (raw: string, decimals: number): number | null => {
   const match = DECIMAL_PATTERN.exec(raw.trim());
 
   if (match === null) {
