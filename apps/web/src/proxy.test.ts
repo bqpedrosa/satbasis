@@ -66,6 +66,18 @@ describe("proxy", () => {
     ).toBe(policy);
   });
 
+  it("answers with the document security headers", () => {
+    const response = proxy(request());
+
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(response.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    );
+  });
+
   it("selects the production policy when the build is not a development one", async () => {
     const policy = await policyUnder("production");
 

@@ -5,6 +5,7 @@ export {
   type CspEnvironment,
   type CspOptions,
   resolveCspApiOrigin,
+  SECURITY_HEADERS,
 } from "./csp";
 export { type Currency, DEFAULT_CURRENCY } from "./currency";
 export { type Env, env, envSchema } from "./env";

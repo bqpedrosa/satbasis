@@ -5,6 +5,7 @@ import {
   type CspEnvironment,
   env,
   resolveCspApiOrigin,
+  SECURITY_HEADERS,
 } from "@/lib";
 
 export const config = {
@@ -28,6 +29,10 @@ export const proxy = (request: NextRequest): NextResponse => {
   const response = NextResponse.next({ request: { headers: requestHeaders } });
 
   response.headers.set("content-security-policy", policy);
+
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    response.headers.set(name, value);
+  }
 
   return response;
 };

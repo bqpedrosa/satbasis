@@ -1,14 +1,49 @@
+import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 
 const DOCUMENT_PATHS = ["/", "/mock", "/no-such-path"] as const;
 const SCREENS = ["/", "/activity", "/sources", "/settings"] as const;
+const HOST_PATH = "/host.html";
+
+const startHostServer = async (
+  appUrl: string,
+): Promise<{ origin: string; close: () => void }> => {
+  const server = createServer((request, response) => {
+    const framed = (request.url ?? "").endsWith("/control.html")
+      ? '<p id="control">control loaded</p>'
+      : `<iframe id="control" src="/control.html"></iframe><iframe id="app" src="${appUrl}"></iframe>`;
+
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(`<!doctype html><html><body>${framed}</body></html>`);
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const address = server.address();
+  const port =
+    typeof address === "object" && address !== null ? address.port : 0;
+
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: () => {
+      server.close();
+    },
+  };
+};
+
+const headerOf = async (
+  response: Awaited<ReturnType<Page["goto"]>>,
+  name: string,
+): Promise<string[]> =>
+  ((await response?.headersArray()) ?? [])
+    .filter((header) => header.name.toLowerCase() === name)
+    .map((header) => header.value);
 
 const policyOf = async (
   response: Awaited<ReturnType<Page["goto"]>>,
-): Promise<string[]> =>
-  ((await response?.headersArray()) ?? [])
-    .filter((header) => header.name.toLowerCase() === "content-security-policy")
-    .map((header) => header.value);
+): Promise<string[]> => headerOf(response, "content-security-policy");
 
 const nonceOf = (policy: string): string | null =>
   policy.match(/'nonce-([^']+)'/)?.[1] ?? null;
@@ -64,6 +99,24 @@ test.describe("content security policy", () => {
       expect(directiveOf(policy, "connect-src")).toBe("connect-src 'self'");
       expect(policy).not.toContain("'unsafe-eval'");
       expect(await documentNonces(page)).toEqual([nonce]);
+    });
+  }
+
+  for (const path of DOCUMENT_PATHS) {
+    test(`answers ${path} with the document security headers`, async ({
+      page,
+    }) => {
+      const response = await page.goto(path);
+
+      expect(await headerOf(response, "x-content-type-options")).toEqual([
+        "nosniff",
+      ]);
+      expect(await headerOf(response, "referrer-policy")).toEqual([
+        "strict-origin-when-cross-origin",
+      ]);
+      expect(await headerOf(response, "permissions-policy")).toEqual([
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+      ]);
     });
   }
 
@@ -123,5 +176,46 @@ test.describe("content security policy", () => {
     );
     await expect(page.getByTestId("health-status")).toHaveText("ok");
     expect(await violations(page)).toEqual([]);
+  });
+});
+
+test.describe("framing", () => {
+  test.describe.configure({ retries: 0 });
+
+  test("refuses a document framed by a page from another origin", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+
+    page.on("console", (message) => {
+      if (message.type() === "error") {
+        consoleErrors.push(message.text());
+      }
+    });
+
+    await page.goto("/");
+
+    const appUrl = `${new URL(page.url()).origin}/`;
+    const host = await startHostServer(appUrl);
+
+    try {
+      await page.goto(`${host.origin}${HOST_PATH}`);
+
+      await expect(
+        page.frameLocator("#control").locator("#control"),
+      ).toHaveText("control loaded");
+
+      await expect
+        .poll(() =>
+          consoleErrors.some((text) => text.includes("frame-ancestors 'none'")),
+        )
+        .toBe(true);
+
+      expect(page.frames().map((frame) => frame.url())).toContain(
+        "chrome-error://chromewebdata/",
+      );
+    } finally {
+      host.close();
+    }
   });
 });

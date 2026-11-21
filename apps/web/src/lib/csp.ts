@@ -2,6 +2,13 @@ export type CspEnvironment = "development" | "production";
 
 export const CSP_NONCE_HEADER = "x-nonce";
 
+export const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy":
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+} as const;
+
 export type CspOptions = {
   nonce: string;
   apiOrigin: string | null;
@@ -44,5 +51,7 @@ export const buildContentSecurityPolicy = ({
     "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
   ].join("; ");
 };

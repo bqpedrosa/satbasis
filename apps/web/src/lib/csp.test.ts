@@ -3,6 +3,7 @@ import {
   buildContentSecurityPolicy,
   type CspEnvironment,
   resolveCspApiOrigin,
+  SECURITY_HEADERS,
 } from "./csp";
 
 const directivesOf = (policy: string): Record<string, string[]> =>
@@ -36,6 +37,17 @@ describe("buildContentSecurityPolicy", () => {
       "worker-src": ["'self'"],
       "object-src": ["'none'"],
       "base-uri": ["'none'"],
+      "frame-ancestors": ["'none'"],
+      "form-action": ["'self'"],
+    });
+  });
+
+  it("ships every decided response header with its decided value", () => {
+    expect(SECURITY_HEADERS).toEqual({
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "permissions-policy":
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     });
   });
 
