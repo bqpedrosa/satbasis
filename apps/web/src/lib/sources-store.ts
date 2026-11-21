@@ -1,6 +1,10 @@
 "use client";
 
-import type { Source, SourceKind } from "@zk-sats/core";
+import {
+  descriptorKeyMaterial,
+  type Source,
+  type SourceKind,
+} from "@zk-sats/core";
 import { forgetStrikeKey, sourceRepository } from "./db";
 
 export type NewSource = {
@@ -14,6 +18,16 @@ export class DuplicateSourceLabelError extends Error {
   constructor(label: string) {
     super(`a source labelled "${label}" already exists`);
     this.name = "DuplicateSourceLabelError";
+    this.label = label;
+  }
+}
+
+export class DuplicateSourceDescriptorError extends Error {
+  readonly label: string;
+
+  constructor(label: string) {
+    super(`a wallet source for this account already exists as "${label}"`);
+    this.name = "DuplicateSourceDescriptorError";
     this.label = label;
   }
 }
@@ -58,6 +72,27 @@ const assertLabelAvailable = async (label: string): Promise<void> => {
   }
 };
 
+const assertDescriptorAvailable = async (descriptor: string): Promise<void> => {
+  const material = descriptorKeyMaterial(descriptor);
+
+  if (material === null) {
+    return;
+  }
+
+  const owners = new Set(
+    (await sourceRepository.listWalletDescriptors())
+      .filter((row) => descriptorKeyMaterial(row.descriptor) === material)
+      .map((row) => row.sourceId),
+  );
+  const existing = (await listSources()).find((source) =>
+    owners.has(source.id),
+  );
+
+  if (existing !== undefined) {
+    throw new DuplicateSourceDescriptorError(existing.label);
+  }
+};
+
 export const addSource = async (input: NewSource): Promise<Source> => {
   const label = input.label.trim();
 
@@ -70,28 +105,26 @@ export const addSource = async (input: NewSource): Promise<Source> => {
   return source;
 };
 
-export const addWalletSource = async ({
+export const beginWalletSource = async ({
   label,
   descriptor,
-  syncedAt,
 }: {
   label: string;
   descriptor: string;
-  syncedAt: number;
 }): Promise<Source> => {
   const trimmed = label.trim();
 
   await assertLabelAvailable(trimmed);
+  await assertDescriptorAvailable(descriptor);
 
-  const source = buildSource({ kind: "wallet", label: trimmed });
-  const delivered = { ...source, lastSyncedAt: syncedAt };
+  const source: Source = {
+    ...buildSource({ kind: "wallet", label: trimmed }),
+    status: "syncing",
+  };
 
-  await sourceRepository.saveWalletSource({
-    source: delivered,
-    descriptor,
-  });
+  await sourceRepository.saveWalletSource({ source, descriptor });
 
-  return delivered;
+  return source;
 };
 
 export const removeSource = async (id: string): Promise<void> => {

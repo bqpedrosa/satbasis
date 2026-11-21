@@ -19,13 +19,14 @@ consequences worth carrying into #43:
 - **A source is the account (ADR-0023).** A `strike` account is one row whether
   it receives an API key, statements, or both. An intake addresses an existing
   account or creates one; importing a later statement never adds a row.
-- **All network work is simulated, and the CSV parse is real.** The Strike key
-  check and the address scan are fixtures in
-  `apps/web/src/lib/source-intake.ts`. The Strike CSV import reads, parses,
-  merges and persists the chosen files against the local ledger (#97).
-  Descriptor validation is real — prefix, network, base58check integrity and
-  account depth — because it is pure, cheap and is itself an acceptance
-  criterion.
+- **The address scan and the CSV parse are real, and the Strike key check is
+  not.** Adding a descriptor derives both chains on the device and walks them
+  through the chain-query relay one address at a time, persisting the addresses
+  and their unspent outputs (#184); the Strike CSV import reads, parses, merges
+  and persists the chosen files against the local ledger (#97). The Strike key
+  check is still a fixture in `apps/web/src/lib/source-intake.ts`. Descriptor
+  validation is real — prefix, network, base58check integrity and account depth
+  — because it is pure, cheap and is itself an acceptance criterion.
 
 ## Screen
 
@@ -35,10 +36,14 @@ consequences worth carrying into #43:
 | "Add source" button | label | static copy |
 | Column headers: source, type, status, last synced, actions | `Sources.columns.*` | static copy |
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
-| Row: type | `Source.kind` (`strike`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
+| Row: type | `Source.kind` (`strike`, `coinbase`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
-| Row: last synced | `Source.lastSyncedAt`; `null` renders `Sources.neverSynced` | fetched |
+| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its `utxos` rows, and the sum of their `valueSats` — confirmed and unconfirmed alike. The figure is the stored chain state and not the ledger, so it keeps counting an output whose receipt a person deleted; `apps/web/src/lib/wallet-summary.ts` sums it and `source-list.tsx` renders it, and the deletion moves neither | derived from chain state (ADR-0026, ADR-0062) |
+| Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
+| Row: sync now | label, offered for a wallet in every status | static copy |
+| Row: scan deeper | label, offered only when the last walk ended on a used boundary address | derived from chain state |
+| Row: deeper answer | per chain: the boundary branch, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
 | Empty state | `Sources.empty` | static copy |
 | Failure state | `Sources.error`, or `Sources.offline` when offline | static copy + derived (`navigator.onLine`) |
@@ -46,15 +51,16 @@ consequences worth carrying into #43:
 
 ## Add-source dialog
 
-Shared, across all three intakes: API key, statements, wallet descriptor. The
-selector is `INTAKE_KINDS`, labelled from `Sources.intakes.*` — it names flows,
-not source kinds, and never reads `Sources.kinds.*`.
+Shared, across all four intakes: API key, Strike statements, Coinbase
+statements, wallet descriptor. The selector is `INTAKE_KINDS`, labelled from
+`Sources.intakes.*` — it names flows, not source kinds, and never reads
+`Sources.kinds.*`.
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Title, description | `Sources.addTitle`, `Sources.addDescription` | static copy |
-| Intake selector | `INTAKE_KINDS` — `strikeKey`, `strikeCsv`, `wallet` — labelled and described by `Sources.intakes.*` | static list + static copy |
-| Account selector (both Strike intakes) | the existing `strike` accounts plus "New account", defaulting to the newest account | fetched (`useSources`) |
+| Intake selector | `INTAKE_KINDS` — `strikeKey`, `strikeCsv`, `coinbaseCsv`, `wallet` — labelled and described by `Sources.intakes.*` | static list + static copy |
+| Account selector (both Strike intakes and the Coinbase intake) | the existing accounts of the intake's own kind — `strike` for the two Strike intakes, `coinbase` for the Coinbase one — plus "New account", defaulting to the newest account of that kind | fetched (`useSources`) |
 | Label field | `Source.label`; shown only when creating an account, required, stored trimmed | user input |
 | Label requirement | `Sources.labelRequired` | derived (non-empty after trim) |
 | Duplicate label refusal | `Sources.duplicateLabel` with the existing account's label | derived (creation-time check) |
@@ -70,6 +76,16 @@ ADR-0023). The check is single-tab.
 Targeting an existing account requires no label and creates no row. Creating an
 account does.
 
+**The descriptor is unique at creation.** A wallet intake whose account is
+already stored is refused at the descriptor field, naming the stored source,
+whatever its label, its status and the spelling of the key: an `xpub` and a
+`zpub` of one account are one account, because the comparison reads the account's
+chain code and public key rather than the string. The refusal writes no source,
+address or chain-state row and starts no scan. The rule's scope is the label
+rule's: creation only. A restore writes the file's rows as stored and does not
+enforce it (ADR-0021), and a log an older build wrote with two sources over one
+account is read through ADR-0036's election (ADR-0049).
+
 ### Strike API key
 
 | Element | Value | Source |
@@ -79,13 +95,30 @@ account does.
 | Keep-on-this-device opt-in | `Sources.strikeKey.optIn`, off by default | user input |
 | Privacy statement | `Sources.strikeKey.privacy` when the opt-in is off, `Sources.strikeKey.privacyStored` when it is on | static copy |
 | Rejection message | `Sources.strikeKey.rejected` | derived from the key check |
+| Key-was-not-stored refusal | `Sources.strikeKey.notStored` with the account's `label`, shown when the account is kept and its key is not | derived |
 
 With the opt-in off nothing durable is written, matching the original "never
 persisted" contract. With it on, the key is written to the dedicated
 `strike-keys` store keyed by the source id and read only through
-`readStrikeKey` (#96, #90); no list read returns it. A key may be added to an
-account that already holds statements; the account row is not created a second
-time.
+`readStrikeKey` (#96, #90); no list read returns it. A stored key leaves the
+device only inside the `.zksats` backup a person exports, which carries it in
+its passphrase-encrypted payload (ADR-0020), and a restore writes the rows back
+(ADR-0021). A key may be added to an account that already holds statements; the
+account row is not created a second time.
+
+Every refusal this control produces is true of what survived (ADR-0028). The key
+check runs before an account is resolved, so a rejected key leaves no row. An
+account this submission created whose key write then fails is removed again
+inside the same submission, so the shared `Errors.storageWrite` message
+("nothing was saved") is true and the label is free for the next attempt; only
+the row this submission created is removed, and a stored account is never
+discarded whatever it owns — an event, a delivery stamp or a stored key
+(ADR-0023 D3). An account that was already stored keeps its row, its label and
+its stamp, and the control names it under `Sources.strikeKey.notStored` instead
+of the shared message; a created account reports that same refusal when its own
+removal fails and the row survives, which is why a retry with that label is
+still refused as a duplicate. This control writes no event and no delivery
+stamp, so a refusal leaves neither behind (ADR-0060).
 
 ### Strike CSV export
 
@@ -97,9 +130,18 @@ time.
 | Chosen files | name and UTF-8 contents — the contents are parsed into events and deposits | user input |
 | File count | derived from the chosen names | derived |
 | Import report: per file name | `CsvImportReport.fileName` | parser output |
-| Import report: imported, updated, skipped, duplicated | `CsvImportReport` counts | parser output |
-| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code | parser output |
+| Import report: imported | `CsvImportReport.imported` — the merge's new events over the event log plus the deposits this import newly stored | derived |
+| Import report: skipped | `CsvImportReport.skipped` — the rows the import did not take, for both reasons it counts: a row with an unfinished status, and a row whose event id a `deleted-events` tombstone holds, which a re-import passes over so a deleted entry stays deleted (ADR-0062) | parser output + merge result |
+| Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
+| Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log plus the deposits already in the deposits store | derived |
+| Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — always none for this dialect, which emits no `unrecognisedAsset` row (ADR-0045, ADR-0046) | derived |
+| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
 | Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*` | derived |
+| Import report: summary line | one line above the per-file detail: `imported`, `updated` and `duplicated` summed over every `CsvImportReport`, plus the not-read rows of `unrecognisedRows[]` counted by `csvImportRowClass(reason)`; the out-of-scope rows are counted on the same line under their own muted figure and are never added into the figure that could not be read (ADR-0045, ADR-0046) | derived |
+| Import report: per-file detail | collapsed by default behind one disclosure per `CsvImportReport.fileName`, which names the file (`aria-expanded`) and reveals that file's own counts and row lists; `skipped` stays per file, so the summary does not carry it | derived |
+| Import report: raw row | `CsvImportUnrecognisedRow.raw`, behind a disclosure that starts closed, under the row's line number and translated reason | parser output |
+| Receipts write failure | `Sources.strikeCsv.receiptsError`, shown beside the import report when the statement, its deposits and the per-file report were saved but the wallets' receipts were not | derived |
+| Partial import refusal | `Sources.strikeCsv.partial`, shown beside the import report when some files were stored and a later write failed; it names the account, the files that landed and the names that did not, and its empty form says nothing is left to import | derived |
 
 A statements intake into an existing account adds no Sources row. Its events
 are attributed to that account, and `Source.lastSyncedAt` advances to the
@@ -107,27 +149,171 @@ submission's `now` after the import, even when every row was a duplicate.
 The per-statement record (#162) — `fileName`, period, row counts persisted
 against the account — is **not** built here and is deferred to #162.
 
+A failed receipt write does not undo the import: the statement, its deposits and
+the per-file report are saved, and the control reports its own refusal naming the
+wallets whose receipts are missing. Re-submitting the statement is a duplicate
+import rather than a repair, and the recovery is a later scan of the same wallet
+(ADR-0028, ADR-0032).
+
+Every refusal this control produces is true of what survived (ADR-0028). A
+chosen file is read inside the window that can undo the account this submission
+created, so a read that fails leaves no Sources row, keeps the shared
+`Errors.storageWrite` message and frees the same label for the next attempt. A
+failure that stored nothing is the only one that discards the row this
+submission created; a row owning an event, a deposit this submission wrote or a
+delivery stamp is kept and reported instead (ADR-0023 D3). A file is stored
+whole or not at all. A refusal after part of the statement is stored names the
+account and the files that landed beside the import report, and the account
+keeps them: re-submitting them is a duplicate import rather than a repair, and
+the recovery is the same intake targeting the account the selector offers
+(ADR-0014). A submission that landed anything advances `Source.lastSyncedAt` to
+its `now`, including the one refused because the stamp itself could not be
+written, whose copy says nothing is left to import.
+
+### Coinbase CSV export
+
+The Coinbase transaction-history export is a second statements intake, built on
+the same control as the Strike one (ADR-0035). Its rows are parsed by
+`parseCoinbaseCsv`, merged by ADR-0014's identity and field ownership, and
+followed by the same wallet receipt pass (ADR-0032, extended to this import).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Field description | `Sources.intakes.coinbaseCsv.description` | static copy |
+| Dropzone label, choose-files button | `Sources.coinbaseCsv.dropzone`, `.chooseFiles` | static copy |
+| File input | real `<input type="file" multiple accept=".csv,text/csv">`, keyboard reachable | browser |
+| Chosen files | name and UTF-8 contents — the contents are parsed into events (no deposits) | user input |
+| File count | derived from the chosen names | derived |
+| Import report: per file name | `CsvImportReport.fileName` | parser output |
+| Import report: imported | `CsvImportReport.imported` — the merge's new events over the event log | derived |
+| Import report: skipped | `CsvImportReport.skipped` — the rows the import did not take, for both reasons it counts: a row with an unfinished status, and a row whose event id a `deleted-events` tombstone holds, which a re-import passes over so a deleted entry stays deleted (ADR-0062) | parser output + merge result |
+| Import report: updated | `CsvImportReport.updated` — the merge's count over stored events | derived |
+| Import report: duplicated | `CsvImportReport.duplicated` — the merge's no-change count over the event log | derived |
+| Import report: out of scope | `CsvImportReport.unrecognisedRows[]` filtered by `csvImportRowClass(reason)` — the rows holding no bitcoin (`unrecognisedAsset`), rendered as skipped under their own muted headline (ADR-0045, ADR-0046) | derived |
+| Import report: unrecognised rows | `CsvImportReport.unrecognisedRows[]` — line, raw text, reason code; each entry is out of scope or not read, by its code | parser output |
+| Import report: reason text | `CsvImportRowReason` translated via `Sources.report.reasons.*`, including `unrecognisedAsset` and `unrecognisedCurrency` | derived |
+| Import report: summary line | one line above the per-file detail: `imported`, `updated` and `duplicated` summed over every `CsvImportReport`, plus the not-read rows of `unrecognisedRows[]` counted by `csvImportRowClass(reason)`; the out-of-scope rows are counted on the same line under their own muted figure and are never added into the figure that could not be read (ADR-0045, ADR-0046) | derived |
+| Import report: per-file detail | collapsed by default behind one disclosure per `CsvImportReport.fileName`, which names the file (`aria-expanded`) and reveals that file's own counts and row lists; `skipped` stays per file, so the summary does not carry it | derived |
+| Import report: raw row | `CsvImportUnrecognisedRow.raw`, behind a disclosure that starts closed, under the row's line number and translated reason | parser output |
+| Receipts write failure | `Sources.coinbaseCsv.receiptsError`, shown beside the import report when the statement and the per-file report were saved but the wallets' receipts were not | derived |
+| Partial import refusal | `Sources.coinbaseCsv.partial`, shown beside the import report when some files were stored and a later write failed; it names the account, the files that landed and the names that did not, and its empty form says nothing is left to import | derived |
+
+A Coinbase statements intake into an existing `coinbase` account adds no Sources
+row. Its events are attributed to that account and `Source.lastSyncedAt`
+advances to the submission's `now` after the import, even when every row was a
+duplicate. The same refusal rules as the Strike intake apply: a failed receipt
+write does not undo the import, and the control names the wallets whose
+receipts are missing rather than the shared storage message (ADR-0028,
+ADR-0032). A file that cannot be read leaves no account this submission
+created, and a refusal after part of the export is stored keeps the account and
+the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
+
 ### Wallet descriptor
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Field description | `Sources.wallet.description` | static copy |
 | Account type selector | `ACCOUNT_TYPES` — native segwit, nested segwit, legacy, taproot | user input (the declaration) |
-| Descriptor field | written once; read back only by the backup export through `listWalletDescriptors`, never rendered, logged or cached | user input |
+| Descriptor field | written once; read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), ADR-0036's election, which groups the sources that share one descriptor, and the receipts pass, run by both the wallet scan and a statement import, which supplies them to that election; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026); never rendered, logged or cached | user input |
 | Security statement | `Sources.wallet.security` | static copy |
 | Malformed error | `Sources.wallet.malformed` | derived from core validation |
 | Checksum error | `Sources.wallet.checksumMismatch` | derived |
 | Account-level error | `Sources.wallet.notAccountLevel` | derived |
 | Testnet error | `Sources.wallet.wrongNetwork` | derived |
 | Unsupported account type | `Sources.wallet.unsupportedAccountType` with the declared type | derived |
+| Duplicate descriptor refusal | `Sources.duplicateDescriptor` with the existing account's label, rendered at the descriptor field | derived (creation-time check) |
 | Prefix mismatch | `Sources.wallet.prefixMismatch` with `DescriptorValidation.detectedPrefix` and the declared type | derived |
 | xpub confirmation notice | `Sources.wallet.unconfirmedTitle`, `.unconfirmedBody` | static copy, shown when the failure is `unconfirmedPrefix` |
 | xpub confirmation checkbox | consent to treat an `xpub` as a native segwit account | user input |
-| Scan progress | scanned / total addresses and percent | derived from `WalletScan.chains` (simulated in #40) |
+| Scan progress | scanned / total addresses and percent | derived from `WalletScan.chains` |
 | Per-chain scanned, used | `ChainScan.scannedAddresses`, `ChainScan.usedAddresses` | derived |
 | UTXO count | `WalletScan.utxoCount` | derived |
-| Gap-limit warning | `ChainScan.gapLimitReached` and `ChainScan.gapLimit` | derived |
+| Boundary state | `ChainScan.boundaryState` and `ChainScan.gapLimit`, translated via `Sources.wallet.boundaryStates.*`: `complete`, `limitReachedBoundaryUsed` (which warns that addresses beyond the limit may hold funds) and `limitReachedBoundaryUnused` | derived |
+| Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`; the scan panel shows it instead of a result | derived |
 | Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
+| Receipts write failure | `Sources.wallet.receiptsError`, shown beside the scan results when the wallet and its scan were saved but the receipts its outputs produce were not | derived |
+
+## Wallet row
+
+**Found totals are what the scan observed.** The row reports the number of
+stored `addresses` rows, the number of stored `utxos` rows and their `valueSats`
+sum. These are read from the wallet's chain state, which ADR-0026 makes the
+record of how far the wallet was walked, and a later narrower scan merges into
+that record rather than clearing it. They are never a holdings or portfolio
+figure: holdings are recomputed from the ledger.
+
+**Freshness is an age, not a timestamp.** A wallet row states the elapsed
+duration between `Source.lastSyncedAt` and the clock through the
+`Sources.wallet.row.age` messages — one ICU plural per unit, `minute`, `hour`
+and `day`, chosen by the elapsed duration — and
+`Sources.neverSynced` when the timestamp is `null`. Rendering the row reads no
+chain endpoint and starts no scan, so an old reading stays old until **sync now**
+is pressed.
+
+**Sync now runs a scan of the stored wallet.** The source is stamped `syncing`
+before the walk and the completion is stamped after it, so the row shows
+`syncing` with `Sources.wallet.progress` instead of a stale total for the whole
+walk. A scan the relay refuses temporarily pauses for the relay's own
+`retryAfterMs` and continues; the pause is invisible in the outcome (ADR-0029).
+Sync now stays offered in `active`, `syncing` and `error`, because a scan that
+was interrupted or refused is recoverable without removing the wallet.
+
+**Scan deeper is offered only for the boundary-used state.** The stored row at
+the highest walked index of each chain carries that walk's boundary `used` flag;
+the control is offered when either chain's last stored address row is used. A
+completed walk (including one that used its first address) and one that stopped
+on an unused tail do not offer it, and neither does a wallet with no stored
+rows.
+
+**A deeper scan re-derives and re-queries from index 0** at 100 addresses per
+chain (the glossary's per-chain address limit). It does not reuse stored rows to save
+requests; ADR-0026 makes the re-observation a merge. Its answer is a statement
+of what it found, not the boundary warning:
+
+| Per chain | `ChainScan.boundaryState` | Statement |
+| --- | --- | --- |
+| The 20-address gap was proven | `complete` | `Sources.wallet.deeper.complete` — no further address was in use |
+| The limit was reached on a used address | `limitReachedBoundaryUsed` | `Sources.wallet.deeper.limitReachedBoundaryUsed` — further addresses were in use at the raised limit |
+| The limit was reached on an unused address | `limitReachedBoundaryUnused` | `Sources.wallet.deeper.limitReachedBoundaryUnused` — funds may still sit beyond it |
+
+The answer also states, per chain, whether an address beyond the previous range
+was in use (`Sources.wallet.deeper.beyondPreviousUsed`/`.beyondPreviousUnused`),
+and the addresses scanned, outputs found and receipts written
+(`Sources.wallet.deeper.counts`). A second deeper scan uses the same 100 and
+reports the same answer; progression beyond it is a separate decision. The
+answer is transient: nothing persists it on the source, and a reload no longer
+shows it.
+
+**A wallet exists only once its scan is recorded.** The row is written `syncing`
+before the walk and stamped when it ends. When the completion cannot be stamped,
+the intake discards the wallet — its chain state and its row — and reports a
+storage refusal, so no source is left `syncing` with a `null` `lastSyncedAt` and
+the label is free for a retry.
+
+**A stored output records what became of it.** Besides what the wallet still
+holds, each stored `utxos` row carries the outpoint's observed spend — the
+spending `txid`, the block height and time it was spent in (epoch milliseconds;
+`0` is a real value, never a sentinel) and the spending transaction's fee in sats
+(`spentFeeSats`). An absent or `null` value is *unobserved*, never "unspent": a
+row written before this existed and a row the upstream said nothing about are the
+same state, and neither reads as a claim. An unconfirmed spend sets the txid with
+both block fields `null` and writes no ledger event until a later scan sees it
+confirmed. A recorded spend is monotone — a later write carrying `null` never
+erases it — because `observeUtxo` writes no clear for a recorded spend. Deleting
+the outflow in Activity leaves that row as it is, and the next wallet pass writes
+nothing for it, because the deletion left a `deleted-events` tombstone the pass
+reads before it computes the outflow (ADR-0036, ADR-0062).
+Sync now reads these per stored output after the walk: one outspend read per
+output not yet seen spent, paced across relay windows, and one transaction read
+per distinct spending transaction whose rows carry no fee. That is what lets the
+wallet row's ledger entries include a movement out.
+
+**A failed receipt write does not discard a wallet.** Once the scan is recorded
+the wallet exists, so a receipt write that fails after the stamp reports its own
+refusal — `Sources.wallet.receiptsError`, beside the scan results — rather than
+the storage refusal, which says nothing was saved and invites a retry the
+label's uniqueness then refuses. The wallet stays listed with its chain state;
+what is missing is its entries in the ledger.
 
 ## Remove-source confirm
 
@@ -137,22 +323,36 @@ equals the source's `id` (never by label).
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Sources.removeTitle` with `Source.label` | derived |
-| Description, positive count | `Sources.removeDescription` — refuses the removal, naming the count and saying the ledger keeps those entries with the user's notes and pairings | derived (`events.sourceId === source.id`) |
+| Description, checking | `Sources.removeChecking` — says the account's holdings are being checked | derived (the ledger read has not settled since the dialog opened, or is fetching) |
+| Description, read failed | `Sources.removeCountFailed` — names the failed check, so no removal is offered | derived (the ledger read settled in error) |
+| Description, positive count | `Sources.removeDescription` — refuses the removal, naming the count, saying the ledger keeps those entries with the user's notes and pairings, and naming both remedies: delete them in Activity, or move them to another account there | derived (`events.sourceId === source.id`) |
 | Description, zero count | `Sources.removeAllowedDescription` | derived |
 | Revocation reminder | `Sources.removeRevoke`, shown iff the source holds a stored Strike key | derived (key records) |
+| Retry | `Sources.retry`, shown only while the read has failed; it re-runs the same read | derived |
 | Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key | derived |
 | Cancel | `Sources.removeCancel` | static copy |
 
+The description is exactly one of three states, and the order between them is the
+rule: a read that has not settled since the dialog opened or is fetching is
+checking, a read that settled in error is failed, and only a read that succeeded
+and is not fetching is settled. Checking renders no count, and failed renders no
+count even when an earlier open cached one — the dialog never acts on a count it
+did not read itself. Confirm exists in the settled-zero state alone; cancel exists
+in all three, and the revocation reminder follows the stored key rather than the
+state.
+
 Only a zero count removes the source and its stored key. An account that owns
-entries cannot be removed: there is no cascade, no per-entry deletion and no
-escape hatch. Nothing this code writes leaves an event resolving to a missing
-source, and an export/restore round trip cannot carry one (ADR-0023).
+entries cannot be removed by the dialog itself: removal stays a storage operation
+with no cascade and no event write. The remedy is Activity's per-entry delete or
+reassign action (ADR-0057), after which the count falls to zero and the dialog
+offers its confirm. Nothing this code writes leaves an event resolving to a
+missing source, and an export/restore round trip cannot carry one (ADR-0023).
 
 ## `Source` fields this screen renders
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | The account's intake model: `strike`, `wallet` or `manual`. An import never changes it. A stored legacy value (`strike-api`, `strike-csv`) is normalised to `strike` at the read projection only (ADR-0023). |
+| `kind` | The account's intake model: `strike`, `coinbase`, `wallet` or `manual`. An import never changes it. A stored legacy value (`strike-api`, `strike-csv`) is normalised to `strike` at the read projection only (ADR-0023). |
 | `label` | The account name the user supplied, stored trimmed, unique at creation. An import into an existing account never changes it. |
 | `lastSyncedAt` | The last time data arrived from this source. `null` at creation; a statements submission's `now` after its import (even all-duplicate); a completed wallet scan's completion time. Never `createdAt`, never backwards. `null` renders `Sources.neverSynced`. |
 | `status`, `lastError` | Unchanged by an import; an unreadable row is reported per file, not persisted here. |
@@ -163,13 +363,13 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 
 | Addition | Why | Confidence |
 | --- | --- | --- |
-| `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason` | The report is the only way a user learns a file imported partially. Unrecognised rows are deliberately **not** `LedgerEvent`s: a row that could not be read has no place in the event taxonomy. | Counts are solid (#30 requires them). The `CsvImportRowReason` set is a **guess** — #30 owns the parser and should confirm or replace it. |
+| `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason`, `CsvImportRowClass` | The report is the only way a user learns a file imported partially. Unrecognised rows are deliberately **not** `LedgerEvent`s: a row that could not be read has no place in the event taxonomy, and a row holding no bitcoin is one of them, reported as skipped (ADR-0045). | Counts are solid (#30 requires them). The `CsvImportRowReason` set is a **guess** — #30 owns the parser and should confirm or replace it. |
 | `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPE` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a legacy or taproot one. | The four types are BIP44/49/84/86 fact. Only native segwit is supported today; the rest exist so the screen can refuse them in words. |
 | `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, unsupportedAccountType, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |
-| `ChainScan.usedAddresses`, `ChainScan.gapLimitReached` | Without them the screen cannot report gap-limit results or warn about a reached gap limit. | **Guess.** #33 owns derivation and must confirm the field set. |
-| `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Guess**, as above. |
-| `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back only by `listWalletDescriptors`, which the encrypted backup export uses. | Design decision, not a guess. |
+| `ChainScan.usedAddresses`, `ChainScan.boundaryState`, `ChainScan.gapLimit` | Without them the screen cannot report progress or say which of the three boundaries ended each chain's walk. | **Settled by #179 and #184.** `CHAIN_BOUNDARY_STATES` replaces the `gapLimitReached`/`scanComplete` booleans; `boundaryState` is `null` while the scan runs and after a failure. |
+| `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Settled by #179 and #184**, as above. |
+| `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), ADR-0036's election, which groups the sources that share one descriptor, and the receipts pass, run by both the wallet scan and a statement import, which supplies them to that election; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026). | Design decision, not a guess. |
 
 ## Decision changed by a design finding
 
@@ -232,9 +432,15 @@ Three follow-ups this creates:
 - **Should the import report survive navigation?** It is component state today,
   so it is discarded when the dialog closes. Nothing in #30 requires it to be
   stored.
-- **`Source.lastError` is free prose.** That is not translatable and leaks
-  implementation wording into the UI. It should probably be an error code with a
-  message per code. Flagged for #30.
+- **Resolved — `Source.lastError` is a failure code.** #184 stores one of
+  `SCAN_FAILURE_CODES` (the relay's ten refusal codes — now including
+  `CHAIN_UPSTREAM_UNREACHABLE`, the relay's own failed hop to the chain service
+  (ADR-0058), and `CHAIN_TRANSACTION_NOT_FOUND`, mapped only from the
+  transaction read's `404` — plus
+  `CHAIN_RELAY_UNREACHABLE`, `CHAIN_QUERY_FAILED` and
+  `CHAIN_STATE_WRITE_FAILED`), never prose, never `Error.message`. The screen
+  translates a known code through `Sources.wallet.failure.*` and falls back to
+  the stored string, which is what a legacy row's prose gets.
 - **Resolved — a checksum failure is now told apart from a malformed string.**
   This was the open question left by the pass above, and the answer turned out
   to rest on a misreading of §5.1. That rule forbids importing `apps/*`, `dexie`
@@ -271,7 +477,13 @@ Three follow-ups this creates:
   shows them. The activity screen does not either.
 - `Wallet.scriptType` — only `p2wpkh` is derivable, so no element needs it. It
   becomes renderable only if support widens.
-- `Wallet.descriptor` — never rendered; read only by the backup export.
+- `Wallet.descriptor` — never rendered; read back through `listWalletDescriptors`
+  by the encrypted backup export (ADR-0020), the intake guard, which refuses a
+  second source over a stored account (ADR-0049), ADR-0036's election, which
+  groups the sources that share one descriptor, and the receipts pass, run by
+  both the wallet scan and a statement import, which supplies them to that
+  election; and through `readWalletDescriptor` by the wallet scan, which derives
+  the address chains on the device (ADR-0026).
 - `DescriptorValidation`'s valid branch (`prefix`, `accountType`, `scriptType`) —
   carried into `Wallet`, not shown.
 
@@ -284,10 +496,17 @@ Summarised here because #43 and #31 both need it:
   reach the TanStack caches, which outlive the form and are readable by
   unrelated code. When the user opts in it is also written to the `strike-keys`
   store, keyed by the source id and read only through `readStrikeKey`; when the
-  opt-in is off the component drops it on success and nothing is persisted.
-- The descriptor follows the same rule. No list read returns it; the one read
-  that does is `SourceRepository.listWalletDescriptors`, which the encrypted
-  backup export uses to include it in the file (ADR-0020).
+  opt-in is off the component drops it on success and nothing is persisted. A
+  stored key leaves the device only inside the exported `.zksats` file, whose
+  payload carries it in the passphrase-encrypted ciphertext (ADR-0020).
+- The descriptor follows the same rule. No list read returns it; the reads that
+  do are `SourceRepository.listWalletDescriptors`, which the encrypted backup
+  export uses to include it in the file (ADR-0020), the intake guard uses to
+  refuse a second source over a stored account (ADR-0049), ADR-0036's election
+  uses to group the sources that share one descriptor, and the receipts pass,
+  run by both the wallet scan and a statement import, uses to supply them to
+  that election; and `SourceRepository.readWalletDescriptor`, which the wallet
+  scan uses to derive the address chains on the device (ADR-0026).
 - Add-flow functions are returned from a hook and take the credential as an
   argument, so no credential is ever a cache entry.
 - Both flows are covered by assertions that the value is absent from the DOM,

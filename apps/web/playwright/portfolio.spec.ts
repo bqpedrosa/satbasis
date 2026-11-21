@@ -1,22 +1,176 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import type {
+  AcquisitionEvent,
+  LedgerEvent,
+  SelfTransferOutEvent,
+  UnknownBasisAcquisitionEvent,
+} from "@zk-sats/core";
+import { seedPreferences, skipDemoSeed } from "./ledger-helpers";
+
+const DAY_MS = 86_400_000;
+const DECEMBER_1 = Date.UTC(2023, 11, 1);
+const JANUARY_10 = Date.UTC(2024, 0, 10);
+const JANUARY_20 = Date.UTC(2024, 0, 20);
+const FEBRUARY_20 = Date.UTC(2024, 1, 20);
+const FEBRUARY_29 = Date.UTC(2024, 1, 29);
+
+const acquisition = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+  amountMinor: number,
+  currency = "USD",
+): AcquisitionEvent => ({
+  id,
+  type: "acquisition",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: currency,
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor,
+  basisProvenance: "recorded",
+  classification: null,
+});
+
+const unknownBasis = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): UnknownBasisAcquisitionEvent => ({
+  id,
+  type: "unknownBasisAcquisition",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor: null,
+  basisProvenance: "unknown",
+  classification: null,
+});
+
+const pendingOutflow = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): SelfTransferOutEvent => ({
+  id,
+  type: "selfTransferOut",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+});
+
+const seedLedger = async (page: Page, events: readonly LedgerEvent[]) => {
+  await skipDemoSeed(page);
+  await page.goto("/");
+  await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+  await page.evaluate(
+    (rows) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("zk-sats");
+
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction("events", "readwrite");
+          const store = transaction.objectStore("events");
+
+          for (const row of rows) {
+            store.put(row);
+          }
+
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    events,
+  );
+
+  await page.reload();
+};
+
+const trackPortfolio = (page: Page) => {
+  const pageErrors: string[] = [];
+  const portfolioRequests: string[] = [];
+
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/portfolio")) {
+      portfolioRequests.push(request.url());
+    }
+  });
+
+  return { pageErrors, portfolioRequests };
+};
 
 test.describe("portfolio card", () => {
-  test("renders the mocked portfolio and drives the range through the URL", async ({
+  test("renders the figures derived from the local ledger and drives the range", async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
-    await page.goto("/");
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+      acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
+    ]);
 
-    await expect(page.getByTestId("portfolio-value")).toHaveText("$2,340.25");
-    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
-      "$1,720.00",
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "0.01500000 BTC",
     );
-    await expect(page.getByTestId("portfolio-gain")).toBeVisible();
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "1,500,000 sats",
+    );
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "$350.00",
+    );
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+$572.50");
     await expect(page.getByTestId("portfolio-change")).toBeVisible();
     await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
     await expect(page.getByTestId("portfolio-warnings")).toBeVisible();
+
+    const ticks = page
+      .getByTestId("portfolio-card")
+      .locator("[data-chart] .recharts-cartesian-axis-tick-value");
+    const allTicks = await ticks.allTextContents();
+    const gainBefore = await page.getByTestId("portfolio-gain").textContent();
+    const changeBefore = await page
+      .getByTestId("portfolio-change")
+      .textContent();
+
+    expect(allTicks.length).toBeGreaterThan(0);
 
     await page.getByRole("button", { name: "1W" }).click();
 
@@ -25,14 +179,186 @@ test.describe("portfolio card", () => {
       "aria-pressed",
       "true",
     );
+    await expect.poll(() => ticks.allTextContents()).not.toEqual(allTicks);
+    await expect
+      .poll(() => page.getByTestId("portfolio-change").textContent())
+      .not.toBe(changeBefore);
+    await expect
+      .poll(() => page.getByTestId("portfolio-gain").textContent())
+      .toBe(gainBefore);
 
+    expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 
-  test("renders the empty state with the add-source action", async ({
+  test("names the time the price behind the value was struck at", async ({
     page,
   }) => {
-    await page.goto("/?empty=1");
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+      acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
+    ]);
+
+    const head = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(FEBRUARY_29);
+    const freshness = page.getByTestId("portfolio-freshness");
+
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+    await expect(freshness).toBeVisible();
+    await expect(freshness).toContainText(head);
+  });
+
+  test("captions the estimated and the unknown basis of a local ledger", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
+      unknownBasis("evt_estimated", JANUARY_20, 200_000),
+      unknownBasis("evt_unknown", DECEMBER_1, 400_000),
+    ]);
+
+    const coverage = page.getByTestId("portfolio-coverage");
+
+    await expect(coverage).toBeVisible();
+    await expect(coverage).toContainText("$121.00 across 200,000 sats");
+    await expect(coverage).toContainText("400,000 sats with no known basis");
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+$663.00");
+
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("names the recorded currency instead of a gain", async ({ page }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_eur", JANUARY_10, 1_000_000, 20_000, "EUR"),
+    ]);
+
+    const currency = page.getByTestId("portfolio-currency");
+    const gainBox = currency.locator("..");
+
+    await expect(currency).toBeVisible();
+    await expect(currency).toContainText("EUR");
+    await expect(page.getByTestId("portfolio-gain")).toHaveText("Unavailable");
+    await expect(gainBox).not.toContainText("%");
+    await expect(gainBox.locator("svg")).toHaveCount(0);
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "Unavailable",
+    );
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$615.00");
+
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("breaks down lots that name no stored source and links the pending outflow", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
+      pendingOutflow("evt_pending", JANUARY_20, 300_000),
+    ]);
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(breakdown).toBeVisible();
+    await expect(breakdown).toContainText("Unknown source");
+    await expect(breakdown).toContainText("1,000,000 sats");
+
+    const warning = page.getByRole("link", {
+      name: "1 outgoing transfer is still counted as yours",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/activity");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/activity$/);
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("warns when the last backup is three days old and links to settings", async ({
+    page,
+  }) => {
+    await seedPreferences(page, {
+      currency: "USD",
+      lastBackupAt: Date.now() - 3 * DAY_MS,
+    });
+
+    await page.goto("/");
+
+    const warning = page.getByRole("link", {
+      name: "Last backup was 3 days ago",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/settings");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
+  test("warns that a failing source could not be synced and links to sources", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+
+    await page.goto("/");
+
+    const warning = page.getByRole("link", {
+      name: "Passport could not be synced",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/sources");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/sources$/);
+  });
+
+  test("names a missing backup instead of counting zero days", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+
+    await page.goto("/");
+
+    const warning = page.getByRole("link", { name: "No backup yet" });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/settings");
+    await expect(page.getByText("Last backup was 0 days ago")).toHaveCount(0);
+  });
+
+  test("renders the empty state for an empty local log", async ({ page }) => {
+    await skipDemoSeed(page);
+
+    await page.goto("/");
+
+    const settled = page
+      .getByTestId("mock-start-error")
+      .or(page.getByTestId("portfolio-empty"));
+
+    await expect(
+      settled,
+      "the mocked app never rendered: the mock worker did not start, and the page did not say so",
+    ).toBeVisible();
+    await expect(page.getByTestId("mock-start-error")).toHaveCount(0);
 
     await expect(page.getByTestId("portfolio-empty")).toBeVisible();
     await expect(
@@ -44,8 +370,10 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("price-spot")).toBeVisible();
   });
 
-  test("renders the portfolio failure state", async ({ page }) => {
-    await page.goto("/?portfolioError=1");
+  test("renders the portfolio failure state when the price request fails", async ({
+    page,
+  }) => {
+    await page.goto("/?priceError=1");
 
     await expect(page.getByTestId("portfolio-error")).toBeVisible();
   });

@@ -14,6 +14,7 @@ import {
 import { usePortfolio } from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import type { Currency } from "@/lib";
+import { useBackupWarnings } from "../_lib/use-backup-warnings";
 import { PortfolioBreakdown } from "./portfolio-breakdown";
 import { PortfolioCard, PortfolioCardSkeleton } from "./portfolio-card";
 import { PortfolioWarnings } from "./portfolio-warnings";
@@ -29,7 +30,26 @@ export const PortfolioSection = ({
 }: Readonly<PortfolioSectionProps>) => {
   const t = useTranslations("Portfolio");
   const isOnline = useOnlineStatus();
-  const { data, isPending, isError, refetch } = usePortfolio(currency);
+  const { data, isEmpty, isPending, isError, refetch } = usePortfolio(currency);
+  const backupWarnings = useBackupWarnings();
+
+  if (isEmpty) {
+    return (
+      <Card data-testid="portfolio-empty">
+        <CardHeader>
+          <CardTitle>{t("emptyTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start gap-3">
+          <p className="text-sm text-muted-foreground">
+            {t("emptyDescription")}
+          </p>
+          <Link href="/sources" className={buttonVariants({ size: "sm" })}>
+            {t("addSource")}
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (isPending) {
     return <PortfolioCardSkeleton />;
@@ -58,30 +78,14 @@ export const PortfolioSection = ({
     );
   }
 
-  if (data.breakdown.length === 0) {
-    return (
-      <Card data-testid="portfolio-empty">
-        <CardHeader>
-          <CardTitle>{t("emptyTitle")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted-foreground">
-            {t("emptyDescription")}
-          </p>
-          <Link href="/sources" className={buttonVariants({ size: "sm" })}>
-            {t("addSource")}
-          </Link>
-        </CardContent>
-      </Card>
-    );
-  }
+  const warnings = [...data.warnings, ...backupWarnings];
 
   return (
     <div className="flex flex-col gap-6">
       <PortfolioCard snapshot={data} currency={currency} range={range} />
       <div className="grid gap-6 lg:grid-cols-2">
         <PortfolioBreakdown snapshot={data} currency={currency} />
-        <PortfolioWarnings warnings={data.warnings} />
+        <PortfolioWarnings warnings={warnings} />
       </div>
     </div>
   );

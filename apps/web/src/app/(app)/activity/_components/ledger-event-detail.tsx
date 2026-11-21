@@ -5,10 +5,17 @@ import {
   type LedgerEvent,
   RECEIPT_CLASSIFICATIONS,
   type ReceiptClassification,
+  readMovement,
+  redecideReceiptForGroup,
+  type Source,
+  type TransferEvent,
+  type TransferGroup,
 } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { StorageWriteError } from "@/components/storage-write-error";
 import { Button, Input } from "@/components/ui";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -25,17 +32,32 @@ import {
 } from "@/components/ui/sheet";
 import {
   useClassifyLedgerEvent,
+  useDeleteLedgerEvent,
+  useEditLedgerEventText,
+  useGroupLedgerEvents,
+  useGroupSummary,
   usePairLedgerEvents,
+  useReassignLedgerEvent,
+  useUngroupLedgerEvent,
   useUnpairLedgerEvent,
 } from "@/hooks";
 import { formatDate, formatFiat, formatSats, toMinorUnits } from "@/lib";
 import {
+  balancesSingly,
   formatSignedBtc,
   getFiatAmountMinor,
+  getGroupCandidates,
   getPairCandidates,
+  groupMembership,
   isIncoming,
-  isUnpairedTransfer,
+  isOpenTransfer,
+  isSourceRemoved,
+  isTransferWithoutRecordedCounterpart,
+  type ResidueReading,
 } from "../_lib/activity";
+import { DeleteLedgerEventDialog } from "./delete-ledger-event-dialog";
+import { EditLedgerEventText } from "./edit-ledger-event-text";
+import { ReassignLedgerEvent } from "./reassign-ledger-event";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   dateStyle: "long",
@@ -45,6 +67,9 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
 type LedgerEventDetailProps = {
   event: LedgerEvent | null;
   events: LedgerEvent[];
+  groups: readonly TransferGroup[];
+  storedSources: readonly Source[] | null;
+  residue: ResidueReading | null;
   onClose: () => void;
 };
 
@@ -58,9 +83,22 @@ const DetailRow = ({
   </div>
 );
 
+const asGroupMember = (event: LedgerEvent): TransferEvent | null => {
+  if (isTransfer(event)) {
+    return event.pairedEventId === null ? event : null;
+  }
+
+  return event.type === "unknownBasisAcquisition"
+    ? redecideReceiptForGroup(event, event.updatedAt)
+    : null;
+};
+
 export const LedgerEventDetail = ({
   event,
   events,
+  groups,
+  storedSources,
+  residue,
   onClose,
 }: Readonly<LedgerEventDetailProps>) => {
   const t = useTranslations("Activity");
@@ -68,10 +106,20 @@ export const LedgerEventDetail = ({
   const pairMutation = usePairLedgerEvents();
   const unpairMutation = useUnpairLedgerEvent();
   const classifyMutation = useClassifyLedgerEvent();
+  const groupMutation = useGroupLedgerEvents();
+  const ungroupMutation = useUngroupLedgerEvent();
+  const deleteMutation = useDeleteLedgerEvent();
+  const reassignMutation = useReassignLedgerEvent();
+  const editMutation = useEditLedgerEventText();
   const [candidateId, setCandidateId] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [selection, setSelection] = useState<string[]>([]);
   const [classification, setClassification] =
     useState<ReceiptClassification | null>(null);
   const [basis, setBasis] = useState("");
+  const group =
+    event === null ? null : (groupMembership(groups).get(event.id) ?? null);
+  const summary = useGroupSummary(group?.id ?? null).summary;
 
   if (event === null) {
     return null;
@@ -81,22 +129,67 @@ export const LedgerEventDetail = ({
     <span className="text-muted-foreground">{t("notProvided")}</span>
   );
   const fiatMinor = getFiatAmountMinor(event);
-  const candidates = getPairCandidates(event, events);
+  const pairCandidates = getPairCandidates(event, events, groups);
+  const groupCandidates = getGroupCandidates(event, events, groups);
+  const offersGrouping =
+    isOpenTransfer(event) &&
+    groupCandidates.length > 0 &&
+    !balancesSingly(event, pairCandidates);
+  const selectedCandidates = groupCandidates.filter((candidate) =>
+    selection.includes(candidate.id),
+  );
+  const selectedMembers = [
+    asGroupMember(event),
+    ...selectedCandidates.map(asGroupMember),
+  ].filter((member): member is TransferEvent => member !== null);
+  const reading =
+    selectedMembers.length > 1
+      ? readMovement(selectedMembers)
+      : {
+          outcome: "accepted" as const,
+          outflowSats: 0,
+          outflowNetSats: 0,
+          inflowSats: 0,
+          unplacedSats: 0,
+        };
   const eventClassification =
     event.type === "acquisition" || event.type === "unknownBasisAcquisition"
       ? event.classification
       : null;
   const basisProvenance = isTransfer(event) ? null : event.basisProvenance;
   const pairedEventId = isTransfer(event) ? event.pairedEventId : null;
-  const counterpart = candidates.find(
+  const counterpart = pairCandidates.find(
     (candidate) => candidate.id === candidateId,
   );
+  const selectedLink =
+    counterpart === undefined || !isTransfer(event)
+      ? null
+      : readMovement([event, counterpart]);
   const basisValue = Number(basis);
   const canClassify =
     classification !== null &&
     basis.trim() !== "" &&
     Number.isFinite(basisValue) &&
     basisValue >= 0;
+  const outflowIds = selectedMembers
+    .filter((member) => member.type === "selfTransferOut")
+    .map((member) => member.id);
+  const inflowIds = selectedMembers
+    .filter((member) => member.type === "selfTransferIn")
+    .map((member) => member.id);
+  const canGroup =
+    selection.length > 0 &&
+    reading.outcome === "accepted" &&
+    outflowIds.length > 0 &&
+    inflowIds.length > 0;
+
+  const handleToggle = (id: string): void => {
+    setSelection((current) =>
+      current.includes(id)
+        ? current.filter((candidate) => candidate !== id)
+        : [...current, id],
+    );
+  };
 
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -110,7 +203,14 @@ export const LedgerEventDetail = ({
 
         <div className="flex flex-col gap-4 px-4 pb-6">
           <div className="flex flex-col gap-1">
-            {fiatMinor === null ? null : (
+            {fiatMinor === null ? (
+              <span
+                data-testid="activity-detail-amount-missing"
+                className="text-sm text-muted-foreground"
+              >
+                {t("detail.amountNotRecorded")}
+              </span>
+            ) : (
               <span
                 data-testid="activity-detail-amount"
                 className="text-3xl font-semibold tracking-tight tabular-nums"
@@ -147,7 +247,11 @@ export const LedgerEventDetail = ({
               {event.externalId ?? notProvided}
             </DetailRow>
             <DetailRow label={t("detail.source")}>
-              {event.sourceLabel ?? notProvided}
+              {event.sourceLabel === null
+                ? notProvided
+                : isSourceRemoved(event.sourceId, storedSources)
+                  ? t("removedSource", { label: event.sourceLabel })
+                  : event.sourceLabel}
             </DetailRow>
             <DetailRow label={t("detail.fee")}>
               {event.feeSats === null
@@ -166,11 +270,116 @@ export const LedgerEventDetail = ({
             </DetailRow>
           </dl>
 
-          {isUnpairedTransfer(event) && candidates.length > 0 ? (
+          {residue === null ? null : (
+            <p
+              data-testid="activity-detail-residue"
+              className="text-sm text-muted-foreground"
+            >
+              {t("detail.residue", {
+                spentSats: formatSats(residue.spentSats, locale),
+                ownSats: formatSats(residue.ownSats, locale),
+                feeSats: formatSats(residue.feeSats, locale),
+              })}
+            </p>
+          )}
+
+          <div
+            data-testid="activity-entry-actions"
+            className="flex flex-col gap-3 rounded-lg border p-3"
+          >
+            {storedSources === null ? null : (
+              <ReassignLedgerEvent
+                sources={storedSources}
+                currentSourceId={event.sourceId}
+                onConfirm={(sourceId) =>
+                  reassignMutation.mutate({ id: event.id, sourceId })
+                }
+                isPending={reassignMutation.isPending}
+                isError={reassignMutation.isError}
+              />
+            )}
+            <EditLedgerEventText
+              note={event.note}
+              counterparty={event.counterparty}
+              onSave={(values) =>
+                editMutation.mutateAsync({ id: event.id, ...values })
+              }
+              isPending={editMutation.isPending}
+              isError={editMutation.isError}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="activity-delete-open"
+              disabled={deleteMutation.isPending}
+              onClick={() => setDeleteOpen(true)}
+            >
+              {t("delete.action")}
+            </Button>
+            {deleteOpen ? (
+              <DeleteLedgerEventDialog
+                onOpenChange={setDeleteOpen}
+                onConfirm={() => deleteMutation.mutate({ id: event.id })}
+                isPending={deleteMutation.isPending}
+                isError={deleteMutation.isError}
+              />
+            ) : null}
+          </div>
+
+          {group === null ? null : (
+            <div className="flex flex-col gap-3 rounded-lg border p-3">
+              <p className="text-sm font-medium">{t("group.saved")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("group.members", {
+                  outflows: group.outflowEventIds.length,
+                  inflows: group.inflowEventIds.length,
+                })}
+              </p>
+              {summary === null ? null : (
+                <dl className="flex flex-col">
+                  <DetailRow label={t("group.outflows")}>
+                    {`${formatSats(summary.outflowNetSats, locale)} sats`}
+                  </DetailRow>
+                  <DetailRow label={t("group.inflows")}>
+                    {`${formatSats(summary.inflowSats, locale)} sats`}
+                  </DetailRow>
+                  <DetailRow label={t("group.unplaced")}>
+                    {`${formatSats(summary.unplacedSats, locale)} sats`}
+                  </DetailRow>
+                  <DetailRow label={t("group.unplacedBasis")}>
+                    {summary.unplacedSats === 0
+                      ? t("group.noResidual")
+                      : summary.unplacedBasisMinor === null
+                        ? t("group.basisUnknown")
+                        : formatFiat(
+                            summary.unplacedBasisMinor,
+                            event.settlementCurrency,
+                            locale,
+                            { scale: "minor" },
+                          )}
+                  </DetailRow>
+                </dl>
+              )}
+              <Button
+                variant="outline"
+                data-testid="activity-ungroup"
+                disabled={ungroupMutation.isPending}
+                onClick={() => ungroupMutation.mutate({ groupId: group.id })}
+              >
+                {t("ungroup")}
+              </Button>
+              {ungroupMutation.isError ? (
+                <StorageWriteError testId="activity-ungroup-error" />
+              ) : null}
+            </div>
+          )}
+
+          {isTransferWithoutRecordedCounterpart(event) &&
+          pairCandidates.length > 0 ? (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
               <p className="text-sm font-medium">{t("link.title")}</p>
               <Select
-                items={candidates.map((candidate) => ({
+                items={pairCandidates.map((candidate) => ({
                   value: candidate.id,
                   label: `${formatDate(candidate.occurredAt, locale, { month: "short", day: "numeric" })} · ${candidate.sourceLabel ?? t("notProvided")} · ${formatSignedBtc(candidate.sats, locale, isIncoming(candidate))}`,
                 }))}
@@ -185,17 +394,31 @@ export const LedgerEventDetail = ({
                   <SelectValue placeholder={t("link.placeholder")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {candidates.map((candidate) => (
+                  {pairCandidates.map((candidate) => (
                     <SelectItem key={candidate.id} value={candidate.id}>
                       {`${formatDate(candidate.occurredAt, locale, { month: "short", day: "numeric" })} · ${candidate.sourceLabel ?? t("notProvided")} · ${formatSignedBtc(candidate.sats, locale, isIncoming(candidate))}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {selectedLink?.outcome === "refused" ? (
+                <p
+                  data-testid="activity-link-excess"
+                  className="text-sm text-destructive"
+                >
+                  {t("link.excess", {
+                    sats: formatSats(selectedLink.excessSats, locale),
+                  })}
+                </p>
+              ) : null}
               <Button
                 size="sm"
                 data-testid="activity-link-confirm"
-                disabled={counterpart === undefined || pairMutation.isPending}
+                disabled={
+                  counterpart === undefined ||
+                  selectedLink?.outcome === "refused" ||
+                  pairMutation.isPending
+                }
                 onClick={() =>
                   pairMutation.mutate({
                     id: event.id,
@@ -205,6 +428,79 @@ export const LedgerEventDetail = ({
               >
                 {t("link.confirm")}
               </Button>
+              {pairMutation.isError ? (
+                <StorageWriteError testId="activity-link-error" />
+              ) : null}
+            </div>
+          ) : null}
+
+          {offersGrouping ? (
+            <div className="flex flex-col gap-3 rounded-lg border p-3">
+              <p className="text-sm font-medium">{t("group.title")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("group.description")}
+              </p>
+              <ul className="flex flex-col gap-2">
+                {groupCandidates.map((candidate) => (
+                  <li key={candidate.id} className="flex items-start gap-2">
+                    <Checkbox
+                      id={`group-${candidate.id}`}
+                      data-testid="activity-group-candidate"
+                      checked={selection.includes(candidate.id)}
+                      onCheckedChange={() => handleToggle(candidate.id)}
+                    />
+                    <label
+                      htmlFor={`group-${candidate.id}`}
+                      className="text-sm"
+                    >
+                      {`${formatDate(candidate.occurredAt, locale, { month: "short", day: "numeric" })} · ${candidate.sourceLabel ?? t("notProvided")} · ${formatSignedBtc(candidate.sats, locale, isIncoming(candidate))}`}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p
+                data-testid="activity-group-sums"
+                className="text-sm tabular-nums"
+              >
+                {t("group.sums", {
+                  outflows: formatSats(reading.outflowNetSats, locale),
+                  inflows: formatSats(reading.inflowSats, locale),
+                })}
+              </p>
+              {reading.outcome === "refused" ? (
+                <p
+                  data-testid="activity-group-excess"
+                  className="text-sm text-destructive"
+                >
+                  {t("group.excess", {
+                    sats: formatSats(reading.excessSats, locale),
+                  })}
+                </p>
+              ) : null}
+              {reading.outcome === "accepted" &&
+              reading.unplacedSats > 0 &&
+              outflowIds.length > 0 &&
+              inflowIds.length > 0 ? (
+                <p
+                  data-testid="activity-group-residual"
+                  className="text-sm text-muted-foreground"
+                >
+                  {t("group.residual", {
+                    sats: formatSats(reading.unplacedSats, locale),
+                  })}
+                </p>
+              ) : null}
+              <Button
+                size="sm"
+                data-testid="activity-group-confirm"
+                disabled={!canGroup || groupMutation.isPending}
+                onClick={() => groupMutation.mutate({ outflowIds, inflowIds })}
+              >
+                {t("group.confirm")}
+              </Button>
+              {groupMutation.isError ? (
+                <StorageWriteError testId="activity-group-error" />
+              ) : null}
             </div>
           ) : null}
 
@@ -258,18 +554,26 @@ export const LedgerEventDetail = ({
               >
                 {t("classify.confirm")}
               </Button>
+              {classifyMutation.isError ? (
+                <StorageWriteError testId="activity-classify-error" />
+              ) : null}
             </div>
           ) : null}
 
           {pairedEventId !== null ? (
-            <Button
-              variant="outline"
-              data-testid="activity-unlink"
-              disabled={unpairMutation.isPending}
-              onClick={() => unpairMutation.mutate({ id: event.id })}
-            >
-              {t("unlink")}
-            </Button>
+            <div className="flex flex-col gap-3">
+              <Button
+                variant="outline"
+                data-testid="activity-unlink"
+                disabled={unpairMutation.isPending}
+                onClick={() => unpairMutation.mutate({ id: event.id })}
+              >
+                {t("unlink")}
+              </Button>
+              {unpairMutation.isError ? (
+                <StorageWriteError testId="activity-unlink-error" />
+              ) : null}
+            </div>
           ) : null}
         </div>
       </SheetContent>

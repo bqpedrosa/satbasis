@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { Source } from "@zk-sats/core";
+import type { LedgerEvent, Source } from "@zk-sats/core";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ const renderDialog = (
   source: Source = removalCandidate(),
   onConfirm = vi.fn(),
   onOpenChange = vi.fn(),
+  state: { isError?: boolean; isPending?: boolean } = {},
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -28,6 +29,8 @@ const renderDialog = (
           source={source}
           onConfirm={onConfirm}
           onOpenChange={onOpenChange}
+          isPending={state.isPending ?? false}
+          isError={state.isError ?? false}
         />
       </QueryClientProvider>
     </NextIntlClientProvider>,
@@ -95,6 +98,19 @@ describe("RemoveSourceDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("names deleting or moving the entries as the remedy", async () => {
+    renderDialog(makeDemoSource());
+
+    const description = await screen.findByText(/Delete them in Activity/);
+
+    expect(description).toHaveTextContent(
+      "Delete them in Activity, or move them to another account there, and then remove this one.",
+    );
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not count an event whose label matches but whose source id differs", async () => {
     renderDialog(makeDemoSource({ id: "src_other", label: "Strike" }));
 
@@ -102,6 +118,138 @@ describe("RemoveSourceDialog", () => {
 
     expect(
       screen.queryByText(/The ledger keeps them, with your notes/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says it is checking the account's holdings and offers no confirm", async () => {
+    vi.spyOn(ledgerRepository, "listEvents").mockImplementation(
+      () => new Promise<never>(() => {}),
+    );
+
+    const { onOpenChange } = renderDialog();
+
+    expect(
+      screen.getByText(/Checking what this account holds/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Keep source")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-count-retry"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-write-error"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Keep source"));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
+  });
+
+  it("names the failed check and offers a retry without the confirm action", async () => {
+    vi.spyOn(ledgerRepository, "listEvents").mockRejectedValue(
+      new Error("the ledger is unavailable"),
+    );
+
+    renderDialog();
+
+    expect(
+      await screen.findByText(/Couldn't check what this account holds/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("remove-source-count-retry")).toHaveTextContent(
+      "Retry",
+    );
+    expect(screen.getByText("Keep source")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-write-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("follows the refusal after a retry that succeeds", async () => {
+    const source = removalCandidate();
+    vi.spyOn(ledgerRepository, "listEvents")
+      .mockRejectedValueOnce(new Error("the ledger is unavailable"))
+      .mockResolvedValue([
+        makeAcquisitionEvent({
+          id: "evt_owned",
+          externalId: "tx_owned",
+          sourceId: source.id,
+          sourceLabel: source.label,
+        }),
+      ]);
+
+    renderDialog(source);
+
+    await screen.findByText(/Couldn't check what this account holds/);
+    fireEvent.click(screen.getByTestId("remove-source-count-retry"));
+
+    expect(
+      await screen.findByText(/still holds 1 ledger entry/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Keep source")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows the removal after a retry that succeeds with no entries", async () => {
+    vi.spyOn(ledgerRepository, "listEvents")
+      .mockRejectedValueOnce(new Error("the ledger is unavailable"))
+      .mockResolvedValue([]);
+
+    renderDialog();
+
+    await screen.findByText(/Couldn't check what this account holds/);
+    fireEvent.click(screen.getByTestId("remove-source-count-retry"));
+
+    expect(
+      await screen.findByText(/holds no ledger entries/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("remove-source-confirm")).toHaveTextContent(
+      "Remove source",
+    );
+    expect(
+      screen.queryByTestId("remove-source-count-retry"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("returns to the failed state when the retry fails again", async () => {
+    let rejectRetry: (error: Error) => void = () => {};
+    const retryRead = new Promise<LedgerEvent[]>((_resolve, reject) => {
+      rejectRetry = reject;
+    });
+    vi.spyOn(ledgerRepository, "listEvents")
+      .mockRejectedValueOnce(new Error("the ledger is unavailable"))
+      .mockImplementationOnce(() => retryRead);
+
+    renderDialog();
+
+    await screen.findByText(/Couldn't check what this account holds/);
+    fireEvent.click(screen.getByTestId("remove-source-count-retry"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Checking what this account holds/),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("remove-source-count-retry"),
+    ).not.toBeInTheDocument();
+
+    rejectRetry(new Error("the ledger is still unavailable"));
+
+    expect(
+      await screen.findByTestId("remove-source-count-retry"),
+    ).toHaveTextContent("Retry");
+    expect(
+      screen.getByText(/Couldn't check what this account holds/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("remove-source-confirm"),
     ).not.toBeInTheDocument();
   });
 
@@ -127,6 +275,8 @@ describe("RemoveSourceDialog", () => {
               source={target}
               onConfirm={vi.fn()}
               onOpenChange={vi.fn()}
+              isPending={false}
+              isError={false}
             />
           )}
         </QueryClientProvider>
@@ -174,6 +324,14 @@ describe("RemoveSourceDialog", () => {
     expect(
       await screen.findByTestId("remove-source-revoke"),
     ).toBeInTheDocument();
+  });
+
+  it("surfaces a storage write failure at the confirm control", async () => {
+    renderDialog(removalCandidate(), vi.fn(), vi.fn(), { isError: true });
+
+    expect(
+      await screen.findByTestId("remove-source-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
   });
 
   it("writes nothing when no confirm path is offered", async () => {

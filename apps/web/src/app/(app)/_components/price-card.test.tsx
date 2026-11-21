@@ -22,6 +22,9 @@ const renderCard = (range: RangeValue = "1M") => {
   );
 };
 
+const T0 = Date.UTC(2024, 0, 1);
+const DAY_MS = 86_400_000;
+
 const stubPriceSeries = (points: PricePoint[]) =>
   server.use(
     http.get("*/api/v1/price/series", () =>
@@ -60,6 +63,62 @@ describe("PriceCard", () => {
     await waitFor(() => {
       expect(screen.getByTestId("price-change-empty")).toBeInTheDocument();
     });
+  });
+
+  it("reads the spot and the change at the last usable point when the newest point is unusable", async () => {
+    stubPriceSeries([
+      { timestamp: T0, price: 100 },
+      { timestamp: T0 + 5 * DAY_MS, price: 200 },
+      { timestamp: T0 + 13 * DAY_MS, price: 0 },
+    ]);
+
+    renderCard("1W");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("$200.00");
+    });
+
+    expect(screen.getByTestId("price-change")).toHaveTextContent("+100.00%");
+  });
+
+  it("shows the unavailable spot and the insufficient-data label when no point is usable", async () => {
+    stubPriceSeries([
+      { timestamp: T0, price: 0 },
+      { timestamp: T0 + DAY_MS, price: -5 },
+    ]);
+
+    renderCard("1M");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("Unavailable");
+    });
+
+    expect(screen.getByTestId("price-change-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("price-change")).not.toBeInTheDocument();
+  });
+
+  it("shows the unavailable spot and no change when the series is empty", async () => {
+    stubPriceSeries([]);
+
+    renderCard("ALL");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("Unavailable");
+    });
+
+    expect(screen.getByTestId("price-change-empty")).toBeInTheDocument();
+  });
+
+  it("shows the price and the insufficient-data label when one point is usable", async () => {
+    stubPriceSeries([{ timestamp: T0, price: 100 }]);
+
+    renderCard("1M");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("$100.00");
+    });
+
+    expect(screen.getByTestId("price-change-empty")).toBeInTheDocument();
   });
 
   it("renders an error state and offers a retry", async () => {

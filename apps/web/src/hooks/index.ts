@@ -1,7 +1,13 @@
 export { useAddSource } from "./use-add-source";
 export { useBackupExport } from "./use-backup-export";
 export { useBackupRestore } from "./use-backup-restore";
+export { useChainState } from "./use-chain-state";
+export { useDeleteLedgerEvent } from "./use-delete-ledger-event";
+export { useEditLedgerEventText } from "./use-edit-ledger-event-text";
+export { useGroupLedgerEvents } from "./use-group-ledger-events";
+export { useGroupSummary } from "./use-group-summary";
 export { useHealth } from "./use-health";
+export { useLedgerGroups } from "./use-ledger-groups";
 export {
   useClassifyLedgerEvent,
   usePairLedgerEvents,
@@ -9,13 +15,18 @@ export {
 } from "./use-ledger-mutations";
 export { usePortfolio } from "./use-portfolio";
 export { usePriceSeries } from "./use-price-series";
+export { useReassignLedgerEvent } from "./use-reassign-ledger-event";
 export { useRemoveSource } from "./use-remove-source";
 export { useSourceEventCount } from "./use-source-event-count";
 export {
-  type StrikeCsvSubmission,
+  type CsvStatementSubmission,
   type StrikeKeySubmission,
   useSourceIntake,
   type WalletDescriptorSubmission,
 } from "./use-source-intake";
 export { useSources } from "./use-sources";
 export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
+export { useUnderivedSpends } from "./use-underived-spends";
+export { useUngroupLedgerEvent } from "./use-ungroup-ledger-event";
+export { useWalletScan } from "./use-wallet-scan";
+export { useWalletSummaries } from "./use-wallet-summaries";

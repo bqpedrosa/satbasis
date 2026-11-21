@@ -1,0 +1,204 @@
+import { bech32 } from "@scure/base";
+import { HDKey } from "@scure/bip32";
+import { describe, expect, it } from "vitest";
+import { addressSchema } from "../contract";
+import {
+  DEMO_TRUNCATED_DESCRIPTOR,
+  DEMO_VPUB_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+  DEMO_XPUB_DESCRIPTOR,
+  DEMO_YPUB_DESCRIPTOR,
+} from "../fixtures";
+import { deriveAddress, parseAccountKey, type WalletChain } from "./bip84";
+
+const ACCOUNT = {
+  descriptor: DEMO_WALLET_DESCRIPTOR,
+  accountType: "nativeSegwit",
+} as const;
+
+const XPUB_ACCOUNT = {
+  descriptor: DEMO_XPUB_DESCRIPTOR,
+  accountType: "nativeSegwit",
+} as const;
+
+const CHAINS = [0, 1] as const;
+const INDICES = [0, 1, 2] as const;
+
+const P2WPKH_ADDRESS_LENGTH = 42;
+const WITNESS_V0_PROGRAM_BYTES = 20;
+
+const BIP84_VECTORS = [
+  {
+    chain: 0,
+    index: 0,
+    address: "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+    derivationPath: "0/0",
+  },
+  {
+    chain: 0,
+    index: 1,
+    address: "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g",
+    derivationPath: "0/1",
+  },
+  {
+    chain: 1,
+    index: 0,
+    address: "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el",
+    derivationPath: "1/0",
+  },
+] as const;
+
+const REFUSED_ACCOUNT_TYPES = ["nestedSegwit", "legacy", "taproot"] as const;
+
+const REFUSED_DESCRIPTORS = [
+  {
+    label: "a nested segwit ypub",
+    descriptor: DEMO_YPUB_DESCRIPTOR,
+    reason: /zpub or xpub/,
+  },
+  {
+    label: "a testnet vpub",
+    descriptor: DEMO_VPUB_DESCRIPTOR,
+    reason: /zpub or xpub/,
+  },
+  {
+    label: "a truncated key",
+    descriptor: DEMO_TRUNCATED_DESCRIPTOR,
+    reason: /decodable extended public key/,
+  },
+  {
+    label: "text that is not base58",
+    descriptor: "zpub0OIl0OIl",
+    reason: /decodable extended public key/,
+  },
+];
+
+const deriveBothChains = () =>
+  CHAINS.flatMap((chain) =>
+    INDICES.map((index) => deriveAddress(ACCOUNT, chain, index)),
+  );
+
+describe("deriveAddress", () => {
+  it.each(BIP84_VECTORS)(
+    "derives the published BIP84 vector for chain $chain index $index",
+    ({ chain, index, address, derivationPath }) => {
+      expect(deriveAddress(ACCOUNT, chain, index)).toEqual({
+        chain,
+        index,
+        address,
+        derivationPath,
+      });
+    },
+  );
+
+  it("derives indices 0 to 2 on both chains as distinct mainnet P2WPKH addresses", () => {
+    const points = deriveBothChains();
+
+    expect(points).toHaveLength(CHAINS.length * INDICES.length);
+    expect(new Set(points.map((point) => point.address)).size).toBe(
+      points.length,
+    );
+
+    for (const point of points) {
+      const decoded = bech32.decode(point.address);
+
+      expect(decoded.prefix).toBe("bc");
+      expect(decoded.words[0]).toBe(0);
+      expect(bech32.fromWords(decoded.words.slice(1))).toHaveLength(
+        WITNESS_V0_PROGRAM_BYTES,
+      );
+    }
+  });
+
+  it("names the chain and the index in the derivation path of every address", () => {
+    const points = deriveBothChains();
+
+    expect(new Set(points.map((point) => point.derivationPath)).size).toBe(
+      points.length,
+    );
+
+    for (const point of points) {
+      expect(point.derivationPath).toBe(`${point.chain}/${point.index}`);
+    }
+  });
+
+  it("reports the chain and the index it was asked for, contiguous from zero", () => {
+    for (const chain of CHAINS) {
+      const points = INDICES.map((index) =>
+        deriveAddress(ACCOUNT, chain, index),
+      );
+
+      expect(points.map((point) => point.chain)).toEqual([chain, chain, chain]);
+      expect(points.map((point) => point.index)).toEqual([...INDICES]);
+    }
+  });
+
+  it("derives the same address space from a zpub and the same key labelled xpub", () => {
+    for (const chain of CHAINS) {
+      for (const index of INDICES) {
+        expect(deriveAddress(XPUB_ACCOUNT, chain, index)).toEqual(
+          deriveAddress(ACCOUNT, chain, index),
+        );
+      }
+    }
+  });
+
+  it.each(REFUSED_ACCOUNT_TYPES)(
+    "refuses a %s declaration without deriving an address",
+    (accountType) => {
+      expect(() =>
+        deriveAddress(
+          { descriptor: DEMO_WALLET_DESCRIPTOR, accountType },
+          0,
+          0,
+        ),
+      ).toThrow(/native segwit/);
+    },
+  );
+
+  it.each(REFUSED_DESCRIPTORS)(
+    "refuses $label and names the cause",
+    ({ descriptor, reason }) => {
+      expect(() =>
+        deriveAddress({ descriptor, accountType: "nativeSegwit" }, 0, 0),
+      ).toThrow(reason);
+    },
+  );
+
+  it("derives a point the contract's address schema accepts once used is known", () => {
+    const point = deriveAddress(ACCOUNT, 0, 0);
+
+    expect(
+      addressSchema.omit({ id: true, walletId: true }).parse({
+        ...point,
+        used: true,
+      }),
+    ).toEqual({ ...point, used: true });
+  });
+
+  it("produces addresses of the native segwit length", () => {
+    for (const point of deriveBothChains()) {
+      expect(point.address).toHaveLength(P2WPKH_ADDRESS_LENGTH);
+      expect(point.address.startsWith("bc1q")).toBe(true);
+    }
+  });
+
+  it.each(CHAINS)("returns rather than resolves on chain %i", (chain) => {
+    expect(deriveAddress(ACCOUNT, chain as WalletChain, 0)).not.toBeInstanceOf(
+      Promise,
+    );
+  });
+});
+
+describe("parseAccountKey", () => {
+  it("reconstructs the account key the library decodes from the same xpub", () => {
+    const accountKey = parseAccountKey(ACCOUNT);
+    const libraryKey = HDKey.fromExtendedKey(DEMO_XPUB_DESCRIPTOR);
+
+    expect(accountKey.depth).toBe(3);
+    expect(accountKey.index).toBe(libraryKey.index);
+    expect(accountKey.parentFingerprint).toBe(libraryKey.parentFingerprint);
+    expect(accountKey.chainCode).toEqual(libraryKey.chainCode);
+    expect(accountKey.publicKey).toEqual(libraryKey.publicKey);
+  });
+});

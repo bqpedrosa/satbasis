@@ -1,5 +1,8 @@
 const BTC_SATS_EXPONENT = 8;
 const PERCENT_FRACTION_DIGITS = 2;
+const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 3_600_000;
+const MS_PER_DAY = 86_400_000;
 
 export type FiatScale = "minor" | "major";
 
@@ -75,6 +78,11 @@ export const formatFiat = (
   );
 };
 
+export const formatList = (values: readonly string[], locale: string): string =>
+  new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
+    values,
+  );
+
 export const formatSats = (sats: number | bigint, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(sats);
 
@@ -126,3 +134,26 @@ export const formatDate = (
   locale: string,
   options: Intl.DateTimeFormatOptions,
 ): string => new Intl.DateTimeFormat(locale, options).format(timestamp);
+
+const ageUnit = (
+  ageMs: number,
+): { unit: Intl.RelativeTimeFormatUnit; msPerUnit: number } => {
+  if (ageMs < MS_PER_HOUR) {
+    return { unit: "minute", msPerUnit: MS_PER_MINUTE };
+  }
+
+  if (ageMs < MS_PER_DAY) {
+    return { unit: "hour", msPerUnit: MS_PER_HOUR };
+  }
+
+  return { unit: "day", msPerUnit: MS_PER_DAY };
+};
+
+export const formatAge = (ageMs: number, locale: string): string => {
+  const { unit, msPerUnit } = ageUnit(ageMs);
+
+  return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(
+    -Math.round(ageMs / msPerUnit),
+    unit,
+  );
+};

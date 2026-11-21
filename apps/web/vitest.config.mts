@@ -15,7 +15,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       enabled: true,
-      reporter: ["text"],
+      reporter: ["text", "json"],
       reportsDirectory: "./coverage",
       include: ["src/**/*.ts", "src/**/*.tsx"],
       exclude: [
@@ -29,9 +29,6 @@ export default defineConfig({
         "src/test/**",
         "src/app/**",
         "src/i18n/**",
-        "src/components/mock-provider.tsx",
-        "src/components/query-provider.tsx",
-        "src/components/theme-provider.tsx",
         "src/components/ui/**",
       ],
       thresholds: {

@@ -1,0 +1,130 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import {
+  type LedgerEvent,
+  PORTFOLIO_WARNING_KINDS,
+  type PortfolioWarningKind,
+  type SelfTransferOutEvent,
+} from "@zk-sats/core";
+import { makeDemoSource } from "@zk-sats/core/fixtures";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  derivePortfolioSnapshot,
+  resetPreferences,
+  setLastBackupAt,
+} from "@/lib";
+import { ledgerRepository } from "@/lib/db";
+import { makeLedgerEvent, makePriceSeries } from "@/mocks";
+import { createQueryWrapper } from "../../../test/query-wrapper";
+import { useBackupWarnings } from "./use-backup-warnings";
+
+const DAY_MS = 86_400_000;
+const JANUARY_10 = Date.UTC(2024, 0, 10);
+const JANUARY_20 = Date.UTC(2024, 0, 20);
+
+const unpricedReceipt = () => ({
+  ...makeLedgerEvent({
+    id: "evt_unpriced",
+    occurredAt: JANUARY_10,
+    settlementCurrency: "USD",
+  }),
+  type: "unknownBasisAcquisition" as const,
+  amountMinor: null,
+  basisProvenance: "unknown" as const,
+});
+
+const pendingOutflow = (): SelfTransferOutEvent => ({
+  id: "evt_pending",
+  type: "selfTransferOut",
+  occurredAt: JANUARY_20,
+  updatedAt: JANUARY_20,
+  settlementCurrency: "USD",
+  sats: 300_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+});
+
+const producerLog = (): LedgerEvent[] => [unpricedReceipt(), pendingOutflow()];
+
+const FLOOR_TXID = "c3".repeat(32);
+
+const underivedRows = () => [
+  {
+    id: `wallet_a:${FLOOR_TXID}:0`,
+    walletId: "wallet_a",
+    addressId: "wallet_a:0:0",
+    txid: "f4".repeat(32),
+    vout: 0,
+    valueSats: 100_000,
+    blockHeight: 800_000,
+    blockTime: JANUARY_10,
+    linkedEventId: null,
+    spentByTxid: FLOOR_TXID,
+    spentBlockHeight: 800_010,
+    spentBlockTime: JANUARY_20,
+    spentFeeSats: 500,
+  },
+  {
+    id: `wallet_a:${FLOOR_TXID}:1`,
+    walletId: "wallet_a",
+    addressId: "wallet_a:0:0",
+    txid: FLOOR_TXID,
+    vout: 1,
+    valueSats: 104_500,
+    blockHeight: 800_010,
+    blockTime: JANUARY_20,
+    linkedEventId: null,
+    spentByTxid: null,
+    spentBlockHeight: null,
+    spentBlockTime: null,
+    spentFeeSats: null,
+  },
+];
+
+beforeEach(async () => {
+  resetPreferences();
+  await ledgerRepository.clear();
+  await ledgerRepository.upsertEvents(producerLog());
+});
+
+describe("portfolio warning producers", () => {
+  it("produces every warning kind the contract declares", async () => {
+    const produced = new Set<PortfolioWarningKind>(
+      derivePortfolioSnapshot(
+        {
+          events: producerLog(),
+          prices: makePriceSeries(),
+          groups: [],
+          sources: [makeDemoSource({ status: "error" })],
+          chainState: underivedRows(),
+        },
+        Date.now(),
+      ).warnings.map((warning) => warning.kind),
+    );
+
+    setLastBackupAt(Date.now() - 3 * DAY_MS);
+
+    const { result } = renderHook(() => useBackupWarnings(), {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current).toHaveLength(1);
+    });
+
+    for (const warning of result.current) {
+      produced.add(warning.kind);
+    }
+
+    expect(
+      PORTFOLIO_WARNING_KINDS.filter((kind) => !produced.has(kind)),
+    ).toEqual([]);
+  });
+});

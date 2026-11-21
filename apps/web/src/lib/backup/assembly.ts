@@ -38,12 +38,15 @@ export const readBackupPayload = async (
   overrides: Partial<BackupDeps> = {},
 ): Promise<BackupPayload> => {
   const deps = resolveDeps(overrides);
-  const [events, deposits, sources, descriptors] = await Promise.all([
-    deps.ledger.listEvents(),
-    deps.deposits.listDeposits(),
-    deps.sources.listSources(),
-    deps.sources.listWalletDescriptors(),
-  ]);
+  const [events, deposits, sources, descriptors, groups, deletedEvents] =
+    await Promise.all([
+      deps.ledger.listEvents(),
+      deps.deposits.listDeposits(),
+      deps.sources.listSources(),
+      deps.sources.listWalletDescriptors(),
+      deps.ledger.listGroups(),
+      deps.ledger.listDeletedEvents(),
+    ]);
   const descriptorBySourceId = new Map(
     descriptors.map((record) => [record.sourceId, record.descriptor]),
   );
@@ -70,6 +73,8 @@ export const readBackupPayload = async (
     deposits,
     sources: backupSources,
     strikeKeys,
+    groups,
+    deletedEvents,
     preferences: deps.getPreferences(),
   });
 };

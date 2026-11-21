@@ -1,14 +1,48 @@
 import type {
   LedgerEvent,
   ReceiptClassification,
+  Source,
   TransferEvent,
 } from "../contract";
+import { readMovement } from "./group";
+import type { LedgerMergeOutcome } from "./merge";
 
 export {
   decodeLedgerEventCursor,
   encodeLedgerEventCursor,
   type LedgerEventCursor,
 } from "./cursor";
+export {
+  type DeletedEvent,
+  deletedEventSchema,
+} from "./deletion";
+export {
+  type ApplicableGroup,
+  claimedEventIds,
+  compareLedgerEvents,
+  effectiveFeeSats,
+  feeReadingOutflowIds,
+  type GroupLedgerEventsInput,
+  type GroupWriteResult,
+  groupIdOfMembers,
+  groupLedgerEvents,
+  isOpenInflow,
+  isOpenOutflow,
+  type Movement,
+  type MovementEntry,
+  type MovementPlan,
+  type MovementReading,
+  type MovementRefusal,
+  type MovementSegment,
+  movedSatsOf,
+  planMovement,
+  readMovement,
+  resolveGroups,
+  type TransferGroup,
+  transferGroupSchema,
+  type UngroupLedgerEventsInput,
+  ungroupLedgerEvents,
+} from "./group";
 export {
   LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEventIdNamespace,
@@ -47,9 +81,14 @@ export const pairLedgerEvents = (
     counterpart === undefined ||
     !isTransfer(target) ||
     !isTransfer(counterpart) ||
+    target.type === counterpart.type ||
     target.pairedEventId !== null ||
     counterpart.pairedEventId !== null
   ) {
+    return [...events];
+  }
+
+  if (readMovement([target, counterpart]).outcome === "refused") {
     return [...events];
   }
 
@@ -114,4 +153,40 @@ export const classifyLedgerReceipt = (
     amountMinor: basisMinor,
     updatedAt: now,
   };
+};
+
+export const reassignLedgerEventSource = (
+  event: LedgerEvent,
+  source: Source,
+  now: number,
+): LedgerEvent => ({
+  ...event,
+  sourceId: source.id,
+  sourceLabel: source.label,
+  updatedAt: now,
+});
+
+export type SetLedgerEventTextInput = {
+  note: string | null;
+  counterparty: string | null;
+};
+
+const readText = (value: string | null): string | null => {
+  const trimmed = value?.trim() ?? "";
+
+  return trimmed === "" ? null : trimmed;
+};
+
+export const setLedgerEventText = (
+  event: LedgerEvent,
+  input: SetLedgerEventTextInput,
+): LedgerMergeOutcome => {
+  const note = readText(input.note);
+  const counterparty = readText(input.counterparty);
+
+  if (note === event.note && counterparty === event.counterparty) {
+    return { event, changed: false };
+  }
+
+  return { event: { ...event, note, counterparty }, changed: true };
 };

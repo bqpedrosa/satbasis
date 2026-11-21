@@ -9,14 +9,13 @@ export const httpLoggerMiddleware = createMiddleware<{
   await next();
 
   const durationMs = Math.round((performance.now() - start) * 100) / 100;
-  const { pathname } = new URL(c.req.url);
 
   c.get("logger").info(
     {
       method: c.req.method,
-      path: pathname,
       status: c.res.status,
       durationMs,
+      clientId: c.get("clientId"),
     },
     "request completed",
   );

@@ -1,15 +1,61 @@
-import type { LedgerEvent } from "@zk-sats/core";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it } from "vitest";
-import { transferAt } from "../../test/ledger-helpers";
+import {
+  computeLots,
+  FIFO_LOT_STRATEGY,
+  LEDGER_EVENT_ID_NAMESPACE,
+  type LedgerEvent,
+  makeLedgerEventId,
+  mergeImportedEvents,
+  resolveGroups,
+  type SelfTransferOutEvent,
+} from "@zk-sats/core";
+import {
+  makeDemoLedgerEvents,
+  makeDemoSources,
+  makeShortfallMovement,
+} from "@zk-sats/core/fixtures";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createBackup, decryptBackup, restoreBackup } from "@/lib/backup";
+import { groupMovement, transferAt } from "../../test/ledger-helpers";
+import {
+  BLOCK_HEIGHT,
+  BLOCK_TIME,
+  makeUtxo,
+  OLD_NOW,
+  seedWallet,
+  VALUE_SATS,
+} from "../../test/wallet-fixtures";
+import { db } from "./client";
 import {
   classifyStoredLedgerEvent,
   clear,
+  clearChainState,
+  clearSources,
+  countEvents,
+  deleteStoredLedgerEvent,
+  ledgerRepository,
+  listDeletedEvents,
   listEvents,
+  listGroups,
+  listSources,
+  listStrikeKeySourceIds,
   pairStoredLedgerEvents,
+  readStrikeKey,
+  reassignStoredLedgerEvent,
+  recordWalletReceipts,
+  saveStrikeKey,
+  setStoredLedgerEventText,
   unpairStoredLedgerEvents,
   upsertEvents,
+  upsertSources,
 } from "./index";
+
+const PASSPHRASE = "test-passphrase";
+
+const heldSats = (lots: readonly { satsRemaining: number }[]): number =>
+  lots.reduce((total, lot) => total + lot.satsRemaining, 0);
+
+const storedSourceIds = async (): Promise<Set<string>> =>
+  new Set((await listSources()).map((source) => source.id));
 
 const idsOf = (events: readonly LedgerEvent[] | null): string[] =>
   [...(events ?? [])].map((event) => event.id).sort();
@@ -169,5 +215,472 @@ describe("classifyStoredLedgerEvent", () => {
     expect(
       await classifyStoredLedgerEvent("evt_missing", "mining", 1),
     ).toBeNull();
+  });
+});
+
+describe("deleteStoredLedgerEvent", () => {
+  it("removes exactly the named event and leaves its counterpart as it was", async () => {
+    const before = transferAt(await listEvents(), "evt_transfer_out_paired");
+
+    expect(await deleteStoredLedgerEvent("evt_transfer_in_paired")).toBe(true);
+
+    const events = await listEvents();
+
+    expect(events.some((event) => event.id === "evt_transfer_in_paired")).toBe(
+      false,
+    );
+    expect(transferAt(events, "evt_transfer_out_paired")).toEqual(before);
+    expect(
+      computeLots(events, FIFO_LOT_STRATEGY, []).brokenPairEventIds,
+    ).toContain("evt_transfer_out_paired");
+  });
+
+  it("returns false and writes nothing when the id is not stored", async () => {
+    const before = await listEvents();
+
+    expect(await deleteStoredLedgerEvent("evt_missing")).toBe(false);
+    expect(await listEvents()).toEqual(before);
+  });
+
+  it("writes no source and no stored key", async () => {
+    await upsertSources(makeDemoSources());
+    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
+
+    const sourcesBefore = await listSources();
+    const keyIdsBefore = await listStrikeKeySourceIds();
+
+    await deleteStoredLedgerEvent("evt_buy_1");
+
+    expect(await listSources()).toEqual(sourcesBefore);
+    expect(await listStrikeKeySourceIds()).toEqual(keyIdsBefore);
+    expect(await readStrikeKey("src_strike")).toBe("fake-strike-key-for-tests");
+  });
+
+  it("keeps the event gone after the database is closed and reopened", async () => {
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(true);
+
+    db.close();
+    await db.open();
+
+    const events = await listEvents();
+
+    expect(events.some((event) => event.id === "evt_buy_1")).toBe(false);
+    expect(events.some((event) => event.id === "evt_buy_2")).toBe(true);
+  });
+
+  it("leaves the group row and the surviving members when a member is deleted", async () => {
+    const movement = makeShortfallMovement();
+    const { events, group } = groupMovement(movement);
+    const removed = movement.inflows[0];
+
+    if (removed === undefined) {
+      throw new Error("the fixture must carry an inflow");
+    }
+
+    await clear();
+    await ledgerRepository.upsertEvents(events);
+    await ledgerRepository.upsertGroups([group]);
+    await deleteStoredLedgerEvent(removed.id);
+
+    const remaining = await listEvents();
+
+    expect(remaining.some((event) => event.id === removed.id)).toBe(false);
+    expect(await listGroups()).toEqual([group]);
+    expect(resolveGroups(remaining, [group])).toEqual([]);
+    expect(remaining).toEqual(
+      events.filter((event) => event.id !== removed.id),
+    );
+  });
+
+  it("re-derives the lots from the remaining log with no stored figure updated", async () => {
+    const before = computeLots(await listEvents(), FIFO_LOT_STRATEGY, []);
+    const removed = before.lots.find(
+      (lot) => lot.acquisitionEventId === "evt_buy_1",
+    );
+
+    await deleteStoredLedgerEvent("evt_buy_1");
+
+    const after = computeLots(await listEvents(), FIFO_LOT_STRATEGY, []);
+
+    expect(removed?.satsRemaining).toBeGreaterThan(0);
+    expect(
+      after.lots.some((lot) => lot.acquisitionEventId === "evt_buy_1"),
+    ).toBe(false);
+    expect(heldSats(after.lots)).toBe(
+      heldSats(before.lots) - (removed?.satsRemaining ?? 0),
+    );
+    expect(after.totalBasisMinor).toBe(
+      before.totalBasisMinor - (removed?.basisMinor ?? 0),
+    );
+  });
+});
+
+describe("the tombstone a deletion leaves", () => {
+  const occurredAtOf = async (id: string): Promise<number | undefined> =>
+    (await listEvents()).find((event) => event.id === id)?.occurredAt;
+
+  it("C1 — writes the id and its deletedAt and removes the row in one transaction", async () => {
+    const transaction = vi.spyOn(db, "transaction");
+    const occurredAt = await occurredAtOf("evt_buy_1");
+    const at = Date.now();
+
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(true);
+
+    const marks = await listDeletedEvents();
+    const [mark] = marks;
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenCalledWith(
+      "rw",
+      [db.events, db["deleted-events"]],
+      expect.any(Function),
+    );
+    expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
+      false,
+    );
+    expect(marks).toHaveLength(1);
+    expect(mark?.id).toBe("evt_buy_1");
+    expect(mark?.deletedAt).toBeGreaterThanOrEqual(at);
+    expect(mark?.deletedAt).toBeLessThanOrEqual(Date.now());
+    expect(mark?.deletedAt).not.toBe(occurredAt);
+    expect(Object.keys(mark ?? {}).sort()).toEqual(["deletedAt", "id"]);
+  });
+
+  it("C2 — a second deletion of the same id writes nothing and keeps the first deletedAt", async () => {
+    await deleteStoredLedgerEvent("evt_buy_1");
+    const first = await db["deleted-events"].get("evt_buy_1");
+
+    await ledgerRepository.deleteEvents(
+      ["evt_buy_1"],
+      (first?.deletedAt ?? 0) + 1_000,
+    );
+
+    expect(await db["deleted-events"].get("evt_buy_1")).toEqual(first);
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(false);
+    expect(await deleteStoredLedgerEvent("evt_missing")).toBe(false);
+    expect(await listDeletedEvents()).toEqual(
+      first === undefined ? [] : [first],
+    );
+  });
+
+  it("C3 — a failed removal leaves both stores exactly as they were", async () => {
+    const eventsBefore = await listEvents();
+    const marksBefore = await listDeletedEvents();
+
+    vi.spyOn(db.events, "bulkDelete").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    await expect(deleteStoredLedgerEvent("evt_buy_1")).rejects.toThrow(
+      "quota exceeded",
+    );
+
+    expect(await listEvents()).toEqual(eventsBefore);
+    expect(await listDeletedEvents()).toEqual(marksBefore);
+  });
+
+  it("C10 — an account emptied by deletions reads a zero count and keeps its source row and key", async () => {
+    await upsertSources(makeDemoSources());
+    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
+
+    const events = await listEvents();
+    const sourcesBefore = await listSources();
+    const keyIdsBefore = await listStrikeKeySourceIds();
+    const owned = events.filter((event) => event.sourceId === "src_strike");
+
+    expect(owned.length).toBeGreaterThan(0);
+
+    for (const event of owned) {
+      expect(await deleteStoredLedgerEvent(event.id)).toBe(true);
+    }
+
+    expect(
+      (await listEvents()).filter((event) => event.sourceId === "src_strike"),
+    ).toEqual([]);
+    expect(await countEvents()).toBe(events.length - owned.length);
+    expect(await listDeletedEvents()).toHaveLength(owned.length);
+    expect(await listSources()).toEqual(sourcesBefore);
+    expect(await listStrikeKeySourceIds()).toEqual(keyIdsBefore);
+  });
+});
+
+describe("reassignStoredLedgerEvent", () => {
+  beforeEach(async () => {
+    await upsertSources(makeDemoSources());
+  });
+
+  it("writes the id and the label from one stored source row", async () => {
+    const updated = await reassignStoredLedgerEvent("evt_buy_1", "src_cold");
+
+    expect(updated?.sourceId).toBe("src_cold");
+    expect(updated?.sourceLabel).toBe("Cold storage");
+
+    const stored = (await listEvents()).find(
+      (event) => event.id === "evt_buy_1",
+    );
+
+    expect(stored?.sourceId).toBe("src_cold");
+    expect(stored?.sourceLabel).toBe("Cold storage");
+  });
+
+  it("keeps the event's identity and pairing fields", async () => {
+    const updated = await reassignStoredLedgerEvent(
+      "evt_transfer_out_paired",
+      "src_cold",
+    );
+
+    expect(updated?.id).toBe("evt_transfer_out_paired");
+    expect(updated?.externalId).toBe("strike_withdrawal_paired");
+    expect(
+      transferAt([...(updated ? [updated] : [])], "evt_transfer_out_paired")
+        ?.pairedEventId,
+    ).toBe("evt_transfer_in_paired");
+    expect(
+      transferAt([...(updated ? [updated] : [])], "evt_transfer_out_paired")
+        ?.pairingStatus,
+    ).toBe("paired");
+  });
+
+  it("refuses a target that is not stored", async () => {
+    const before = await listEvents();
+
+    expect(
+      await reassignStoredLedgerEvent("evt_buy_1", "src_missing"),
+    ).toBeNull();
+    expect(await listEvents()).toEqual(before);
+  });
+
+  it("returns null when the event is not stored", async () => {
+    expect(
+      await reassignStoredLedgerEvent("evt_missing", "src_cold"),
+    ).toBeNull();
+  });
+
+  it("writes nothing when the pair already names the target", async () => {
+    const before = await listEvents();
+
+    const updated = await reassignStoredLedgerEvent("evt_buy_1", "src_strike");
+
+    expect(updated?.updatedAt).toBe(
+      before.find((event) => event.id === "evt_buy_1")?.updatedAt,
+    );
+    expect(await listEvents()).toEqual(before);
+  });
+
+  it("leaves a reassigned event's pair in place when the statement is imported again", async () => {
+    await reassignStoredLedgerEvent("evt_buy_1", "src_cold");
+
+    const merged = mergeImportedEvents(
+      await listEvents(),
+      makeDemoLedgerEvents(),
+      Date.now(),
+    );
+    const event = merged.events.find(
+      (candidate) => candidate.id === "evt_buy_1",
+    );
+
+    expect(event?.sourceId).toBe("src_cold");
+    expect(event?.sourceLabel).toBe("Cold storage");
+  });
+
+  it("leaves every stored event resolving to a stored source and the backup carrying the same rows", async () => {
+    await deleteStoredLedgerEvent("evt_buy_2");
+    await reassignStoredLedgerEvent("evt_buy_1", "src_cold");
+
+    const events = await listEvents();
+    const sourceIds = await storedSourceIds();
+
+    expect(
+      events.every(
+        (event) => event.sourceId === null || sourceIds.has(event.sourceId),
+      ),
+    ).toBe(true);
+
+    const backup = await createBackup(PASSPHRASE, { iterations: 1_000 });
+    const payload = await decryptBackup(backup.bytes, PASSPHRASE);
+    const payloadSourceIds = new Set(
+      payload.sources.map((source) => source.id),
+    );
+
+    expect(payload.events).toEqual(events);
+    expect(
+      payload.events.every(
+        (event) =>
+          event.sourceId === null || payloadSourceIds.has(event.sourceId),
+      ),
+    ).toBe(true);
+
+    await clear();
+    await restoreBackup(backup.bytes, PASSPHRASE, {
+      download: () => undefined,
+      setPreferences: () => undefined,
+    });
+
+    expect(await listEvents()).toEqual(events);
+  });
+});
+
+describe("setStoredLedgerEventText", () => {
+  const EDIT_WALLET = { id: "src_edit_cold", label: "Edit cold" };
+  const SPEND_TXID = "cc".repeat(32);
+  const OUTFLOW_ID = makeLedgerEventId(
+    LEDGER_EVENT_ID_NAMESPACE.walletSpend,
+    `${EDIT_WALLET.id}:${SPEND_TXID}`,
+  );
+
+  const storedEvent = async (id: string): Promise<LedgerEvent> => {
+    const event = (await listEvents()).find((candidate) => candidate.id === id);
+
+    if (event === undefined) {
+      throw new Error(`no stored event with the id ${id}`);
+    }
+
+    return event;
+  };
+
+  it("writes the two fields on the named row and leaves every other row alone", async () => {
+    const before = await listEvents();
+    const othersBefore = before.filter((event) => event.id !== "evt_buy_1");
+    const groupsBefore = await listGroups();
+
+    const updated = await setStoredLedgerEventText("evt_buy_1", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    expect(updated?.note).toBe("rent");
+    expect(updated?.counterparty).toBe("Ana");
+    expect(
+      (await listEvents()).filter((event) => event.id !== "evt_buy_1"),
+    ).toEqual(othersBefore);
+    expect(await listGroups()).toEqual(groupsBefore);
+  });
+
+  it("changes nothing but the two text fields, updatedAt included", async () => {
+    const before = await storedEvent("evt_buy_1");
+
+    await setStoredLedgerEventText("evt_buy_1", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    const after = await storedEvent("evt_buy_1");
+
+    expect({ ...after, note: null, counterparty: null }).toEqual({
+      ...before,
+      note: null,
+      counterparty: null,
+    });
+    expect(after.updatedAt).toBe(before.updatedAt);
+  });
+
+  it("returns null and writes nothing for an id that is not stored", async () => {
+    const before = await listEvents();
+
+    const updated = await setStoredLedgerEventText("evt_missing", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    expect(updated).toBeNull();
+    expect(await listEvents()).toEqual(before);
+  });
+
+  it("returns null and writes nothing when both values already match", async () => {
+    const before = await storedEvent("evt_buy_1");
+    const snapshot = await listEvents();
+    const put = vi.spyOn(db.events, "bulkPut");
+
+    const updated = await setStoredLedgerEventText("evt_buy_1", {
+      note: before.note,
+      counterparty: before.counterparty,
+    });
+
+    expect(updated).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    expect(await listEvents()).toEqual(snapshot);
+  });
+
+  it("rejects and leaves the stored row as it was when the write fails", async () => {
+    const before = await storedEvent("evt_buy_1");
+
+    vi.spyOn(db.events, "bulkPut").mockRejectedValueOnce(
+      new Error("the event could not be written"),
+    );
+
+    await expect(
+      setStoredLedgerEventText("evt_buy_1", {
+        note: "rent",
+        counterparty: "Ana",
+      }),
+    ).rejects.toThrow();
+
+    expect(await storedEvent("evt_buy_1")).toEqual(before);
+  });
+
+  it("keeps the written value when the same statement is imported again", async () => {
+    await setStoredLedgerEventText("evt_buy_1", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+
+    const merged = mergeImportedEvents(
+      await listEvents(),
+      makeDemoLedgerEvents(),
+      Date.now(),
+    );
+    const event = merged.events.find(
+      (candidate) => candidate.id === "evt_buy_1",
+    );
+
+    expect(event?.note).toBe("rent");
+    expect(event?.counterparty).toBe("Ana");
+  });
+
+  it("keeps the written value on a wallet-spend outflow through a rescan", async () => {
+    await clearChainState();
+    await clearSources();
+
+    const outflow: SelfTransferOutEvent = {
+      id: OUTFLOW_ID,
+      type: "selfTransferOut",
+      occurredAt: BLOCK_TIME,
+      updatedAt: OLD_NOW,
+      settlementCurrency: "EUR",
+      sats: VALUE_SATS,
+      feeSats: 500,
+      description: null,
+      note: "rent",
+      sourceId: EDIT_WALLET.id,
+      sourceLabel: EDIT_WALLET.label,
+      counterparty: "Ana",
+      externalId: `${EDIT_WALLET.id}:${SPEND_TXID}`,
+      txid: SPEND_TXID,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+    const spent = makeUtxo(EDIT_WALLET.id, SPEND_TXID, 0, {
+      spentByTxid: "dd".repeat(32),
+      spentBlockHeight: BLOCK_HEIGHT,
+      spentBlockTime: BLOCK_TIME,
+      spentFeeSats: 500,
+    });
+
+    await upsertEvents([outflow]);
+    await seedWallet(EDIT_WALLET.id, [spent]);
+
+    await recordWalletReceipts({
+      sourceId: EDIT_WALLET.id,
+      sourceLabel: EDIT_WALLET.label,
+      settlementCurrency: "EUR",
+      now: OLD_NOW,
+      walletSources: [],
+    });
+
+    const after = await storedEvent(OUTFLOW_ID);
+
+    expect(after.note).toBe("rent");
+    expect(after.counterparty).toBe("Ana");
+    expect(after.updatedAt).toBe(OLD_NOW);
   });
 });

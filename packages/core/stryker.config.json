@@ -9,7 +9,8 @@
     "!src/**/*.test.ts",
     "!src/**/index.ts",
     "!src/contract/**",
-    "!src/fixtures/**"
+    "!src/fixtures/**",
+    "!src/test/**"
   ],
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": {
@@ -19,9 +20,9 @@
     "fileName": "reports/mutation/mutation.json"
   },
   "coverageAnalysis": "perTest",
-  "concurrency": 2,
   "timeoutMS": 30000,
   "inPlace": true,
+  "ignoreStatic": true,
   "thresholds": {
     "high": 80,
     "low": 60,

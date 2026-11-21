@@ -1,0 +1,88 @@
+{
+  "events": [
+    {
+      "id": "evt_unknown",
+      "type": "unknownBasisAcquisition",
+      "occurredAt": 1700172800000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "USD",
+      "sats": 10000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_cold",
+      "sourceLabel": "Cold",
+      "counterparty": null,
+      "externalId": "ext_evt_unknown",
+      "txid": null,
+      "amountMinor": null,
+      "basisProvenance": "unknown",
+      "classification": null
+    }
+  ],
+  "prices": {
+    "currency": "USD",
+    "points": [
+      {
+        "timestamp": 1700000000000,
+        "price": 20000
+      },
+      {
+        "timestamp": 1700086400000,
+        "price": 30000
+      },
+      {
+        "timestamp": 1700172800000,
+        "price": 30000
+      },
+      {
+        "timestamp": 1700259200000,
+        "price": 36000
+      }
+    ]
+  },
+  "range": "ALL",
+  "now": 1700345600000,
+  "expectedReference": {
+    "timestamp": 1700259200000,
+    "ageMs": 86400000
+  },
+  "expected": {
+    "series": {
+      "currency": "USD",
+      "points": [
+        {
+          "timestamp": 1700172800000,
+          "valueMinor": 300000
+        },
+        {
+          "timestamp": 1700259200000,
+          "valueMinor": 360000
+        }
+      ]
+    },
+    "referenceTimestamp": 1700259200000,
+    "holdingsSats": 10000000,
+    "change": {
+      "absolute": 60000,
+      "percent": 0.2
+    },
+    "comparability": {
+      "kind": "comparable"
+    },
+    "coverage": {
+      "knownSats": 0,
+      "estimatedSats": 10000000,
+      "unknownSats": 0,
+      "knownBasisMinor": 0,
+      "estimatedBasisMinor": 300000
+    },
+    "gain": {
+      "valueMinor": 360000,
+      "costBasisMinor": 300000,
+      "estimatedBasisMinor": 300000,
+      "gainMinor": 60000,
+      "percent": 0.2
+    }
+  }
+}

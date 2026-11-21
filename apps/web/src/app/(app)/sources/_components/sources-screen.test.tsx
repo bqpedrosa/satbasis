@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sourceRepository } from "@/lib/db";
 import { resetSourceStore } from "@/mocks/source-store";
 import messages from "../../../../../messages/en.json";
 import { clearSources } from "../../../../lib/sources-store";
@@ -23,6 +24,8 @@ vi.mock("@/lib/sources-store", async (importOriginal) => {
     },
   };
 });
+
+const DAY_MS = 86_400_000;
 
 const renderScreen = () => {
   const queryClient = new QueryClient({
@@ -46,6 +49,10 @@ const waitForRows = (count: number) =>
 beforeEach(async () => {
   failing.current = false;
   await resetSourceStore();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("SourcesScreen", () => {
@@ -72,6 +79,31 @@ describe("SourcesScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     await waitForRows(3);
+  });
+
+  it("states how old a wallet's reading is without scanning it", async () => {
+    await clearSources();
+    const now = Date.now();
+
+    await sourceRepository.upsertSources([
+      {
+        id: "src_old",
+        kind: "wallet",
+        label: "Old wallet",
+        status: "active",
+        lastSyncedAt: now - 7 * DAY_MS,
+        lastError: null,
+        createdAt: now - 30 * DAY_MS,
+        updatedAt: now - 7 * DAY_MS,
+      },
+    ]);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    renderScreen();
+
+    await waitForRows(1);
+    expect(screen.getByText("7 days ago")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("invites a first source when there are none", async () => {
@@ -140,5 +172,24 @@ describe("SourcesScreen", () => {
 
     await waitForRows(2);
     expect(screen.queryByText("Passport")).not.toBeInTheDocument();
+  });
+
+  it("surfaces a storage failure when the removal cannot be written", async () => {
+    vi.spyOn(sourceRepository, "removeSource").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    renderScreen();
+
+    await waitForRows(3);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove Passport$/ }));
+    await screen.findByText(/holds no ledger entries/);
+
+    fireEvent.click(screen.getByTestId("remove-source-confirm"));
+
+    expect(
+      await screen.findByTestId("remove-source-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
+    expect(screen.getByTestId("remove-source-dialog")).toBeVisible();
+    expect(screen.getByText("Passport")).toBeInTheDocument();
   });
 });

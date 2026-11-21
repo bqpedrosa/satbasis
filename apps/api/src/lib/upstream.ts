@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 export type UpstreamFailure =
   | { reason: "request"; status: number; url: string }
+  | { reason: "unreachable"; url: string }
   | { reason: "invalid-payload"; url: string; error: z.ZodError };
 
 export type UpstreamResult<T> =
@@ -13,7 +14,17 @@ export const requestUpstreamJson = async <T>(
   url: string,
   signal?: AbortSignal,
 ): Promise<UpstreamResult<T>> => {
-  const response = await fetch(url, { signal });
+  let response: Response;
+
+  try {
+    response = await fetch(url, { signal });
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error;
+    }
+
+    return { ok: false, failure: { reason: "unreachable", url } };
+  }
 
   if (!response.ok) {
     return {

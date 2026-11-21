@@ -1,8 +1,11 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
-import { registerLocalDataClearer } from "@/lib";
+import { StateAlert } from "@/components/state-alert";
+import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
+  chainStateRepository,
   ledgerRepository,
   seedDemoFixtures,
   sourceRepository,
@@ -14,23 +17,60 @@ type LocalStoreProviderProps = {
   demo: boolean;
 };
 
+type LocalStoreState = "starting" | "ready" | "failed" | "stalled";
+
+const DEMO_SEED_STALL_MS = 4_000;
+
+const STATE_ALERTS = {
+  failed: {
+    testId: "demo-seed-error",
+    message: "demoSeedFailed",
+    tone: "text-destructive",
+  },
+  stalled: {
+    testId: "demo-seed-stalled",
+    message: "demoSeedStalled",
+    tone: "text-muted-foreground",
+  },
+} as const;
+
 export const LocalStoreProvider = ({
   children,
   demo,
 }: Readonly<LocalStoreProviderProps>) => {
-  const [ready, setReady] = useState(!demo);
+  const t = useTranslations("Errors");
+  const [state, setState] = useState<LocalStoreState>(
+    demo ? "starting" : "ready",
+  );
 
   useEffect(() => {
-    const unregisterLedger = registerLocalDataClearer(ledgerRepository.clear);
-    const unregisterSources = registerLocalDataClearer(sourceRepository.clear);
+    const unregisterLedger = registerLocalDataClearer(
+      "ledger",
+      ledgerRepository.clear,
+    );
+    const unregisterSources = registerLocalDataClearer(
+      "sources",
+      sourceRepository.clear,
+    );
     const unregisterStrikeKeys = registerLocalDataClearer(
+      "strikeKeys",
       strikeKeyRepository.clear,
+    );
+    const unregisterChainState = registerLocalDataClearer(
+      "chainState",
+      chainStateRepository.clear,
+    );
+    const unregisterPersistence = registerLocalDataClearer(
+      "persistence",
+      forgetPersistenceRequest,
     );
 
     return () => {
       unregisterLedger();
       unregisterSources();
       unregisterStrikeKeys();
+      unregisterChainState();
+      unregisterPersistence();
     };
   }, []);
 
@@ -40,20 +80,49 @@ export const LocalStoreProvider = ({
     }
 
     let active = true;
-
-    void seedDemoFixtures({ demo }).then(() => {
+    const stallTimer = setTimeout(() => {
       if (active) {
-        setReady(true);
+        setState("stalled");
       }
-    });
+    }, DEMO_SEED_STALL_MS);
+
+    void seedDemoFixtures({ demo })
+      .then(() => {
+        clearTimeout(stallTimer);
+
+        if (active) {
+          setState("ready");
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("[local store] failed to seed the demo fixtures", error);
+        clearTimeout(stallTimer);
+
+        if (active) {
+          setState("failed");
+        }
+      });
 
     return () => {
       active = false;
+      clearTimeout(stallTimer);
     };
   }, [demo]);
 
-  if (!ready) {
+  if (state === "starting") {
     return null;
+  }
+
+  if (state === "failed" || state === "stalled") {
+    const alert = STATE_ALERTS[state];
+
+    return (
+      <StateAlert
+        testId={alert.testId}
+        message={t(alert.message)}
+        className={`p-6 text-sm ${alert.tone}`}
+      />
+    );
   }
 
   return <>{children}</>;

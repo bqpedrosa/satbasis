@@ -3,6 +3,12 @@
     "title": "zk-sats",
     "description": "Bitcoin-native trading and explorer dashboard"
   },
+  "Errors": {
+    "demoSeedFailed": "The demo data did not load, so this build cannot show anything yet. Reload the page to try again.",
+    "demoSeedStalled": "The demo data has not loaded yet. This page will update as soon as it is ready.",
+    "mockWorkerStart": "The mock service worker did not start, so this build cannot load any data. Reload the page to try again.",
+    "storageWrite": "Couldn't save that change in this browser. This site may be out of storage space — free some up and try again."
+  },
   "Shell": {
     "brand": "zk-sats",
     "nav": {
@@ -53,6 +59,7 @@
       "lastBackup": "Last backup",
       "never": "Never",
       "age": "{count, plural, =0 {Today} one {# day ago} other {# days ago}}",
+      "notEncrypted": "The data in this browser is not encrypted; the file you export is. The browser may clear this storage, so the backup file is what keeps your ledger.",
       "export": "Export backup",
       "restore": "Restore from backup",
       "exportTitle": "Export backup",
@@ -81,7 +88,18 @@
       "confirmTitle": "Delete all local data?",
       "confirmDescription": "Every source, wallet, ledger entry and preference in this browser is removed. This cannot be undone.",
       "confirmCancel": "Keep my data",
-      "confirmAction": "Delete everything"
+      "confirmAction": "Delete everything",
+      "confirmPending": "Deleting…",
+      "partial": "Removed {removed}, but the rest could not be removed. Try again to finish deleting everything.",
+      "removed": {
+        "preferences": "your currency and backup-age preferences",
+        "locale": "your language cookie",
+        "ledger": "the ledger",
+        "sources": "the sources",
+        "strikeKeys": "the stored exchange keys",
+        "chainState": "the derived chain state",
+        "persistence": "the request to keep storage on this device"
+      }
     },
     "strikeKey": {
       "title": "Strike API key",
@@ -90,7 +108,8 @@
       "confirmTitle": "Forget the stored key?",
       "confirmDescription": "The key is removed from this device. Your Strike source stays, and you can add the key again whenever you like. Revoke it on Strike's side to invalidate it there.",
       "confirmCancel": "Keep the key",
-      "confirmAction": "Forget key"
+      "confirmAction": "Forget key",
+      "confirmPending": "Forgetting…"
     },
     "trust": {
       "title": "What each mode can see",
@@ -103,7 +122,9 @@
         "title": "Hosted",
         "body": "You use our relay. It can see which addresses you query — and nothing else. It never receives your exchange key, your ledger or your descriptor."
       },
-      "shared": "In both modes: your read-only exchange key never leaves this device, your wallet descriptor is never transmitted at all, and only individual addresses are ever queried."
+      "shared": "In both modes: only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export.",
+      "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
+      "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }
   },
   "Mock": {
@@ -154,10 +175,13 @@
       "paired": "Paired transfer"
     },
     "paired": "Paired",
+    "pending": "Awaiting pairing",
+    "grouped": "Grouped",
     "unpaired": "Unpaired",
     "notProvided": "Not provided",
     "noAmount": "—",
     "pairedSource": "{from} → {to}",
+    "removedSource": "{label} (removed source)",
     "sort": {
       "toggle": "Toggle sort direction"
     },
@@ -172,6 +196,7 @@
     "retry": "Retry",
     "close": "Close",
     "detail": {
+      "amountNotRecorded": "No fiat amount was recorded for this event.",
       "date": "Date & time",
       "description": "Description",
       "note": "Note",
@@ -180,15 +205,34 @@
       "source": "Source",
       "fee": "Fee",
       "classification": "Classification",
-      "basisProvenance": "Basis"
+      "basisProvenance": "Basis",
+      "residue": "This figure is the {spentSats} sats of rows this wallet spent. The wallet's own outputs of the same transaction sum to {ownSats}, more than those rows, and the transaction's fee is {feeSats} sats."
     },
     "link": {
       "title": "Link to a transfer",
       "select": "Counterpart",
       "placeholder": "Select a counterpart",
-      "confirm": "Link"
+      "confirm": "Link",
+      "excess": "This link would create {sats} sats: the inflow exceeds the outflow's net."
+    },
+    "group": {
+      "title": "Group a movement",
+      "description": "Select every transfer and receipt that is one movement.",
+      "saved": "One movement",
+      "members": "{outflows} outflows, {inflows} inflows",
+      "outflows": "Outflows, net of fees",
+      "inflows": "Inflows",
+      "sums": "Outflows {outflows} sats · Inflows {inflows} sats",
+      "excess": "The inflows exceed the outflows' net by {sats} sats.",
+      "residual": "The movement leaves {sats} sats unplaced: they left the wallet and reached no destination the log records.",
+      "unplaced": "Unplaced",
+      "unplacedBasis": "Unplaced basis",
+      "noResidual": "Balanced",
+      "basisUnknown": "Not recorded",
+      "confirm": "Group movement"
     },
     "unlink": "Unlink",
+    "ungroup": "Ungroup",
     "classify": {
       "title": "Classify receipt and set basis",
       "reasonLabel": "Reason",
@@ -196,6 +240,24 @@
       "basisLabel": "Basis amount",
       "basisPlaceholder": "0.00",
       "confirm": "Confirm basis"
+    },
+    "delete": {
+      "action": "Delete entry",
+      "title": "Delete this entry?",
+      "description": "This entry leaves this device's ledger. The other entries and accounts are untouched.",
+      "confirm": "Delete entry",
+      "cancel": "Keep entry"
+    },
+    "reassign": {
+      "label": "Move to another account",
+      "placeholder": "Select an account",
+      "confirm": "Move entry",
+      "noTargets": "No other account is stored. Add another account first."
+    },
+    "edit": {
+      "open": "Edit note and counterparty",
+      "save": "Save",
+      "cancel": "Cancel"
     }
   },
   "Sources": {
@@ -207,6 +269,7 @@
     "intakeField": "What you are adding",
     "kinds": {
       "strike": "Strike account",
+      "coinbase": "Coinbase account",
       "wallet": "Wallet",
       "manual": "Entered by hand"
     },
@@ -219,6 +282,10 @@
         "label": "Strike statements",
         "description": "Import monthly Strike statements into an account."
       },
+      "coinbaseCsv": {
+        "label": "Coinbase statements",
+        "description": "Import Coinbase transaction exports into an account."
+      },
       "wallet": {
         "label": "Wallet descriptor",
         "description": "Watch a wallet through its account descriptor."
@@ -230,6 +297,7 @@
       "existingHint": "The data lands in this account. Its label does not change."
     },
     "duplicateLabel": "A source labelled {label} already exists. Add to that account or choose another label.",
+    "duplicateDescriptor": "This account is already added as {label}. Adding it again would watch the same addresses twice.",
     "labelField": "Label",
     "labelPlaceholder": "e.g. Strike",
     "labelRequired": "Give this source a label.",
@@ -237,6 +305,7 @@
       "label": "Source",
       "kind": "Type",
       "status": "Status",
+      "found": "Found at its addresses",
       "lastSynced": "Last synced",
       "actions": "Actions"
     },
@@ -254,7 +323,9 @@
     "retry": "Retry",
     "remove": "Remove {label}",
     "removeTitle": "Remove {label}?",
-    "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. The account cannot be removed.",
+    "removeChecking": "Checking what this account holds…",
+    "removeCountFailed": "Couldn't check what this account holds, so it cannot be removed yet.",
+    "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. Delete them in Activity, or move them to another account there, and then remove this one.",
     "removeAllowedDescription": "This account holds no ledger entries. Removing it also forgets any Strike key stored on this device.",
     "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
     "removeConfirm": "Remove source",
@@ -262,9 +333,10 @@
     "strikeKey": {
       "description": "Paste a read-only Strike API key.",
       "field": "API key",
+      "notStored": "The key was not stored. {label} is saved on this device without a key.",
       "optIn": "Keep this key on this device",
       "privacy": "Read-only. It is never sent to our server, never logged and never cached. It is not kept after this session.",
-      "privacyStored": "Read-only. It is stored on this device and never leaves it. It is never sent to our server, never logged and never cached.",
+      "privacyStored": "Read-only. It is kept on this device, and an exported .zksats backup carries it only inside the passphrase-encrypted file. It is never sent to our server, never logged and never cached.",
       "rejected": "Strike rejected that key. Check that you copied the whole key.",
       "submit": "Validate and add"
     },
@@ -276,6 +348,19 @@
       "removeFile": "Remove {name}",
       "importing": "Importing…",
       "import": "Import files",
+      "receiptsError": "The statement's events, deposits and per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
+      "partial": "The files imported into {label} are saved on this device: {landed}. {missingCount, plural, =0 {Nothing is left to import.} one {# file was not imported: {missing}. Choose {label} to import it.} other {# files were not imported: {missing}. Choose {label} to import them.}}",
+      "done": "Done"
+    },
+    "coinbaseCsv": {
+      "dropzone": "Drop CSV files here, or choose files",
+      "chooseFiles": "Choose files",
+      "fileCount": "{count, plural, one {# file ready} other {# files ready}}",
+      "removeFile": "Remove {name}",
+      "importing": "Importing…",
+      "import": "Import files",
+      "receiptsError": "The statement and its per-file report are saved on this device, but {count, plural, one {one wallet's receipts} other {# wallets' receipts}} are missing from Activity: {labels}.",
+      "partial": "The files imported into {label} are saved on this device: {landed}. {missingCount, plural, =0 {Nothing is left to import.} one {# file was not imported: {missing}. Choose {label} to import it.} other {# files were not imported: {missing}. Choose {label} to import them.}}",
       "done": "Done"
     },
     "wallet": {
@@ -299,6 +384,30 @@
       "unconfirmedTitle": "Ledger Live calls this an xpub",
       "unconfirmedBody": "For a Ledger Live \"Bitcoin\" account, an xpub is the same key as a zpub — only the label differs, and this is correct. Confirm the account is native segwit: deriving from a \"Bitcoin Legacy\" or \"Bitcoin Taproot\" account would produce the wrong addresses.",
       "unconfirmedField": "I checked, and this is a native segwit account",
+      "row": {
+        "found": "{addresses, plural, one {# address} other {# addresses}} · {outputs, plural, one {# output} other {# outputs}} · {sats} sats",
+        "none": "—",
+        "syncing": "Scanning…",
+        "syncNow": "Sync now",
+        "syncNowLabel": "Sync now for {label}",
+        "deeper": "Scan deeper",
+        "deeperLabel": "Scan deeper for {label}",
+        "unavailable": "That wallet could not be scanned. Its descriptor is not available on this device.",
+        "age": {
+          "minute": "{count, plural, one {# minute ago} other {# minutes ago}}",
+          "hour": "{count, plural, one {# hour ago} other {# hours ago}}",
+          "day": "{count, plural, one {# day ago} other {# days ago}}"
+        }
+      },
+      "deeper": {
+        "title": "Deeper scan result",
+        "complete": "{chain}: no further address was in use.",
+        "limitReachedBoundaryUsed": "{chain}: further addresses were in use at the {limit}-address limit.",
+        "limitReachedBoundaryUnused": "{chain}: the {limit}-address limit was reached on an unused address, so funds may still sit beyond it.",
+        "beyondPreviousUsed": "{chain}: addresses beyond the previous range were in use.",
+        "beyondPreviousUnused": "{chain}: no address beyond the previous range was in use.",
+        "counts": "{addresses} addresses scanned · {outputs, plural, one {# output} other {# outputs}} · {receipts, plural, one {# receipt written} other {# receipts written}}"
+      },
       "scanning": "Deriving addresses…",
       "progress": "{scanned} of {total} addresses scanned",
       "scanDone": "Scan complete",
@@ -310,8 +419,29 @@
       "scanned": "{count} scanned",
       "used": "{count} used",
       "utxos": "{count, plural, one {# UTXO found} other {# UTXOs found}}",
-      "gapLimitReached": "The gap limit of {gapLimit} was reached, so addresses beyond it may hold funds.",
+      "boundaryStates": {
+        "complete": "Walked to the end of this chain's activity.",
+        "limitReachedBoundaryUsed": "The address limit of {gapLimit} was reached with the last address used, so addresses beyond it may hold funds.",
+        "limitReachedBoundaryUnused": "The address limit of {gapLimit} was reached, and the addresses at the edge were unused."
+      },
+      "scanFailedTitle": "This wallet could not be scanned",
+      "failure": {
+        "CHAIN_UPSTREAM_NOT_ALLOWED": "The chain service is not configured to answer this request.",
+        "CHAIN_RATE_LIMITED": "Too many requests were made in a short time. Wait a minute and try again.",
+        "CHAIN_ORIGIN_FORBIDDEN": "This site is not allowed to query the chain service.",
+        "CHAIN_UTXO_LIMIT_EXCEEDED": "One address has too many unspent outputs for the chain service to answer.",
+        "CHAIN_HISTORY_LIMIT_EXCEEDED": "One address has too much history for the chain service to answer.",
+        "CHAIN_UPSTREAM_ERROR": "The chain service could not answer.",
+        "CHAIN_UPSTREAM_TIMEOUT": "The chain service timed out. Try again in a moment.",
+        "CHAIN_UPSTREAM_INVALID_PAYLOAD": "The chain service answered with something unreadable.",
+        "CHAIN_UPSTREAM_UNREACHABLE": "The chain service could not be reached from the relay. Try again in a moment.",
+        "CHAIN_RELAY_UNREACHABLE": "The chain service could not be reached. Check your connection and try again.",
+        "CHAIN_QUERY_FAILED": "The chain query failed.",
+        "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device.",
+        "CHAIN_TRANSACTION_NOT_FOUND": "The chain service does not know a transaction this wallet has recorded."
+      },
       "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the account type is probably not native segwit.",
+      "receiptsError": "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
       "submit": "Derive and add",
       "done": "Done"
     },
@@ -322,14 +452,22 @@
       "skipped": "{count} skipped",
       "duplicated": "{count, plural, one {# duplicate} other {# duplicates}}",
       "unrecognised": "{count, plural, one {# row couldn't be read} other {# rows couldn't be read}}",
+      "outOfScope": "{count, plural, one {# row skipped — no bitcoin in it} other {# rows skipped — no bitcoin in them}}",
       "line": "Line {line}",
+      "rawRow": "Raw row",
+      "toggle": {
+        "expand": "Show this file's rows",
+        "collapse": "Hide this file's rows"
+      },
       "reasons": {
         "unrecognisedColumns": "unrecognised columns",
         "missingAmount": "missing amount",
         "invalidDate": "unreadable date",
         "invalidAmount": "unreadable amount",
         "missingTransactionId": "missing transaction id",
-        "unrecognisedType": "unrecognised transaction type"
+        "unrecognisedType": "unrecognised transaction type",
+        "unrecognisedAsset": "asset is not bitcoin",
+        "unrecognisedCurrency": "currency does not match the export"
       }
     }
   },
@@ -362,21 +500,31 @@
     "retry": "Retry",
     "totalValue": "Total value",
     "holdings": "Holdings",
+    "freshness": "Price as of {time} · {age}",
     "costBasis": "Cost basis",
     "gainTitle": "Gain vs cost basis",
     "changeTitle": "Change over range",
     "notComputed": "Not yet computed",
+    "unavailable": "Unavailable",
     "insufficientData": "Not enough data for this range.",
+    "coverageEstimated": "Estimated basis: {basis} across {sats} sats",
+    "coverageUnknown": "{sats} sats with no known basis",
+    "notComparable": "Cost basis was recorded in {currencies}, so no gain is shown.",
     "chartLabel": "Portfolio value over the selected range",
     "chartSeries": "Portfolio value",
     "breakdownTitle": "Breakdown by source",
     "breakdownUnknownBasis": "Unknown basis",
+    "breakdownUnknownSource": "Unknown source",
+    "breakdownRemovedSource": "{label} (removed source)",
     "breakdownSats": "{sats} sats",
     "warningsTitle": "Warnings",
     "warnings": {
       "unknownBasis": "{count, plural, one {# lot has no known cost basis} other {# lots have no known cost basis}}",
+      "pendingOutflow": "{count, plural, one {# outgoing transfer is still counted as yours} other {# outgoing transfers are still counted as yours}}",
       "backupAge": "Last backup was {count} days ago",
-      "syncError": "{label} could not be synced"
+      "backupAgeNever": "No backup yet — export one to keep your ledger",
+      "syncError": "{label} could not be synced",
+      "underivedSpend": "{count, plural, one {# transaction's net figure could not be derived} other {# transactions' net figures could not be derived}}"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",

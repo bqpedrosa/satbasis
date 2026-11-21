@@ -6,6 +6,7 @@ import {
   clearSources,
   listSources,
   listWalletDescriptors,
+  recordWalletScanOutcome,
   removeSource,
   saveWalletSource,
   sourceRepository,
@@ -110,6 +111,78 @@ describe("saveWalletSource", () => {
   });
 });
 
+describe("recordWalletScanOutcome", () => {
+  it("keeps the descriptor and stamps a completed scan", async () => {
+    const source = makeSource({
+      id: "src_wallet",
+      status: "syncing",
+      lastSyncedAt: null,
+      updatedAt: 100,
+    });
+    await saveWalletSource({ source, descriptor: "zpub-descriptor" });
+
+    const updated = await recordWalletScanOutcome(source.id, {
+      status: "active",
+      lastError: null,
+      at: 200,
+    });
+
+    expect(updated).toMatchObject({
+      status: "active",
+      lastError: null,
+      lastSyncedAt: 200,
+      updatedAt: 200,
+    });
+    expect((await db.sources.get(source.id))?.descriptor).toBe(
+      "zpub-descriptor",
+    );
+  });
+
+  it("never moves an existing sync time backwards", async () => {
+    const source = makeSource({ id: "src_wallet", lastSyncedAt: 500 });
+    await upsertSources([source]);
+
+    const updated = await recordWalletScanOutcome(source.id, {
+      status: "active",
+      lastError: null,
+      at: 200,
+    });
+
+    expect(updated?.lastSyncedAt).toBe(500);
+    expect(updated?.updatedAt).toBe(200);
+  });
+
+  it("records a failure code and leaves the sync time where it was", async () => {
+    const source = makeSource({ id: "src_wallet", lastSyncedAt: null });
+    await saveWalletSource({ source, descriptor: "zpub-descriptor" });
+
+    const updated = await recordWalletScanOutcome(source.id, {
+      status: "error",
+      lastError: "CHAIN_STATE_WRITE_FAILED",
+      at: 300,
+    });
+
+    expect(updated).toMatchObject({
+      status: "error",
+      lastError: "CHAIN_STATE_WRITE_FAILED",
+      lastSyncedAt: null,
+    });
+    expect((await db.sources.get(source.id))?.descriptor).toBe(
+      "zpub-descriptor",
+    );
+  });
+
+  it("reports no row for a source that is not stored", async () => {
+    await expect(
+      recordWalletScanOutcome("src_missing", {
+        status: "active",
+        lastError: null,
+        at: 100,
+      }),
+    ).resolves.toBeNull();
+  });
+});
+
 describe("listWalletDescriptors", () => {
   it("returns one record per source that carries a descriptor", async () => {
     await saveWalletSource({
@@ -119,7 +192,11 @@ describe("listWalletDescriptors", () => {
     await upsertSources([makeSource({ id: "src_plain", kind: "strike" })]);
 
     expect(await listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-descriptor",
+        createdAt: 100,
+      },
     ]);
   });
 

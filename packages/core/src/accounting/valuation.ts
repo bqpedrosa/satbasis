@@ -1,0 +1,193 @@
+import type {
+  Currency,
+  LedgerEvent,
+  PortfolioValuePoint,
+  PortfolioValueSeries,
+  PriceSeries,
+} from "../contract";
+import type { TransferGroup } from "../ledger";
+import { computeValueChange } from "../portfolio";
+import { type Change, filterByRange, type RangeValue } from "../range";
+import { type BasisCoverage, resolveEstimatedBasis } from "./basis";
+import type { Lots } from "./lots";
+import { rateMinorOf, valueMinorOf } from "./money";
+import { headPrice, usablePrices } from "./prices";
+import { FIFO_LOT_STRATEGY } from "./strategy";
+import {
+  advanceTo,
+  createLotState,
+  holdingsSats,
+  initialMovements,
+  orderLog,
+  summariseLots,
+} from "./walk";
+
+export type Comparability =
+  | { kind: "comparable" }
+  | {
+      kind: "notComparable";
+      displayCurrency: Currency;
+      currenciesPresent: string[];
+    };
+
+export type PortfolioValuation = {
+  series: PortfolioValueSeries;
+  referenceTimestamp: number | null;
+  holdingsSats: number | null;
+  change: Change | null;
+  comparability: Comparability;
+};
+
+export type GainFigure = {
+  valueMinor: number;
+  costBasisMinor: number;
+  estimatedBasisMinor: number;
+  gainMinor: number;
+  percent: number;
+};
+
+export type UnrealisedGain = {
+  referenceTimestamp: number | null;
+  comparability: Comparability;
+  coverage: BasisCoverage;
+  gain: GainFigure | null;
+};
+
+const byCodeUnit = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+const currenciesIn = (events: readonly LedgerEvent[]): string[] =>
+  [...new Set(events.map((event) => event.settlementCurrency))].sort(
+    byCodeUnit,
+  );
+
+const compareCurrencies = (
+  events: readonly LedgerEvent[],
+  displayCurrency: Currency,
+): Comparability => {
+  const currenciesPresent = currenciesIn(events);
+
+  return currenciesPresent.every((currency) => currency === displayCurrency)
+    ? { kind: "comparable" }
+    : { kind: "notComparable", displayCurrency, currenciesPresent };
+};
+
+export const rangeChange = (
+  series: PortfolioValueSeries,
+  range: RangeValue,
+): Change | null => {
+  const head = series.points.at(-1)?.timestamp;
+
+  if (head === undefined) {
+    return null;
+  }
+
+  return computeValueChange(filterByRange(series.points, range, head));
+};
+
+export const valueSeries = (
+  events: readonly LedgerEvent[],
+  prices: PriceSeries,
+  range: RangeValue,
+  groups: readonly TransferGroup[],
+): PortfolioValuation => {
+  const comparability = compareCurrencies(events, prices.currency);
+  const points = usablePrices(prices.points);
+  const head = headPrice(points);
+  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
+  const firstEvent = walk.ordered[0];
+
+  if (head === null || firstEvent === undefined) {
+    return {
+      series: { currency: prices.currency, points: [] },
+      referenceTimestamp: null,
+      holdingsSats: null,
+      change: null,
+      comparability,
+    };
+  }
+
+  const state = createLotState(initialMovements(walk));
+  const window = filterByRange(points, range, head.timestamp).filter(
+    (point) => point.timestamp >= firstEvent.occurredAt,
+  );
+  const valuePoints: PortfolioValuePoint[] = [];
+  let index = 0;
+
+  for (const point of window) {
+    index = advanceTo(state, walk, index, point.timestamp);
+    valuePoints.push({
+      timestamp: point.timestamp,
+      valueMinor: valueMinorOf(
+        holdingsSats(state),
+        rateMinorOf(point.price, prices.currency),
+      ),
+    });
+  }
+
+  advanceTo(state, walk, index, head.timestamp);
+
+  const series: PortfolioValueSeries = {
+    currency: prices.currency,
+    points: valuePoints,
+  };
+
+  return {
+    series,
+    referenceTimestamp: head.timestamp,
+    holdingsSats: holdingsSats(state),
+    change: rangeChange(series, range),
+    comparability,
+  };
+};
+
+export const unrealisedGain = (
+  events: readonly LedgerEvent[],
+  prices: PriceSeries,
+  groups: readonly TransferGroup[],
+): UnrealisedGain => {
+  const comparability = compareCurrencies(events, prices.currency);
+  const head = headPrice(usablePrices(prices.points));
+  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
+  const state = createLotState(initialMovements(walk));
+
+  advanceTo(
+    state,
+    walk,
+    0,
+    head === null ? Number.POSITIVE_INFINITY : head.timestamp,
+  );
+
+  const lots: Lots = summariseLots(state);
+  const { coverage } = resolveEstimatedBasis(lots, prices);
+  const costBasisMinor =
+    coverage.knownBasisMinor + coverage.estimatedBasisMinor;
+  const valueMinor =
+    head === null
+      ? null
+      : valueMinorOf(
+          holdingsSats(state),
+          rateMinorOf(head.price, prices.currency),
+        );
+
+  const gain: GainFigure | null =
+    valueMinor === null || comparability.kind !== "comparable"
+      ? null
+      : {
+          valueMinor,
+          costBasisMinor,
+          estimatedBasisMinor: coverage.estimatedBasisMinor,
+          gainMinor: valueMinor - costBasisMinor,
+          percent:
+            costBasisMinor === 0
+              ? 0
+              : (valueMinor - costBasisMinor) / costBasisMinor,
+        };
+
+  return {
+    referenceTimestamp: head?.timestamp ?? null,
+    comparability,
+    coverage,
+    gain,
+  };
+};

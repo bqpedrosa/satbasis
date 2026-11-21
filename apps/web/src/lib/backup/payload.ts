@@ -1,8 +1,10 @@
 import {
+  deletedEventSchema,
   ledgerEventSchema,
   SUPPORTED_CURRENCIES,
   sourceSchema,
   strikeCsvDepositSchema,
+  transferGroupSchema,
 } from "@zk-sats/core";
 import { z } from "zod";
 import { STORED_SOURCE_KINDS, toSourceKind } from "@/lib/db";
@@ -30,6 +32,8 @@ export const backupPayloadSchema = z.object({
   deposits: z.array(strikeCsvDepositSchema),
   sources: z.array(backupSourceSchema),
   strikeKeys: z.array(backupStrikeKeySchema),
+  groups: z.array(transferGroupSchema).default([]),
+  deletedEvents: z.array(deletedEventSchema).default([]),
   preferences: backupPreferencesSchema,
 });
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
 #
-# The local half of what CI checks on a pull request: `pnpm verify`, before
-# anything leaves the machine.
+# The local half of what CI checks on a pull request: the commit messages
+# CONTRIBUTING.md 2.2 asks for and `pnpm verify`, before anything leaves the
+# machine. No workflow reads a commit message any more, so this hook is the only
+# thing an unprompted `git push origin master` meets.
 #
 # This is a pre-push hook and not a pre-commit one on purpose: CONTRIBUTING.md
 # 3.3 asks for `git commit --fixup` during review iterations and for draft
@@ -12,6 +14,13 @@
 # evidence about the commit only when the tree is clean and HEAD is the ref
 # being pushed. Git hands this hook the refs on stdin, so it can tell, and it
 # says so instead of reporting a green run that means nothing.
+#
+# The message check is the range being pushed, and a range is only readable for
+# a branch the remote already has. A new branch arrives with an all-zero remote
+# sha, so the commits it publishes are the ones it adds over the base the
+# repository lands on: `origin/master..<local_sha>`. Checking the whole ref
+# instead would re-judge a history nobody is pushing — this repository's first
+# commit predates the convention — and a brand-new branch would never push.
 #
 # Install once per clone:  pnpm hooks:install
 # Bypass deliberately:     git push --no-verify
@@ -27,15 +36,29 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 0
 fi
 
+zero_sha="0000000000000000000000000000000000000000"
+base_sha="$(git rev-parse --verify --quiet origin/master || true)"
+
 head_sha="$(git rev-parse HEAD)"
-while read -r local_ref local_sha _remote_ref _remote_sha; do
+while read -r local_ref local_sha _remote_ref remote_sha; do
   [ -n "${local_sha:-}" ] || continue
   # An all-zero local sha is a deletion; there is nothing to check out.
-  [ "$local_sha" != "0000000000000000000000000000000000000000" ] || continue
+  [ "$local_sha" != "$zero_sha" ] || continue
   if [ "$local_sha" != "$head_sha" ]; then
     printf 'pre-push: %s is not HEAD, so pnpm verify would check the wrong tree. Check it out first, or push with --no-verify.\n' "$local_ref" >&2
     exit 0
   fi
+  if [ "${remote_sha:-}" = "$zero_sha" ] || [ -z "${remote_sha:-}" ]; then
+    if [ -z "$base_sha" ]; then
+      printf 'pre-push: %s is a new branch and there is no origin/master to read the commits it adds, so pnpm check:commits was not run. Push with --no-verify to skip the message check.\n' "$local_ref" >&2
+      continue
+    fi
+    range="$base_sha..$local_sha"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  printf 'pre-push: checking the commits in %s against CONTRIBUTING.md 2.2.\n' "$range"
+  pnpm check:commits "$range"
 done
 
 printf 'pre-push: running pnpm verify on %s. Use `git push --no-verify` to skip.\n' "$head_sha"

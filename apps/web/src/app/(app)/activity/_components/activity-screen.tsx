@@ -10,9 +10,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
+import { useLedgerGroups, useSources, useUnderivedSpends } from "@/hooks";
 import { useLedgerEvents } from "@/hooks/use-ledger-events";
 import { useOnlineStatus } from "@/hooks/use-online-status";
-import { buildLedgerMovements } from "../_lib/activity";
+import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
 import { LedgerEventDetail } from "./ledger-event-detail";
 import { LedgerTable } from "./ledger-table";
@@ -35,6 +36,9 @@ export const ActivityScreen = () => {
     goToNextPage,
     goToPreviousPage,
   } = useLedgerEvents({ type, order });
+  const { groups } = useLedgerGroups();
+  const underivedSpends = useUnderivedSpends();
+  const storedSources = useSources().data ?? null;
 
   if (isPending) {
     return <LedgerTableSkeleton />;
@@ -64,7 +68,7 @@ export const ActivityScreen = () => {
   }
 
   const events = data.data;
-  const movements = buildLedgerMovements(events);
+  const movements = buildLedgerMovements(events, groups);
   const selected = events.find((event) => event.id === selectedId) ?? null;
 
   return (
@@ -83,6 +87,7 @@ export const ActivityScreen = () => {
         ) : (
           <LedgerTable
             movements={movements}
+            storedSources={storedSources}
             order={order}
             onToggleOrder={toggleOrder}
             onSelect={setSelectedId}
@@ -124,6 +129,11 @@ export const ActivityScreen = () => {
         key={selectedId ?? "none"}
         event={selected}
         events={events}
+        groups={groups}
+        storedSources={storedSources}
+        residue={
+          selected === null ? null : residueOf(selected, underivedSpends)
+        }
         onClose={() => setSelectedId(null)}
       />
     </div>

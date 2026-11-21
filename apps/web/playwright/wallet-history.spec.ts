@@ -1,0 +1,73 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  addWallet,
+  importStatement,
+  seedPreferences,
+  skipDemoSeed,
+} from "./ledger-helpers";
+
+const HEADER =
+  "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
+
+const SEND_TXID = "9f".repeat(32);
+
+const HISTORY_STATEMENT = [
+  HEADER,
+  "a1111111-1111-4111-8111-111111111111,Jul 20 2023 09:00:00,Completed,Purchase,-100.00,,0.00200000,,,50000.00,",
+  `a2222222-2222-4222-8222-222222222222,Jul 22 2023 04:26:40,Completed,Send,,,-0.00100000,,,,${SEND_TXID}`,
+].join("\n");
+
+const receivedMovement = (page: Page) =>
+  page.getByTestId("activity-row").filter({ hasText: "+₿0.00020000" });
+
+const pairedMovement = (page: Page) =>
+  page.getByTestId("activity-row").filter({ hasText: "Strike → Ledger" });
+
+const spentMovement = (page: Page) =>
+  page
+    .getByTestId("activity-row")
+    .filter({ hasText: "-₿0.00100000" })
+    .filter({ hasText: "Awaiting pairing" });
+
+test.describe("a wallet imported after its past was spent", () => {
+  test("lists the history's received and spent movements and values the paired sats from the original acquisition", async ({
+    page,
+  }) => {
+    await skipDemoSeed(page);
+    await seedPreferences(page);
+
+    await page.goto("/sources?walletHistory=1");
+    await importStatement(
+      page,
+      "strike-history.csv",
+      HISTORY_STATEMENT,
+      "Strike",
+      2,
+    );
+    await addWallet(page);
+
+    await page.goto("/activity?walletHistory=1");
+
+    await expect(receivedMovement(page)).toHaveCount(1);
+    await expect(receivedMovement(page)).toContainText("Ledger");
+    await expect(pairedMovement(page)).toHaveCount(1);
+    await expect(pairedMovement(page)).toContainText("-₿0.00100000");
+    await expect(pairedMovement(page)).toContainText("Paired");
+
+    await expect(spentMovement(page)).toHaveCount(1);
+    await expect(spentMovement(page)).toContainText("Ledger");
+
+    await page.goto("/?walletHistory=1");
+
+    const holdings = page.getByTestId("portfolio-holdings");
+
+    await expect(holdings).toContainText("0.00220000 BTC");
+    await expect(holdings).toContainText("220,000 sats");
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "€100.00",
+    );
+    await expect(page.getByTestId("portfolio-coverage")).toHaveText(
+      "20,000 sats with no known basis",
+    );
+  });
+});

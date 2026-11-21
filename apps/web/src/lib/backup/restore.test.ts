@@ -1,4 +1,10 @@
 import type { LedgerEvent, Source } from "@zk-sats/core";
+import {
+  LEDGER_EVENT_ID_NAMESPACE,
+  makeLedgerEventId,
+  parseCoinbaseCsv,
+} from "@zk-sats/core";
+import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import {
@@ -17,6 +23,7 @@ import {
 import {
   depositRepository,
   ledgerRepository,
+  listDeletedEvents,
   readStrikeKey,
   sourceRepository,
   strikeKeyRepository,
@@ -28,7 +35,9 @@ import {
   makeBackupPayload,
   makeDeposit,
   makeLedgerEvents,
+  makeSelfTransferOutEvent,
   makeSource,
+  makeTransferGroup,
   replaceHeaderText,
   tamperExportedAt,
   tamperHeaderValue,
@@ -52,6 +61,69 @@ const LOCALE_VALUE = "en";
 const THEME_KEY = "theme";
 const THEME_VALUE = "dark";
 
+const V1_SALT = new Uint8Array(16).fill(7);
+const V1_IV = new Uint8Array(12).fill(9);
+const ENCODER = new TextEncoder();
+
+const base64 = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes));
+
+const frameVersionOneHeader = (headerBytes: Uint8Array): Uint8Array => {
+  const frame = new Uint8Array(4 + headerBytes.length);
+
+  new DataView(frame.buffer).setUint32(0, headerBytes.length, false);
+  frame.set(headerBytes, 4);
+
+  return frame;
+};
+
+const makeLegacyBackup = async (
+  version: number,
+  payload: object,
+): Promise<Uint8Array> => {
+  const headerBytes = ENCODER.encode(
+    JSON.stringify({
+      version,
+      kdf: { id: "PBKDF2-HMAC-SHA256", iterations: ITERATIONS },
+      salt: base64(V1_SALT),
+      iv: base64(V1_IV),
+      exportedAt: FILE_EXPORTED_AT,
+    }),
+  );
+  const material = await crypto.subtle.importKey(
+    "raw",
+    ENCODER.encode(PASSPHRASE),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: V1_SALT, iterations: ITERATIONS, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      {
+        name: "AES-GCM",
+        iv: V1_IV,
+        additionalData: headerBytes,
+      },
+      key,
+      ENCODER.encode(JSON.stringify(payload)),
+    ),
+  );
+  const framed = frameVersionOneHeader(headerBytes);
+  const bytes = new Uint8Array(framed.length + ciphertext.length);
+
+  bytes.set(framed, 0);
+  bytes.set(ciphertext, framed.length);
+
+  return bytes;
+};
+
 const byId = <T extends { id: string }>(left: T, right: T): number =>
   left.id.localeCompare(right.id);
 
@@ -72,6 +144,8 @@ const normalize = (payload: BackupPayload): BackupPayload => ({
   strikeKeys: [...payload.strikeKeys].sort((left, right) =>
     left.sourceId.localeCompare(right.sourceId),
   ),
+  groups: payload.groups,
+  deletedEvents: payload.deletedEvents,
   preferences: payload.preferences,
 });
 
@@ -172,7 +246,11 @@ describe("restoreBackup away from the UI", () => {
       ]),
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-test-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
     expect(await readStrikeKey("src_strike")).toBe("strike-key-secret");
     expect(await readStrikeKey("src_wallet")).toBeNull();
@@ -180,6 +258,33 @@ describe("restoreBackup away from the UI", () => {
       currency: "EUR",
       lastBackupAt: FILE_EXPORTED_AT,
     });
+  });
+
+  it("restores a coinbase source with its kind, label, stamp and events", async () => {
+    const account = makeSource({
+      id: "src_coinbase",
+      kind: "coinbase",
+      label: "Coinbase",
+      lastSyncedAt: FILE_EXPORTED_AT - 60_000,
+    });
+    const { events } = parseCoinbaseCsv(COINBASE_CSV_EXPORT, {
+      fileName: "coinbase-transactions.csv",
+      sourceId: account.id,
+      sourceLabel: account.label,
+      now: FILE_EXPORTED_AT,
+    });
+    await sourceRepository.upsertSources([account]);
+    await ledgerRepository.upsertEvents(events);
+
+    const bytes = await exportSeeded();
+    await wipe();
+    await restoreFile(bytes);
+
+    expect(await sourceRepository.listSources()).toEqual([account]);
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(events),
+    );
+    expect(readBackupHeader(bytes).version).toBe(BACKUP_FORMAT_VERSION);
   });
 
   it("keeps every event and key attached to a source the payload carries", async () => {
@@ -253,7 +358,11 @@ describe("restoreBackup away from the UI", () => {
     expect(await readStrikeKey("src_strike")).toBe("legacy-api-key");
     expect(await readStrikeKey("src_csv")).toBe("legacy-csv-key");
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-test-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
 
     const reexport = await createBackup(PASSPHRASE, {
@@ -262,8 +371,8 @@ describe("restoreBackup away from the UI", () => {
     });
     const payload = await decryptBackup(reexport.bytes, PASSPHRASE);
 
-    expect(readBackupHeader(reexport.bytes).version).toBe(1);
-    expect(BACKUP_FORMAT_VERSION).toBe(1);
+    expect(readBackupHeader(reexport.bytes).version).toBe(3);
+    expect(BACKUP_FORMAT_VERSION).toBe(3);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -275,6 +384,144 @@ describe("restoreBackup away from the UI", () => {
         { sourceId: "src_csv", key: "legacy-csv-key" },
       ]),
     );
+  });
+
+  it("restores a version-1 file with no groups", async () => {
+    await seedStores();
+    const { groups: _groups, ...versionOnePayload } = makeBackupPayload();
+    const bytes = await makeLegacyBackup(1, versionOnePayload);
+
+    expect(readBackupHeader(bytes).version).toBe(1);
+
+    await restoreFile(bytes);
+
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(versionOnePayload.events),
+    );
+    expect(await ledgerRepository.listGroups()).toEqual([]);
+  });
+
+  it("C12 — restores a version-2 file, which carries groups and no tombstones", async () => {
+    await seedStores();
+    const { deletedEvents: _deletedEvents, ...versionTwoPayload } =
+      makeBackupPayload();
+    const bytes = await makeLegacyBackup(2, versionTwoPayload);
+
+    expect(readBackupHeader(bytes).version).toBe(2);
+
+    await restoreFile(bytes);
+
+    expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+      sortEvents(versionTwoPayload.events),
+    );
+    expect(await ledgerRepository.listGroups()).toEqual([]);
+    expect(await listDeletedEvents()).toEqual([]);
+  });
+
+  it("C11, C12 — carries tombstones through the .zksats round trip and writes back exactly the file's", async () => {
+    await seedStores();
+    const tombstones = [
+      { id: "evt_deleted_earlier", deletedAt: FILE_EXPORTED_AT - 2_000 },
+      { id: "evt_deleted_later", deletedAt: FILE_EXPORTED_AT - 1_000 },
+    ];
+
+    await db["deleted-events"].bulkPut(tombstones);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.deletedEvents).toEqual(tombstones);
+
+    await wipe();
+    await db["deleted-events"].bulkPut([
+      { id: "evt_only_on_this_device", deletedAt: 1 },
+    ]);
+    await restoreFile(bytes);
+
+    expect(await listDeletedEvents()).toEqual(tombstones);
+  });
+
+  it("C12 — a file carrying no tombstones restores its own contents and writes none", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+
+    await db["deleted-events"].bulkPut([
+      { id: "evt_only_on_this_device", deletedAt: 1 },
+    ]);
+    await restoreFile(bytes);
+
+    expect(await listDeletedEvents()).toEqual([]);
+  });
+
+  it("carries groups through the .zksats round trip", async () => {
+    await seedStores();
+    const group = makeTransferGroup();
+
+    await ledgerRepository.upsertGroups([group]);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.groups).toEqual([group]);
+    expect(readBackupHeader(bytes).version).toBe(3);
+
+    await ledgerRepository.clear();
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listGroups()).toEqual([group]);
+  });
+
+  it("C21 — carries a migrated wallet-spend outflow through the .zksats round trip", async () => {
+    await seedStores();
+    const txid = "a1".repeat(32);
+    const externalId = `src_wallet:${txid}`;
+    const outflow = makeSelfTransferOutEvent({
+      id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+      occurredAt: 1_700_000_000_000,
+      sats: 51_000,
+      feeSats: 1_000,
+      sourceId: "src_wallet",
+      sourceLabel: "Ledger",
+      externalId,
+      txid,
+    });
+
+    await ledgerRepository.upsertEvents([outflow]);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.events).toEqual(expect.arrayContaining([outflow]));
+    expect(readBackupHeader(bytes).version).toBe(3);
+
+    await wipe();
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listEvents()).toEqual(
+      expect.arrayContaining([outflow]),
+    );
+  });
+
+  it("drops a group whose members the file does not carry", async () => {
+    await seedStores();
+
+    const bytes = await encryptPayload(
+      makeBackupPayload({
+        groups: [
+          makeTransferGroup({ id: "grp_missing_member" }),
+          makeTransferGroup({
+            id: "grp_orphan",
+            outflowEventIds: ["evt_not_in_the_file"],
+          }),
+        ],
+      }),
+    );
+
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listGroups()).toEqual([
+      makeTransferGroup({ id: "grp_missing_member" }),
+    ]);
   });
 
   it("derives with the iteration count the header records", async () => {
@@ -468,6 +715,8 @@ describe("restoreBackup side effects", () => {
           makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
         ],
         strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
+        groups: [],
+        deletedEvents: [],
         preferences: {
           currency: "EUR",
           lastBackupAt: PRE_RESTORE_BACKUP_AT,
@@ -548,6 +797,11 @@ describe("restoreBackup side effects", () => {
                   hasNextPage: false,
                 },
               }),
+              deleteEvents: async () => {},
+              listDeletedEvents: async () => [],
+              upsertGroups: async () => {},
+              listGroups: async () => [],
+              deleteGroups: async () => {},
               clear: async () => {},
             },
           },
@@ -598,6 +852,8 @@ describe("restoreBackup side effects", () => {
         }),
       ],
       strikeKeys: [{ sourceId: "src_file_strike", key: "file-strike-key" }],
+      groups: [],
+      deletedEvents: [],
       preferences: { currency: "USD", lastBackupAt: null },
     } satisfies BackupPayload;
     const bytes = await encryptPayload(file);
@@ -621,7 +877,11 @@ describe("restoreBackup side effects", () => {
       ]),
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_file", descriptor: "zpub-file-descriptor" },
+      {
+        sourceId: "src_file",
+        descriptor: "zpub-file-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
     expect(await readStrikeKey("src_file_strike")).toBe("file-strike-key");
     expect(await readStrikeKey("src_strike")).toBeNull();
@@ -770,7 +1030,11 @@ describe("restoreBackup payload fields", () => {
       false,
     );
     expect(await sourceRepository.listWalletDescriptors()).toEqual([
-      { sourceId: "src_wallet", descriptor: "zpub-test-descriptor" },
+      {
+        sourceId: "src_wallet",
+        descriptor: "zpub-test-descriptor",
+        createdAt: 1_700_000_000_000,
+      },
     ]);
   });
 

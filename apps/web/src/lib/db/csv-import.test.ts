@@ -1,15 +1,20 @@
 import "fake-indexeddb/auto";
 import type { CsvImportReport, SelfTransferInEvent } from "@zk-sats/core";
-import { parseStrikeCsv } from "@zk-sats/core";
+import { makeLedgerEventId, parseStrikeCsv } from "@zk-sats/core";
 import {
+  COINBASE_CSV_EXPORT,
+  COINBASE_CSV_HEADER,
+  COINBASE_CSV_PREAMBLE,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import {
   type CsvImportFile,
+  deleteStoredLedgerEvent,
+  importCoinbaseCsv,
   importStrikeCsv,
   listDeposits,
   listEvents,
@@ -41,6 +46,9 @@ const importStatement = (
   now = NOW,
 ): Promise<CsvImportReport[]> => importStrikeCsv(files, { ...OPTIONS, now });
 
+const expectNoOpReimport = (report: CsvImportReport | undefined) =>
+  expect(report).toMatchObject({ imported: 0, updated: 0, duplicated: 5 });
+
 const parseStatement = () =>
   parseStrikeCsv(STRIKE_CSV_STATEMENT, {
     fileName: "statement.csv",
@@ -51,6 +59,11 @@ beforeEach(async () => {
   await db.open();
   await db.events.clear();
   await db.deposits.clear();
+  await db["deleted-events"].clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("readCsvFile", () => {
@@ -134,13 +147,75 @@ describe("importStrikeCsv", () => {
     const reports = await importStatement([statement()], NOW + 1);
     const after = await listEvents();
 
+    expectNoOpReimport(reports[0]);
+    expect(after).toEqual(before);
+    expect(await listDeposits()).toHaveLength(1);
+  });
+
+  it("keeps the stored deposit when a re-import carries a different amount", async () => {
+    await importStatement([statement()]);
+    const before = await listDeposits();
+
+    const changed = STRIKE_CSV_STATEMENT.replace(
+      "Sep 05 2026 08:52:03,Completed,Deposit,212.50",
+      "Sep 07 2026 10:00:00,Completed,Deposit,300.00",
+    );
+    const reports = await importStatement(
+      [{ fileName: "statement.csv", text: changed }],
+      NOW + 1,
+    );
+    const after = await listDeposits();
+
+    expectNoOpReimport(reports[0]);
+    expect(after).toEqual(before);
+    expect(after).toEqual([
+      {
+        transactionId: "33333333-3333-4333-8333-333333333333",
+        occurredAt: Date.UTC(2026, 8, 5, 8, 52, 3),
+        settlementCurrency: "EUR",
+        amountMinor: 21_250,
+      },
+    ]);
+  });
+
+  it("keeps the stored deposit when a re-import is denominated otherwise", async () => {
+    await importStatement([statement()]);
+
+    const lines = STRIKE_CSV_STATEMENT.split("\n");
+    const header = lines[0];
+    const depositRow = lines.find((line) => line.includes(",Deposit,"));
+
+    if (header === undefined || depositRow === undefined) {
+      throw new Error(
+        "the fixture statement should carry a header and a deposit",
+      );
+    }
+
+    const reDenominated = [
+      header.replace("Amount EUR", "Amount USD"),
+      depositRow.replace(
+        "Sep 05 2026 08:52:03,Completed,Deposit,212.50",
+        "Sep 07 2026 10:00:00,Completed,Deposit,300.00",
+      ),
+    ].join("\n");
+    const reports = await importStatement(
+      [{ fileName: "statement.csv", text: reDenominated }],
+      NOW + 1,
+    );
+
     expect(reports[0]).toMatchObject({
       imported: 0,
       updated: 0,
-      duplicated: 5,
+      duplicated: 1,
     });
-    expect(after).toEqual(before);
-    expect(await listDeposits()).toHaveLength(1);
+    expect(await listDeposits()).toEqual([
+      {
+        transactionId: "33333333-3333-4333-8333-333333333333",
+        occurredAt: Date.UTC(2026, 8, 5, 8, 52, 3),
+        settlementCurrency: "EUR",
+        amountMinor: 21_250,
+      },
+    ]);
   });
 
   it("keeps a stored note and pairing when the source re-sends the row", async () => {
@@ -211,6 +286,19 @@ describe("importStrikeCsv", () => {
     expect(reports[0]?.updated).toBe(0);
   });
 
+  it("stores none of a file's rows when its deposits write fails after its events write", async () => {
+    vi.spyOn(db.deposits, "bulkPut").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    await expect(importStatement([statement()])).rejects.toThrow(
+      "quota exceeded",
+    );
+
+    expect(await listEvents()).toEqual([]);
+    expect(await listDeposits()).toEqual([]);
+  });
+
   it("keeps overlapping ids from two files at one row each", async () => {
     const reports = await importStatement([
       statement("a.csv"),
@@ -265,5 +353,334 @@ describe("importStrikeCsv", () => {
     expect(after).toEqual(paired);
     expect(reports[0]?.updated).toBe(0);
     expect(reports[0]?.duplicated).toBe(3);
+  });
+});
+
+const coinbaseFile = (
+  fileName = "coinbase-transactions.csv",
+): CsvImportFile => ({
+  fileName,
+  text: COINBASE_CSV_EXPORT,
+});
+
+const importCoinbase = (
+  files: readonly CsvImportFile[],
+  now = NOW,
+): Promise<CsvImportReport[]> =>
+  importCoinbaseCsv(files, {
+    sourceId: "src_coinbase",
+    sourceLabel: "Coinbase",
+    now,
+  });
+
+const COINBASE_ROW = (
+  id: string,
+  timestamp: string,
+  quantity: string,
+  total: string,
+): string =>
+  [
+    id,
+    timestamp,
+    "Advanced Trade Buy",
+    "BTC",
+    quantity,
+    "EUR",
+    "90000.00",
+    "€0.00",
+    total,
+    "€0.00",
+    "",
+    "",
+    "",
+  ].join(",");
+
+const coinbaseSecondPeriod = (): CsvImportFile => ({
+  fileName: "coinbase-transactions-h2.csv",
+  text: [
+    ...COINBASE_CSV_PREAMBLE,
+    COINBASE_CSV_HEADER,
+    COINBASE_ROW(
+      "cb-buy-0002",
+      "2024-01-20 08:15:30 UTC",
+      "0.00500000",
+      "€450.00",
+    ),
+    COINBASE_ROW(
+      "cb-buy-0003",
+      "2024-02-25 10:00:00 UTC",
+      "0.00200000",
+      "€180.00",
+    ),
+  ].join("\n"),
+});
+
+const coinbaseFiatFile = (): CsvImportFile => ({
+  fileName: "coinbase-transactions-fiat.csv",
+  text: [
+    ...COINBASE_CSV_PREAMBLE,
+    COINBASE_CSV_HEADER,
+    [
+      "cb-buy-0001",
+      "2024-01-05 09:30:00 UTC",
+      "Advanced Trade Buy",
+      "BTC",
+      "0.01000000",
+      "EUR",
+      "90000.00",
+      "€900.00",
+      "€900.00",
+      "€0.00",
+      "",
+      "",
+      "",
+    ].join(","),
+    [
+      "cb-withdrawal-0001",
+      "2024-02-05 10:00:00 UTC",
+      "Withdrawal",
+      "EUR",
+      "-333.20",
+      "EUR",
+      "1",
+      "€333.20",
+      "€333.20",
+      "€0.00",
+      "Withdrawal to SEPA BANK ACCOUNT",
+      "",
+      "",
+    ].join(","),
+    [
+      "cb-eth-buy-0001",
+      "2024-03-05 10:00:00 UTC",
+      "Buy",
+      "ETH",
+      "0.01000000",
+      "EUR",
+      "3000.00",
+      "€30.00",
+      "€30.00",
+      "€0.00",
+      "",
+      "",
+      "",
+    ].join(","),
+  ].join("\n"),
+});
+
+describe("importCoinbaseCsv", () => {
+  it("imports the rows and writes no deposit", async () => {
+    const reports = await importCoinbase([coinbaseFile()]);
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      fileName: "coinbase-transactions.csv",
+      imported: 5,
+      updated: 0,
+      skipped: 0,
+      duplicated: 0,
+    });
+    expect(reports[0]?.unrecognisedRows).toEqual([]);
+    expect(await listEvents()).toHaveLength(5);
+    expect(await listDeposits()).toEqual([]);
+  });
+
+  it("keeps the parser's out-of-scope rows through the merge", async () => {
+    const reports = await importCoinbase([coinbaseFiatFile()]);
+
+    expect(reports[0]).toMatchObject({
+      imported: 1,
+      updated: 0,
+      duplicated: 0,
+    });
+    expect(reports[0]?.unrecognisedRows).toEqual([
+      expect.objectContaining({ line: 6, reason: "unrecognisedAsset" }),
+      expect.objectContaining({ line: 7, reason: "unrecognisedAsset" }),
+    ]);
+    expect(await listEvents()).toHaveLength(1);
+  });
+
+  it("identifies each row through the coinbase-csv namespace", async () => {
+    await importCoinbase([coinbaseFile()]);
+
+    const events = await listEvents();
+
+    expect(events.map((event) => event.id)).toEqual(
+      expect.arrayContaining([
+        makeLedgerEventId("coinbase-csv", "cb-buy-0001"),
+        makeLedgerEventId("coinbase-csv", "cb-receive-0001"),
+      ]),
+    );
+    expect(makeLedgerEventId("coinbase-csv", "cb-buy-0001")).not.toBe(
+      makeLedgerEventId("strike-csv", "cb-buy-0001"),
+    );
+  });
+
+  it("attributes every event to the target account and the export's currency", async () => {
+    await importCoinbase([coinbaseFile()]);
+
+    const events = await listEvents();
+
+    expect(
+      events.every(
+        (event) =>
+          event.sourceId === "src_coinbase" &&
+          event.sourceLabel === "Coinbase" &&
+          event.settlementCurrency === "EUR",
+      ),
+    ).toBe(true);
+  });
+
+  it("merges two periods into one log without doubling an overlapping row", async () => {
+    const reports = await importCoinbase([
+      coinbaseFile(),
+      coinbaseSecondPeriod(),
+    ]);
+
+    expect(reports[0]).toMatchObject({ imported: 5, duplicated: 0 });
+    expect(reports[1]).toMatchObject({ imported: 1, duplicated: 1 });
+    expect(await listEvents()).toHaveLength(6);
+
+    const overlapping = (await listEvents()).find(
+      (event) => event.externalId === "cb-buy-0002",
+    );
+
+    expect(overlapping).toMatchObject({ sats: 500_000, amountMinor: 45_000 });
+  });
+
+  it("counts a no-op re-import as duplicated", async () => {
+    await importCoinbase([coinbaseFile()]);
+    const before = await listEvents();
+
+    const reports = await importCoinbase([coinbaseFile()], NOW + 1);
+
+    expectNoOpReimport(reports[0]);
+    expect(await listEvents()).toEqual(before);
+  });
+
+  it("updates a changed source-owned field and keeps a stored pairing", async () => {
+    await importCoinbase([coinbaseFile()]);
+    const send = (await listEvents()).find(
+      (event) => event.type === "selfTransferOut",
+    );
+
+    if (send?.type !== "selfTransferOut") {
+      throw new Error("the fixture should parse a Send row");
+    }
+
+    await upsertEvents([
+      {
+        ...send,
+        pairingStatus: "paired",
+        pairedEventId: "evt_wallet_receipt",
+      },
+    ]);
+
+    const changed = COINBASE_CSV_EXPORT.replace("0.00050000", "0.00040000");
+    const reports = await importCoinbase(
+      [{ fileName: "coinbase-transactions.csv", text: changed }],
+      NOW + 1,
+    );
+
+    expect(reports[0]).toMatchObject({
+      imported: 0,
+      updated: 1,
+      duplicated: 4,
+    });
+
+    const stored = (await listEvents()).find((event) => event.id === send.id);
+
+    expect(stored).toMatchObject({
+      type: "selfTransferOut",
+      sats: 40_000,
+      pairingStatus: "paired",
+      pairedEventId: "evt_wallet_receipt",
+      updatedAt: NOW + 1,
+    });
+  });
+
+  it("counts an id another account already holds as duplicated and writes nothing", async () => {
+    await importCoinbase([coinbaseFile()]);
+    const before = await listEvents();
+
+    await importCoinbaseCsv(
+      [{ fileName: "second-account.csv", text: COINBASE_CSV_EXPORT }],
+      {
+        sourceId: "src_other_coinbase",
+        sourceLabel: "Coinbase second",
+        now: NOW + 1,
+      },
+    );
+
+    const after = await listEvents();
+
+    expect(after).toEqual(before);
+    expect(after.every((event) => event.sourceId === "src_coinbase")).toBe(
+      true,
+    );
+  });
+});
+
+const deleteOneStoredEvent = async (): Promise<string> => {
+  const victim = (await listEvents())[0];
+
+  if (victim === undefined) {
+    throw new Error("the import must store at least one event");
+  }
+
+  expect(await deleteStoredLedgerEvent(victim.id)).toBe(true);
+  expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
+    false,
+  );
+
+  return victim.id;
+};
+
+describe("a deleted event and its producer", () => {
+  it("C4 — writes no event for an id a tombstone holds and counts that row as skipped", async () => {
+    const [first] = await importStatement([statement()]);
+    const unfinishedRows = first?.skipped ?? 0;
+    const storedBefore = await listEvents();
+    const victimId = await deleteOneStoredEvent();
+
+    const [report] = await importStatement([statement()]);
+
+    expect(unfinishedRows).toBe(2);
+    expect(storedBefore).toHaveLength(4);
+    expect(report).toMatchObject({
+      imported: 0,
+      updated: 0,
+      duplicated: 4,
+      skipped: unfinishedRows + 1,
+    });
+    expect(report?.unrecognisedRows).toEqual(first?.unrecognisedRows);
+    expect(first?.unrecognisedRows.length).toBeGreaterThan(0);
+    expect(await listEvents()).toHaveLength(3);
+    expect((await listEvents()).some((event) => event.id === victimId)).toBe(
+      false,
+    );
+    expect(await db["deleted-events"].get(victimId)).toMatchObject({
+      id: victimId,
+    });
+  });
+
+  it("C5 — a Coinbase row whose id a tombstone holds is skipped the same way", async () => {
+    const [first] = await importCoinbase([coinbaseFile()]);
+    const victimId = await deleteOneStoredEvent();
+
+    const [report] = await importCoinbase([coinbaseFile()]);
+
+    expect(first?.skipped).toBe(0);
+    expect(report).toMatchObject({
+      imported: 0,
+      updated: 0,
+      duplicated: 4,
+      skipped: 1,
+    });
+    expect(report?.unrecognisedRows).toEqual([]);
+    expect(await listEvents()).toHaveLength(4);
+    expect((await listEvents()).some((event) => event.id === victimId)).toBe(
+      false,
+    );
   });
 });

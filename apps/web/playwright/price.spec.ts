@@ -10,6 +10,7 @@ test.describe("price card", () => {
     await page.goto("/");
 
     await expect(page.getByTestId("price-spot")).toHaveText("$61,500.00");
+    await expect(page.getByTestId("price-change")).toHaveText(/×$/);
 
     await page.getByRole("button", { name: "1W" }).click();
 
@@ -18,6 +19,9 @@ test.describe("price card", () => {
       "aria-pressed",
       "true",
     );
+    await expect(page.getByTestId("price-change")).toHaveText(/%$/);
+    await expect(page.getByTestId("price-change-empty")).toHaveCount(0);
+    await expect(page.getByTestId("price-spot")).toHaveText("$61,500.00");
 
     const chart = page.getByLabel("Bitcoin price over the selected range");
     await chart.hover();

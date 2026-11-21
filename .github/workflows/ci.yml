@@ -1,14 +1,35 @@
 name: CI
 
-# Pull requests only. A squash merge makes master the tree the pull request
-# already verified, so `push: [master]` was a second full run of the same
-# content. The weekly security and mutation workflows cover master.
+# Two triggers, two different questions. A push to master runs the guard and
+# nothing else: does this tree install from the lockfile and build on a clean
+# machine? Everything the delivery machine already answered — lint, typecheck,
+# the unit suite, the scenario suite — ran in the run's own `pnpm verify` before
+# the engine pushed the commit, so the guard repeats none of it and exists to
+# read the one thing a delivery cannot: a clean environment
+# (docs/design/adr/0064).
+#
+# A pull request is the other path: a change no run certified has had nothing
+# else, so it keeps the full gate. The weekly security and mutation workflows
+# cover master beside the guard, and no schedule is added here.
 on:
+  push:
+    branches: [master]
   pull_request:
+    # The default event set is opened/synchronize/reopened, so a draft that a
+    # person marks ready would fire nothing and the checks would never start.
+    # The `draft == false` guard on each job keeps a draft's pushes free; this
+    # line is what makes the commit it is marked ready on count.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request's run is repeatable: the next push starts another, and the
+  # minutes a cancelled one spent buy nothing a later run does not re-read. A
+  # guard is not repeatable. Nothing follows a push to master on the same sha,
+  # so a cancelled guard leaves that commit's verdict unrecorded — and the run
+  # that landed it owes the repair of a red guard (dark-factory ADR-0218), which
+  # it cannot do for a verdict nobody read.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,13 +39,38 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  guard:
+    name: Guard
+    # The trunk's one question, asked once per commit that reaches master, and
+    # the whole of what a push runs: checkout, the setup action's frozen-lockfile
+    # install, and the build (docs/design/adr/0064). `pnpm verify` runs here too
+    # only if the accepted risk — a failure only Linux produces — ever bites; the
+    # retreat is one line and about 264 seconds.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Build
+        run: pnpm build
+
   checks:
     name: Checks
+    # Pull requests only: a push to master is the guard's, and the rest of the
+    # gate is the delivery's own `pnpm verify` (docs/design/adr/0064).
+    #
     # A draft pull request is work in progress: CONTRIBUTING.md 3.2 makes
     # `pnpm verify` the gate until the change is ready, so no runner is
     # allocated for every push to a draft. A skipped job allocates no runner
     # and bills nothing; the checks run once more when it is marked ready.
-    if: github.event.pull_request.draft == false
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -43,13 +89,16 @@ jobs:
       - name: Verify
         run: pnpm verify
 
+      # Redundant now that `pnpm verify` builds, and kept on purpose: the ticket
+      # that wrote the guard left this job's steps untouched, and the step costs
+      # a turbo cache hit of about two seconds (docs/design/adr/0064).
       - name: Build
         run: pnpm build
 
   integration:
     name: Integration tests
     needs: [checks]
-    if: github.event.pull_request.draft == false
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

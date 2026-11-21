@@ -5,7 +5,12 @@ import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button, Card, CardContent } from "@/components/ui";
-import { useRemoveSource, useSources } from "@/hooks";
+import {
+  useRemoveSource,
+  useSources,
+  useWalletScan,
+  useWalletSummaries,
+} from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { AddSourceDialog } from "./add-source-dialog";
 import { RemoveSourceDialog } from "./remove-source-dialog";
@@ -16,9 +21,18 @@ export const SourcesScreen = () => {
   const t = useTranslations("Sources");
   const isOnline = useOnlineStatus();
   const { data, isPending, isError, refetch } = useSources();
+  const walletIds = (data ?? [])
+    .filter((source) => source.kind === "wallet")
+    .map((source) => source.id);
+  const summaries = useWalletSummaries(walletIds);
+  const walletScan = useWalletScan();
   const removeSource = useRemoveSource();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<Source | null>(null);
+
+  const handleScan = (source: Source, deeper: boolean): void => {
+    walletScan.scan({ sourceId: source.id, deeper });
+  };
 
   if (isPending) {
     return <SourceListSkeleton />;
@@ -67,7 +81,18 @@ export const SourcesScreen = () => {
             {t("empty")}
           </p>
         ) : (
-          <SourceList sources={data} onRemove={setPendingRemoval} />
+          <SourceList
+            sources={data}
+            summaries={summaries.data ?? {}}
+            scanProgress={walletScan.progress}
+            scanResult={walletScan.result}
+            isScanning={walletScan.isScanning}
+            onScan={handleScan}
+            onRemove={(source) => {
+              removeSource.reset();
+              setPendingRemoval(source);
+            }}
+          />
         )}
       </div>
 
@@ -75,14 +100,20 @@ export const SourcesScreen = () => {
       {pendingRemoval === null ? null : (
         <RemoveSourceDialog
           source={pendingRemoval}
+          isPending={removeSource.isPending}
+          isError={removeSource.isError}
           onOpenChange={(open) => {
             if (!open) {
               setPendingRemoval(null);
             }
           }}
           onConfirm={() => {
-            removeSource.mutate({ id: pendingRemoval.id });
-            setPendingRemoval(null);
+            removeSource.mutate(
+              { id: pendingRemoval.id },
+              {
+                onSuccess: () => setPendingRemoval(null),
+              },
+            );
           }}
         />
       )}

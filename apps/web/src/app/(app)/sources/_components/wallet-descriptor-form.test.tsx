@@ -1,48 +1,168 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { WalletScan } from "@zk-sats/core";
+import type { ScanFailureCode, Source, WalletScan } from "@zk-sats/core";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
+  DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
 } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSources, ledgerRepository } from "@/lib/db";
+import {
+  clearChainState,
+  clearSources,
+  ledgerRepository,
+  listSources,
+  readWalletDescriptor,
+  sourceRepository,
+} from "@/lib/db";
 import messages from "../../../../../messages/en.json";
+import { spyOnConsoleSinks } from "../../../../test/console-sinks";
 import { WalletDescriptorForm } from "./wallet-descriptor-form";
 
-const emptyScan = vi.hoisted(() => ({ current: false }));
+const scanMock = vi.hoisted(() => {
+  const scanning = (): WalletScan => ({
+    status: "scanning",
+    utxoCount: 0,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 0,
+        usedAddresses: 0,
+        boundaryState: null,
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 0,
+        usedAddresses: 0,
+        boundaryState: null,
+      },
+    },
+  });
 
-vi.mock("@/lib", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib")>();
+  const complete: WalletScan = {
+    status: "complete",
+    utxoCount: 4,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 12,
+        boundaryState: "complete",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 20,
+        boundaryState: "limitReachedBoundaryUsed",
+      },
+    },
+  };
+
+  const empty: WalletScan = {
+    status: "complete",
+    utxoCount: 0,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+    },
+  };
+
+  const unusedBoundary: WalletScan = {
+    ...empty,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 1,
+        boundaryState: "limitReachedBoundaryUnused",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+    },
+  };
+
+  return {
+    scanning,
+    complete,
+    empty,
+    unusedBoundary,
+    override: { current: null as WalletScan | null },
+    failure: { current: null as ScanFailureCode | null },
+    receiptsFailure: { current: false },
+  };
+});
+
+const sourceFor = (walletId: string, status: Source["status"]): Source => ({
+  id: walletId,
+  kind: "wallet",
+  label: "Cold storage",
+  status,
+  lastSyncedAt: status === "active" ? Date.now() : null,
+  lastError: null,
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+});
+
+vi.mock("@/lib/wallet-scan-run", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/wallet-scan-run")>();
 
   return {
     ...actual,
-    scanWalletDescriptor: async (onProgress?: (scan: WalletScan) => void) =>
-      emptyScan.current
-        ? {
-            status: "complete",
-            utxoCount: 0,
-            chains: {
-              external: {
-                gapLimit: 20,
-                scannedAddresses: 20,
-                usedAddresses: 0,
-                gapLimitReached: false,
-                scanComplete: true,
-              },
-              internal: {
-                gapLimit: 20,
-                scannedAddresses: 20,
-                usedAddresses: 0,
-                gapLimitReached: false,
-                scanComplete: true,
-              },
-            },
-          }
-        : actual.scanWalletDescriptor(onProgress),
+    runWalletScan: async (input: {
+      walletId: string;
+      onProgress?: (scan: WalletScan) => void;
+    }) => {
+      input.onProgress?.(scanMock.scanning());
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+
+      if (scanMock.failure.current !== null) {
+        return {
+          ok: false as const,
+          reason: "scan" as const,
+          code: scanMock.failure.current,
+          scan: { ...scanMock.scanning(), status: "error" as const },
+          source: sourceFor(input.walletId, "error"),
+        };
+      }
+
+      const scan = scanMock.override.current ?? scanMock.complete;
+
+      if (scanMock.receiptsFailure.current) {
+        return {
+          ok: false as const,
+          reason: "receipts" as const,
+          scan,
+          source: sourceFor(input.walletId, "active"),
+        };
+      }
+
+      return {
+        ok: true as const,
+        scan,
+        receipts: 1,
+        source: sourceFor(input.walletId, "active"),
+        deeper: null,
+      };
+    },
   };
 });
 
@@ -92,10 +212,14 @@ const waitForResults = () =>
 beforeEach(async () => {
   await ledgerRepository.clear();
   await clearSources();
+  await clearChainState();
 });
 
 afterEach(() => {
-  emptyScan.current = false;
+  scanMock.override.current = null;
+  scanMock.failure.current = null;
+  scanMock.receiptsFailure.current = false;
+  vi.restoreAllMocks();
 });
 
 describe("WalletDescriptorForm", () => {
@@ -205,11 +329,14 @@ describe("WalletDescriptorForm", () => {
     expect(screen.getByTestId("wallet-chain-external")).toHaveTextContent(
       "12 used",
     );
-    expect(
-      screen.queryByTestId("wallet-gap-limit-external"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("wallet-gap-limit-internal")).toHaveTextContent(
-      "gap limit of 20 was reached",
+    expect(screen.getByTestId("wallet-boundary-external")).toHaveTextContent(
+      "Walked to the end of this chain's activity.",
+    );
+    expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
+      "The address limit of 20 was reached with the last address used",
+    );
+    expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
+      "may hold funds",
     );
     expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
 
@@ -218,8 +345,59 @@ describe("WalletDescriptorForm", () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
+  it("distinguishes a limit reached on an unused boundary from missing funds", async () => {
+    scanMock.override.current = scanMock.unusedBoundary;
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    expect(screen.getByTestId("wallet-boundary-external")).toHaveTextContent(
+      "the addresses at the edge were unused",
+    );
+    expect(
+      screen.getByTestId("wallet-boundary-external"),
+    ).not.toHaveTextContent("may hold funds");
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
+  });
+
+  it("presents a failed scan as failed rather than as an empty wallet", async () => {
+    scanMock.failure.current = "CHAIN_RELAY_UNREACHABLE";
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(await screen.findByTestId("wallet-scan-failed")).toHaveTextContent(
+      "The chain service could not be reached.",
+    );
+    expect(screen.queryByTestId("wallet-results")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-progress")).not.toBeInTheDocument();
+    expect(screen.getByTestId("wallet-scan-failed-button")).toBeInTheDocument();
+  });
+
+  it("presents an unreachable chain upstream as itself in the scan panel", async () => {
+    scanMock.failure.current = "CHAIN_UPSTREAM_UNREACHABLE";
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    const panel = await screen.findByTestId("wallet-scan-failed");
+
+    expect(panel).toHaveTextContent(
+      "The chain service could not be reached from the relay.",
+    );
+    expect(panel).not.toHaveTextContent("MISSING_MESSAGE");
+    expect(panel).not.toHaveTextContent("CHAIN_UPSTREAM_UNREACHABLE");
+    expect(panel).not.toHaveTextContent("Check your connection");
+  });
+
   it("warns when a completed scan found no used addresses", async () => {
-    emptyScan.current = true;
+    scanMock.override.current = scanMock.empty;
     renderForm();
 
     fill("Ledger", DEMO_WALLET_DESCRIPTOR);
@@ -230,6 +408,118 @@ describe("WalletDescriptorForm", () => {
     expect(screen.getByTestId("wallet-empty-scan")).toHaveTextContent(
       "the account type is probably not native segwit",
     );
+  });
+
+  it("surfaces a storage failure at the submit control", async () => {
+    vi.spyOn(sourceRepository, "saveWalletSource").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
+  });
+
+  it("surfaces a failed receipt write beside the scan results", async () => {
+    scanMock.receiptsFailure.current = true;
+    const { onDone } = renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-receipts-error"),
+    ).toHaveTextContent(
+      "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
+    );
+    expect(screen.getByTestId("wallet-results")).toBeInTheDocument();
+    expect(screen.queryByTestId("wallet-descriptor-write-error")).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+    expect((await listSources()).map((source) => source.label)).toContain(
+      "Cold storage",
+    );
+  });
+
+  it("renders the duplicate descriptor refusal at the descriptor field", async () => {
+    await sourceRepository.saveWalletSource({
+      source: sourceFor("src_ledger", "active"),
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const { onDone } = renderForm();
+
+    fill("Ledger cold", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByTestId("wallet-descriptor-error"),
+    ).toHaveTextContent(
+      "This account is already added as Cold storage. Adding it again would watch the same addresses twice.",
+    );
+    expect(screen.getByTestId("wallet-descriptor-input")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByTestId("wallet-descriptor-input")).toHaveValue(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+    expect(screen.getByTestId("source-label-input")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("keeps the label refusal on the label field", async () => {
+    await sourceRepository.saveWalletSource({
+      source: sourceFor("src_ledger", "active"),
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    renderForm();
+
+    fill("  cold STORAGE ", DEMO_SECOND_ACCOUNT_DESCRIPTOR);
+    submit();
+
+    expect(
+      await screen.findByText(
+        "A source labelled Cold storage already exists. Add to that account or choose another label.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("source-label-input")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      screen.queryByTestId("wallet-descriptor-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the descriptor out of every log sink", async () => {
+    const spies = spyOnConsoleSinks();
+    renderForm();
+
+    fill("Cold storage", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    const stored = (await listSources()).find(
+      (source) => source.label === "Cold storage",
+    );
+
+    expect(await readWalletDescriptor(stored?.id ?? "")).toBe(
+      DEMO_WALLET_DESCRIPTOR,
+    );
+
+    for (const spy of spies) {
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(
+        DEMO_WALLET_DESCRIPTOR,
+      );
+    }
   });
 
   it("clears the descriptor once the wallet is added", async () => {

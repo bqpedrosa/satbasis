@@ -13,6 +13,13 @@ source of truth; lots, balances and metrics are recomputed from it. Defined in
 `acquisition`, `disposal`, `selfTransferOut`, `selfTransferIn` and
 `unknownBasisAcquisition` (ADR-0010).
 
+**Transaction** — one on-chain transaction, identified by `txid`. It may write
+several ledger events at several sources, it owns exactly one fee and one set of
+outputs, and it is neither a ledger event nor a movement. Its fee is read once,
+at its first outflow in the movement's order, so a transaction that spends at two
+watched sources is conserved as one movement (ADR-0036, ADR-0050). An event whose
+`txid` is `null` belongs to no transaction and reads its own fee.
+
 **Acquisition** — bitcoin received for a known cost. Carries the fiat amount
 paid and a basis provenance. A `Purchase` row becomes an acquisition.
 
@@ -23,15 +30,61 @@ loss and consumes lots. A source-reported sale is a disposal; an unpaired
 **Self-transfer** — bitcoin moving between locations the same user controls. It
 never realises and never consumes a lot; basis moves with the sats. Split into
 `selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A Strike
-`Receive` or `Credit` row becomes a `selfTransferIn` left `pending`, because the
-statement proves sats arrived but not where from (ADR-0022).
+`Receive` or `Credit` row and a Coinbase `Receive` row become a
+`selfTransferIn` left `pending`, because the statement proves sats arrived but
+not where from (ADR-0022, ADR-0035). A spend that returns change to an address of
+the same wallet is neither a receipt nor a second movement: the spend is the
+movement, its outflow reports the sats that left the wallet — the destination
+plus the fee — and the change's sats stay held at the spending wallet, with their
+basis, and write no receipt (`pendingOutflowSats` reads that recorded figure
+until the outflow pairs). A pure self-spend, whose every output is an address of
+the same wallet, keeps the gross figure, because the gross figure *is* its
+destination receipt's pair by the identity `sum(own outputs) = sum(spent rows) −
+feeSats` (ADR-0027, ADR-0036, ADR-0037, ADR-0040).
+
+A self-transfer may be a **movement of many events**: n `selfTransferOut` rows and
+m `selfTransferIn` rows asserted by a person to be one movement, valid when
+`sum(inflow.sats) <= sum(outflow.sats) − sum(elected fee)` — one fee per
+**transaction**, read at its first outflow in the movement's order, with every
+other event of that transaction reading none — equality is the ordinary case and
+a shortfall is accepted. A pair is the n = m = 1 case. When the inflows fall
+short, the group consumes the difference with its basis and reports it as
+**`unplacedSats`**, sats that left a wallet and reached no destination the log
+records; the shortfall is never written onto an event's `feeSats`. The movement's
+allocation order is `occurredAt`, then id, so two machines derive the same lots
+(ADR-0037, ADR-0050).
+
+**Deletion** — a person's removal of one stored ledger event from this device's
+ledger, confirmed in Activity. The `events` row goes, and beside it — in the same
+transaction — a **tombstone** is written into the `deleted-events` store: the
+removed event's `id` and the deletion's `deletedAt`, and nothing else. It writes
+no counterpart, no `transfer-groups` row, no source and no stored key. It is a
+hard delete, so no view lists, counts or draws the tombstone; what reads it is the
+producer that wrote the entry, which then writes nothing back — a re-import of its
+statement and a wallet pass over its output both leave the entry deleted. The
+tombstone travels inside the encrypted backup, so a restore writes it back
+(ADR-0057, ADR-0062).
+
+**Reassignment** — a person's move of one stored ledger event to another stored
+account, written as `sourceId` and `sourceLabel` from that one `Source` row in one
+update, with the event's `id`, `externalId` and pairing fields left as they were.
+It is not a re-import merge: no source row arrived and no identity changes
+(ADR-0014, ADR-0057). A target that is not stored is refused, and a producer pass
+that finds the row it wrote carries the pair rather than reclaiming it, so a
+reassignment survives a re-import and a rescan that a deletion does not.
 
 **Withdrawal** — not a ledger event type. #30 listed it, but it had no meaning
 distinct from a `disposal` or a `selfTransferOut`; it was removed (ADR-0010).
 
 **Fee** — a cost charged in sats (network fee) or fiat (exchange fee). It is an
 amount on the event that incurred it (`feeSats`), not a ledger event type. A
-sats fee is accounted as a disposal of that amount (#30, ADR-0010).
+sats fee is accounted as a disposal of that amount (#30, ADR-0010). A fee a source
+did not report stays `null` on the event and is never invented. A transaction's
+fee is read once, at its first outflow in the movement's order; a movement whose
+inflows fall short of its outflows' net reports the difference as
+**`unplacedSats`**, not as a fee, on the group's own summary, with the basis of
+the tail of the draw as its basis, and writes nothing to `feeSats` (ADR-0037,
+ADR-0050).
 
 **Unknown-basis acquisition** — bitcoin received without a known reason or cost:
 a gift, a reward, a P2P purchase with no record. Held explicitly rather than
@@ -52,10 +105,30 @@ fiat amount.
 
 **Settlement currency** — the fiat currency a specific event was actually paid
 in (`EUR`, `USD`, ...). It is a property of the event, not a display setting,
-because cost basis is fixed in the currency paid (#30).
+because cost basis is fixed in the currency paid (#30). For a receipt whose basis
+is estimated, it names the currency the estimate is denominated in, because no
+fiat was paid at receipt; the value is chosen once, at creation, and a later
+preference change rewrites no past receipt (ADR-0027).
 
 **Display currency** — the currency the UI values the stack in. It affects
 valuation only, through a different price pair, and never rewrites basis.
+
+**Reference time** — the head usable price point: the last point whose price is
+finite and greater than zero. It is the right edge of every window and never the
+caller's clock; `referenceTime(prices, now)` reports its `timestamp` and
+`ageMs = max(0, now − timestamp)`, so a head dated in the future reports an age of
+zero and a lagging series is shown as lagging. `valueSeries` reports the same head
+as `referenceTimestamp`; the series is read at it and `composePortfolio` composes
+the breakdown at it, so the card, its rows and the warning populations name one
+time (ADR-0034 §"The reference time is the head price point", ADR-0041).
+
+**Range change** — the value at the head price point minus the value at the
+window's first usable point. It is exact because it is a difference of the
+integer `valueMinor` figures the series carries, whatever each point's own floor
+was; `ALL` starts at the first event even when a price point exists earlier, and
+the change is `null` when fewer than two usable points remain (ADR-0034,
+`rangeChange` in `packages/core/src/accounting/valuation.ts`). It is not the
+unrealised gain, which compares value with basis rather than two values.
 
 ## Basis and confidence
 
@@ -67,15 +140,63 @@ it), `paired` (carried across a self-transfer), `estimated` (fair-market value
 at receipt), `user` (entered by the user), or `unknown` (no value). The engine
 never silently promotes an estimated basis to a known one (#30, #32).
 
-**Lot** — a parcel of sats with a single basis, created by an acquisition and
-consumed by a disposal. FIFO by default; the strategy is a parameter (#32).
+**Derived estimate** — fair-market value the valuation strikes at read time for
+a lot with no recorded basis: the nearest usable price-series point at or before
+the lot's receipt, applied to its remaining sats, in the series' currency. It is
+a value and never a provenance — no `LedgerEvent` is produced, no field on an
+event is written, and nothing is persisted — so a receipt the producer wrote
+keeps its `unknown` provenance and stays re-decidable, and a later pairing still
+replaces it (ADR-0034, ADR-0027, #232).
+
+**Lot** — a parcel of sats with a single basis, and the unit the engine computes
+holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the
+latter with `basisMinor: null` when its `amountMinor` is null — and a
+`selfTransferIn` that is unresolved (`pending`, `unpaired`, or a broken pair)
+opens one with a null basis and `unknown` provenance; a validly paired
+`selfTransferIn` and any `selfTransferOut` open none. A lot carries
+`acquisitionEventId`, `acquiredAt`, `sourceId`/`sourceLabel`, the `sats` it opened
+with, its `satsRemaining`, a nullable `basisMinor` and that basis's
+`basisProvenance`; a lot whose remaining sats reach zero is closed and absent from
+the result. A lot is a value computed from the log on every read, never a stored
+record (ADR-0033 §"Opening a lot", ADR-0019).
+
+**FIFO and the lot strategy** — `FIFO_LOT_STRATEGY` is the only strategy shipped:
+a consumption draws the open lots in acquisition order — ascending `occurredAt`,
+then id in UTF-16 code-unit order. A `LotStrategy` answers only *in what order*
+lots are drawn, never *how much basis* a draw takes, which is the arithmetic
+ADR-0033 §"Partial consumption" fixes, so a jurisdiction mandating another method
+replaces the selection and nothing else. Every consumer of sats draws through the
+same helper: a disposal, an `unpaired` outflow, a paired movement and its fee
+(ADR-0033 §"Consuming by a strategy", ADR-0010).
+
+**Cost-basis coverage** — `BasisCoverage`, the qualification the gain carries.
+`knownSats`, `estimatedSats` and `unknownSats` partition the holdings, and
+`knownBasisMinor` plus `estimatedBasisMinor` is exactly the cost basis the gain
+subtracts. A lot is **known** when its non-null basis comes from `recorded`,
+`user` or `paired`; **estimated** when its non-null basis has the `estimated`
+provenance, or when a null basis has a usable price point at or before its
+`acquiredAt` (the **derived estimate**); and **unknown** when its basis is null and
+no such point exists. Coverage is resolved at read time by
+`resolveEstimatedBasis`: the estimate is a value, so no provenance is written and
+no event is produced. A genuine zero basis (`basisMinor: 0`) keeps its own
+provenance and stays inside the known total; `0` and `null` are never conflated
+(ADR-0034 §"The estimate is derived, never written").
+
+**Unrealised gain** — the stack valued at the reference time minus its cost basis,
+carried by `GainFigure`: `valueMinor`, `costBasisMinor` (known plus estimated),
+`estimatedBasisMinor`, `gainMinor` and `percent`. It is withheld whole as
+`gain: null` — never `−basis` and never a zero — when the log is not comparable or
+no usable price point exists, and it is a different figure from the range change
+(ADR-0034 §"Comparability is one log-wide verdict").
 
 ## Sources and custody
 
 **Source** — the account data comes from: one object with a `kind` of `strike`,
-`wallet` or `manual` (#30, ADR-0023). A Strike account may hold an API key,
-statements, or both; those are feeds, not kinds. A `Source` is not a
-discriminated union — the `kind` is a field.
+`coinbase`, `wallet` or `manual` (#30, ADR-0023, ADR-0035). A Strike account may
+hold an API key, statements, or both; those are feeds, not kinds. A `Source` is
+not a discriminated union — the `kind` is a field. A `wallet` source records what
+it received and what it spent: its stored outputs carry what became of each, and
+its spend is one `selfTransferOut` per spending transaction (ADR-0036).
 
 **Feed** — one intake through which data reaches a source: an API key, an
 exchange statement, or a wallet descriptor. A feed is a property of what a
@@ -88,19 +209,56 @@ statements (ADR-0023).
 **Descriptor** — a public extended key (`zpub`, matching BIP84). Never
 transmitted; address derivation is local.
 
-**Utxo** — an unspent on-chain output at an address the wallet controls. Also
-the producer of on-chain ledger events: a UTXO with no matching exchange
-withdrawal becomes an unknown-basis acquisition; one that matches resolves the
-transfer pair (#33).
+**Utxo** — an on-chain output at an address the wallet controls, stored with what
+became of it: its spend, the spending transaction's fee and the block it was
+spent in (`packages/core/src/chain-state/row.ts`, ADR-0036). Also the producer of
+on-chain ledger events: an output whose creating transaction is not a spend of
+the wallet's own stored outputs and that matches no exchange withdrawal becomes
+an unknown-basis acquisition; one that matches resolves the transfer pair,
+decided by `produceWalletOutputDecisions` (ADR-0027). An output of a transaction
+in which the wallet spent its own stored outputs is a receipt only when the
+candidate rule accepts one, so a change output writes nothing (ADR-0036). The
+`unpaired` verdict for an outflow no completed search matches is ADR-0042's: the
+accounting set — every non-`manual` source other than the outflow's own — is not
+empty, and each of its members has reached past the outflow's window, an exchange
+by its newest row and a wallet by stored address rows whose unused tails prove the
+20-address gap on both chains, with its completion stamp at or after the window's
+end; any candidate at all leaves it `pending`. The window and tolerance stay
+provisional until #33 calibrates them.
 
-**Gap limit** — the number of consecutive unused addresses that ends a scan
-(BIP44, 20). Without it, used addresses are silently missed.
+**Gap limit** — the walk over one chain of a wallet's addresses stops at the
+first index at which **20 consecutive derived addresses are unused** (BIP44,
+20). Without it, used addresses beyond a quiet stretch are silently missed. A
+separate per-chain **address limit** caps how many addresses one scan derives
+(20 by default, **100 per chain for a deeper scan**), and the walk stops at
+whichever comes first. A deeper scan re-queries from index 0 and uses the same
+100 on a second run; if the wallet is boundary-used again at that limit, that
+is the answer it reports. Progression beyond 100 is out of scope for the deeper
+scan and would be a separate decision (#216). Because the two differ, a finished walk
+reports one of three outcomes: **complete** when the 20-address gap was proven; **limit reached,
+boundary address used** when the cap stopped the walk on a used address; and
+**limit reached, boundary address unused** when it stopped on an unused one.
+The last two mean used funds may sit beyond the derived range, which is the
+warning the scan reports. Each chain is walked independently.
+
+**Chain state** — the wallet's on-chain record as it was last observed: the
+derived addresses of each wallet descriptor (`addresses`) and the outputs the
+chain reports at them (`utxos`), stored per wallet, with an unused address kept
+because the gap is measured in stored unused addresses. It is derived from the
+descriptor and the chain, never a balance source — holdings are recomputed from
+the ledger event log — and it is excluded from a backup. It is disposable:
+deleting it costs a rescan and never user data, and a restore clears it rather
+than carrying it across (ADR-0026).
 
 ## Backup
 
-**Backup file** — an encrypted `.zksats` v1 file holding the local ledger,
-deposits, sources (with their wallet descriptors), the opt-in exchange keys and
-the preferences, and never the price cache. The format version, KDF parameters
+**Backup file** — an encrypted `.zksats` file holding the local ledger, its
+transfer groups, its deleted entries' tombstones, deposits, sources (with their
+wallet descriptors), the opt-in exchange keys and the preferences, and never the
+price cache. The format version travels in the authenticated header, so a v1 file
+(no groups) and a v2 file (no tombstones) still restore, while a reader that
+predates the tombstones refuses a v3 file rather than strip them (ADR-0020,
+ADR-0037, ADR-0062). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is
 self-describing and the KDF cannot be downgraded (ADR-0020).
 
@@ -108,40 +266,59 @@ self-describing and the KDF cannot be downgraded (ADR-0020).
 PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
 forgotten one cannot be recovered (ADR-0020).
 
-**Restore** — replacing the four local database stores (`events`, `deposits`,
-`sources`, `strike-keys`) from a `.zksats` file in one transaction, after
-exporting the current data encrypted under the passphrase that opened the file,
-and then applying the file's currency and export time as the preferences. A
-restore replaces rather than merges, and the reported backup age is the file
-header's export time (ADR-0021).
+**Restore** — replacing the six local database stores (`events`, `deposits`,
+`sources`, `strike-keys`, `transfer-groups`, `deleted-events`) from a `.zksats`
+file in one transaction that also
+clears the derived chain state, after exporting the current data encrypted under
+the passphrase that opened the file, and then applying the file's currency and
+export time as the preferences. A restore replaces rather than merges, and the
+reported backup age is the file header's export time (ADR-0021, ADR-0026).
 
 **Price cache** — market prices fetched for valuation and held transiently. It
 is excluded from a backup and recomputed after a restore.
 
 ## Ingestion
 
-**Exchange statement** — the monthly CSV a Strike account can export, and a
+**Exchange statement** — the CSV an exchange account can export: Strike's
+monthly account statement, or Coinbase's transaction-history export. It is a
 delivery into that account's source. For Strike it is the ledger of record
-(ADR-0002); importing a later statement adds no source (ADR-0023).
+(ADR-0002); importing a later statement adds no source (ADR-0023, ADR-0035).
 
-**Import report** — the result of parsing a statement: counts of imported,
-skipped, updated and duplicated rows, plus every row that could not be read. The
-UI renders it (#30).
+**Import report** — the result of parsing and merging a statement: counts of
+imported, skipped, updated and duplicated rows. A skipped row is one the import
+did not take, for both reasons it counts: an unfinished status the parser could
+not read, and an event id a `deleted-events` tombstone holds, which a re-import
+passes over so a deleted entry stays deleted (ADR-0062). A row that produced no
+event is classed by its reason code — an `unrecognisedAsset` row holds no
+bitcoin, and every other code is not read — and the card counts the two classes
+from the rows it renders rather than from a stored figure (ADR-0046). The UI
+renders it (#30).
 
 **Unrecognised row** — a source row that could not become an event, kept with
-its line number, raw text and a reason code. Never dropped silently.
+its line number, raw text and a reason code. Never dropped silently. A row whose
+reason code is `unrecognisedAsset` is still one, reported as skipped rather than
+unreadable (ADR-0045).
 
 **Papaparse wrapper** — `packages/core/src/csv/parse-csv.ts`, the only module
 that imports `papaparse` (ADR-0001).
 
 **Pairing** — matching a `selfTransferOut` to the `selfTransferIn` that receives
-it. Persisted, not inferred at read time, so a later import cannot re-pair a
-movement the user corrected (#30, ADR-0007).
+it, or asserting that a set of outflows and inflows is one movement (a **transfer
+group**). Persisted, not inferred at read time, so a later import cannot re-pair a
+movement the user corrected (#30, ADR-0007, ADR-0037).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
-`unpaired` (searched, no match). An import writes `pending` only, because it
-runs no counterparty search; `unpaired` is written when a completed search
-finds no match. See ADR-0007 and ADR-0022.
+`unpaired` (searched, no match). An imported transfer row is written `pending`,
+because the mapping runs no counterparty search; it may become `paired` in the
+same import when the statement supplies the wallet output's single candidate,
+through ADR-0027's producer. The mapping writes no `unpaired`, while the wallet
+receipt pass an import runs after the merge may, on any stored `selfTransferOut`
+still `pending` with no recorded counterpart (`pairedEventId: null`) — including
+one that import just wrote (ADR-0032, ADR-0042) — exactly as a scan's pass does. `paired` is also written when a person pairs the two; `unpaired` is
+written when a completed search finds no match (#200). A **group member** reads
+`paired` with a null `pairedEventId`, and the group carries the membership; that
+row is read as part of its movement, not as a broken pair (ADR-0037). See
+ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037 and ADR-0042.
 
 **Reconciliation** — checking the imported ledger against an independent source
 (for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a
@@ -160,4 +337,9 @@ source, so a re-import overwrites it with the incoming value: `occurredAt`,
 the engine, so a re-import never overwrites it: `type`, `classification`,
 `basisProvenance`, `note`, `counterparty`, `pairingStatus`, `pairedEventId` and
 `updatedAt` (ADR-0014), plus `sourceId` and `sourceLabel`, which move together
-and are set by the first import (ADR-0023).
+and which three writers set — the Strike import that records the event
+(ADR-0023), the producer, for a wallet's output (ADR-0027), and the person, when
+Activity reassigns the entry to another stored account (ADR-0057). No later
+import or pass rewrites the pair: a re-import merges only source-owned fields,
+and a wallet pass that finds the row it wrote carries the stored pair rather than
+reclaiming it (ADR-0057).

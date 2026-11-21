@@ -1,0 +1,80 @@
+{
+  "events": [
+    {
+      "id": "evt_buy",
+      "type": "acquisition",
+      "occurredAt": 1700000000000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "USD",
+      "sats": 1000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_buy",
+      "txid": null,
+      "amountMinor": 10000,
+      "basisProvenance": "recorded",
+      "classification": null
+    }
+  ],
+  "prices": {
+    "currency": "USD",
+    "points": [
+      {
+        "timestamp": 1700000000000,
+        "price": 30000
+      },
+      {
+        "timestamp": 1700086400000,
+        "price": 60000
+      }
+    ]
+  },
+  "range": "ALL",
+  "now": 1700172800000,
+  "expectedReference": {
+    "timestamp": 1700086400000,
+    "ageMs": 86400000
+  },
+  "expected": {
+    "series": {
+      "currency": "USD",
+      "points": [
+        {
+          "timestamp": 1700000000000,
+          "valueMinor": 30000
+        },
+        {
+          "timestamp": 1700086400000,
+          "valueMinor": 60000
+        }
+      ]
+    },
+    "referenceTimestamp": 1700086400000,
+    "holdingsSats": 1000000,
+    "change": {
+      "absolute": 30000,
+      "percent": 1
+    },
+    "comparability": {
+      "kind": "comparable"
+    },
+    "coverage": {
+      "knownSats": 1000000,
+      "estimatedSats": 0,
+      "unknownSats": 0,
+      "knownBasisMinor": 10000,
+      "estimatedBasisMinor": 0
+    },
+    "gain": {
+      "valueMinor": 60000,
+      "costBasisMinor": 10000,
+      "estimatedBasisMinor": 0,
+      "gainMinor": 50000,
+      "percent": 5
+    }
+  }
+}

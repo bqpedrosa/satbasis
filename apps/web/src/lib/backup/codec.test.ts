@@ -101,14 +101,14 @@ describe("readBackupVersion", () => {
     expect(readBackupVersion(bytes)).toBe(BACKUP_FORMAT_VERSION);
   });
 
-  it("reports a version this reader cannot decrypt", async () => {
+  it("reports a version past the ones this reader supports", async () => {
     const bytes = tamperVersion(
       await encryptBackup(makeBackupPayload(), PASSPHRASE, {
         iterations: 1_000,
       }),
     );
 
-    expect(readBackupVersion(bytes)).toBe(2);
+    expect(readBackupVersion(bytes)).toBe(4);
     await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toThrow();
   });
 

@@ -1,8 +1,14 @@
 "use client";
 
-import type { Source } from "@zk-sats/core";
+import {
+  DEEPER_ADDRESS_LIMIT,
+  type Source,
+  scanFailureCodeSchema,
+  type WalletScan,
+} from "@zk-sats/core";
 import { Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { Fragment } from "react";
 import {
   Badge,
   Button,
@@ -13,8 +19,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
-import { formatDate } from "@/lib";
-import { STATUS_VARIANTS } from "../_lib/sources";
+import { formatDate, formatSats } from "@/lib";
+import type { DeeperAnswer, WalletScanRunResult } from "@/lib/wallet-scan-run";
+import type { WalletSummary } from "@/lib/wallet-summary";
+import { ageParts, getScanProgress, STATUS_VARIANTS } from "../_lib/sources";
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
   month: "short",
@@ -23,17 +31,70 @@ const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
+const CHAINS = ["external", "internal"] as const;
+
 type SourceListProps = {
   sources: Source[];
+  summaries: Record<string, WalletSummary>;
+  scanProgress: (sourceId: string) => WalletScan | null;
+  scanResult: (sourceId: string) => WalletScanRunResult | null;
+  isScanning: (sourceId: string) => boolean;
+  onScan: (source: Source, deeper: boolean) => void;
   onRemove: (source: Source) => void;
 };
 
 export const SourceList = ({
   sources,
+  summaries,
+  scanProgress,
+  scanResult,
+  isScanning,
+  onScan,
   onRemove,
 }: Readonly<SourceListProps>) => {
   const t = useTranslations("Sources");
   const locale = useLocale();
+  const describeError = (code: string): string => {
+    const failure = scanFailureCodeSchema.safeParse(code);
+
+    return failure.success ? t(`wallet.failure.${failure.data}`) : code;
+  };
+
+  const describeAge = (at: number): string => {
+    const { unit, count } = ageParts(at, Date.now());
+
+    return t(`wallet.row.age.${unit}`, { count });
+  };
+
+  const describeDeeperChain = (
+    chain: (typeof CHAINS)[number],
+    answer: DeeperAnswer,
+  ): string[] => {
+    const entry = answer.chains[chain];
+    const statements: string[] = [];
+
+    if (entry.boundaryState !== null) {
+      statements.push(
+        t(`wallet.deeper.${entry.boundaryState}`, {
+          chain: t(`wallet.chains.${chain}`),
+          limit: DEEPER_ADDRESS_LIMIT,
+        }),
+      );
+    }
+
+    if (entry.previousHighestIndex !== null) {
+      statements.push(
+        t(
+          entry.usedBeyondPrevious
+            ? "wallet.deeper.beyondPreviousUsed"
+            : "wallet.deeper.beyondPreviousUnused",
+          { chain: t(`wallet.chains.${chain}`) },
+        ),
+      );
+    }
+
+    return statements;
+  };
 
   return (
     <Table data-testid="sources-table">
@@ -42,49 +103,168 @@ export const SourceList = ({
           <TableHead>{t("columns.label")}</TableHead>
           <TableHead>{t("columns.kind")}</TableHead>
           <TableHead>{t("columns.status")}</TableHead>
+          <TableHead>{t("columns.found")}</TableHead>
           <TableHead>{t("columns.lastSynced")}</TableHead>
           <TableHead className="text-right">{t("columns.actions")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {sources.map((source) => (
-          <TableRow key={source.id} data-testid="source-row">
-            <TableCell className="font-medium">{source.label}</TableCell>
-            <TableCell className="text-muted-foreground">
-              {t(`kinds.${source.kind}`)}
-            </TableCell>
-            <TableCell>
-              <Badge variant={STATUS_VARIANTS[source.status]}>
-                {t(`statuses.${source.status}`)}
-              </Badge>
-              {source.lastError === null ? null : (
-                <p
-                  data-testid="source-error"
-                  className="mt-1 text-xs text-destructive"
-                >
-                  {t("lastError", { message: source.lastError })}
-                </p>
+        {sources.map((source) => {
+          const isWallet = source.kind === "wallet";
+          const summary = isWallet ? summaries[source.id] : undefined;
+          const inFlight = isWallet && isScanning(source.id);
+          const syncing = inFlight || source.status === "syncing";
+          const progress = isWallet && syncing ? scanProgress(source.id) : null;
+          const progressView =
+            progress === null ? null : getScanProgress(progress);
+          const result = isWallet ? scanResult(source.id) : null;
+          const answer = result?.ok === true ? result.deeper : null;
+          const refusal =
+            result?.ok === false && result.reason !== "scan" ? result : null;
+
+          return (
+            <Fragment key={source.id}>
+              <TableRow data-testid="source-row">
+                <TableCell className="font-medium">{source.label}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {t(`kinds.${source.kind}`)}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={STATUS_VARIANTS[source.status]}>
+                    {t(`statuses.${source.status}`)}
+                  </Badge>
+                  {source.lastError === null ? null : (
+                    <p
+                      data-testid="source-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {t("lastError", {
+                        message: describeError(source.lastError),
+                      })}
+                    </p>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {isWallet ? (
+                    <span data-testid="wallet-found">
+                      {syncing ? (
+                        <>
+                          {t("wallet.row.syncing")}
+                          {progressView === null
+                            ? null
+                            : ` · ${t("wallet.progress", {
+                                scanned: progressView.scanned,
+                                total: progressView.total,
+                              })}`}
+                        </>
+                      ) : summary === undefined ? null : (
+                        t("wallet.row.found", {
+                          addresses: summary.addresses,
+                          outputs: summary.outputs,
+                          sats: formatSats(summary.sats, locale),
+                        })
+                      )}
+                    </span>
+                  ) : (
+                    t("wallet.row.none")
+                  )}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {source.lastSyncedAt === null
+                    ? t("neverSynced")
+                    : isWallet
+                      ? describeAge(source.lastSyncedAt)
+                      : formatDate(source.lastSyncedAt, locale, SYNCED_FORMAT)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    {isWallet ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid="wallet-scan-now"
+                          aria-label={t("wallet.row.syncNowLabel", {
+                            label: source.label,
+                          })}
+                          disabled={inFlight}
+                          onClick={() => onScan(source, false)}
+                        >
+                          {t("wallet.row.syncNow")}
+                        </Button>
+                        {summary?.offersDeeper === true ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            data-testid="wallet-scan-deeper"
+                            aria-label={t("wallet.row.deeperLabel", {
+                              label: source.label,
+                            })}
+                            disabled={inFlight}
+                            onClick={() => onScan(source, true)}
+                          >
+                            {t("wallet.row.deeper")}
+                          </Button>
+                        ) : null}
+                      </>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      data-testid="source-remove"
+                      aria-label={t("remove", { label: source.label })}
+                      onClick={() => onRemove(source)}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+              {answer === null ? null : (
+                <TableRow data-testid="wallet-deeper-answer">
+                  <TableCell colSpan={6}>
+                    <div className="flex flex-col gap-1 text-sm">
+                      <p className="font-medium">{t("wallet.deeper.title")}</p>
+                      {CHAINS.map((chain) => (
+                        <p
+                          key={chain}
+                          data-testid={`wallet-deeper-${chain}`}
+                          className="text-muted-foreground"
+                        >
+                          {describeDeeperChain(chain, answer).join(" ")}
+                        </p>
+                      ))}
+                      <p
+                        data-testid="wallet-deeper-counts"
+                        className="text-muted-foreground"
+                      >
+                        {t("wallet.deeper.counts", {
+                          addresses: answer.addresses,
+                          outputs: answer.outputs,
+                          receipts: answer.receipts,
+                        })}
+                      </p>
+                    </div>
+                  </TableCell>
+                </TableRow>
               )}
-            </TableCell>
-            <TableCell className="text-muted-foreground">
-              {source.lastSyncedAt === null
-                ? t("neverSynced")
-                : formatDate(source.lastSyncedAt, locale, SYNCED_FORMAT)}
-            </TableCell>
-            <TableCell className="text-right">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                data-testid="source-remove"
-                aria-label={t("remove", { label: source.label })}
-                onClick={() => onRemove(source)}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
+              {refusal === null ? null : (
+                <TableRow data-testid="wallet-scan-refusal">
+                  <TableCell colSpan={6}>
+                    <p className="text-sm text-destructive">
+                      {refusal.reason === "receipts"
+                        ? t("wallet.receiptsError")
+                        : t("wallet.row.unavailable")}
+                    </p>
+                  </TableCell>
+                </TableRow>
+              )}
+            </Fragment>
+          );
+        })}
       </TableBody>
     </Table>
   );

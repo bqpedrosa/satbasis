@@ -1,23 +1,84 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  type Address,
+  type ChainStateUtxo,
+  makeAddressId,
+  makeUtxoId,
+} from "@zk-sats/core";
 import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
-import { beforeEach, describe, expect, it } from "vitest";
-import { clearLocalData } from "@/lib";
-import { ledgerRepository, sourceRepository } from "@/lib/db";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearLocalData,
+  hasAskedForPersistence,
+  noteStorageWrite,
+} from "@/lib";
+import {
+  clearChainState,
+  ledgerRepository,
+  listAddresses,
+  listUtxos,
+  recordAddresses,
+  recordUtxos,
+  sourceRepository,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
+import messages from "../../messages/en.json";
+import { createDeferred } from "../test/create-deferred";
 import { LocalStoreProvider } from "./local-store-provider";
+
+const WALLET_ID = "src_wallet";
+
+const makeAddress = (): Address => ({
+  id: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 0 }),
+  walletId: WALLET_ID,
+  chain: 0,
+  index: 0,
+  address: "bc1qaddress0",
+  derivationPath: "m/84'/0'/0'/0/0",
+  used: true,
+});
+
+const makeUtxo = (): ChainStateUtxo => ({
+  id: makeUtxoId({ walletId: WALLET_ID, txid: "tx1", vout: 0 }),
+  walletId: WALLET_ID,
+  addressId: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 0 }),
+  txid: "tx1",
+  vout: 0,
+  valueSats: 50_000,
+  blockHeight: 800_000,
+  blockTime: 1_700_000_000_000,
+  linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
+});
+
+const renderProvider = (demo = true) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <LocalStoreProvider demo={demo}>
+        <p>ready</p>
+      </LocalStoreProvider>
+    </NextIntlClientProvider>,
+  );
 
 beforeEach(async () => {
   window.localStorage.clear();
   await ledgerRepository.clear();
   await sourceRepository.clear();
+  await clearChainState();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("LocalStoreProvider", () => {
   it("seeds the demo fixtures before rendering children", async () => {
-    render(
-      <LocalStoreProvider demo>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider();
 
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(await screen.findByText("ready")).toBeInTheDocument();
@@ -26,34 +87,212 @@ describe("LocalStoreProvider", () => {
   });
 
   it("renders children immediately outside demo mode without seeding", async () => {
-    render(
-      <LocalStoreProvider demo={false}>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider(false);
 
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await sourceRepository.listSources()).toEqual([]);
   });
 
+  it("names the demo seed when it rejects instead of rendering nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(ledgerRepository, "listEvents").mockRejectedValue(
+      new Error("QuotaExceededError"),
+    );
+
+    renderProvider();
+
+    const alert = await screen.findByTestId("demo-seed-error");
+
+    expect(alert).toHaveTextContent(messages.Errors.demoSeedFailed);
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mock-start-error")).not.toBeInTheDocument();
+  });
+
+  it("says the demo data is not loaded yet when the seed has not settled after the wait", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      new Promise<never>(() => undefined),
+    );
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(3_999);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    const alert = screen.getByTestId("demo-seed-stalled");
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(alert).toHaveTextContent(messages.Errors.demoSeedStalled);
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+  });
+
+  it("shows the app and never the stalled state when the seed settles before the wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const seedRead = createDeferred();
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      seedRead.promise.then(() => makeDemoLedgerEvents()),
+    );
+    vi.spyOn(sourceRepository, "listSources").mockResolvedValue(
+      makeDemoSources(),
+    );
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    await act(async () => {
+      seedRead.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("replaces the stalled state with the app when a late seed settles", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const seedRead = createDeferred();
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      seedRead.promise.then(() => makeDemoLedgerEvents()),
+    );
+    vi.spyOn(sourceRepository, "listSources").mockResolvedValue(
+      makeDemoSources(),
+    );
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByTestId("demo-seed-stalled")).toBeInTheDocument();
+
+    await act(async () => {
+      seedRead.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("clears the pending wait when the provider unmounts before the seed settles", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(ledgerRepository, "listEvents").mockReturnValue(
+      new Promise<never>(() => undefined),
+    );
+
+    const { unmount } = renderProvider();
+
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never reaches the stalled state outside demo mode", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    renderProvider(false);
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not ask the browser to keep storage while seeding the demo", async () => {
+    renderProvider();
+
+    await screen.findByText("ready");
+
+    expect(hasAskedForPersistence()).toBe(false);
+  });
+
+  it("clears the persistence request on delete-all so the next write asks", async () => {
+    renderProvider(false);
+
+    await noteStorageWrite();
+    expect(hasAskedForPersistence()).toBe(true);
+
+    await clearLocalData();
+
+    expect(hasAskedForPersistence()).toBe(false);
+  });
+
   it("clears every local store when local data is deleted", async () => {
     await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
     await sourceRepository.upsertSources(makeDemoSources());
+    await recordAddresses([makeAddress()]);
+    await recordUtxos([makeUtxo()]);
 
-    render(
-      <LocalStoreProvider demo={false}>
-        <p>ready</p>
-      </LocalStoreProvider>,
-    );
+    renderProvider(false);
 
     await waitFor(() => {
       expect(screen.getByText("ready")).toBeInTheDocument();
     });
 
+    expect(await listAddresses(WALLET_ID)).toHaveLength(1);
+    expect(await listUtxos(WALLET_ID)).toHaveLength(1);
+
     await clearLocalData();
 
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await sourceRepository.listSources()).toEqual([]);
+    expect(await listAddresses(WALLET_ID)).toEqual([]);
+    expect(await listUtxos(WALLET_ID)).toEqual([]);
+  });
+
+  it("keeps the chain state cleared after a reload", async () => {
+    await recordAddresses([makeAddress()]);
+    await recordUtxos([makeUtxo()]);
+
+    renderProvider(false);
+
+    await waitFor(() => {
+      expect(screen.getByText("ready")).toBeInTheDocument();
+    });
+
+    expect(await listAddresses(WALLET_ID)).toHaveLength(1);
+
+    await clearLocalData();
+    db.close();
+    await db.open();
+
+    expect(await listAddresses(WALLET_ID)).toEqual([]);
+    expect(await listUtxos(WALLET_ID)).toEqual([]);
   });
 });
