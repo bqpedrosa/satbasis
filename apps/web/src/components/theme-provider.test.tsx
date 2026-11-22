@@ -16,14 +16,14 @@ vi.mock("next-themes", () => ({
 }));
 
 describe("ThemeProvider", () => {
-  it("renders its children and forwards the layout's props to next-themes", () => {
+  it("renders its children and hands every prop it is given to next-themes unchanged", () => {
     render(
       <ThemeProvider
-        attribute="class"
-        defaultTheme="system"
-        enableSystem
-        disableTransitionOnChange
-        nonce="csp-nonce"
+        attribute="data-theme"
+        defaultTheme="dark"
+        enableSystem={false}
+        disableTransitionOnChange={false}
+        nonce="case-nonce"
       >
         <p>themed child</p>
       </ThemeProvider>,
@@ -32,11 +32,11 @@ describe("ThemeProvider", () => {
     expect(screen.getByText("themed child")).toBeInTheDocument();
     expect(nextThemesProps).toHaveBeenCalledWith(
       expect.objectContaining({
-        attribute: "class",
-        defaultTheme: "system",
-        enableSystem: true,
-        disableTransitionOnChange: true,
-        nonce: "csp-nonce",
+        attribute: "data-theme",
+        defaultTheme: "dark",
+        enableSystem: false,
+        disableTransitionOnChange: false,
+        nonce: "case-nonce",
       }),
     );
   });
