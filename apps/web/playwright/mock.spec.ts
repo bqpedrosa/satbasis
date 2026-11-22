@@ -50,7 +50,27 @@ test.describe("when the demo seed never settles", () => {
       })) as unknown as IDBFactory["open"];
     });
 
+    await page.addInitScript((delayMs: number) => {
+      const register = ServiceWorkerContainer.prototype.register;
+
+      ServiceWorkerContainer.prototype.register = function (
+        this: ServiceWorkerContainer,
+        scriptURL: string | URL,
+        options?: RegistrationOptions,
+      ): Promise<ServiceWorkerRegistration> {
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(register.call(this, scriptURL, options));
+          }, delayMs);
+        });
+      };
+    }, 2_000);
+
     await page.goto("/");
+
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
 
     const alert = page.getByTestId("demo-seed-stalled");
 
