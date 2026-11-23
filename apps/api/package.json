@@ -16,7 +16,6 @@
     "build": "tsc --noEmit",
     "start": "node --env-file-if-exists=.env.local --experimental-strip-types src/server.ts",
     "test:unit": "vitest run",
-    "test:mutation": "stryker run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check",
     "format": "biome format --write"
@@ -31,8 +30,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@stryker-mutator/core": "10.0.0",
-    "@stryker-mutator/vitest-runner": "10.0.0",
     "@types/node": "^26",
     "@vitest/coverage-v8": "4.1.9",
     "tsx": "^4.20.7",

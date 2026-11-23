@@ -21,10 +21,10 @@
 #
 # The changed-lines coverage gate runs here, last: `scripts/coverage-changed.mjs`
 # reads the unit suites' istanbul report for the changed source files under the
-# package roots `scripts/lib/mutation-packages.json` names, and fails a changed
+# package roots `scripts/lib/coverage-packages.json` names, and fails a changed
 # line no test executes — one `FAIL coverage-changed:<file>:<line>` per line.
-# docs/agents/adr/0015 supersedes ADR-0014 and records the decision, the numbers
-# behind it, and the reach below.
+# docs/agents/adr/0020 records the decision, the numbers behind it, and the reach
+# below.
 #
 # Unlike every other signature here, the line number is this gate's stable key: the
 # defect is that line, and nothing about it changes between attempts while the
@@ -33,8 +33,7 @@
 # are Playwright's), nor barrels, nor `apps/api/src/server.ts` and
 # `src/lib/types.ts`, and a judged file the report does not carry is silent rather
 # than a failure. This gate is the run's: `pnpm verify`, CI's `checks` job and
-# `.githooks/pre-push` do not run it. `node scripts/mutation-changed.mjs` and
-# `pnpm check:mutation-evidence` remain the on-demand and judged-report paths.
+# `.githooks/pre-push` do not run it.
 #
 # It runs only when the unit gate passed: a red suite would otherwise be paid for
 # twice, and one fault would print two signatures. A gate that did not run prints

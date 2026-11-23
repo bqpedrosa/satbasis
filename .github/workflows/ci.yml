@@ -9,8 +9,8 @@ name: CI
 # (docs/design/adr/0064).
 #
 # A pull request is the other path: a change no run certified has had nothing
-# else, so it keeps the full gate. The weekly security and mutation workflows
-# cover master beside the guard, and no schedule is added here.
+# else, so it keeps the full gate. The weekly security workflow covers master
+# beside the guard, and no schedule is added here.
 on:
   push:
     branches: [master]

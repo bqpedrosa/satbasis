@@ -4,16 +4,16 @@
  * prints. The artifact reader and the suite runner are the CLI's, so every rule
  * here is a unit `pnpm test:scripts` pins without running a suite.
  *
- * The rule is the one ADR-0014 stated over a Stryker report and ADR-0015 keeps: a
- * changed source line no unit test executes fails the gate. It is read from the
- * unit suites' istanbul report (`coverage/coverage-final.json`), so the verdict
- * is a replay of the run the unit gate already made rather than a mutation run.
+ * The rule is ADR-0020's: a changed source line no unit test executes fails the
+ * gate. It is read from the unit suites' istanbul report
+ * (`coverage/coverage-final.json`), so the verdict is a replay of the run the unit
+ * gate already made.
  *
  * The judged set is the tree's changed source under the package directories
- * `mutation-packages.json` names, minus test files and fixtures. A judged file the
+ * `coverage-packages.json` names, minus test files and fixtures. A judged file the
  * artifact does not carry is silent rather than a failure, because a package
  * instruments only what its unit suite owns: a route component is Playwright's
- * (ADR-0015 states that reach).
+ * (ADR-0020 states that reach).
  */
 import { relative } from "node:path";
 

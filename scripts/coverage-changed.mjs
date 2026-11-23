@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The changed-lines coverage gate `scripts/factory-verify.sh` runs last: the
- * changed source files under the package directories `mutation-packages.json`
+ * changed source files under the package directories `coverage-packages.json`
  * names, judged against the unit suites' istanbul report, printed as
  *
  *     PASS coverage-changed
@@ -18,7 +18,7 @@
  *
  * `pnpm test:unit` runs before this gate, so the artifact is on disk and the
  * `turbo run test:unit` below is a cache replay, not a second suite. Asking turbo
- * for the artifact is also what ties it to this tree (ADR-0009): a cache hit
+ * for the artifact is also what ties it to this tree (ADR-0020): a cache hit
  * restores the bytes from the content key, and a miss runs the suite once, so an
  * artifact absent or left over from other bytes cannot pass as evidence.
  */
@@ -41,7 +41,7 @@ import {
 
 const PACKAGES = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("./lib/mutation-packages.json", import.meta.url)),
+    fileURLToPath(new URL("./lib/coverage-packages.json", import.meta.url)),
     "utf8",
   ),
 );

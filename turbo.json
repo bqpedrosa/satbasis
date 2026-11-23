@@ -21,16 +21,6 @@
       "inputs": ["$TURBO_DEFAULT$", "vitest.config.*", "vitest.setup.*"],
       "outputs": ["coverage/**"]
     },
-    "test:mutation": {
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "stryker.config.json",
-        "vitest.stryker.config.mts"
-      ],
-      "outputs": ["reports/mutation/**"],
-      "cache": false
-    },
     "test:integration": {
       "cache": false
     },

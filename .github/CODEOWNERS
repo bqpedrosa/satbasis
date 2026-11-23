@@ -1,6 +1,6 @@
 * @bqpedrosa
 
-# Tests the mutation and coverage gates score.
+# Tests the coverage gate scores.
 *.test.ts @bqpedrosa
 *.test.tsx @bqpedrosa
 *.spec.ts @bqpedrosa
@@ -8,14 +8,6 @@
 /apps/web/playwright/ @bqpedrosa
 
 # Gate configuration.
-/packages/core/stryker.config.json @bqpedrosa
-/packages/core/stryker.pull-request.config.json @bqpedrosa
-/apps/api/stryker.config.json @bqpedrosa
-/apps/api/stryker.pull-request.config.json @bqpedrosa
-/apps/api/vitest.stryker.config.mts @bqpedrosa
-/apps/web/stryker.config.json @bqpedrosa
-/apps/web/stryker.pull-request.config.json @bqpedrosa
-/apps/web/vitest.stryker.config.mts @bqpedrosa
 /packages/core/vitest.config.ts @bqpedrosa
 /apps/api/vitest.config.ts @bqpedrosa
 /apps/web/vitest.config.mts @bqpedrosa
