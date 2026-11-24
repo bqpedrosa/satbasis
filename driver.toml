@@ -18,3 +18,12 @@ end = 1
 [intake]
 ready = "agent:ready"
 hold = "ready-for-human"
+
+# Where a run's question is delivered. A gate, a blocker, a run's end, the digest
+# and the watchdog's death reach the machine's bot on Slack as well as this
+# repository's own record; a project that names nothing reaches no chat at all,
+# so a run can wait on a person who was never told. This key is the project's
+# *whether*, and the machine's `ORCA_BOT` is its *which* (dark-factory ADR-0230
+# §1, #410, #411).
+[escalate]
+via = "orca"
