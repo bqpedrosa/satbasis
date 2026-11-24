@@ -32,8 +32,9 @@ repository. Four consequences worth carrying into #43:
   the preference reset (currency and backup age), the locale cookie, the Dexie
   `events` ledger, its transfer groups and its `deleted-events` tombstones
   ([ADR-0062](../adr/0062-a-deleted-entry-leaves-a-tombstone-the-producers-read.md))
-  through `ledgerRepository.clear`, the sources, the stored exchange keys
-  (#95, #96), the derived chain state
+  through `ledgerRepository.clear`, the Dexie `deposits` rows a Strike
+  statement's import wrote through `clearDeposits`, the sources, the stored
+  exchange keys (#95, #96), the derived chain state
   ([ADR-0026](../adr/0026-chain-state-is-derived.md)) and the persistence-request
   flag, so the next write asks the browser again (#100). A completed clear also
   returns the theme to `system` and clears the TanStack Query cache. The
@@ -41,8 +42,7 @@ repository. Four consequences worth carrying into #43:
   `registerLocalDataClearer`, each with its id, so §8.3.2 is kept and the ledger
   seam is in one place. The deletions survive a full page reload;
   `mocks/ledger-store.ts` resets the same Dexie ledger for the test composition
-  and is not a store of its own. The registry holds those seven clearers and
-  nothing else: no clearer clears the `deposits` store (see §Unknowns).
+  and is not a store of its own. The registry holds those eight clearers.
 
 ## Screen
 
@@ -175,14 +175,12 @@ both.
 - **Is a one-option language selector worth showing?** It is honest about the
   preference existing and grows automatically, but it cannot do anything until a
   second message file ships.
-- **Does delete-all clear the `deposits` store? No.** The registry holds the
-  seven clearers §Scope enumerates and none of them touches `deposits`
-  (`apps/web/src/lib/db/deposit-repository.ts` declares no clear), so a Strike
-  statement's reconciliation rows survive a delete-all even though a restore
-  replaces them ([ADR-0021](../adr/0021-restore-replaces-local-state.md)).
-  Changing what `clearLocalData` clears is #168's Out of scope, so this list
-  names only the clearers the registry holds rather than claiming every
-  durable store is reached.
+- **Resolved — delete-all clears the `deposits` store.** The registry holds the
+  eight clearers §Scope enumerates, and the `deposits` one runs
+  `clearDeposits` from `apps/web/src/lib/db/deposit-repository.ts`, so a Strike
+  statement's reconciliation rows do not survive a delete-all — the same state a
+  restore replaces ([ADR-0021](../adr/0021-restore-replaces-local-state.md)).
+  The partial-clear report names the part as `Settings.danger.removed.deposits`.
 
 ## Removal candidates — fields no element renders
 

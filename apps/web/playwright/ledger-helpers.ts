@@ -74,6 +74,54 @@ export const seedLedgerRows = async (
   await page.reload();
 };
 
+type StoredEventText = { note: string | null; counterparty: string | null };
+
+export const waitForStoredEventText = async (
+  page: Page,
+  id: string,
+  text: StoredEventText,
+): Promise<void> => {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (eventId) =>
+            new Promise<StoredEventText | null>((resolve, reject) => {
+              const open = indexedDB.open("zk-sats");
+
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const db = open.result;
+                const request = db
+                  .transaction("events", "readonly")
+                  .objectStore("events")
+                  .get(eventId);
+
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                  const row = request.result as
+                    | { note?: string | null; counterparty?: string | null }
+                    | undefined;
+
+                  db.close();
+                  resolve(
+                    row === undefined
+                      ? null
+                      : {
+                          note: row.note ?? null,
+                          counterparty: row.counterparty ?? null,
+                        },
+                  );
+                };
+              };
+            }),
+          id,
+        ),
+      { message: `the stored event ${id} carries the text the case wrote` },
+    )
+    .toEqual(text);
+};
+
 export const expandImportReports = async (page: Page): Promise<void> => {
   const toggles = page.getByTestId("report-file-toggle");
 

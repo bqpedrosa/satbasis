@@ -13,6 +13,10 @@ test.describe("mock page", () => {
   test("renders health data served by the MSW handler", async ({ page }) => {
     await page.goto("/mock");
 
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+
     await expect(page.getByTestId("health-status")).toHaveText("ok");
   });
 });

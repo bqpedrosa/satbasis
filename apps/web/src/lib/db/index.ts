@@ -16,6 +16,7 @@ export {
   readCsvFile,
 } from "./csv-import";
 export {
+  clearDeposits,
   depositRepository,
   listDeposits,
   upsertDeposits,

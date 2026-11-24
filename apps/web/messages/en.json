@@ -95,6 +95,7 @@
         "preferences": "your currency and backup-age preferences",
         "locale": "your language cookie",
         "ledger": "the ledger",
+        "deposits": "the imported Strike deposit records",
         "sources": "the sources",
         "strikeKeys": "the stored exchange keys",
         "chainState": "the derived chain state",

@@ -10,6 +10,10 @@ export const upsertDeposits = async (
 export const listDeposits = async (): Promise<readonly StrikeCsvDeposit[]> =>
   db.deposits.toArray();
 
+export const clearDeposits = async (): Promise<void> => {
+  await db.deposits.clear();
+};
+
 export const depositRepository: DepositRepository = {
   upsertDeposits,
   listDeposits,

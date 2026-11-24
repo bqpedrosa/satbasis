@@ -6,6 +6,7 @@ import { StateAlert } from "@/components/state-alert";
 import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
   chainStateRepository,
+  clearDeposits,
   ledgerRepository,
   seedDemoFixtures,
   sourceRepository,
@@ -48,6 +49,10 @@ export const LocalStoreProvider = ({
       "ledger",
       ledgerRepository.clear,
     );
+    const unregisterDeposits = registerLocalDataClearer(
+      "deposits",
+      clearDeposits,
+    );
     const unregisterSources = registerLocalDataClearer(
       "sources",
       sourceRepository.clear,
@@ -67,6 +72,7 @@ export const LocalStoreProvider = ({
 
     return () => {
       unregisterLedger();
+      unregisterDeposits();
       unregisterSources();
       unregisterStrikeKeys();
       unregisterChainState();

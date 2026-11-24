@@ -8,12 +8,15 @@ import {
   writeLocaleCookie,
 } from "@/lib";
 import {
+  clearDeposits,
   ledgerRepository,
+  listDeposits,
   listEvents,
   readStrikeKey,
   saveStrikeKey,
   sourceRepository,
   strikeKeyRepository,
+  upsertDeposits,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
@@ -26,6 +29,13 @@ import {
 import { addSource, listSources } from "./sources-store";
 
 let unregisterSourceClearer: () => void = () => {};
+
+const DEPOSIT = {
+  transactionId: "c0ffee00-0000-4000-8000-000000000001",
+  occurredAt: 1_685_620_800_000,
+  settlementCurrency: "EUR",
+  amountMinor: 10_000,
+};
 
 const refuseClear = async (): Promise<LocalDataClearError> => {
   const error = await clearLocalData().catch((thrown: unknown) => thrown);
@@ -129,19 +139,20 @@ describe("clearLocalData", () => {
     unregister();
   });
 
-  it("keeps a later registration when an earlier unregister runs", async () => {
-    const earlier = vi.fn();
-    const later = vi.fn();
-    const unregisterEarlier = registerLocalDataClearer("ledger", earlier);
-    const unregisterLater = registerLocalDataClearer("ledger", later);
+  it("empties the deposits store and the deletion survives a reopen", async () => {
+    const unregister = registerLocalDataClearer("deposits", clearDeposits);
+    await upsertDeposits([DEPOSIT]);
 
-    unregisterEarlier();
     await clearLocalData();
 
-    expect(later).toHaveBeenCalledOnce();
-    expect(earlier).not.toHaveBeenCalled();
+    expect(await listDeposits()).toEqual([]);
 
-    unregisterLater();
+    db.close();
+    await db.open();
+
+    expect(await listDeposits()).toEqual([]);
+
+    unregister();
   });
 });
 

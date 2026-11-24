@@ -14,6 +14,7 @@ import {
   expandImportReports,
   importStatement,
   seedLedgerRows,
+  waitForStoredEventText,
 } from "./ledger-helpers";
 
 test.describe("activity screen", () => {
@@ -509,6 +510,10 @@ test.describe("activity text edit", () => {
     await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
     await expect(page.getByTestId("activity-edit-save")).toHaveCount(0);
 
+    await waitForStoredEventText(page, "evt_sole", {
+      note: "rent",
+      counterparty: "Ana",
+    });
     await page.reload();
     await openRow(page, "Only row");
 
@@ -528,6 +533,10 @@ test.describe("activity text edit", () => {
       "Not provided",
     );
 
+    await waitForStoredEventText(page, "evt_sole", {
+      note: null,
+      counterparty: "Ana",
+    });
     await page.reload();
     await openRow(page, "Only row");
 

@@ -169,6 +169,19 @@ describe("DeleteDataCard partial clears", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("names the deposits part when the clear refuses after it ran", async () => {
+    clearLocalData.mockRejectedValue(
+      new LocalDataClearError(["preferences", "locale", "ledger", "deposits"]),
+    );
+    renderCard();
+
+    openAndConfirm();
+
+    const alert = await screen.findByTestId("settings-delete-partial");
+
+    expect(alert).toHaveTextContent(messages.Settings.danger.removed.deposits);
+  });
+
   it("renders the shared storage message when the clear removed nothing", async () => {
     clearLocalData.mockRejectedValue(new LocalDataClearError([]));
     renderCard();

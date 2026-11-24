@@ -5,6 +5,7 @@ export type LocalDataClearPart =
   | "preferences"
   | "locale"
   | "ledger"
+  | "deposits"
   | "sources"
   | "strikeKeys"
   | "chainState"

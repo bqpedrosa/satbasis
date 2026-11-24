@@ -35,6 +35,7 @@ const REMOVED_QUERY_KEYS = {
   preferences: null,
   locale: null,
   ledger: QUERY_KEYS.ledger.all,
+  deposits: null,
   sources: QUERY_KEYS.sources.all,
   strikeKeys: QUERY_KEYS.strikeKeys.all,
   chainState: QUERY_KEYS.wallets.all,
@@ -52,15 +53,14 @@ export const DeleteDataCard = () => {
   );
   const { isPending, run } = usePendingSubmission();
 
-  const partialMessage =
-    removed === null || removed.length === 0
-      ? null
-      : t("partial", {
-          removed: formatList(
-            removed.map((part) => t(`removed.${part}`)),
-            locale,
-          ),
-        });
+  const partialMessage = !removed?.length
+    ? null
+    : t("partial", {
+        removed: formatList(
+          removed.map((part) => t(`removed.${part}`)),
+          locale,
+        ),
+      });
 
   const handleConfirm = async () => {
     try {
@@ -131,7 +131,7 @@ export const DeleteDataCard = () => {
             {t("confirmDescription")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {removed !== null && removed.length === 0 ? (
+        {removed?.length === 0 ? (
           <StorageWriteError testId="settings-delete-error" />
         ) : null}
         {partialMessage === null ? null : (

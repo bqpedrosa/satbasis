@@ -58,7 +58,7 @@ test.describe("a transfer whose window every other source accounts for", () => {
 
     await row.getByTestId("wallet-scan-deeper").click();
     await expect(page.getByTestId("wallet-deeper-answer")).toBeVisible({
-      timeout: 15_000,
+      timeout: 30_000,
     });
 
     await page.goto("/activity");

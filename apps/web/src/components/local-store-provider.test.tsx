@@ -15,12 +15,15 @@ import {
 } from "@/lib";
 import {
   clearChainState,
+  clearDeposits,
   ledgerRepository,
   listAddresses,
+  listDeposits,
   listUtxos,
   recordAddresses,
   recordUtxos,
   sourceRepository,
+  upsertDeposits,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import messages from "../../messages/en.json";
@@ -28,6 +31,13 @@ import { createDeferred } from "../test/create-deferred";
 import { LocalStoreProvider } from "./local-store-provider";
 
 const WALLET_ID = "src_wallet";
+
+const DEPOSIT = {
+  transactionId: "c0ffee00-0000-4000-8000-000000000001",
+  occurredAt: 1_685_620_800_000,
+  settlementCurrency: "EUR",
+  amountMinor: 10_000,
+};
 
 const makeAddress = (): Address => ({
   id: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 0 }),
@@ -68,6 +78,7 @@ beforeEach(async () => {
   window.localStorage.clear();
   await ledgerRepository.clear();
   await sourceRepository.clear();
+  await clearDeposits();
   await clearChainState();
 });
 
@@ -256,6 +267,7 @@ describe("LocalStoreProvider", () => {
   it("clears every local store when local data is deleted", async () => {
     await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
     await sourceRepository.upsertSources(makeDemoSources());
+    await upsertDeposits([DEPOSIT]);
     await recordAddresses([makeAddress()]);
     await recordUtxos([makeUtxo()]);
 
@@ -265,6 +277,7 @@ describe("LocalStoreProvider", () => {
       expect(screen.getByText("ready")).toBeInTheDocument();
     });
 
+    expect(await listDeposits()).toEqual([DEPOSIT]);
     expect(await listAddresses(WALLET_ID)).toHaveLength(1);
     expect(await listUtxos(WALLET_ID)).toHaveLength(1);
 
@@ -272,6 +285,7 @@ describe("LocalStoreProvider", () => {
 
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await sourceRepository.listSources()).toEqual([]);
+    expect(await listDeposits()).toEqual([]);
     expect(await listAddresses(WALLET_ID)).toEqual([]);
     expect(await listUtxos(WALLET_ID)).toEqual([]);
   });
