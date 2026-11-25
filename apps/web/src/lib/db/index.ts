@@ -66,6 +66,14 @@ export {
   type WalletScanOutcome,
 } from "./source-repository";
 export {
+  clearStatements,
+  forgetStatementsForSource,
+  listStatements,
+  listStatementsForSource,
+  saveStatements,
+  statementRepository,
+} from "./statement-repository";
+export {
   clearStrikeKeys,
   forgetStrikeKey,
   listStrikeKeySourceIds,

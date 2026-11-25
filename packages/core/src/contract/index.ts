@@ -284,15 +284,20 @@ export type DescriptorValidation =
       detectedPrefix: DescriptorPrefix | null;
     };
 
-export type CsvImportRowReason =
-  | "unrecognisedColumns"
-  | "missingAmount"
-  | "invalidDate"
-  | "invalidAmount"
-  | "missingTransactionId"
-  | "unrecognisedType"
-  | "unrecognisedAsset"
-  | "unrecognisedCurrency";
+const CSV_IMPORT_ROW_REASONS = [
+  "unrecognisedColumns",
+  "missingAmount",
+  "invalidDate",
+  "invalidAmount",
+  "missingTransactionId",
+  "unrecognisedType",
+  "unrecognisedAsset",
+  "unrecognisedCurrency",
+] as const;
+
+const csvImportRowReasonSchema = z.enum(CSV_IMPORT_ROW_REASONS);
+
+export type CsvImportRowReason = (typeof CSV_IMPORT_ROW_REASONS)[number];
 
 export type CsvImportRowClass = "outOfScope" | "notRead";
 
@@ -314,11 +319,15 @@ export const csvImportRowClass = (
   reason: CsvImportRowReason,
 ): CsvImportRowClass => CSV_IMPORT_ROW_CLASS_BY_REASON[reason];
 
-export type CsvImportUnrecognisedRow = {
-  line: number;
-  raw: string;
-  reason: CsvImportRowReason;
-};
+export const csvImportUnrecognisedRowSchema = z.object({
+  line: z.number().int(),
+  raw: z.string(),
+  reason: csvImportRowReasonSchema,
+});
+
+export type CsvImportUnrecognisedRow = z.infer<
+  typeof csvImportUnrecognisedRowSchema
+>;
 
 export type CsvImportReport = {
   fileName: string;

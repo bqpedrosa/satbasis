@@ -37,6 +37,7 @@ const REMOVED_QUERY_KEYS = {
   ledger: QUERY_KEYS.ledger.all,
   deposits: null,
   sources: QUERY_KEYS.sources.all,
+  statements: QUERY_KEYS.statements.all,
   strikeKeys: QUERY_KEYS.strikeKeys.all,
   chainState: QUERY_KEYS.wallets.all,
   persistence: null,

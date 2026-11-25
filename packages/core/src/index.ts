@@ -164,6 +164,11 @@ export type {
   LedgerMergeResult,
   LedgerRepository,
   SetLedgerEventTextInput,
+  StatementFormat,
+  StatementKey,
+  StatementPeriod,
+  StatementRecord,
+  StatementRepository,
   TransferGroup,
 } from "./ledger";
 export {
@@ -189,7 +194,9 @@ export {
   readMovement,
   reassignLedgerEventSource,
   resolveGroups,
+  STATEMENT_FORMATS,
   setLedgerEventText,
+  statementRecordSchema,
   transferGroupSchema,
   ungroupLedgerEvents,
   unpairLedgerEvent,

@@ -10,6 +10,7 @@ describe("backupPayloadSchema", () => {
       "strikeKeys",
       "groups",
       "deletedEvents",
+      "statements",
       "preferences",
     ]);
   });
@@ -52,6 +53,67 @@ describe("backupPayloadSchema", () => {
     expect(parsed.deletedEvents).toEqual([
       { id: "evt_deleted", deletedAt: 1_700_000_500_000 },
     ]);
+  });
+
+  it("C12 — keeps a statement record's every field as the file carries them", () => {
+    const record = {
+      sourceId: "src_strike",
+      fileName: "strike-2025-09.csv",
+      format: "strike" as const,
+      importedAt: 1_760_000_000_000,
+      period: { from: 1_757_000_000_000, to: 1_759_000_000_000 },
+      unrecognisedRows: [
+        { line: 4, raw: "bad,row", reason: "invalidAmount" as const },
+        { line: 9, raw: "dogecoin,row", reason: "unrecognisedAsset" as const },
+      ],
+    };
+
+    const parsed = backupPayloadSchema.parse({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      statements: [record],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.statements).toEqual([record]);
+  });
+
+  it("C12 — defaults the statement array to empty when a version-3 payload omits it", () => {
+    const parsed = backupPayloadSchema.parse({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      groups: [],
+      deletedEvents: [],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.statements).toEqual([]);
+  });
+
+  it("rejects a statement record whose format is not one the record admits", () => {
+    const parsed = backupPayloadSchema.safeParse({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      statements: [
+        {
+          sourceId: "src_strike",
+          fileName: "statement.csv",
+          format: "csv",
+          importedAt: 1,
+          period: null,
+          unrecognisedRows: [],
+        },
+      ],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.success).toBe(false);
   });
 
   it("rejects a group with no members", () => {

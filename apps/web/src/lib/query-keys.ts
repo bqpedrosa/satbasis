@@ -38,6 +38,11 @@ const LEDGER_KEYS = {
     ] as const,
 };
 
+const STATEMENT_KEYS = {
+  all: ["statements"] as const,
+  forSource: (sourceId: string) => [...STATEMENT_KEYS.all, sourceId] as const,
+};
+
 const WALLET_KEYS = {
   all: ["wallets"] as const,
   summaries: (walletIds: readonly string[]) =>
@@ -59,5 +64,6 @@ export const QUERY_KEYS = {
   strikeKeys: {
     all: ["strike-keys"] as const,
   },
+  statements: STATEMENT_KEYS,
   wallets: WALLET_KEYS,
 };

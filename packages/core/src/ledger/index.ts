@@ -49,7 +49,16 @@ export type {
   DepositRepository,
   LedgerEventQuery,
   LedgerRepository,
+  StatementRepository,
 } from "./repository";
+export {
+  STATEMENT_FORMATS,
+  type StatementFormat,
+  type StatementKey,
+  type StatementPeriod,
+  type StatementRecord,
+  statementRecordSchema,
+} from "./statement";
 
 export const isTransfer = (event: LedgerEvent): event is TransferEvent =>
   event.type === "selfTransferOut" || event.type === "selfTransferIn";

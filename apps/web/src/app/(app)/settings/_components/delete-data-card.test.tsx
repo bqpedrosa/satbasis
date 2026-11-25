@@ -182,6 +182,35 @@ describe("DeleteDataCard partial clears", () => {
     expect(alert).toHaveTextContent(messages.Settings.danger.removed.deposits);
   });
 
+  it("names the statement records part and drops their query when the clear ran it", async () => {
+    clearLocalData.mockRejectedValue(
+      new LocalDataClearError([
+        "preferences",
+        "locale",
+        "ledger",
+        "deposits",
+        "sources",
+        "statements",
+      ]),
+    );
+    const queryClient = renderCard();
+
+    queryClient.setQueryData(QUERY_KEYS.statements.all, []);
+    queryClient.setQueryData(QUERY_KEYS.strikeKeys.all, ["src_strike"]);
+
+    openAndConfirm();
+
+    const alert = await screen.findByTestId("settings-delete-partial");
+
+    expect(alert).toHaveTextContent(
+      messages.Settings.danger.removed.statements,
+    );
+    expect(queryClient.getQueryData(QUERY_KEYS.statements.all)).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.strikeKeys.all)).toEqual([
+      "src_strike",
+    ]);
+  });
+
   it("renders the shared storage message when the clear removed nothing", async () => {
     clearLocalData.mockRejectedValue(new LocalDataClearError([]));
     renderCard();

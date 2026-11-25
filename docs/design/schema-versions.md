@@ -19,6 +19,7 @@ consumes a version. The ADR is a dated decision and is not edited.
 | 5 | `transfer-groups` | #244 |
 | 6 | none — version 5's seven stores repeated, plus a transform that takes the derived figure onto every stored `wallet-spend` outflow, whatever its stored `pairingStatus`, and `sats` is the only field it writes; the `paired` guard the upgrade carried was removed because no database is stored below version 6, so no row reached it (#353) | #264 |
 | 7 | `deleted-events` — version 6's seven stores repeated unchanged, plus one store keyed by `id` holding the removed event's id and the deletion's `deletedAt`, and nothing else; no upgrade runs and no stored row is rewritten, because a database below version 7 has no tombstone to migrate. ADR-0062 decides the store, the port and the payload member beside it | #421 |
+| 8 | `statements` — version 7's eight stores repeated unchanged, plus one store keyed `[sourceId+fileName]` holding the file's name, the dialect that parsed it, the instant it landed, the `{from, to}` bounds of the rows it produced and every row it could not read, and no count; no secondary index and no upgrade, because nothing existing is rewritten. ADR-0075 decides the store, the record's fields and the payload member beside it | #162 |
 
 A version is declared once. A rename, a key change or a transform of existing
 rows is a different decision from adding a store: ADR-0019 puts it on an
@@ -41,5 +42,5 @@ as stored. ADR-0040 decides the figure and ADR-0051 the transform's predicate.
    each store that version declares, reopen at the current schema, and assert
    every row survives, the new store exists, and it is empty —
    `apps/web/src/lib/db/client.test.ts` holds one for each version a database can
-   be opened at (versions 1 to 6 today), plus one that upgrades a version-1
+   be opened at (versions 1 to 7 today), plus one that upgrades a version-1
    database through version 3.

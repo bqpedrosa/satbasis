@@ -7,6 +7,7 @@ export type LocalDataClearPart =
   | "ledger"
   | "deposits"
   | "sources"
+  | "statements"
   | "strikeKeys"
   | "chainState"
   | "persistence";

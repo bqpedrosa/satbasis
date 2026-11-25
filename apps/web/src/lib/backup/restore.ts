@@ -112,6 +112,7 @@ const swapStores = async (
       strikeKeys: payload.strikeKeys,
       groups: restorableGroups(payload),
       deletedEvents: payload.deletedEvents,
+      statements: payload.statements,
     });
   } catch {
     throw new RestoreError("failed");

@@ -135,11 +135,13 @@ type RenderOptions = {
   scanProgress?: (sourceId: string) => WalletScan | null;
   scanResult?: (sourceId: string) => WalletScanRunResult | null;
   onScan?: (source: Source, deeper: boolean) => void;
+  onStatements?: (source: Source) => void;
   onRemove?: (source: Source) => void;
 };
 
 const renderList = (options: RenderOptions = {}) => {
   const onScan = options.onScan ?? vi.fn();
+  const onStatements = options.onStatements ?? vi.fn();
   const onRemove = options.onRemove ?? vi.fn();
   const sources = options.sources ?? makeSources();
 
@@ -152,12 +154,13 @@ const renderList = (options: RenderOptions = {}) => {
         scanProgress={options.scanProgress ?? (() => null)}
         scanResult={options.scanResult ?? (() => null)}
         onScan={onScan}
+        onStatements={onStatements}
         onRemove={onRemove}
       />
     </NextIntlClientProvider>,
   );
 
-  return { sources, onScan, onRemove };
+  return { sources, onScan, onStatements, onRemove };
 };
 
 const rowFor = (label: string): HTMLElement => {
@@ -424,6 +427,22 @@ describe("SourceList", () => {
     expect(within(row).queryByTestId("wallet-scan-deeper")).toBeNull();
     expect(within(row).queryByTestId("wallet-found")).toBeNull();
     expect(within(row).getByText("—")).toBeInTheDocument();
+  });
+
+  it("opens an account's statements from its row", () => {
+    const { sources, onStatements } = renderList();
+
+    within(rowFor("Strike account")).getByTestId("source-statements").click();
+
+    expect(onStatements).toHaveBeenCalledWith(sources[0]);
+  });
+
+  it("opens a wallet's statements too, so the no-record state is reachable", () => {
+    const { sources, onStatements } = renderList();
+
+    within(rowFor("Cold storage")).getByTestId("source-statements").click();
+
+    expect(onStatements).toHaveBeenCalledWith(sources[1]);
   });
 
   it("reports the source a removal was requested for", () => {

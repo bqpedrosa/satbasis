@@ -20,6 +20,7 @@ export {
   type CsvStatementSubmission,
   useSourceIntake,
 } from "./use-source-intake";
+export { useSourceStatements } from "./use-source-statements";
 export { useSources } from "./use-sources";
 export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
 export { useUnderivedSpends } from "./use-underived-spends";

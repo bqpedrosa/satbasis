@@ -22,12 +22,12 @@ import {
   readCsvFile,
   recordDelivery,
   saveStrikeKey,
-  sourceRepository,
 } from "@/lib/db";
 import {
   beginWalletSource,
   DuplicateSourceDescriptorError,
   DuplicateSourceLabelError,
+  removeSource,
 } from "@/lib/sources-store";
 import {
   listWalletSources,
@@ -135,7 +135,7 @@ const createOrRefuse = async (
 
 const discardSourceRow = async (sourceId: string): Promise<boolean> => {
   try {
-    await sourceRepository.removeSource(sourceId);
+    await removeSource(sourceId);
     return true;
   } catch {
     return false;
@@ -272,14 +272,26 @@ export const useSourceIntake = () => {
     );
     const notImported = files.slice(landed).map((file) => file.name);
 
-    const refuseNothingStored = async (): Promise<StorageRefusal> => {
-      if (createdRow) {
-        await discardSourceRow(source.id);
+    const invalidateStatements = async (): Promise<void> => {
+      if (reports.length === 0) {
+        return;
       }
+
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.statements.all,
+      });
+    };
+
+    const refuseNothingStored = async (): Promise<StorageRefusal> => {
+      const discarded = createdRow ? await discardSourceRow(source.id) : false;
 
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.sources.all,
       });
+
+      if (!discarded) {
+        await invalidateStatements();
+      }
 
       return storageRefusal();
     };
@@ -308,6 +320,7 @@ export const useSourceIntake = () => {
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.sources.all,
       });
+      await invalidateStatements();
 
       return {
         ok: false,
@@ -328,6 +341,7 @@ export const useSourceIntake = () => {
     await queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.sources.all,
     });
+    await invalidateStatements();
 
     return { ok: true, source, reports, receiptFailures };
   };

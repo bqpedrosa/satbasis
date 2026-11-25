@@ -10,6 +10,7 @@ import {
   ledgerRepository,
   seedDemoFixtures,
   sourceRepository,
+  statementRepository,
   strikeKeyRepository,
 } from "@/lib/db";
 
@@ -61,6 +62,10 @@ export const LocalStoreProvider = ({
       "strikeKeys",
       strikeKeyRepository.clear,
     );
+    const unregisterStatements = registerLocalDataClearer(
+      "statements",
+      statementRepository.clear,
+    );
     const unregisterChainState = registerLocalDataClearer(
       "chainState",
       chainStateRepository.clear,
@@ -75,6 +80,7 @@ export const LocalStoreProvider = ({
       unregisterDeposits();
       unregisterSources();
       unregisterStrikeKeys();
+      unregisterStatements();
       unregisterChainState();
       unregisterPersistence();
     };

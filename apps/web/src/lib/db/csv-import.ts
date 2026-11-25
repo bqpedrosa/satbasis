@@ -1,16 +1,21 @@
 import {
   type CoinbaseCsvParseResult,
   type CsvImportReport,
+  type LedgerEvent,
   mergeImportedEvents,
   parseCoinbaseCsv,
   parseStrikeCsv,
   type StatementCsvParseOptions,
+  type StatementFormat,
+  type StatementPeriod,
+  type StatementRecord,
   type StrikeCsvDeposit,
   type StrikeCsvParseResult,
 } from "@zk-sats/core";
 import { db } from "./client";
 import { depositRepository } from "./deposit-repository";
 import { ledgerRepository } from "./ledger-repository";
+import { statementRepository } from "./statement-repository";
 
 export type CsvImportFile = {
   fileName: string;
@@ -35,9 +40,26 @@ export const readCsvFile = async (file: File): Promise<CsvImportFile> => ({
   text: new TextDecoder("utf-8").decode(await file.arrayBuffer()),
 });
 
+const readStatementPeriod = (
+  events: readonly LedgerEvent[],
+  deposits: readonly StrikeCsvDeposit[],
+): StatementPeriod | null => {
+  const instants = [
+    ...events.map((event) => event.occurredAt),
+    ...deposits.map((deposit) => deposit.occurredAt),
+  ];
+
+  if (instants.length === 0) {
+    return null;
+  }
+
+  return { from: Math.min(...instants), to: Math.max(...instants) };
+};
+
 const importStatementCsv = async (
   files: readonly CsvImportFile[],
   { sourceId, sourceLabel, now = Date.now() }: CsvImportOptions,
+  format: StatementFormat,
   parse: StatementParser,
 ): Promise<CsvImportReport[]> => {
   const reports: CsvImportReport[] = [];
@@ -78,13 +100,30 @@ const importStatementCsv = async (
       }
     }
 
-    await db.transaction("rw", db.events, db.deposits, async () => {
-      await ledgerRepository.upsertEvents(merge.events);
+    await db.transaction(
+      "rw",
+      db.events,
+      db.deposits,
+      db.statements,
+      async () => {
+        await ledgerRepository.upsertEvents(merge.events);
 
-      if (newDeposits.length > 0) {
-        await depositRepository.upsertDeposits(newDeposits);
-      }
-    });
+        if (newDeposits.length > 0) {
+          await depositRepository.upsertDeposits(newDeposits);
+        }
+
+        const record: StatementRecord = {
+          sourceId,
+          fileName,
+          format,
+          importedAt: now,
+          period: readStatementPeriod(parsed.events, parsedDeposits),
+          unrecognisedRows: parsed.report.unrecognisedRows,
+        };
+
+        await statementRepository.saveStatements([record]);
+      },
+    );
 
     reports.push({
       ...parsed.report,
@@ -103,10 +142,10 @@ export const importStrikeCsv = async (
   files: readonly CsvImportFile[],
   options: CsvImportOptions,
 ): Promise<CsvImportReport[]> =>
-  await importStatementCsv(files, options, parseStrikeCsv);
+  await importStatementCsv(files, options, "strike", parseStrikeCsv);
 
 export const importCoinbaseCsv = async (
   files: readonly CsvImportFile[],
   options: CsvImportOptions,
 ): Promise<CsvImportReport[]> =>
-  await importStatementCsv(files, options, parseCoinbaseCsv);
+  await importStatementCsv(files, options, "coinbase", parseCoinbaseCsv);

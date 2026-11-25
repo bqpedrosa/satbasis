@@ -2,6 +2,7 @@ import type {
   DepositRepository,
   LedgerRepository,
   SourceRepository,
+  StatementRepository,
   StrikeKeyRepository,
 } from "@zk-sats/core";
 import { getPreferences, type Preferences } from "@/lib";
@@ -9,6 +10,7 @@ import {
   depositRepository,
   ledgerRepository,
   sourceRepository,
+  statementRepository,
   strikeKeyRepository,
 } from "@/lib/db";
 import {
@@ -22,6 +24,7 @@ export type BackupDeps = {
   deposits: DepositRepository;
   sources: SourceRepository;
   strikeKeys: StrikeKeyRepository;
+  statements: StatementRepository;
   getPreferences: () => Preferences;
 };
 
@@ -30,6 +33,7 @@ const resolveDeps = (overrides: Partial<BackupDeps>): BackupDeps => ({
   deposits: depositRepository,
   sources: sourceRepository,
   strikeKeys: strikeKeyRepository,
+  statements: statementRepository,
   getPreferences,
   ...overrides,
 });
@@ -38,15 +42,23 @@ export const readBackupPayload = async (
   overrides: Partial<BackupDeps> = {},
 ): Promise<BackupPayload> => {
   const deps = resolveDeps(overrides);
-  const [events, deposits, sources, descriptors, groups, deletedEvents] =
-    await Promise.all([
-      deps.ledger.listEvents(),
-      deps.deposits.listDeposits(),
-      deps.sources.listSources(),
-      deps.sources.listWalletDescriptors(),
-      deps.ledger.listGroups(),
-      deps.ledger.listDeletedEvents(),
-    ]);
+  const [
+    events,
+    deposits,
+    sources,
+    descriptors,
+    groups,
+    deletedEvents,
+    statements,
+  ] = await Promise.all([
+    deps.ledger.listEvents(),
+    deps.deposits.listDeposits(),
+    deps.sources.listSources(),
+    deps.sources.listWalletDescriptors(),
+    deps.ledger.listGroups(),
+    deps.ledger.listDeletedEvents(),
+    deps.statements.listStatements(),
+  ]);
   const descriptorBySourceId = new Map(
     descriptors.map((record) => [record.sourceId, record.descriptor]),
   );
@@ -75,6 +87,7 @@ export const readBackupPayload = async (
     strikeKeys,
     groups,
     deletedEvents,
+    statements,
     preferences: deps.getPreferences(),
   });
 };

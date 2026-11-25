@@ -1,8 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { useSources, useStrikeKeySourceIds } from "@/hooks";
-import { listSources, listStrikeKeySourceIds, saveStrikeKey } from "@/lib/db";
+import {
+  useSourceStatements,
+  useSources,
+  useStrikeKeySourceIds,
+} from "@/hooks";
+import {
+  listSources,
+  listStatements,
+  listStrikeKeySourceIds,
+  saveStatements,
+  saveStrikeKey,
+} from "@/lib/db";
 import { resetSourceStore } from "@/mocks/source-store";
 import { useRemoveSource } from "./use-remove-source";
 
@@ -15,6 +25,7 @@ afterEach(async () => {
 const Harness = () => {
   const sources = useSources();
   const keySourceIds = useStrikeKeySourceIds();
+  const statements = useSourceStatements("src_strike");
   const remove = useRemoveSource();
 
   return (
@@ -25,6 +36,9 @@ const Harness = () => {
       <span data-testid="sources-count">{sources.data?.length ?? -1}</span>
       <span data-testid="key-source-ids">
         {(keySourceIds.data ?? []).join(",") || "none"}
+      </span>
+      <span data-testid="statements-count">
+        {statements.status === "settled" ? statements.records.length : -1}
       </span>
     </div>
   );
@@ -81,5 +95,30 @@ describe("useRemoveSource", () => {
     await waitFor(() => {
       expect(screen.getByTestId("key-source-ids")).toHaveTextContent("none");
     });
+  });
+
+  it("C20 — drops the removed source's statement records from the read", async () => {
+    await saveStatements([
+      {
+        sourceId: "src_strike",
+        fileName: "a.csv",
+        format: "strike",
+        importedAt: 1_700_000_300_000,
+        period: null,
+        unrecognisedRows: [],
+      },
+    ]);
+    renderHarness();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-count")).toHaveTextContent("1");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "act" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-count")).toHaveTextContent("0");
+    });
+    expect(await listStatements()).toEqual([]);
   });
 });

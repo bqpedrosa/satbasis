@@ -31,9 +31,11 @@ import {
   clearChainState,
   clearSources,
   clearStrikeKeys,
+  importStrikeCsv,
   ledgerRepository,
   listAddresses,
   listDeposits,
+  listStatements,
   listUtxos,
   readStrikeKey,
   recordDelivery,
@@ -60,6 +62,7 @@ beforeEach(async () => {
   await clearSources();
   await clearStrikeKeys();
   await clearChainState();
+  await db.statements.clear();
 });
 
 afterEach(async () => {
@@ -533,6 +536,27 @@ describe("useSourceIntake", () => {
     expect((await listSources())[0]?.label).toBe("Strike export");
   });
 
+  it("C19 — removes the statement records of the account a refusal discarded", async () => {
+    await importStrikeCsv([{ fileName: "a.csv", text: STRIKE_CSV_STATEMENT }], {
+      sourceId: "src_existing",
+      sourceLabel: "Existing",
+      now: IMPORT_NOW,
+    });
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    vi.spyOn(db.sources, "update").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const { result } = renderIntake();
+
+    const submission = await act(async () => submitStatement(result));
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(await listSources()).toEqual([]);
+    expect((await listStatements()).map((record) => record.sourceId)).toEqual([
+      "src_existing",
+    ]);
+  });
+
   it("leaves no account and accepts the same label when a file cannot be read", async () => {
     const { queryClient, result } = renderIntake();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
@@ -744,6 +768,63 @@ describe("useSourceIntake", () => {
     expect((await listSources())[0]?.lastSyncedAt).toBe(IMPORT_NOW);
     expectInvalidated(invalidate, QUERY_KEYS.ledger.all);
     expectInvalidated(invalidate, QUERY_KEYS.sources.all);
+  });
+
+  it("C20 — invalidates the statements key when an import left a record behind", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () => submitStatement(result));
+
+    expect(submission.ok).toBe(true);
+    expectInvalidated(invalidate, QUERY_KEYS.statements.all);
+  });
+
+  it("C20 — keeps the statements key when a refusal left a record behind", async () => {
+    await upsertSources([
+      makeDemoSource({
+        id: "src_selected",
+        kind: "strike",
+        label: "Strike main",
+      }),
+    ]);
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    failSecondFile();
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: (await listSources())[0] ?? null,
+        files: [
+          statementFile("a.csv", STRIKE_CSV_STATEMENT),
+          statementFile("b.csv", STRIKE_CSV_INFLOWS),
+        ],
+        label: "",
+      }),
+    );
+
+    expectPartial(submission);
+    expectInvalidated(invalidate, QUERY_KEYS.statements.all);
+  });
+
+  it("C20 — moves no statements key when an import wrote no record", async () => {
+    const { queryClient, result } = renderIntake();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const submission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [unreadableFile()],
+        label: "Strike export",
+      }),
+    );
+
+    expect(submission).toEqual({ ok: false, reason: "storage" });
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.statements.all,
+    });
   });
 
   it("creates the account without a sync stamp until data arrives", async () => {

@@ -5,6 +5,7 @@ import type {
   SelfTransferInEvent,
   SelfTransferOutEvent,
   Source,
+  StatementRecord,
   StrikeCsvDeposit,
   TransferGroup,
   UnknownBasisAcquisitionEvent,
@@ -68,7 +69,7 @@ export const tamperExportedAt = (bytes: Uint8Array): Uint8Array =>
 
 export const tamperVersion = (bytes: Uint8Array): Uint8Array =>
   replaceHeaderText(bytes, (header) =>
-    header.replace('"version":3', '"version":4'),
+    header.replace('"version":4', '"version":5'),
   );
 
 export const tamperIterations = (
@@ -206,6 +207,18 @@ export const makeTransferGroup = (
   ...overrides,
 });
 
+export const makeStatementRecord = (
+  overrides: Partial<StatementRecord> = {},
+): StatementRecord => ({
+  sourceId: "src_strike",
+  fileName: "strike-2025-09.csv",
+  format: "strike",
+  importedAt: 1_700_000_300_000,
+  period: { from: 1_700_000_000_000, to: 1_700_000_200_000 },
+  unrecognisedRows: [{ line: 4, raw: "bad,row,4", reason: "invalidAmount" }],
+  ...overrides,
+});
+
 export const makeSource = (overrides: Partial<Source> = {}): Source => ({
   id: "src_wallet",
   createdAt: 1_700_000_000_000,
@@ -227,6 +240,7 @@ export const makeBackupPayload = (
   strikeKeys: [],
   groups: [],
   deletedEvents: [],
+  statements: [makeStatementRecord()],
   preferences: { currency: "USD", lastBackupAt: null },
   ...overrides,
 });
@@ -263,6 +277,13 @@ export const makeBackupDeps = (
     readStrikeKey: async () => null,
     listStrikeKeySourceIds: async () => [],
     forgetStrikeKey: async () => {},
+    clear: async () => {},
+  },
+  statements: {
+    saveStatements: async () => {},
+    listStatements: async () => [],
+    listStatementsForSource: async () => [],
+    forgetStatementsForSource: async () => {},
     clear: async () => {},
   },
   getPreferences: () => ({ currency: "USD", lastBackupAt: null }),

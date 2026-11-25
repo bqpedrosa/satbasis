@@ -12,14 +12,18 @@ import {
   ledgerRepository,
   listDeposits,
   listEvents,
+  listStatements,
   readStrikeKey,
+  saveStatements,
   saveStrikeKey,
   sourceRepository,
+  statementRepository,
   strikeKeyRepository,
   upsertDeposits,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
+import { makeStatementRecord } from "../test/backup-fixtures";
 import {
   clearLocalData,
   isLocalDataClearError,
@@ -135,6 +139,25 @@ describe("clearLocalData", () => {
     await db.open();
 
     expect(await readStrikeKey("src_strike")).toBeNull();
+
+    unregister();
+  });
+
+  it("empties the statement store and the deletion survives a reopen", async () => {
+    const unregister = registerLocalDataClearer(
+      "statements",
+      statementRepository.clear,
+    );
+    await saveStatements([makeStatementRecord()]);
+
+    await clearLocalData();
+
+    expect(await listStatements()).toEqual([]);
+
+    db.close();
+    await db.open();
+
+    expect(await listStatements()).toEqual([]);
 
     unregister();
   });

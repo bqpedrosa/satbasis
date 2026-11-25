@@ -9,11 +9,13 @@ import {
   clear,
   clearChainState,
   clearSources,
+  clearStatements,
   clearStrikeKeys,
   listDeposits,
   listEvents,
   recordAddresses,
   recordUtxos,
+  saveStatements,
   upsertDeposits,
   upsertEvents,
 } from "@/lib/db";
@@ -23,6 +25,7 @@ import {
   makeDeposit,
   makeLedgerEvents,
   makeSource,
+  makeStatementRecord,
 } from "../../test/backup-fixtures";
 import { readBackupPayload } from "./assembly";
 
@@ -59,6 +62,7 @@ beforeEach(async () => {
   await clearSources();
   await clearStrikeKeys();
   await clearChainState();
+  await clearStatements();
   await db.deposits.clear();
 });
 
@@ -90,6 +94,16 @@ describe("readBackupPayload over the repositories", () => {
       { id: "evt_gone", deletedAt: 1_700_000_400_000 },
       { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
     ]);
+  });
+
+  it("C12 — carries every stored statement record", async () => {
+    const record = makeStatementRecord();
+
+    await saveStatements([record]);
+
+    const payload = await readBackupPayload();
+
+    expect(payload.statements).toEqual([record]);
   });
 
   it("does not mutate the stores while reading", async () => {
@@ -244,7 +258,7 @@ describe("readBackupPayload source membership", () => {
 });
 
 describe("readBackupPayload chain-state exclusion", () => {
-  it("carries exactly seven members and no stored address or outpoint", async () => {
+  it("carries exactly eight members and no stored address or outpoint", async () => {
     const address = makeAddress();
     const utxo = makeUtxo();
 
@@ -263,6 +277,7 @@ describe("readBackupPayload chain-state exclusion", () => {
       "groups",
       "preferences",
       "sources",
+      "statements",
       "strikeKeys",
     ]);
     expect(serialised).not.toContain(address.address);

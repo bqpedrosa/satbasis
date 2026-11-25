@@ -98,6 +98,7 @@
         "ledger": "the ledger",
         "deposits": "the imported Strike deposit records",
         "sources": "the sources",
+        "statements": "the statement records",
         "strikeKeys": "the stored exchange keys",
         "chainState": "the derived chain state",
         "persistence": "the request to keep storage on this device"
@@ -446,6 +447,30 @@
       "receiptsError": "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
       "submit": "Derive and add",
       "done": "Done"
+    },
+    "statements": {
+      "open": "Statements",
+      "openLabel": "Open {label}'s statements",
+      "title": "{label}'s statements",
+      "description": "Each file that landed on this device, and the entries the account holds today.",
+      "checking": "Reading this account's statements…",
+      "failed": "Couldn't read this account's statements.",
+      "retry": "Retry",
+      "records": "Statements received",
+      "landed": "Landed {date}",
+      "period": "Rows from {from} to {to}",
+      "noPeriod": "No row in this file carried a date",
+      "formats": {
+        "strike": "Strike statement",
+        "coinbase": "Coinbase export"
+      },
+      "unreadable": "Rows this file could not read",
+      "entries": "Entries attributed to this account today",
+      "entriesChecking": "Checking the entries this account holds…",
+      "entriesFailed": "Couldn't check the entries this account holds.",
+      "empty": "No statement has landed in this account.",
+      "withoutRecord": "This account holds {count, plural, one {# entry} other {# entries}} but no statement record on this device, so no file is named here. A backup restored before statements were recorded, or an entry moved here, leaves it in this state.",
+      "wallet": "A wallet's entries come from its scanned addresses, so it carries no statement record."
     },
     "report": {
       "title": "Import report",

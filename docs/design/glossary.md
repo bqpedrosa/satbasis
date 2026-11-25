@@ -241,6 +241,26 @@ boundary address used** when the cap stopped the walk on a used address; and
 The last two mean used funds may sit beyond the derived range, which is the
 warning the scan reports. Each chain is walked independently.
 
+**Statement record** — what one landed exchange statement left behind: the file's
+name, the dialect that parsed it, the instant it landed, the `{from, to}` bounds
+of the rows it produced and every row it could not read, and nothing else. One
+record per file, keyed by the account and the file name, so a re-import updates
+it rather than adding a second (ADR-0075). It is provenance of a user action
+rather than derived state: it travels in the backup, is replaced by a restore,
+is untouched by deleting or reassigning an entry, and is removed with its
+account. It stores no count — the entries an account holds today are derived from
+the ledger and named apart from the file's own rows (ADR-0046).
+
+**Statement format** — the dialect that parsed a landed file: `strike` for a
+Strike account statement, `coinbase` for a Coinbase transaction-history export.
+A fourth value a record declares is refused rather than defaulted (ADR-0035,
+ADR-0075).
+
+**Statement period** — the earliest and latest `occurredAt` among the rows one
+statement produced — its events and its Strike deposits. It is `null` only when
+no row carried a date, so a file of deposits alone is not a file that produced
+nothing (ADR-0003, ADR-0075).
+
 **Chain state** — the wallet's on-chain record as it was last observed: the
 derived addresses of each wallet descriptor (`addresses`) and the outputs the
 chain reports at them (`utxos`), stored per wallet, with an unused address kept
@@ -253,12 +273,13 @@ than carrying it across (ADR-0026).
 ## Backup
 
 **Backup file** — an encrypted `.zksats` file holding the local ledger, its
-transfer groups, its deleted entries' tombstones, deposits, sources (with their
-wallet descriptors), the opt-in exchange keys and the preferences, and never the
-price cache. The format version travels in the authenticated header, so a v1 file
-(no groups) and a v2 file (no tombstones) still restore, while a reader that
-predates the tombstones refuses a v3 file rather than strip them (ADR-0020,
-ADR-0037, ADR-0062). The format version, KDF parameters
+transfer groups, its deleted entries' tombstones, its statement records,
+deposits, sources (with their wallet descriptors), the opt-in exchange keys and
+the preferences, and never the price cache. The format version travels in the
+authenticated header, so a v1 file (no groups) and a v2 file (no tombstones)
+still restore, while a reader that predates the tombstones refuses a v3 file,
+and one that predates the statement records refuses a v4 file, rather than strip
+a member (ADR-0020, ADR-0037, ADR-0062, ADR-0075). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is
 self-describing and the KDF cannot be downgraded (ADR-0020).
 
@@ -266,9 +287,9 @@ self-describing and the KDF cannot be downgraded (ADR-0020).
 PBKDF2-HMAC-SHA256. It is never stored, rendered, logged or cached, and a
 forgotten one cannot be recovered (ADR-0020).
 
-**Restore** — replacing the six local database stores (`events`, `deposits`,
-`sources`, `strike-keys`, `transfer-groups`, `deleted-events`) from a `.zksats`
-file in one transaction that also
+**Restore** — replacing the seven carried local database stores (`events`,
+`deposits`, `sources`, `strike-keys`, `transfer-groups`, `deleted-events`,
+`statements`) from a `.zksats` file in one transaction that also
 clears the derived chain state, after exporting the current data encrypted under
 the passphrase that opened the file, and then applying the file's currency and
 export time as the preferences. A restore replaces rather than merges, and the
@@ -284,7 +305,8 @@ monthly account statement, or Coinbase's transaction-history export. It is a
 delivery into that account's source. For Strike it is the ledger of record
 (ADR-0002); importing a later statement adds no source (ADR-0023, ADR-0035).
 
-**Import report** — the result of parsing and merging a statement: counts of
+**Import report** — the dialog's figure, and not the account's: the result of
+parsing and merging a statement, reported as counts of
 imported, skipped, updated and duplicated rows. A skipped row is one the import
 did not take, for both reasons it counts: an unfinished status the parser could
 not read, and an event id a `deleted-events` tombstone holds, which a re-import

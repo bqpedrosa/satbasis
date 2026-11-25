@@ -1,83 +1,24 @@
 "use client";
 
-import {
-  type CsvImportReport,
-  type CsvImportRowClass,
-  type CsvImportUnrecognisedRow,
-  csvImportRowClass,
-} from "@zk-sats/core";
+import type { CsvImportReport } from "@zk-sats/core";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { cn } from "@/lib";
+import {
+  countUnrecognisedRows,
+  UnrecognisedRowGroups,
+} from "./unrecognised-rows";
 
 type ImportReportProps = {
   reports: CsvImportReport[];
-};
-
-type UnrecognisedRowListProps = {
-  rows: readonly CsvImportUnrecognisedRow[];
-  testId: string;
 };
 
 const toggleValue = <T,>(values: readonly T[], value: T): readonly T[] =>
   values.includes(value)
     ? values.filter((existing) => existing !== value)
     : [...values, value];
-
-const countRows = (
-  report: CsvImportReport,
-  rowClass: CsvImportRowClass,
-): number =>
-  report.unrecognisedRows.filter(
-    (row) => csvImportRowClass(row.reason) === rowClass,
-  ).length;
-
-const UnrecognisedRowList = ({
-  rows,
-  testId,
-}: Readonly<UnrecognisedRowListProps>) => {
-  const t = useTranslations("Sources");
-  const [revealed, setRevealed] = useState<readonly number[]>([]);
-
-  return (
-    <ul className="flex flex-col gap-1">
-      {rows.map((row) => {
-        const isRevealed = revealed.includes(row.line);
-
-        return (
-          <li
-            key={row.line}
-            data-testid={testId}
-            className="flex min-w-0 flex-col items-start rounded-lg border px-2.5 py-1.5"
-          >
-            <span className="text-xs text-muted-foreground">
-              {t("report.line", { line: row.line })} ·{" "}
-              {t(`report.reasons.${row.reason}`)}
-            </span>
-            <button
-              type="button"
-              data-testid="report-row-raw-toggle"
-              aria-expanded={isRevealed}
-              className="text-xs text-muted-foreground underline underline-offset-3"
-              onClick={() =>
-                setRevealed((current) => toggleValue(current, row.line))
-              }
-            >
-              {t("report.rawRow")}
-            </button>
-            {isRevealed ? (
-              <span className="wrap-anywhere min-w-0 font-mono text-xs">
-                {row.raw}
-              </span>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
-};
 
 export const ImportReport = ({ reports }: Readonly<ImportReportProps>) => {
   const t = useTranslations("Sources");
@@ -88,8 +29,12 @@ export const ImportReport = ({ reports }: Readonly<ImportReportProps>) => {
       imported: sum.imported + report.imported,
       updated: sum.updated + report.updated,
       duplicated: sum.duplicated + report.duplicated,
-      unreadable: sum.unreadable + countRows(report, "notRead"),
-      outOfScope: sum.outOfScope + countRows(report, "outOfScope"),
+      unreadable:
+        sum.unreadable +
+        countUnrecognisedRows(report.unrecognisedRows, "notRead"),
+      outOfScope:
+        sum.outOfScope +
+        countUnrecognisedRows(report.unrecognisedRows, "outOfScope"),
     }),
     { imported: 0, updated: 0, duplicated: 0, unreadable: 0, outOfScope: 0 },
   );
@@ -121,12 +66,6 @@ export const ImportReport = ({ reports }: Readonly<ImportReportProps>) => {
       </p>
       {reports.map((report) => {
         const isExpanded = expandedFiles.includes(report.fileName);
-        const outOfScopeRows = report.unrecognisedRows.filter(
-          (row) => csvImportRowClass(row.reason) === "outOfScope",
-        );
-        const notReadRows = report.unrecognisedRows.filter(
-          (row) => csvImportRowClass(row.reason) !== "outOfScope",
-        );
 
         return (
           <Card key={report.fileName} className="min-w-0">
@@ -176,38 +115,10 @@ export const ImportReport = ({ reports }: Readonly<ImportReportProps>) => {
                     {t("report.duplicated", { count: report.duplicated })}
                   </span>
                 </p>
-                {outOfScopeRows.length === 0 ? null : (
-                  <div className="flex flex-col gap-1">
-                    <p
-                      data-testid="report-out-of-scope"
-                      className="text-muted-foreground"
-                    >
-                      {t("report.outOfScope", {
-                        count: outOfScopeRows.length,
-                      })}
-                    </p>
-                    <UnrecognisedRowList
-                      rows={outOfScopeRows}
-                      testId="report-out-of-scope-row"
-                    />
-                  </div>
-                )}
-                {notReadRows.length === 0 ? null : (
-                  <div className="flex flex-col gap-1">
-                    <p
-                      data-testid="report-unrecognised"
-                      className="text-destructive"
-                    >
-                      {t("report.unrecognised", {
-                        count: notReadRows.length,
-                      })}
-                    </p>
-                    <UnrecognisedRowList
-                      rows={notReadRows}
-                      testId="report-unrecognised-row"
-                    />
-                  </div>
-                )}
+                <UnrecognisedRowGroups
+                  rows={report.unrecognisedRows}
+                  testIdPrefix="report"
+                />
               </CardContent>
             ) : null}
           </Card>

@@ -1,6 +1,7 @@
 import type {
   DeletedEvent,
   LedgerEvent,
+  StatementRecord,
   StrikeCsvDeposit,
   TransferGroup,
 } from "@zk-sats/core";
@@ -13,6 +14,7 @@ export type ReplaceStoresInput = {
   strikeKeys: readonly StoredStrikeKey[];
   groups: readonly TransferGroup[];
   deletedEvents: readonly DeletedEvent[];
+  statements: readonly StatementRecord[];
 };
 
 export const replaceStores = async (
@@ -29,6 +31,7 @@ export const replaceStores = async (
       db.utxos,
       db["transfer-groups"],
       db["deleted-events"],
+      db.statements,
     ],
     async () => {
       await db.events.clear();
@@ -39,12 +42,14 @@ export const replaceStores = async (
       await db.utxos.clear();
       await db["transfer-groups"].clear();
       await db["deleted-events"].clear();
+      await db.statements.clear();
       await db.events.bulkPut([...input.events]);
       await db.deposits.bulkPut([...input.deposits]);
       await db.sources.bulkPut([...input.sources]);
       await db["strike-keys"].bulkPut([...input.strikeKeys]);
       await db["transfer-groups"].bulkPut([...input.groups]);
       await db["deleted-events"].bulkPut([...input.deletedEvents]);
+      await db.statements.bulkPut([...input.statements]);
     },
   );
 };

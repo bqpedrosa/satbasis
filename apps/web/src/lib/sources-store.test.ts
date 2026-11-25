@@ -9,8 +9,10 @@ import {
   forgetStrikeKey,
   ledgerRepository,
   listSources,
+  listStatements,
   readStrikeKey,
   recordDelivery,
+  saveStatements,
   saveStrikeKey,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
@@ -306,6 +308,32 @@ describe("sources store", () => {
 
     expect(await readStrikeKey("src_strike")).toBeNull();
     expect(await readStrikeKey("src_cold")).toBe("fake-strike-key-for-cold");
+  });
+
+  it("C19 — removes the removed source's statement records before its row goes", async () => {
+    const source = await addSource({
+      kind: "strike",
+      label: "Statement account",
+    });
+    const record = {
+      sourceId: source.id,
+      fileName: "strike-2025-09.csv",
+      format: "strike" as const,
+      importedAt: 1_700_000_300_000,
+      period: { from: 1_700_000_000_000, to: 1_700_000_200_000 },
+      unrecognisedRows: [],
+    };
+
+    await saveStatements([
+      record,
+      { ...record, sourceId: "src_strike", fileName: "strike-2025-08.csv" },
+    ]);
+
+    await removeSource(source.id);
+
+    expect((await listStatements()).map((row) => row.sourceId)).toEqual([
+      "src_strike",
+    ]);
   });
 
   it("writes no event when an account with no entries is removed", async () => {

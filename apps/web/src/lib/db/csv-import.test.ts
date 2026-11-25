@@ -18,6 +18,8 @@ import {
   importStrikeCsv,
   listDeposits,
   listEvents,
+  listStatements,
+  listStatementsForSource,
   readCsvFile,
   upsertEvents,
 } from "./index";
@@ -60,6 +62,7 @@ beforeEach(async () => {
   await db.events.clear();
   await db.deposits.clear();
   await db["deleted-events"].clear();
+  await db.statements.clear();
 });
 
 afterEach(() => {
@@ -682,5 +685,160 @@ describe("a deleted event and its producer", () => {
     expect((await listEvents()).some((event) => event.id === victimId)).toBe(
       false,
     );
+  });
+});
+
+describe("statement records", () => {
+  it("writes one statement record per file inside the transaction that writes its rows", async () => {
+    await importStatement([statement()]);
+
+    const records = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      sourceId: "src_strike_csv",
+      fileName: "2026-09 Account Statement.csv",
+      format: "strike",
+      importedAt: NOW,
+      period: {
+        from: Date.UTC(2026, 8, 1, 9, 15, 20),
+        to: Date.UTC(2026, 8, 14, 15, 14, 35),
+      },
+    });
+  });
+
+  it("writes one record for each file of a multi-file import", async () => {
+    await importStatement([statement("a.csv"), statement("b.csv")]);
+
+    const records = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(records.map((record) => record.fileName)).toEqual([
+      "a.csv",
+      "b.csv",
+    ]);
+  });
+
+  it("writes no record, no event and no deposit when the record's own write fails", async () => {
+    vi.spyOn(db.statements, "bulkPut").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+
+    await expect(importStatement([statement()])).rejects.toThrow(
+      "quota exceeded",
+    );
+
+    expect(await listStatements()).toEqual([]);
+    expect(await listEvents()).toEqual([]);
+    expect(await listDeposits()).toEqual([]);
+  });
+
+  it("updates the one record a re-imported file already has and adds no second", async () => {
+    await importStatement([statement()]);
+
+    await importStatement([statement()], NOW + 60_000);
+
+    const records = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(records).toHaveLength(1);
+    expect(records[0]?.importedAt).toBe(NOW + 60_000);
+  });
+
+  it("keeps two records when two accounts import files of the same name", async () => {
+    await importStatement([statement()]);
+
+    await importStrikeCsv([statement()], {
+      ...OPTIONS,
+      sourceId: "src_other_strike",
+      now: NOW + 1,
+    });
+
+    const records = await listStatements();
+
+    expect(records.map((record) => record.sourceId).sort()).toEqual([
+      "src_other_strike",
+      "src_strike_csv",
+    ]);
+  });
+
+  it("keeps every row the parser could not read with its line, raw text and reason", async () => {
+    await importStatement([statement()]);
+
+    const [record] = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(
+      record?.unrecognisedRows.map((row) => [row.line, row.reason]),
+    ).toEqual([
+      [9, "unrecognisedType"],
+      [10, "invalidDate"],
+      [11, "invalidAmount"],
+      [12, "missingAmount"],
+      [13, "missingTransactionId"],
+    ]);
+    expect(record?.unrecognisedRows[0]?.raw).toContain(
+      "77777777-7777-4777-8777-777777777777",
+    );
+  });
+
+  it("stores no count of imported, updated, duplicated or skipped rows", async () => {
+    await importStatement([statement()]);
+
+    const [record] = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(Object.keys(record ?? {}).sort()).toEqual([
+      "fileName",
+      "format",
+      "importedAt",
+      "period",
+      "sourceId",
+      "unrecognisedRows",
+    ]);
+  });
+
+  it("takes the period over the file's deposits, so an all-deposit file is not an empty record", async () => {
+    const lines = STRIKE_CSV_STATEMENT.split("\n");
+    const header = lines[0];
+    const depositRow = lines.find((line) => line.includes(",Deposit,"));
+
+    if (header === undefined || depositRow === undefined) {
+      throw new Error(
+        "the fixture statement should carry a header and a deposit",
+      );
+    }
+
+    await importStatement([
+      { fileName: "deposits-only.csv", text: [header, depositRow].join("\n") },
+    ]);
+
+    const [record] = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(record?.period).toEqual({
+      from: Date.UTC(2026, 8, 5, 8, 52, 3),
+      to: Date.UTC(2026, 8, 5, 8, 52, 3),
+    });
+    expect(await listEvents()).toEqual([]);
+    expect(await listDeposits()).toHaveLength(1);
+  });
+
+  it("records a file that landed and produced nothing with a null period", async () => {
+    const header = STRIKE_CSV_STATEMENT.split("\n")[0] ?? "";
+
+    await importStatement([{ fileName: "empty.csv", text: header }]);
+
+    const [record] = await listStatementsForSource(OPTIONS.sourceId);
+
+    expect(record?.period).toBeNull();
+    expect(record?.unrecognisedRows).toEqual([]);
+  });
+
+  it("names the coinbase dialect on a coinbase export's record", async () => {
+    await importCoinbase([coinbaseFile()]);
+
+    const [record] = await listStatementsForSource("src_coinbase");
+
+    expect(record?.format).toBe("coinbase");
+    expect(record?.period).toEqual({
+      from: Date.UTC(2024, 0, 2, 10, 0, 0),
+      to: Date.UTC(2024, 1, 20, 16, 45, 0),
+    });
   });
 });

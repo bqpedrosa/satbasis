@@ -595,6 +595,98 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("source-row")).toHaveCount(3);
   });
 
+  const importStatementAccount = async (page: Page, label: string) => {
+    await openAddFlow(page);
+    await chooseIntake(page, "Strike statements");
+    await chooseNewAccount(page);
+    await page.getByTestId("source-label-input").fill(label);
+    await page.getByTestId("sources-csv-input").setInputFiles([
+      {
+        name: "statement.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(STRIKE_CSV_STATEMENT),
+      },
+    ]);
+    await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
+    await page.getByTestId("strike-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+  };
+
+  const openStatements = async (page: Page, label: string) => {
+    const row = page
+      .getByTestId("source-row")
+      .filter({ has: page.getByText(label, { exact: true }) });
+
+    await row.getByTestId("source-statements").click();
+    await expect(page.getByTestId("source-statements-dialog")).toBeVisible();
+  };
+
+  test("C15 — opens a source's statements and the entries it holds after an import, and keeps both across a reload", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await importStatementAccount(page, "September statement");
+
+    await openStatements(page, "September statement");
+
+    await expect(page.getByTestId("statements-record")).toHaveCount(1);
+    await expect(page.getByTestId("statements-record-file")).toHaveText(
+      "statement.csv",
+    );
+    await expect(page.getByTestId("statements-record-format")).toHaveText(
+      "Strike statement",
+    );
+    await expect(page.getByTestId("statements-record-period")).toContainText(
+      "Sep 1, 2026",
+    );
+    await expect(page.getByTestId("statements-record-imported")).toContainText(
+      "Landed",
+    );
+    await expect(page.getByTestId("statements-entries")).toHaveText("4");
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("source-statements-dialog")).toBeHidden();
+
+    await page.reload();
+    await openStatements(page, "September statement");
+
+    await expect(page.getByTestId("statements-record-file")).toHaveText(
+      "statement.csv",
+    );
+    await expect(page.getByTestId("statements-entries")).toHaveText("4");
+  });
+
+  test("C16 — keeps the rows a statement could not read after the import dialog closes", async ({
+    page,
+  }) => {
+    await page.goto("/sources");
+    await importStatementAccount(page, "Unreadable rows");
+
+    await openStatements(page, "Unreadable rows");
+
+    const unreadableRows = page.getByTestId("statements-unrecognised-row");
+
+    await expect(unreadableRows).toHaveCount(5);
+    await expect(unreadableRows.first()).toContainText("Line 9");
+    await expect(unreadableRows.first()).toContainText(
+      "unrecognised transaction type",
+    );
+    await expect(unreadableRows.nth(2)).toContainText("unreadable amount");
+
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await openStatements(page, "Unreadable rows");
+
+    await expect(page.getByTestId("statements-unrecognised-row")).toHaveCount(
+      5,
+    );
+    await expect(
+      page.getByTestId("statements-unrecognised-row").nth(2),
+    ).toContainText("unreadable amount");
+  });
+
   test("adds a key to the account that already holds statements", async ({
     page,
   }) => {

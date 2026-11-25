@@ -40,6 +40,7 @@ type SourceListProps = {
   scanResult: (sourceId: string) => WalletScanRunResult | null;
   isScanning: (sourceId: string) => boolean;
   onScan: (source: Source, deeper: boolean) => void;
+  onStatements: (source: Source) => void;
   onRemove: (source: Source) => void;
 };
 
@@ -50,6 +51,7 @@ export const SourceList = ({
   scanResult,
   isScanning,
   onScan,
+  onStatements,
   onRemove,
 }: Readonly<SourceListProps>) => {
   const t = useTranslations("Sources");
@@ -210,6 +212,18 @@ export const SourceList = ({
                         ) : null}
                       </>
                     ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="source-statements"
+                      aria-label={t("statements.openLabel", {
+                        label: source.label,
+                      })}
+                      onClick={() => onStatements(source)}
+                    >
+                      {t("statements.open")}
+                    </Button>
                     <Button
                       type="button"
                       variant="ghost"

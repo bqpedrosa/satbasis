@@ -7,6 +7,7 @@ import type {
 } from "../contract";
 import type { DeletedEvent } from "./deletion";
 import type { TransferGroup } from "./group";
+import type { StatementRecord } from "./statement";
 
 export type LedgerEventQuery = {
   cursor?: string | null;
@@ -27,6 +28,16 @@ export type LedgerRepository = {
   upsertGroups: (groups: readonly TransferGroup[]) => Promise<void>;
   listGroups: () => Promise<readonly TransferGroup[]>;
   deleteGroups: (ids: readonly string[]) => Promise<void>;
+  clear: () => Promise<void>;
+};
+
+export type StatementRepository = {
+  saveStatements: (records: readonly StatementRecord[]) => Promise<void>;
+  listStatements: () => Promise<readonly StatementRecord[]>;
+  listStatementsForSource: (
+    sourceId: string,
+  ) => Promise<readonly StatementRecord[]>;
+  forgetStatementsForSource: (sourceId: string) => Promise<void>;
   clear: () => Promise<void>;
 };
 

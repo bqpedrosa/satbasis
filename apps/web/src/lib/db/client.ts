@@ -5,6 +5,8 @@ import type {
   DeletedEvent,
   LedgerEvent,
   Source,
+  StatementKey,
+  StatementRecord,
   StrikeCsvDeposit,
   TransferGroup,
 } from "@zk-sats/core";
@@ -16,6 +18,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_STATEMENTS = 8;
 const SCHEMA_VERSION_WITH_DELETED_EVENTS = 7;
 const SCHEMA_VERSION_WITH_THE_SPEND_FIGURE = 6;
 const SCHEMA_VERSION_WITH_TRANSFER_GROUPS = 5;
@@ -35,6 +38,18 @@ export const ADDRESSES_STORE = "id, walletId, address";
 export const UTXOS_STORE = "id, walletId, addressId, linkedEventId";
 export const TRANSFER_GROUPS_STORE = "id";
 export const DELETED_EVENTS_STORE = "id";
+export const STATEMENTS_STORE = "[sourceId+fileName]";
+
+const STORES_SINCE_VERSION_7 = {
+  events: EVENTS_STORE,
+  deposits: DEPOSITS_STORE,
+  sources: SOURCES_STORE,
+  "strike-keys": STRIKE_KEYS_STORE,
+  addresses: ADDRESSES_STORE,
+  utxos: UTXOS_STORE,
+  "transfer-groups": TRANSFER_GROUPS_STORE,
+  "deleted-events": DELETED_EVENTS_STORE,
+} as const;
 
 export type StoredSource = Omit<Source, "kind"> & {
   kind: StoredSourceKind;
@@ -51,6 +66,7 @@ class LedgerDatabase extends Dexie {
   declare utxos: Table<ChainStateUtxo, string>;
   declare "transfer-groups": Table<TransferGroup, string>;
   declare "deleted-events": Table<DeletedEvent, string>;
+  declare statements: Table<StatementRecord, StatementKey>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -112,14 +128,11 @@ class LedgerDatabase extends Dexie {
         }
       });
     this.version(SCHEMA_VERSION_WITH_DELETED_EVENTS).stores({
-      events: EVENTS_STORE,
-      deposits: DEPOSITS_STORE,
-      sources: SOURCES_STORE,
-      "strike-keys": STRIKE_KEYS_STORE,
-      addresses: ADDRESSES_STORE,
-      utxos: UTXOS_STORE,
-      "transfer-groups": TRANSFER_GROUPS_STORE,
-      "deleted-events": DELETED_EVENTS_STORE,
+      ...STORES_SINCE_VERSION_7,
+    });
+    this.version(SCHEMA_VERSION_WITH_STATEMENTS).stores({
+      ...STORES_SINCE_VERSION_7,
+      statements: STATEMENTS_STORE,
     });
   }
 }

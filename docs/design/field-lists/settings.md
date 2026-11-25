@@ -34,7 +34,9 @@ repository. Four consequences worth carrying into #43:
   ([ADR-0062](../adr/0062-a-deleted-entry-leaves-a-tombstone-the-producers-read.md))
   through `ledgerRepository.clear`, the Dexie `deposits` rows a Strike
   statement's import wrote through `clearDeposits`, the sources, the stored
-  exchange keys (#95, #96), the derived chain state
+  exchange keys (#95, #96), the statement records
+  ([ADR-0075](../adr/0075-a-statement-record-is-carried-not-derived.md)), the
+  derived chain state
   ([ADR-0026](../adr/0026-chain-state-is-derived.md)) and the persistence-request
   flag, so the next write asks the browser again (#100). A completed clear also
   returns the theme to `system` and clears the TanStack Query cache. The
@@ -116,9 +118,9 @@ add-source flow (#96). This control forgets it without touching the source.
 | Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
 | Pending confirm | `Settings.danger.confirmPending` replaces `Settings.danger.confirmAction` on the confirm while the deletion runs | static copy |
-| Deletion | runs `clearLocalData`'s clearers in order: the preference reset (currency and backup age), the locale cookie, the Dexie `events` ledger, its transfer groups and its `deleted-events` tombstones, the sources, the stored exchange keys, the derived chain state ([ADR-0026](../adr/0026-chain-state-is-derived.md)) and the persistence-request flag; a completed clear also returns the theme to `system` and clears the query cache, while a refusal drops the cache of the stores it emptied and leaves the rest ([ADR-0054](../adr/0054-a-query-is-invalidated-when-the-store-it-reads-changed.md)) | derived |
+| Deletion | runs `clearLocalData`'s clearers in order: the preference reset (currency and backup age), the locale cookie, the Dexie `events` ledger, its transfer groups and its `deleted-events` tombstones, the sources, the stored exchange keys, the statement records ([ADR-0075](../adr/0075-a-statement-record-is-carried-not-derived.md)), the derived chain state ([ADR-0026](../adr/0026-chain-state-is-derived.md)) and the persistence-request flag; a completed clear also returns the theme to `system` and clears the query cache, while a refusal drops the cache of the stores it emptied and leaves the rest ([ADR-0054](../adr/0054-a-query-is-invalidated-when-the-store-it-reads-changed.md)) | derived |
 | Partial-clear message | `Settings.danger.partial` with one `{removed}` placeholder, shown when the clear refused after completing a clearer | static copy |
-| Parts named as removed | the `Settings.danger.removed.*` labels of the parts the report names, joined with `Intl.ListFormat`: `preferences`, `locale`, `ledger`, `sources`, `strikeKeys`, `chainState`, `persistence` | derived (`LocalDataClearError.removed`) |
+| Parts named as removed | the `Settings.danger.removed.*` labels of the parts the report names, joined with `Intl.ListFormat`: `preferences`, `locale`, `ledger`, `sources`, `strikeKeys`, `statements`, `chainState`, `persistence` | derived (`LocalDataClearError.removed`) |
 | Refusal with nothing removed | `Errors.storageWrite`, the shared message, shown only when the report is empty or absent | static copy |
 
 ### Trust statement
@@ -144,7 +146,7 @@ both.
 | `clearSources` in `lib/sources-store.ts`, `resetLedgerStore` in `mocks/ledger-store.ts` | Delete-all needs a real empty state; the existing `reset*` functions restore demo data, which is the opposite. `resetLedgerStore` resets the Dexie ledger for the test composition. | Design decision. |
 | `clearLocalData` in `lib/local-data.ts` | One seam that #41 and the future repository port can both call, so the screen never reaches into two stores itself. It rejects with a `LocalDataClearError` carrying the ordered report of every clearer that completed before one refused, so the screen can name what was removed. | Design decision. |
 | `registerLocalDataClearer` in `lib/local-data.ts` | The ledger is served from local persistence and, in tests, from MSW, so delete-all cannot know about either. The composition root registers the clearer under an id from `LocalDataClearPart`, keeping §8.3.2's "no inline component mocks" intact and letting the report name the part. | Design decision. |
-| `replaceStores` in `lib/db/replace.ts` | No repository port covers a cross-store swap, and §5.1 confines Dexie to `lib/db`, so restore clears and rewrites the eight stores inside one transaction there: the six the payload carries (`events`, `deposits`, `sources`, `strike-keys`, `transfer-groups`, `deleted-events`), plus the derived `addresses` and `utxos`, which a restore clears rather than rewrites. | Design decision. A port that owns a transaction would supersede it ([ADR-0021](../adr/0021-restore-replaces-local-state.md)); the two derived stores join the swap by [ADR-0026](../adr/0026-chain-state-is-derived.md). |
+| `replaceStores` in `lib/db/replace.ts` | No repository port covers a cross-store swap, and §5.1 confines Dexie to `lib/db`, so restore clears and rewrites the nine stores inside one transaction there: the seven the payload carries (`events`, `deposits`, `sources`, `strike-keys`, `transfer-groups`, `deleted-events`, `statements`), plus the derived `addresses` and `utxos`, which a restore clears rather than rewrites. | Design decision. A port that owns a transaction would supersede it ([ADR-0021](../adr/0021-restore-replaces-local-state.md)); the two derived stores join the swap by [ADR-0026](../adr/0026-chain-state-is-derived.md), and the statement records by [ADR-0075](../adr/0075-a-statement-record-is-carried-not-derived.md). |
 
 ## Unknowns
 

@@ -13,6 +13,9 @@ export const useRemoveSource = () => {
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.strikeKeys.all,
       });
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.statements.all,
+      });
     },
   });
 };

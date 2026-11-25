@@ -19,14 +19,17 @@ import {
   ledgerRepository,
   listAddresses,
   listDeposits,
+  listStatements,
   listUtxos,
   recordAddresses,
   recordUtxos,
+  saveStatements,
   sourceRepository,
   upsertDeposits,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import messages from "../../messages/en.json";
+import { makeStatementRecord } from "../test/backup-fixtures";
 import { createDeferred } from "../test/create-deferred";
 import { LocalStoreProvider } from "./local-store-provider";
 
@@ -80,6 +83,7 @@ beforeEach(async () => {
   await sourceRepository.clear();
   await clearDeposits();
   await clearChainState();
+  await db.statements.clear();
 });
 
 afterEach(() => {
@@ -270,6 +274,7 @@ describe("LocalStoreProvider", () => {
     await upsertDeposits([DEPOSIT]);
     await recordAddresses([makeAddress()]);
     await recordUtxos([makeUtxo()]);
+    await saveStatements([makeStatementRecord()]);
 
     renderProvider(false);
 
@@ -288,6 +293,7 @@ describe("LocalStoreProvider", () => {
     expect(await listDeposits()).toEqual([]);
     expect(await listAddresses(WALLET_ID)).toEqual([]);
     expect(await listUtxos(WALLET_ID)).toEqual([]);
+    expect(await listStatements()).toEqual([]);
   });
 
   it("keeps the chain state cleared after a reload", async () => {

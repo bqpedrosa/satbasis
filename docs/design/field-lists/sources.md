@@ -44,6 +44,7 @@ consequences worth carrying into #43:
 | Row: sync now | label, offered for a wallet in every status | static copy |
 | Row: scan deeper | label, offered only when the last walk ended on a used boundary address | derived from chain state |
 | Row: deeper answer | per chain: the boundary branch, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
+| Row: statements button label | `Sources.statements.openLabel` with `Source.label`, offered on every row; it opens the account's statement records (ADR-0075) | derived |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
 | Empty state | `Sources.empty` | static copy |
 | Failure state | `Sources.error`, or `Sources.offline` when offline | static copy + derived (`navigator.onLine`) |
@@ -146,8 +147,23 @@ stamp, so a refusal leaves neither behind (ADR-0060).
 A statements intake into an existing account adds no Sources row. Its events
 are attributed to that account, and `Source.lastSyncedAt` advances to the
 submission's `now` after the import, even when every row was a duplicate.
-The per-statement record (#162) — `fileName`, period, row counts persisted
-against the account — is **not** built here and is deferred to #162.
+What a landed file leaves behind is one statement record per file, keyed by the
+account and the file name (ADR-0075). It carries the file's name, the dialect
+that parsed it, the instant it landed, the `{from, to}` bounds of the rows it
+produced and every row it could not read, and it carries no count of the import
+report — that is the dialog's figure, not the account's (ADR-0046).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Row action | `Sources.statements.open` on every source row, labelled `Sources.statements.openLabel` with the account's label | static copy |
+| Statements: file name | `StatementRecord.fileName` | stored record |
+| Statements: format | `StatementRecord.format` through `Sources.statements.formats.*`, so the screen names the dialect | stored record |
+| Statements: period | `StatementRecord.period` — the earliest and latest `occurredAt` among the file's events and its Strike deposits; `Sources.statements.noPeriod` when the file produced no dated row | stored record |
+| Statements: landed | `StatementRecord.importedAt`, the submission's `now` the delivery stamp also took (ADR-0023 R5) | stored record |
+| Statements: unreadable rows | `StatementRecord.unrecognisedRows[]` under their line number, translated reason and raw text, grouped by `csvImportRowClass(reason)`; no count of either class is stored beside them (ADR-0045, ADR-0046) | stored record |
+| Statements: entries attributed today | `useSourceEventCount` — the ledger entries whose `sourceId` is the account's, named apart from the record's own rows so ADR-0057's reassignment and ADR-0062's tombstone cannot contradict them | derived |
+| Statements: no record | `Sources.statements.withoutRecord` when the account holds entries and no record, `Sources.statements.wallet` for a wallet, whose entries come from its scan, and `Sources.statements.empty` when it holds neither | derived |
+| Statements: read state | `Sources.statements.checking`, and `Sources.statements.failed` beside a retry, before the read settles; the key is `QUERY_KEYS.statements` and it is invalidated where its store changed (ADR-0054) | derived |
 
 A failed receipt write does not undo the import: the statement, its deposits and
 the per-file report are saved, and the control reports its own refusal naming the
@@ -329,7 +345,7 @@ equals the source's `id` (never by label).
 | Description, zero count | `Sources.removeAllowedDescription` | derived |
 | Revocation reminder | `Sources.removeRevoke`, shown iff the source holds a stored Strike key | derived (key records) |
 | Retry | `Sources.retry`, shown only while the read has failed; it re-runs the same read | derived |
-| Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key | derived |
+| Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key and the account's statement records (ADR-0075) | derived |
 | Cancel | `Sources.removeCancel` | static copy |
 
 The description is exactly one of three states, and the order between them is the
@@ -341,7 +357,8 @@ did not read itself. Confirm exists in the settled-zero state alone; cancel exis
 in all three, and the revocation reminder follows the stored key rather than the
 state.
 
-Only a zero count removes the source and its stored key. An account that owns
+Only a zero count removes the source, its stored key and its statement records.
+An account that owns
 entries cannot be removed by the dialog itself: removal stays a storage operation
 with no cascade and no event write. The remedy is Activity's per-entry delete or
 reassign action (ADR-0057), after which the count falls to zero and the dialog
@@ -429,9 +446,11 @@ Three follow-ups this creates:
   (#90). It is plaintext in IndexedDB; only the exported `.zksats` backup is
   encrypted (#31). The opt-in is reversible from Settings and delete-all clears
   it.
-- **Should the import report survive navigation?** It is component state today,
-  so it is discarded when the dialog closes. Nothing in #30 requires it to be
-  stored.
+- **Resolved — the import report does not survive navigation, its facts do.**
+  The report itself stays component state, discarded when the dialog closes. What
+  outlives it is the statement record: a file that landed, its period, and the
+  rows it could not read with their line and reason, read from the `statements`
+  store on the Sources screen (ADR-0075, #162).
 - **Resolved — `Source.lastError` is a failure code.** #184 stores one of
   `SCAN_FAILURE_CODES` (the relay's ten refusal codes — now including
   `CHAIN_UPSTREAM_UNREACHABLE`, the relay's own failed hop to the chain service

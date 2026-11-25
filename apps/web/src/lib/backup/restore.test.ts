@@ -24,8 +24,11 @@ import {
   depositRepository,
   ledgerRepository,
   listDeletedEvents,
+  listStatements,
   readStrikeKey,
+  saveStatements,
   sourceRepository,
+  statementRepository,
   strikeKeyRepository,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
@@ -37,6 +40,7 @@ import {
   makeLedgerEvents,
   makeSelfTransferOutEvent,
   makeSource,
+  makeStatementRecord,
   makeTransferGroup,
   replaceHeaderText,
   tamperExportedAt,
@@ -146,6 +150,7 @@ const normalize = (payload: BackupPayload): BackupPayload => ({
   ),
   groups: payload.groups,
   deletedEvents: payload.deletedEvents,
+  statements: payload.statements,
   preferences: payload.preferences,
 });
 
@@ -170,6 +175,7 @@ const wipe = async (): Promise<void> => {
   await db.deposits.clear();
   await sourceRepository.clear();
   await strikeKeyRepository.clear();
+  await statementRepository.clear();
   resetPreferences();
 };
 
@@ -179,6 +185,7 @@ const state = async () => ({
   sources: sortSources(await sourceRepository.listSources()),
   descriptors: await sourceRepository.listWalletDescriptors(),
   strikeKey: await readStrikeKey("src_strike"),
+  statements: await listStatements(),
   preferences: getPreferences(),
 });
 
@@ -371,8 +378,10 @@ describe("restoreBackup away from the UI", () => {
     });
     const payload = await decryptBackup(reexport.bytes, PASSPHRASE);
 
-    expect(readBackupHeader(reexport.bytes).version).toBe(3);
-    expect(BACKUP_FORMAT_VERSION).toBe(3);
+    expect(readBackupHeader(reexport.bytes).version).toBe(
+      BACKUP_FORMAT_VERSION,
+    );
+    expect(BACKUP_FORMAT_VERSION).toBe(4);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -441,6 +450,74 @@ describe("restoreBackup away from the UI", () => {
     expect(await listDeletedEvents()).toEqual(tombstones);
   });
 
+  it("C12 — restores a version-4 file's statement records, field for field", async () => {
+    const source = makeSource({
+      id: "src_strike_import",
+      kind: "strike",
+      label: "Strike import",
+    });
+    const record = makeStatementRecord({
+      sourceId: source.id,
+      fileName: "strike-2025-10.csv",
+      format: "coinbase",
+      importedAt: FILE_EXPORTED_AT - 1_000,
+      period: {
+        from: FILE_EXPORTED_AT - 90_000,
+        to: FILE_EXPORTED_AT - 60_000,
+      },
+      unrecognisedRows: [
+        { line: 2, raw: "row,two", reason: "missingAmount" },
+        { line: 7, raw: "row,seven", reason: "unrecognisedAsset" },
+      ],
+    });
+    const bytes = await encryptPayload(
+      makeBackupPayload({
+        sources: [source],
+        strikeKeys: [],
+        statements: [record],
+      }),
+    );
+
+    expect(readBackupHeader(bytes).version).toBe(4);
+    expect((await decryptBackup(bytes, PASSPHRASE)).statements).toEqual([
+      record,
+    ]);
+
+    await restoreFile(bytes);
+
+    expect(await listStatements()).toEqual([record]);
+  });
+
+  it("C12 — restores a version-3 file with an empty statement record", async () => {
+    await saveStatements([
+      makeStatementRecord({ fileName: "only-on-this-device.csv" }),
+    ]);
+    const { statements: _statements, ...versionThreePayload } =
+      makeBackupPayload();
+    const bytes = await makeLegacyBackup(3, versionThreePayload);
+
+    expect(readBackupHeader(bytes).version).toBe(3);
+
+    await restoreFile(bytes);
+
+    expect(await listStatements()).toEqual([]);
+  });
+
+  it("C13 — replaces the stored statement records with the file's", async () => {
+    await saveStatements([
+      makeStatementRecord({ fileName: "only-on-this-device.csv" }),
+    ]);
+    const fileRecord = makeStatementRecord({
+      fileName: "from-the-file.csv",
+    });
+
+    await restoreFile(
+      await encryptPayload(makeBackupPayload({ statements: [fileRecord] })),
+    );
+
+    expect(await listStatements()).toEqual([fileRecord]);
+  });
+
   it("C12 — a file carrying no tombstones restores its own contents and writes none", async () => {
     await seedStores();
     const bytes = await exportSeeded();
@@ -463,7 +540,7 @@ describe("restoreBackup away from the UI", () => {
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
     expect(payload.groups).toEqual([group]);
-    expect(readBackupHeader(bytes).version).toBe(3);
+    expect(readBackupHeader(bytes).version).toBe(BACKUP_FORMAT_VERSION);
 
     await ledgerRepository.clear();
     await restoreFile(bytes);
@@ -492,7 +569,7 @@ describe("restoreBackup away from the UI", () => {
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
     expect(payload.events).toEqual(expect.arrayContaining([outflow]));
-    expect(readBackupHeader(bytes).version).toBe(3);
+    expect(readBackupHeader(bytes).version).toBe(BACKUP_FORMAT_VERSION);
 
     await wipe();
     await restoreFile(bytes);
@@ -717,6 +794,7 @@ describe("restoreBackup side effects", () => {
         strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
         groups: [],
         deletedEvents: [],
+        statements: [],
         preferences: {
           currency: "EUR",
           lastBackupAt: PRE_RESTORE_BACKUP_AT,
@@ -854,6 +932,7 @@ describe("restoreBackup side effects", () => {
       strikeKeys: [{ sourceId: "src_file_strike", key: "file-strike-key" }],
       groups: [],
       deletedEvents: [],
+      statements: [],
       preferences: { currency: "USD", lastBackupAt: null },
     } satisfies BackupPayload;
     const bytes = await encryptPayload(file);

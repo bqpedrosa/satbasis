@@ -16,4 +16,15 @@ describe("query keys", () => {
       QUERY_KEYS.price.series("USD"),
     );
   });
+
+  it("groups statement reads under a shared prefix keyed by account", () => {
+    expect(QUERY_KEYS.statements.all).toEqual(["statements"]);
+    expect(QUERY_KEYS.statements.forSource("src_strike")).toEqual([
+      "statements",
+      "src_strike",
+    ]);
+    expect(QUERY_KEYS.statements.forSource("src_a")).not.toEqual(
+      QUERY_KEYS.statements.forSource("src_b"),
+    );
+  });
 });

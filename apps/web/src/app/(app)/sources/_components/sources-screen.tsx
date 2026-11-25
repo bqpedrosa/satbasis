@@ -16,6 +16,7 @@ import { AddSourceDialog } from "./add-source-dialog";
 import { RemoveSourceDialog } from "./remove-source-dialog";
 import { SourceList } from "./source-list";
 import { SourceListSkeleton } from "./source-list-skeleton";
+import { SourceStatementsDialog } from "./source-statements-dialog";
 
 export const SourcesScreen = () => {
   const t = useTranslations("Sources");
@@ -29,6 +30,7 @@ export const SourcesScreen = () => {
   const removeSource = useRemoveSource();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<Source | null>(null);
+  const [statementsSource, setStatementsSource] = useState<Source | null>(null);
 
   const handleScan = (source: Source, deeper: boolean): void => {
     walletScan.scan({ sourceId: source.id, deeper });
@@ -88,6 +90,7 @@ export const SourcesScreen = () => {
             scanResult={walletScan.result}
             isScanning={walletScan.isScanning}
             onScan={handleScan}
+            onStatements={setStatementsSource}
             onRemove={(source) => {
               removeSource.reset();
               setPendingRemoval(source);
@@ -97,6 +100,16 @@ export const SourcesScreen = () => {
       </div>
 
       <AddSourceDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
+      {statementsSource === null ? null : (
+        <SourceStatementsDialog
+          source={statementsSource}
+          onOpenChange={(open) => {
+            if (!open) {
+              setStatementsSource(null);
+            }
+          }}
+        />
+      )}
       {pendingRemoval === null ? null : (
         <RemoveSourceDialog
           source={pendingRemoval}
