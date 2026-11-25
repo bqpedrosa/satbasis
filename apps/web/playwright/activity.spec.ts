@@ -411,7 +411,6 @@ test.describe("activity entry deletion", () => {
     await expect(page.getByText("Solo Strike")).toHaveCount(0);
 
     await page.goto("/activity");
-    await page.reload();
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
   });
 
