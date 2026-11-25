@@ -33,6 +33,8 @@ test.describe("a transfer whose window every other source accounts for", () => {
   test("marks a pending transfer unpaired after a deeper scan proves both gaps", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
+
     await skipDemoSeed(page);
     await seedPreferences(page);
 

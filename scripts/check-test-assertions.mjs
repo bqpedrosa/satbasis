@@ -3,7 +3,7 @@
 // cannot fail is caught by `pnpm lint` instead of surfacing as a review finding.
 // Run 244 passed on `hard 0, judgement 4` and merged five assertions that
 // proved nothing; #256 repaired the five and this is the part of that class a
-// line can decide. Four rules, each a decision rather than a heuristic: nobody
+// line can decide. Six rules, each a decision rather than a heuristic: nobody
 // can argue that any of them proves a criterion.
 //
 //   1. Self-comparing expectation. The expected expression is the subject, or a
@@ -24,6 +24,17 @@
 //      ? true : never = true;` followed by `expect(notAnEvent).toBe(true)`,
 //      where the conditional type carries the claim and the runtime assertion
 //      carries none. #389 removed that instance; rule 4 holds the shape.
+//   5. Assertion ceiling at or above the test timeout. A Playwright expectation
+//      whose `timeout` option is not below the effective test timeout can never
+//      elapse: the test fails as `Test timeout of 30000ms exceeded` first. 448's
+//      review recorded the shape as finding C14 at
+//      `apps/web/playwright/unpaired.spec.ts:60-62`, where `timeout: 30_000`
+//      equals Playwright's default.
+//   6. Absence claim after a navigation. The case navigates, then asserts only
+//      that something is absent, and the loading state satisfies that claim:
+//      440's review named it S2 at `apps/web/playwright/activity.spec.ts:414`,
+//      where `activity-row` has count 0 both for an empty ledger and for a
+//      document still rendering `LedgerTableSkeleton`.
 //
 // Rule 4's shape, written so a later change re-takes the count rather than
 // trusting this prose. An assertion is a violation when the matcher is `toBe`,
@@ -82,6 +93,95 @@
 //     its actual (`const status = "active"; expect(row.status).toBe(status)`),
 //     and that assertion fails on a changed row.
 //
+// Rule 5's shape, written so a later change re-takes the count rather than
+// trusting this prose. An assertion is a violation when the file is a `.spec.`
+// file and the matcher call's argument list carries `timeout: <a numeric
+// literal>` greater than or equal to the effective test timeout. The comparison
+// is inclusive, because the test's own timeout elapses no later than an
+// assertion waiting exactly as long: `30_000` against `30_000` is refused and
+// `29_999` is accepted. The message names both numbers.
+//
+// The effective test timeout, in precedence order:
+//
+//   1. a numeric `test.setTimeout(<n>)` anywhere in the spec's file — the
+//      largest, when the file names more than one, which is the direction that
+//      under-fires;
+//   2. else `timeout` read from the top level of the object literal passed to
+//      `defineConfig` in the nearest `playwright.config.{ts,js,mjs,cjs,mts,cts}`
+//      at or above the spec's directory. A value that is not a numeric literal
+//      is absent rather than guessed;
+//   3. else Playwright's default, `30_000`.
+//
+// `webServer.timeout` (`apps/web/playwright.config.ts:27`, `180_000`) and
+// `expect.timeout` are nested, so neither is the test timeout. On `3e39c4a` the
+// config declares no top-level `timeout`, so `unpaired.spec.ts:60-62`'s
+// `30_000` equals the default and is refused.
+//
+// Measured on `3e39c4a` over the 174 files `TEST_FILE` selects: rule 5 fires
+// once, at `unpaired.spec.ts:60`. Every other ceiling in the tree is below the
+// default — `settings.spec.ts:309` (20 000), `activity.spec.ts:208` (15 000),
+// `sources.spec.ts:293,302,306` (15 000) and `wallet-spend.spec.ts:15,37`
+// (15 000) — and `consolidation.spec.ts:14`'s `120_000` is a
+// `test.describe.configure`, not an option object. The change that added the
+// rule repaired the one fire, so it fires zero times on the delivered tree.
+//
+// What rule 5 does not read, and why no line can:
+//
+//   * `.test.` files. The effective timeout is Playwright's, and a `.test.`
+//     file's assertion timeout answers to Vitest's own, which this check does
+//     not model. `apps/web/playwright/*.spec.ts` carries the eight `timeout:`
+//     sites listed above; the eight in `apps/web/src/**/*.test.tsx` are
+//     `waitFor` budgets of another scale (`{ timeout: 3000 }`) and answer to
+//     Vitest.
+//   * A fourth source of an effective timeout: `test.describe.configure({
+//     timeout })` (`consolidation.spec.ts:14`, `120_000`), `test.slow()` and a
+//     project-level `timeout`. Each is measured to have zero effect on this
+//     tree; a later change that widens the rule takes that decision in its own
+//     record.
+//   * An assertion inside a case only. Nothing is scoped out: the ceiling's
+//     relation to the test timeout does not depend on the case, and a helper's
+//     assertion (`wallet-spend.spec.ts:14-16`) is inherited by every case that
+//     calls it.
+//
+// Rule 6's shape. A case is a violation when its body navigates — `page.goto(`,
+// `page.reload(`, `page.goBack(` or `page.goForward(` — and every assertion the
+// case makes after the last of those is an absence:
+//
+//   * `toHaveCount(0)`, on a filtered locator or not: the filter is about which
+//     rows the document holds, not about whether it finished rendering;
+//   * `not.toBeVisible`.
+//
+// Either matcher is read through `expect` and through `expect.poll` alike,
+// because both are the same assertion call once its arguments are skipped: a
+// polled `not.toBeVisible` is the same claim as an awaited one, and
+// `expect.poll(…).toHaveCount(0)` is the same claim as `toHaveCount(0)`.
+//
+// It reports the case once, at the case's own line, naming the case and the
+// matcher. A case with no assertion after its last navigation is no violation:
+// there is no absence claim for a loading state to satisfy, and that case's
+// silence is rule 3's. Nor is a case that acts after its last navigation — a
+// `click`, a `fill`, a helper's assertion: the action waits for its target to
+// be actionable, so the document had booted before the claim.
+//
+// Measured on `3e39c4a`: rule 6 fires twice, both in
+// `apps/web/playwright/activity.spec.ts` — the delete-and-remove case and "C22 —
+// keeps a deleted entry deleted across a re-import of the same statement".
+// Both were repaired in the change that added the rule, so it fires zero times
+// on the delivered tree.
+//
+// What rule 6 does not read, and why the rule under-fires rather than guess
+// (ADR-0017):
+//
+//   * A navigation issued by a click
+//     (`page.getByTestId(…).click()`), or one inside a helper the case calls
+//     (`ledger-helpers.ts:40,74` carry a `goto` and a `reload`). The case body is
+//     the only text read, and neither is one of the four calls above.
+//   * What the action after a navigation was. Any call left once the assertions
+//     are blanked accepts the case, so a `waitForTimeout` or a helper call
+//     under-fires rather than being judged.
+//   * `toBeHidden` and `not.toBeAttached` as absences. On `3e39c4a` no case's
+//     only post-navigation claim is either, so the narrower set costs nothing.
+//
 // Two rules that were considered are absent on evidence, not on taste. They are
 // recorded so the next person does not rebuild them.
 //
@@ -135,10 +235,11 @@
 // change that added it: `apps/web/src/lib/sources-store.test.ts`'s "does nothing
 // for a source that no longer exists" asserted absence twice (rule 2), and
 // `apps/web/src/components/app-sidebar-trigger.test.tsx`'s "toggles the sidebar
-// on click" clicked and asserted nothing (rule 3). It fires zero times on the
-// tree as it stands; it is a regression guard.
+// on click" clicked and asserted nothing (rule 3). Rules 5 and 6 found three
+// between them, all repaired in the change that added them. It fires zero times
+// on the tree as it stands; it is a regression guard.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative, resolve, sep } from "node:path";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 
 const DEFAULT_ROOTS = ["apps", "packages"];
 const ROOTS = process.argv.length > 2 ? process.argv.slice(2) : DEFAULT_ROOTS;
@@ -180,7 +281,7 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 /**
  * A case opens with `it(`/`test(`, and with `it.each(…)`/`test.only(…)` forms.
  * Everything else on that namespace is not a case: a describe, a hook, a step,
- * or Playwright's configuration call.
+ * Playwright's configuration call, or a per-file or per-case setting.
  */
 const CASE_OPENER = /^[ \t]*(?:it|test)(?:\.\s*([A-Za-z]+))?\s*\(/gm;
 const NOT_A_CASE = new Set([
@@ -193,11 +294,28 @@ const NOT_A_CASE = new Set([
   "afterAll",
   "afterEach",
   "extend",
+  "setTimeout",
+  "slow",
 ]);
 /** A case that does not run asserts nothing on purpose. */
 const NOT_RUN = new Set(["todo", "skip", "fixme", "fails"]);
 /** §8.4 sends a claim to a helper; a call named for asserting is that helper. */
 const DELEGATED_ASSERTION = /\b(?:assert|expect)[A-Z]\w*\s*\(/;
+
+/** The effective test timeout is Playwright's, so rule 5 reads spec files only. */
+const SPEC_FILE = /\.spec\.[cm]?[jt]sx?$/;
+const DEFAULT_TEST_TIMEOUT = 30_000;
+const CONFIG_NAMES = ["ts", "js", "mjs", "cjs", "mts", "cts"].map(
+  (extension) => `playwright.config.${extension}`,
+);
+/** A per-file test budget: the first source of the effective timeout. */
+const TEST_SET_TIMEOUT = /\btest\s*\.\s*setTimeout\s*\(\s*(\d[\d_]*)\s*\)/g;
+/** The assertion's own ceiling, as written in its option object. */
+const ASSERTION_TIMEOUT = /\btimeout\s*:\s*(\d[\d_]*)\b/;
+/** A navigation the case body itself issues, which rule 6 reads from. */
+const NAVIGATION = /\bpage\s*\.\s*(?:goto|reload|goBack|goForward)\s*\(/g;
+const NUMBER = /^\d[\d_]*$/;
+const configTimeouts = new Map();
 
 const read = (file) => {
   try {
@@ -699,6 +817,314 @@ const caseViolations = (source) => {
   return violations;
 };
 
+/** A depth-0 property of an object literal, normalised, or null. */
+const topLevelProperty = (literal, key) => {
+  const segments = [];
+  let depth = 0;
+  let quote = null;
+  let start = 0;
+
+  for (let index = 0; index < literal.length; index += 1) {
+    const char = literal[index];
+
+    if (quote !== null) {
+      if (char === "\\") {
+        index += 1;
+        continue;
+      }
+      if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+
+    if ("([{".includes(char)) {
+      depth += 1;
+      continue;
+    }
+
+    if (")]}".includes(char)) {
+      depth -= 1;
+      continue;
+    }
+
+    if (char === "," && depth === 0) {
+      segments.push(literal.slice(start, index));
+      start = index + 1;
+    }
+  }
+
+  segments.push(literal.slice(start));
+
+  for (const segment of segments) {
+    const match = segment.match(
+      /^\s*(?:"([^"]*)"|'([^']*)'|([\w$]+))\s*:\s*([\s\S]*)$/,
+    );
+
+    if (match === null) {
+      continue;
+    }
+
+    if ((match[1] ?? match[2] ?? match[3]) === key) {
+      return normalize(match[4]);
+    }
+  }
+
+  return null;
+};
+
+/** The `timeout` a `defineConfig` object literal sets at its own top level. */
+const definitionTimeout = (source) => {
+  const open = source.search(/\bdefineConfig\s*\(\s*\{/);
+
+  if (open === -1) {
+    return null;
+  }
+
+  const braceAt = source.indexOf("{", open);
+  const close = matchingBracket(source, braceAt);
+
+  if (close === -1) {
+    return null;
+  }
+
+  const value = topLevelProperty(source.slice(braceAt + 1, close), "timeout");
+
+  return value !== null && NUMBER.test(value)
+    ? Number(value.replace(/_/g, ""))
+    : null;
+};
+
+/** The nearest config at or above `directory`, memoised, or null when none sets one. */
+const configTimeoutOf = (directory) => {
+  if (configTimeouts.has(directory)) {
+    return configTimeouts.get(directory);
+  }
+
+  let found = false;
+  let value = null;
+
+  for (const name of CONFIG_NAMES) {
+    const source = read(join(directory, name));
+
+    if (source !== null) {
+      found = true;
+      value = definitionTimeout(source);
+      break;
+    }
+  }
+
+  const parent = dirname(directory);
+
+  if (!found && parent !== directory) {
+    value = configTimeoutOf(parent);
+  }
+
+  configTimeouts.set(directory, value);
+
+  return value;
+};
+
+const effectiveTestTimeout = (file, source) => {
+  let fromFile = null;
+
+  for (const match of source.matchAll(TEST_SET_TIMEOUT)) {
+    const budget = Number(match[1].replace(/_/g, ""));
+
+    fromFile = fromFile === null ? budget : Math.max(fromFile, budget);
+  }
+
+  if (fromFile !== null) {
+    return fromFile;
+  }
+
+  return configTimeoutOf(dirname(resolve(file))) ?? DEFAULT_TEST_TIMEOUT;
+};
+
+/**
+ * Rule 5: an assertion whose ceiling cannot elapse before the test's own. The
+ * effective timeout is resolved per file, because `test.setTimeout` and the
+ * config are the file's, not the assertion's.
+ */
+const timeoutCeilings = (file, source) => {
+  const effective = effectiveTestTimeout(file, source);
+  const violations = [];
+
+  for (const match of source.matchAll(EXPECT_CALL)) {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    const close = matchingBracket(source, open);
+
+    if (close === -1) {
+      continue;
+    }
+
+    const matcher = source.slice(close + 1).match(MATCHER);
+
+    if (matcher === null) {
+      continue;
+    }
+
+    const argumentOpen = close + 1 + matcher[0].length - 1;
+    const argumentEnd = matchingBracket(source, argumentOpen);
+
+    if (argumentEnd === -1) {
+      continue;
+    }
+
+    const option = source
+      .slice(argumentOpen + 1, argumentEnd)
+      .match(ASSERTION_TIMEOUT);
+
+    if (option === null) {
+      continue;
+    }
+
+    const ceiling = Number(option[1].replace(/_/g, ""));
+
+    if (ceiling < effective) {
+      continue;
+    }
+
+    violations.push({
+      line: lineOf(source, match.index ?? 0),
+      rule: "timeout-ceiling",
+      detail: `the assertion's ${ceiling} ms ceiling is at or above the test's ${effective} ms timeout, so the test fails first (§8.4)`,
+    });
+  }
+
+  return violations;
+};
+
+/** The case's own title, or null when the opener names none. */
+const titleOf = (body) => {
+  const match = body.match(/["'`]([^"'`\n]*)["'`]/);
+
+  return match === null ? null : match[1];
+};
+
+/**
+ * Rule 6: the case navigates and every claim it makes about the document after
+ * that is an absence, so the loading state satisfies all of them.
+ */
+const absencesAfterNavigation = (source) => {
+  const violations = [];
+
+  for (const testCase of casesOf(source)) {
+    if (!testCase.runs) {
+      continue;
+    }
+
+    const { body } = testCase;
+    let navigation = null;
+
+    for (const match of body.matchAll(NAVIGATION)) {
+      const open = (match.index ?? 0) + match[0].length - 1;
+      const close = matchingBracket(body, open);
+
+      navigation = {
+        at: match.index ?? 0,
+        end: close === -1 ? open + 1 : close + 1,
+      };
+    }
+
+    if (navigation === null) {
+      continue;
+    }
+
+    const claims = [];
+
+    for (const match of body.matchAll(EXPECT_CALL)) {
+      const at = match.index ?? 0;
+
+      if (at < navigation.at) {
+        continue;
+      }
+
+      const open = at + match[0].length - 1;
+      const close = matchingBracket(body, open);
+
+      if (close === -1) {
+        continue;
+      }
+
+      const matcher = body.slice(close + 1).match(MATCHER);
+
+      if (matcher === null) {
+        continue;
+      }
+
+      const argumentOpen = close + 1 + matcher[0].length - 1;
+      const argumentEnd = matchingBracket(body, argumentOpen);
+
+      claims.push({
+        argumentOpen,
+        argumentEnd,
+        at,
+        matcher: matcher[2],
+        negated: matcher[1] !== undefined,
+      });
+    }
+
+    if (claims.length === 0) {
+      continue;
+    }
+
+    const absences = claims.map((claim) => {
+      if (claim.negated) {
+        return claim.matcher === "toBeVisible";
+      }
+
+      if (claim.matcher !== "toHaveCount" || claim.argumentEnd === -1) {
+        return false;
+      }
+
+      return (
+        normalize(body.slice(claim.argumentOpen + 1, claim.argumentEnd)) === "0"
+      );
+    });
+
+    if (!absences.every(Boolean)) {
+      continue;
+    }
+
+    // An action between the navigation and the claims settles the document
+    // first, so the absence is not the loading state's to satisfy.
+    let settled = "";
+    let cursor = navigation.end;
+
+    for (const claim of claims) {
+      const end = claim.argumentEnd === -1 ? claim.at : claim.argumentEnd;
+
+      settled += body.slice(cursor, claim.at);
+      settled += " ".repeat(end + 1 - claim.at);
+      cursor = end + 1;
+    }
+
+    settled += body.slice(cursor);
+
+    if (/[A-Za-z_$][\w$]*\s*\(/.test(settled)) {
+      continue;
+    }
+
+    const [first] = claims;
+    const named = `${first.negated ? "not." : ""}${first.matcher}`;
+    const title = titleOf(body);
+
+    violations.push({
+      line: testCase.line,
+      rule: "absence-after-navigation",
+      detail: `${title === null ? "the case" : `"${title}"`} claims only ${named} about the document it navigated to, which the loading state satisfies (§8.4)`,
+    });
+  }
+
+  return violations;
+};
+
 const MESSAGES = {
   "self-comparison":
     "the expectation re-uses its own subject, so it cannot fail (§8.4)",
@@ -706,6 +1132,10 @@ const MESSAGES = {
   "assertion-free": "the case asserts nothing (§8.4)",
   "literal-expectation":
     "the expectation is a literal its binding fixes, so it cannot fail (§8.4)",
+  "timeout-ceiling":
+    "the assertion's timeout is at or above the test's, so the test fails first (§8.4)",
+  "absence-after-navigation":
+    "the only claim about the navigated document is an absence, which the loading state satisfies (§8.4)",
 };
 
 const violations = [];
@@ -726,6 +1156,8 @@ for (const file of files) {
     ...selfComparison(text),
     ...caseViolations(text),
     ...literalExpectations(text),
+    ...absencesAfterNavigation(text),
+    ...(SPEC_FILE.test(file) ? timeoutCeilings(file, text) : []),
   ]) {
     violations.push({ file, ...violation });
   }
@@ -736,7 +1168,7 @@ if (violations.length > 0) {
     (first, second) => first.line - second.line,
   )) {
     process.stderr.write(
-      `assertions: ${toPosix(relative(process.cwd(), violation.file))}:${violation.line} ${MESSAGES[violation.rule]}\n`,
+      `assertions: ${toPosix(relative(process.cwd(), violation.file))}:${violation.line} ${violation.detail ?? MESSAGES[violation.rule]}\n`,
     );
   }
 

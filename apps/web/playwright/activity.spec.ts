@@ -411,6 +411,8 @@ test.describe("activity entry deletion", () => {
     await expect(page.getByText("Solo Strike")).toHaveCount(0);
 
     await page.goto("/activity");
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+    await expect(page.getByTestId("activity-loading")).toHaveCount(0);
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
   });
 
@@ -462,6 +464,8 @@ test.describe("activity entry deletion", () => {
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
     await page.goto("/activity");
+    await expect(page.getByTestId("activity-table")).toBeVisible();
+    await expect(page.getByTestId("activity-loading")).toHaveCount(0);
     await expect(
       page.getByTestId("activity-row").filter({ hasText: deletedRow }),
     ).toHaveCount(0);

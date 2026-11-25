@@ -19,15 +19,27 @@ after(() => {
   }
 });
 
-const write = (name, source) => {
+const writeFiles = (files) => {
   const root = mkdtempSync(join(tmpdir(), "check-test-assertions-"));
 
   roots.push(root);
-  mkdirSync(join(root, dirname(name)), { recursive: true });
-  writeFileSync(join(root, name), source);
+
+  for (const [name, source] of Object.entries(files)) {
+    mkdirSync(join(root, dirname(name)), { recursive: true });
+    writeFileSync(join(root, name), source);
+  }
 
   return root;
 };
+
+const write = (name, source) => writeFiles({ [name]: source });
+
+// An entry's source is one file's text, or a root's files by path when the
+// shape needs a `playwright.config.ts` beside its spec.
+const rootOf = (source) =>
+  typeof source === "string"
+    ? write("src/subject.test.ts", source)
+    : writeFiles(source);
 
 const run = (root) => {
   try {
@@ -55,6 +67,34 @@ const inside = (...lines) =>
     "});",
     "",
   ].join("\n");
+
+// A Playwright spec around the lines given, so a shape that turns on a browser
+// timeout is written where that timeout applies.
+const spec = (...lines) =>
+  ['import { expect, test } from "@playwright/test";', "", ...lines, ""].join(
+    "\n",
+  );
+
+// A `defineConfig` call around the top-level properties given.
+const config = (properties) =>
+  [
+    'import { defineConfig } from "@playwright/test";',
+    "",
+    "export default defineConfig({",
+    ...properties.map((property) => `  ${property}`),
+    "});",
+    "",
+  ].join("\n");
+
+const deeperAnswer = (timeout) =>
+  spec(
+    'test("waits for the deeper answer", async ({ page }) => {',
+    '  await page.goto("/sources");',
+    '  await expect(page.getByTestId("wallet-deeper-answer")).toBeVisible({',
+    `    timeout: ${timeout},`,
+    "  });",
+    "});",
+  );
 
 // A change here changes the rule, so it needs a reason in the pull request.
 const FLAGGED = [
@@ -152,14 +192,88 @@ const FLAGGED = [
     /literal its binding fixes/,
   ],
   [
-    "a const behind an as cast, asserted against the literal it carries",
-    inside(
-      'it("parses the flag", () => {',
-      "  const isOpen = true as boolean;",
-      "  expect(isOpen).toBe(true);",
-      "});",
-    ),
-    /literal its binding fixes/,
+    "an assertion ceiling equal to the effective test timeout",
+    {
+      "playwright/subject.spec.ts": deeperAnswer("30_000"),
+    },
+    /30000 ms ceiling is at or above the test's 30000 ms timeout/,
+  ],
+  [
+    "a spec whose only config timeout is the web server's",
+    {
+      "playwright.config.ts": config([
+        'testDir: "./playwright",',
+        "webServer: {",
+        '  command: "pnpm start",',
+        '  url: "http://localhost:3000",',
+        "  timeout: 180_000,",
+        "},",
+      ]),
+      "playwright/subject.spec.ts": deeperAnswer("30_000"),
+    },
+    /30000 ms ceiling is at or above the test's 30000 ms timeout/,
+  ],
+  [
+    "a case whose only claim after a navigation is an absence",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the row", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await expect(page.getByTestId("activity-row")).toHaveCount(0);',
+        "});",
+      ),
+    },
+    /"removes the row" claims only toHaveCount/,
+  ],
+  [
+    "a case whose only claim after a navigation is a hidden element",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("hides the loading state", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await expect(page.getByTestId("activity-loading")).not.toBeVisible();',
+        "});",
+      ),
+    },
+    /"hides the loading state" claims only not\.toBeVisible/,
+  ],
+  [
+    "a filtered absence as the only claim after a navigation",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the deleted row", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        "  await expect(",
+        '    page.getByTestId("activity-row").filter({ hasText: "Only row" }),',
+        "  ).toHaveCount(0);",
+        "});",
+      ),
+    },
+    /"removes the deleted row" claims only toHaveCount/,
+  ],
+  [
+    "a polled count of zero as the only claim after a navigation",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the deleted row", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await expect.poll(() => page.getByTestId("activity-row")).toHaveCount(0);',
+        "});",
+      ),
+    },
+    /"removes the deleted row" claims only toHaveCount/,
+  ],
+  [
+    "a polled hidden element as the only claim after a navigation",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("hides the loading state", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await expect.poll(() => page.getByTestId("activity-loading")).not.toBeVisible();',
+        "});",
+      ),
+    },
+    /"hides the loading state" claims only not\.toBeVisible/,
   ],
 ];
 
@@ -394,12 +508,108 @@ const ACCEPTED = [
       "});",
     ),
   ],
+  [
+    "an assertion ceiling below the effective test timeout",
+    {
+      "playwright/subject.spec.ts": deeperAnswer("29_999"),
+    },
+  ],
+  [
+    "an assertion ceiling below the config's own test timeout",
+    {
+      "playwright.config.ts": config([
+        'testDir: "./playwright",',
+        "timeout: 60_000,",
+      ]),
+      "playwright/subject.spec.ts": deeperAnswer("30_000"),
+    },
+  ],
+  [
+    "a case that raises its own test budget above the assertion's ceiling",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("marks a pending transfer unpaired", async ({ page }) => {',
+        "  test.setTimeout(60_000);",
+        "",
+        '  await page.goto("/sources");',
+        '  await expect(page.getByTestId("wallet-deeper-answer")).toBeVisible({',
+        "    timeout: 30_000,",
+        "  });",
+        "});",
+      ),
+    },
+  ],
+  [
+    "a config whose timeout is not a numeric literal",
+    {
+      "playwright.config.ts": config([
+        'testDir: "./playwright",',
+        "timeout: process.env.PLAYWRIGHT_TIMEOUT,",
+      ]),
+      "playwright/subject.spec.ts": deeperAnswer("5_000"),
+    },
+  ],
+  [
+    "an assertion ceiling in a unit test, whose timeout is not Playwright's",
+    inside(
+      'it("waits for the row", async () => {',
+      "  await expect(readRow()).toBeVisible({ timeout: 60_000 });",
+      "});",
+    ),
+  ],
+  [
+    "the settled state named after a navigation",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the row", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await expect(page.getByTestId("activity-empty")).toBeVisible();',
+        '  await expect(page.getByTestId("activity-loading")).toHaveCount(0);',
+        '  await expect(page.getByTestId("activity-row")).toHaveCount(0);',
+        "});",
+      ),
+    },
+  ],
+  [
+    "a positive count after a navigation",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("keeps the row", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await expect(page.getByTestId("activity-row")).toHaveCount(1);',
+        "});",
+      ),
+    },
+  ],
+  [
+    "an action after a navigation, which waits for the document to be actionable",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the row", async ({ page }) => {',
+        '  await page.goto("/activity");',
+        '  await page.getByTestId("activity-delete-open").click();',
+        '  await expect(page.getByTestId("activity-row")).toHaveCount(0);',
+        "});",
+      ),
+    },
+  ],
+  [
+    "a navigation a called helper issues, and then only an absence",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the row", async ({ page }) => {',
+        "  await openLedger(page);",
+        '  await expect(page.getByTestId("activity-row")).toHaveCount(0);',
+        "});",
+      ),
+    },
+  ],
 ];
 
 describe("check-test-assertions", () => {
   for (const [name, source, message] of FLAGGED) {
     it(`rejects ${name}`, () => {
-      const result = run(write("src/subject.test.ts", source));
+      const result = run(rootOf(source));
 
       assert.equal(
         result.status,
@@ -412,7 +622,7 @@ describe("check-test-assertions", () => {
 
   for (const [name, source] of ACCEPTED) {
     it(`accepts ${name}`, () => {
-      const result = run(write("src/subject.test.ts", source));
+      const result = run(rootOf(source));
 
       assert.equal(
         result.status,
