@@ -9,7 +9,9 @@ type MockProviderProps = {
   enabled: boolean;
 };
 
-type WorkerState = "starting" | "ready" | "failed";
+type WorkerState = "starting" | "ready" | "failed" | "stalled";
+
+const MOCK_WORKER_STALL_MS = 4_000;
 
 const startWorker = async (): Promise<boolean> => {
   try {
@@ -40,8 +42,15 @@ export const MockProvider = ({
     }
 
     let active = true;
+    const stallTimer = setTimeout(() => {
+      if (active) {
+        setState("stalled");
+      }
+    }, MOCK_WORKER_STALL_MS);
 
     void startWorker().then((started) => {
+      clearTimeout(stallTimer);
+
       if (active) {
         setState(started ? "ready" : "failed");
       }
@@ -49,6 +58,7 @@ export const MockProvider = ({
 
     return () => {
       active = false;
+      clearTimeout(stallTimer);
     };
   }, [enabled]);
 
@@ -58,6 +68,16 @@ export const MockProvider = ({
         testId="mock-start-error"
         message={t("mockWorkerStart")}
         className="p-6 text-sm text-destructive"
+      />
+    );
+  }
+
+  if (state === "stalled") {
+    return (
+      <StateAlert
+        testId="mock-worker-stalled"
+        message={t("mockWorkerStalled")}
+        className="p-6 text-sm text-muted-foreground"
       />
     );
   }

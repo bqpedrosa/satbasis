@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../../messages/en.json";
+import { createDeferred } from "../test/create-deferred";
 import { MockProvider } from "./mock-provider";
 
 const startMockWorker = vi.hoisted(() => vi.fn<() => Promise<void>>());
@@ -23,6 +24,7 @@ describe("MockProvider", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -53,5 +55,117 @@ describe("MockProvider", () => {
 
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(startMockWorker).not.toHaveBeenCalled();
+  });
+
+  it("says the mock worker has not started yet when it has not started after the wait", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    startMockWorker.mockReturnValue(new Promise<never>(() => undefined));
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(3_999);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    const alert = screen.getByTestId("mock-worker-stalled");
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(alert).toHaveTextContent(messages.Errors.mockWorkerStalled);
+    expect(screen.queryByText("ready")).not.toBeInTheDocument();
+  });
+
+  it("shows the app and never the stalled state when the worker starts before the wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const workerStart = createDeferred();
+    startMockWorker.mockReturnValue(workerStart.promise);
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    await act(async () => {
+      workerStart.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("replaces the stalled state with the app when a late worker starts", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const workerStart = createDeferred();
+    startMockWorker.mockReturnValue(workerStart.promise);
+
+    renderProvider();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByTestId("mock-worker-stalled")).toBeInTheDocument();
+
+    await act(async () => {
+      workerStart.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("clears the pending wait when the provider unmounts before the worker starts", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    startMockWorker.mockReturnValue(new Promise<never>(() => undefined));
+
+    const { unmount } = renderProvider();
+
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never reaches the stalled state when mocking is disabled", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    renderProvider(false);
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(startMockWorker).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

@@ -98,3 +98,24 @@ test.describe("when the browser refuses the mock worker", () => {
     await expect(alert).toContainText("mock service worker did not start");
   });
 });
+
+test.describe("when the mock worker never starts", () => {
+  test.describe.configure({ retries: 0 });
+
+  test("says the mock worker has not started yet instead of rendering nothing", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      ServiceWorkerContainer.prototype.register = () =>
+        new Promise<ServiceWorkerRegistration>(() => undefined);
+    });
+
+    await page.goto("/");
+
+    const alert = page.getByTestId("mock-worker-stalled");
+
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("mock service worker is still starting");
+    await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
+  });
+});
