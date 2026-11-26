@@ -1,4 +1,4 @@
-import type { Currency, PriceSeries } from "@zk-sats/core";
+import type { Currency } from "@zk-sats/core";
 import type { z } from "zod";
 import {
   env,
@@ -14,6 +14,7 @@ import {
   spotPriceProviderSchema,
   toPriceSeries,
 } from "./price.provider";
+import type { PriceSeriesResponse } from "./price.schema";
 
 const PROVIDER_HISTORICAL_PATH = "/api/v1/historical-price";
 const PROVIDER_SPOT_PATH = "/api/v1/prices";
@@ -51,7 +52,7 @@ const requestProviderJson = async <T>(
 export const fetchPriceSeries = async (
   currency: Currency,
   signal?: AbortSignal,
-): Promise<PriceSeries> => {
+): Promise<PriceSeriesResponse> => {
   const [historical, spot] = await Promise.all([
     requestProviderJson<HistoricalPriceProviderResponse>(
       historicalPriceProviderSchema,
@@ -65,5 +66,10 @@ export const fetchPriceSeries = async (
     ).catch(() => null),
   ]);
 
-  return appendCurrentPrice(toPriceSeries(historical, currency), spot);
+  const { series, spotTimestamp } = appendCurrentPrice(
+    toPriceSeries(historical, currency),
+    spot,
+  );
+
+  return { ...series, spotTimestamp };
 };

@@ -14,20 +14,14 @@ import {
   type Currency,
   cn,
   type DerivedPortfolioSnapshot,
-  formatAge,
   formatBtc,
-  formatDate,
   formatFiat,
   formatList,
   formatSats,
   formatSignedDelta,
 } from "@/lib";
+import { FreshnessLine } from "./freshness-line";
 import { PortfolioValueChart } from "./portfolio-value-chart";
-
-const FRESHNESS_TIME_FORMAT: Intl.DateTimeFormatOptions = {
-  dateStyle: "medium",
-  timeStyle: "short",
-};
 
 type PortfolioCardProps = {
   snapshot: DerivedPortfolioSnapshot;
@@ -133,19 +127,12 @@ export const PortfolioCard = ({
         </div>
 
         {reference === null ? null : (
-          <span
-            data-testid="portfolio-freshness"
-            className="text-sm text-muted-foreground tabular-nums"
-          >
-            {t("freshness", {
-              time: formatDate(
-                reference.timestamp,
-                locale,
-                FRESHNESS_TIME_FORMAT,
-              ),
-              age: formatAge(reference.ageMs, locale),
-            })}
-          </span>
+          <FreshnessLine
+            testId="portfolio-freshness"
+            timestamp={reference.timestamp}
+            ageMs={reference.ageMs}
+            label={(time, age) => t("freshness", { time, age })}
+          />
         )}
 
         {showsCoverage(snapshot) ? (

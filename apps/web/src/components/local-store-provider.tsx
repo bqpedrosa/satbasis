@@ -7,6 +7,7 @@ import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
   chainStateRepository,
   clearDeposits,
+  clearPriceSeries,
   ledgerRepository,
   seedDemoFixtures,
   sourceRepository,
@@ -70,6 +71,10 @@ export const LocalStoreProvider = ({
       "chainState",
       chainStateRepository.clear,
     );
+    const unregisterPrices = registerLocalDataClearer(
+      "prices",
+      clearPriceSeries,
+    );
     const unregisterPersistence = registerLocalDataClearer(
       "persistence",
       forgetPersistenceRequest,
@@ -82,6 +87,7 @@ export const LocalStoreProvider = ({
       unregisterStrikeKeys();
       unregisterStatements();
       unregisterChainState();
+      unregisterPrices();
       unregisterPersistence();
     };
   }, []);

@@ -2,8 +2,10 @@ import "client-only";
 import type {
   Address,
   ChainStateUtxo,
+  Currency,
   DeletedEvent,
   LedgerEvent,
+  PricePoint,
   Source,
   StatementKey,
   StatementRecord,
@@ -18,6 +20,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_PRICES = 9;
 const SCHEMA_VERSION_WITH_STATEMENTS = 8;
 const SCHEMA_VERSION_WITH_DELETED_EVENTS = 7;
 const SCHEMA_VERSION_WITH_THE_SPEND_FIGURE = 6;
@@ -39,6 +42,7 @@ export const UTXOS_STORE = "id, walletId, addressId, linkedEventId";
 export const TRANSFER_GROUPS_STORE = "id";
 export const DELETED_EVENTS_STORE = "id";
 export const STATEMENTS_STORE = "[sourceId+fileName]";
+export const PRICES_STORE = "currency";
 
 const STORES_SINCE_VERSION_7 = {
   events: EVENTS_STORE,
@@ -56,6 +60,12 @@ export type StoredSource = Omit<Source, "kind"> & {
   descriptor?: string;
 };
 export type StoredStrikeKey = { sourceId: string; key: string };
+export type StoredPriceSeries = {
+  currency: Currency;
+  points: PricePoint[];
+  fetchedAt: number;
+  spotTimestamp: number | null;
+};
 
 class LedgerDatabase extends Dexie {
   declare events: Table<LedgerEvent, string>;
@@ -67,6 +77,7 @@ class LedgerDatabase extends Dexie {
   declare "transfer-groups": Table<TransferGroup, string>;
   declare "deleted-events": Table<DeletedEvent, string>;
   declare statements: Table<StatementRecord, StatementKey>;
+  declare prices: Table<StoredPriceSeries, string>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -133,6 +144,11 @@ class LedgerDatabase extends Dexie {
     this.version(SCHEMA_VERSION_WITH_STATEMENTS).stores({
       ...STORES_SINCE_VERSION_7,
       statements: STATEMENTS_STORE,
+    });
+    this.version(SCHEMA_VERSION_WITH_PRICES).stores({
+      ...STORES_SINCE_VERSION_7,
+      statements: STATEMENTS_STORE,
+      prices: PRICES_STORE,
     });
   }
 }

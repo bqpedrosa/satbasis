@@ -74,44 +74,53 @@ describe("appendCurrentPrice", () => {
     points: [{ timestamp: 2000, price: 200 }],
   };
 
-  it("appends a newer current price for the series currency", () => {
+  it("appends a newer current price and reports its timestamp as the spot", () => {
     const result = appendCurrentPrice(series, { time: 3, USD: 300, EUR: 270 });
 
-    expect(result.points.map((point) => point.timestamp)).toEqual([2000, 3000]);
-    expect(result.points.at(-1)?.price).toBe(300);
+    expect(result.series.points.map((point) => point.timestamp)).toEqual([
+      2000, 3000,
+    ]);
+    expect(result.series.points.at(-1)?.price).toBe(300);
+    expect(result.spotTimestamp).toBe(3000);
   });
 
-  it("keeps the series when the current price is not newer", () => {
-    expect(
-      appendCurrentPrice(series, { time: 2, USD: 200 }).points,
-    ).toHaveLength(1);
-    expect(
-      appendCurrentPrice(series, { time: 1, USD: 100 }).points,
-    ).toHaveLength(1);
+  it("keeps the series and reports no spot when the current price is not newer", () => {
+    const same = appendCurrentPrice(series, { time: 2, USD: 200 });
+    const older = appendCurrentPrice(series, { time: 1, USD: 100 });
+
+    expect(same.series.points).toHaveLength(1);
+    expect(same.spotTimestamp).toBeNull();
+    expect(older.series.points).toHaveLength(1);
+    expect(older.spotTimestamp).toBeNull();
   });
 
-  it("keeps the series without a current price", () => {
-    expect(appendCurrentPrice(series, null).points).toHaveLength(1);
+  it("keeps the series and reports no spot without a current price", () => {
+    const result = appendCurrentPrice(series, null);
+
+    expect(result.series.points).toHaveLength(1);
+    expect(result.spotTimestamp).toBeNull();
   });
 
   it("ignores a current price with no usable value", () => {
-    expect(
-      appendCurrentPrice(series, { time: 3, USD: -1 }).points,
-    ).toHaveLength(1);
+    const result = appendCurrentPrice(series, { time: 3, USD: -1 });
+
+    expect(result.series.points).toHaveLength(1);
+    expect(result.spotTimestamp).toBeNull();
   });
 
   it("ignores a current price missing the series currency", () => {
-    expect(
-      appendCurrentPrice(series, { time: 3, EUR: 300 }).points,
-    ).toHaveLength(1);
+    const result = appendCurrentPrice(series, { time: 3, EUR: 300 });
+
+    expect(result.series.points).toHaveLength(1);
+    expect(result.spotTimestamp).toBeNull();
   });
 
-  it("appends to an empty series", () => {
+  it("appends to an empty series and reports the spot", () => {
     const empty: PriceSeries = { currency: "USD", points: [] };
+    const result = appendCurrentPrice(empty, { time: 3, USD: 300 });
 
-    expect(
-      appendCurrentPrice(empty, { time: 3, USD: 300 }).points,
-    ).toHaveLength(1);
+    expect(result.series.points).toHaveLength(1);
+    expect(result.spotTimestamp).toBe(3000);
   });
 });
 

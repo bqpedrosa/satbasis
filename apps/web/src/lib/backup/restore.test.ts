@@ -1007,16 +1007,24 @@ describe("restoreBackup side effects", () => {
     expect(window.localStorage.getItem(THEME_KEY)).toBe(THEME_VALUE);
   });
 
-  it("takes no schema version and keeps no price store", async () => {
+  it("takes no schema version and leaves the price store in place", async () => {
     await seedStores();
     const bytes = await exportSeeded();
     const payload = await decryptBackup(bytes, PASSPHRASE);
     const verno = db.verno;
+    const priceRow = {
+      currency: "USD" as const,
+      points: [{ timestamp: 1_700_000_000_000, price: 90_000 }],
+      fetchedAt: 1_700_000_000_000,
+      spotTimestamp: 1_700_000_000_000,
+    };
 
+    await db.prices.put(priceRow);
     await restoreFile(bytes);
 
     expect(db.verno).toBe(verno);
-    expect(db.tables.map((table) => table.name)).not.toContain("prices");
+    expect(db.tables.map((table) => table.name)).toContain("prices");
+    expect(await db.prices.get("USD")).toEqual(priceRow);
     expect(Object.hasOwn(payload, "prices")).toBe(false);
   });
 });

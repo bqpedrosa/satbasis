@@ -3,7 +3,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import type { PricePoint, RangeValue } from "@zk-sats/core";
 import { HttpResponse, http } from "msw";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "@/lib";
 import { server } from "@/mocks";
 import messages from "../../../../messages/en.json";
 import { PriceCard } from "./price-card";
@@ -24,19 +25,37 @@ const renderCard = (range: RangeValue = "1M") => {
 
 const T0 = Date.UTC(2024, 0, 1);
 const DAY_MS = 86_400_000;
+const FEBRUARY_29 = Date.UTC(2024, 1, 29);
+const NOW = FEBRUARY_29 + 3 * DAY_MS;
+const FRESHNESS_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
 
-const stubPriceSeries = (points: PricePoint[]) =>
+const stubPriceSeries = (
+  points: PricePoint[],
+  spotTimestamp: number | null = points.at(-1)?.timestamp ?? null,
+) =>
   server.use(
     http.get("*/api/v1/price/series", () =>
-      HttpResponse.json({ success: true, data: { currency: "USD", points } }),
+      HttpResponse.json({
+        success: true,
+        data: { currency: "USD", points, spotTimestamp },
+      }),
     ),
   );
 
-describe("PriceCard", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("PriceCard", () => {
   it("renders the spot price and range change", async () => {
     renderCard("1M");
 
@@ -47,11 +66,81 @@ describe("PriceCard", () => {
     expect(screen.getByTestId("price-change")).toBeInTheDocument();
   });
 
+  it("C8 — renders the age of the spot figure it belongs to", async () => {
+    renderCard("1M");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("$61,500.00");
+    });
+
+    expect(screen.getByTestId("price-freshness")).toHaveTextContent(
+      formatDate(FEBRUARY_29, "en", FRESHNESS_TIME_FORMAT),
+    );
+    expect(screen.getByTestId("price-freshness")).toHaveTextContent(
+      "3 days ago",
+    );
+  });
+
   it("shows the all-time change as a multiple", async () => {
     renderCard("ALL");
 
     await waitFor(() => {
       expect(screen.getByTestId("price-change")).toHaveTextContent("1.02×");
+    });
+  });
+
+  it("C5/C7 — withholds the spot figure and its age when the stored head is not the spot", async () => {
+    const points = [
+      { timestamp: T0, price: 100 },
+      { timestamp: T0 + 13 * DAY_MS, price: 200 },
+    ];
+    stubPriceSeries(points, null);
+
+    renderCard("ALL");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("Unavailable");
+    });
+
+    expect(screen.queryByTestId("price-freshness")).not.toBeInTheDocument();
+    expect(screen.getByTestId("price-change")).toHaveTextContent("2×");
+  });
+
+  it("C5 — withholds the spot figure when the marker names another point", async () => {
+    stubPriceSeries(
+      [
+        { timestamp: T0, price: 100 },
+        { timestamp: T0 + DAY_MS, price: 200 },
+      ],
+      T0,
+    );
+
+    renderCard("1M");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("Unavailable");
+    });
+
+    expect(screen.queryByTestId("price-freshness")).not.toBeInTheDocument();
+  });
+
+  it("C5 — withholds the spot figure when the stored row omits the marker", async () => {
+    server.use(
+      http.get("*/api/v1/price/series", () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            currency: "USD",
+            points: [{ timestamp: T0, price: 100 }],
+          },
+        }),
+      ),
+    );
+
+    renderCard("1M");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("price-spot")).toHaveTextContent("Unavailable");
     });
   });
 
@@ -66,11 +155,14 @@ describe("PriceCard", () => {
   });
 
   it("reads the spot and the change at the last usable point when the newest point is unusable", async () => {
-    stubPriceSeries([
-      { timestamp: T0, price: 100 },
-      { timestamp: T0 + 5 * DAY_MS, price: 200 },
-      { timestamp: T0 + 13 * DAY_MS, price: 0 },
-    ]);
+    stubPriceSeries(
+      [
+        { timestamp: T0, price: 100 },
+        { timestamp: T0 + 5 * DAY_MS, price: 200 },
+        { timestamp: T0 + 13 * DAY_MS, price: 0 },
+      ],
+      T0 + 5 * DAY_MS,
+    );
 
     renderCard("1W");
 

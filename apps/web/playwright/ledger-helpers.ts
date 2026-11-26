@@ -29,19 +29,33 @@ export const seedPreferences = async (
   );
 };
 
+export type StoredPriceRow = {
+  currency: string;
+  points: readonly { timestamp: number; price: number }[];
+  fetchedAt: number;
+  spotTimestamp: number | null;
+};
+
 export const seedLedgerRows = async (
   page: Page,
   {
     sources = [],
     events = [],
-  }: { sources?: readonly Source[]; events?: readonly LedgerEvent[] } = {},
+    prices = [],
+    reloadPath = "/",
+  }: {
+    sources?: readonly Source[];
+    events?: readonly LedgerEvent[];
+    prices?: readonly StoredPriceRow[];
+    reloadPath?: string;
+  } = {},
 ): Promise<void> => {
   await skipDemoSeed(page);
   await page.goto("/");
   await expect(page.getByTestId("portfolio-empty")).toBeVisible();
 
   await page.evaluate(
-    ({ sourceRows, eventRows }) =>
+    ({ sourceRows, eventRows, priceRows }) =>
       new Promise<void>((resolve, reject) => {
         const open = indexedDB.open("zk-sats");
 
@@ -49,7 +63,7 @@ export const seedLedgerRows = async (
         open.onsuccess = () => {
           const db = open.result;
           const transaction = db.transaction(
-            ["sources", "events"],
+            ["sources", "events", "prices"],
             "readwrite",
           );
 
@@ -61,6 +75,10 @@ export const seedLedgerRows = async (
             transaction.objectStore("events").put(row);
           }
 
+          for (const row of priceRows) {
+            transaction.objectStore("prices").put(row);
+          }
+
           transaction.oncomplete = () => {
             db.close();
             resolve();
@@ -68,10 +86,10 @@ export const seedLedgerRows = async (
           transaction.onerror = () => reject(transaction.error);
         };
       }),
-    { sourceRows: sources, eventRows: events },
+    { sourceRows: sources, eventRows: events, priceRows: prices },
   );
 
-  await page.reload();
+  await page.goto(reloadPath);
 };
 
 type StoredEventText = { note: string | null; counterparty: string | null };

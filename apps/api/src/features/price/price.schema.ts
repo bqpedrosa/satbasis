@@ -7,6 +7,8 @@ export const priceQuerySchema = z.object({
 
 export type PriceQuery = z.infer<typeof priceQuerySchema>;
 
-const priceSeriesResponseSchema = priceSeriesSchema;
+const priceSeriesResponseSchema = priceSeriesSchema.extend({
+  spotTimestamp: z.number().int().nullable(),
+});
 
 export type PriceSeriesResponse = z.infer<typeof priceSeriesResponseSchema>;

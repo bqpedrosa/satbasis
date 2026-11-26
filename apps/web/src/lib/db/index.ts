@@ -9,6 +9,7 @@ export {
   recordUtxos,
   removeWalletChainState,
 } from "./chain-state-repository";
+export type { StoredPriceSeries } from "./client";
 export {
   type CsvImportFile,
   importCoinbaseCsv,
@@ -43,6 +44,13 @@ export {
   queryEvents,
   upsertEvents,
 } from "./ledger-repository";
+export {
+  clearPriceSeries,
+  isPriceCacheFresh,
+  PRICE_CACHE_STALE_MS,
+  readPriceSeries,
+  savePriceSeries,
+} from "./price-repository";
 export {
   type ReplaceStoresInput,
   replaceStores,

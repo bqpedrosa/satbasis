@@ -56,6 +56,7 @@ const clearAll = async (): Promise<void> => {
   await db["transfer-groups"].clear();
   await db["deleted-events"].clear();
   await db.statements.clear();
+  await db.prices.clear();
 };
 
 const snapshot = async () => ({
@@ -189,6 +190,28 @@ describe("replaceStores", () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it("C16 — leaves the price cache in place when a restore replaces the stores", async () => {
+    const row = {
+      currency: "USD" as const,
+      points: [{ timestamp: 1_700_000_000_000, price: 90_000 }],
+      fetchedAt: 1_700_000_000_000,
+      spotTimestamp: 1_700_000_000_000,
+    };
+    await db.prices.put(row);
+
+    await replaceStores({
+      events: [makeAcquisitionEvent({ id: "evt_restored" })],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      groups: [],
+      deletedEvents: [],
+      statements: [],
+    });
+
+    expect(await db.prices.get("USD")).toEqual(row);
+  });
+
   it("C19 — opens one read-write transaction over all nine stores", async () => {
     const transaction = vi.spyOn(db, "transaction");
 
@@ -223,12 +246,13 @@ describe("replaceStores", () => {
   });
 
   it("declares no schema version of its own", () => {
-    expect(db.verno).toBe(8);
+    expect(db.verno).toBe(9);
     expect(db.tables.map((table) => table.name).sort()).toEqual([
       "addresses",
       "deleted-events",
       "deposits",
       "events",
+      "prices",
       "sources",
       "statements",
       "strike-keys",

@@ -48,25 +48,33 @@ export const toPriceSeries = (
     .sort((a, b) => a.timestamp - b.timestamp),
 });
 
+export type AppendedPriceSeries = {
+  series: PriceSeries;
+  spotTimestamp: number | null;
+};
+
 export const appendCurrentPrice = (
   series: PriceSeries,
   spot: SpotPriceProviderResponse | null,
-): PriceSeries => {
+): AppendedPriceSeries => {
   if (spot === null) {
-    return series;
+    return { series, spotTimestamp: null };
   }
 
   const point = toPricePoint(spot, series.currency);
 
   if (point === null) {
-    return series;
+    return { series, spotTimestamp: null };
   }
 
   const head = series.points.at(-1);
 
   if (head !== undefined && point.timestamp <= head.timestamp) {
-    return series;
+    return { series, spotTimestamp: null };
   }
 
-  return { ...series, points: [...series.points, point] };
+  return {
+    series: { ...series, points: [...series.points, point] },
+    spotTimestamp: point.timestamp,
+  };
 };

@@ -9,11 +9,12 @@ Value sources use #34's vocabulary: **event log**, **derived**, **fetched**,
 
 ## Scope of this pass
 
-#42 builds the screen against MSW handlers. `usePriceSeries` fetches its typed
-response; `usePortfolio` derives its snapshot from the local event log, the
-stored sources and the price relay with the accounting engine in
-`packages/core` (ADR-0034, ADR-0041), so the contract here is the price series,
-the event log and the sources store, plus the range and currency inputs.
+#42 builds the screen against MSW handlers. `usePriceSeries` reads the
+device-local price cache first and fetches the relay only when the stored row is
+stale or absent; `usePortfolio` derives its snapshot from the local event log, the
+stored sources and that series with the accounting engine in `packages/core`
+(ADR-0034, ADR-0041), so the contract here is the price series, the event log and
+the sources store, plus the range and currency inputs.
 
 `range` is a URL parameter shared with the rest of the app; `currency` is a user
 preference read from local storage.
@@ -33,7 +34,7 @@ preference read from local storage.
 | Element | Value | Source |
 | --- | --- | --- |
 | Loading state | skeleton | static copy |
-| Error message | `Portfolio.error`, or `Portfolio.offline` when offline | static copy + derived (`navigator.onLine`) |
+| Error message | `Portfolio.error`, or `Portfolio.offline` when offline; reached only when the price cache holds no series and the derivation has no reference | static copy + derived (`navigator.onLine`) |
 | Retry button | `Portfolio.retry` | static copy |
 | Empty title | `Portfolio.emptyTitle` | static copy |
 | Empty description | `Portfolio.emptyDescription` | static copy |
@@ -153,11 +154,12 @@ R2; ADR-0044).
 | Element | Value | Source |
 | --- | --- | --- |
 | Title | `Price.title` | static copy |
-| Spot price | `headPrice(usablePrices(series.points)).price`, formatted fiat as a major unit; `Price.unavailable` when there is no usable price point | fetched + derived |
+| Spot price | `headPrice(usablePrices(series.points)).price`, formatted fiat as a major unit, rendered only when `series.spotTimestamp` equals that head's timestamp; `Price.unavailable` when the head is not the spot or there is no usable price point | cached + fetched + derived |
+| Spot freshness line | `Price.freshness` with the head's `timestamp` formatted (`dateStyle: "medium"`, `timeStyle: "short"`) and `referenceTime(series, now).ageMs` formatted as a past age by the same unit convention the portfolio card's freshness line uses; rendered only beside a spot figure, never beside `Price.unavailable` | cached + derived |
 | Range change | `buildRangeView(series, range, referenceTime(series, now).timestamp).change.percent`, shown as a multiple for `ALL` | derived |
 | Change label | `Price.change` | static copy |
 | Change insufficient-data label | `Price.insufficientData` | static copy |
-| Error message | `Price.error`, or `Price.offline` when offline | static copy + derived |
+| Error message | `Price.error`, or `Price.offline` when offline; reached only when the price cache holds no series and the request failed | static copy + derived |
 | Retry button | `Price.retry` | static copy |
 | Price chart | same shape as the value chart, keyed `price` | derived |
 

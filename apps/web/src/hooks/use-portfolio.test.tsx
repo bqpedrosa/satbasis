@@ -3,8 +3,13 @@ import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Currency, QUERY_KEYS } from "@/lib";
-import { clearSources, ledgerRepository, upsertSources } from "@/lib/db";
-import { makeLedgerEvent, server } from "@/mocks";
+import {
+  clearSources,
+  ledgerRepository,
+  savePriceSeries,
+  upsertSources,
+} from "@/lib/db";
+import { makeLedgerEvent, makePriceSeries, server } from "@/mocks";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
 import { usePortfolio } from "./use-portfolio";
 
@@ -181,7 +186,7 @@ describe("usePortfolio", () => {
         requests += 1;
         return HttpResponse.json({
           success: true,
-          data: { currency: "USD", points: [] },
+          data: { currency: "USD", points: [], spotTimestamp: null },
         });
       }),
     );
@@ -193,6 +198,43 @@ describe("usePortfolio", () => {
     });
 
     expect(requests).toBe(1);
+  });
+
+  it("C9 — derives the snapshot at the stored head when the price route fails", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    const series = makePriceSeries();
+    const head = series.points.at(-1);
+    await savePriceSeries({
+      currency: "USD",
+      points: series.points,
+      fetchedAt: Date.now() - 120_000,
+      spotTimestamp: series.spotTimestamp,
+    });
+    server.use(
+      http.get("*/api/v1/price/series", () =>
+        HttpResponse.json(
+          {
+            success: false,
+            error: {
+              code: "PRICE_PROVIDER_ERROR",
+              message: "Price request failed",
+            },
+          },
+          { status: 502 },
+        ),
+      ),
+    );
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.data?.sats).toBe(1_500_000);
+    });
+
+    expect(result.current.data?.reference?.timestamp).toBe(head?.timestamp);
+    expect(result.current.data?.reference?.ageMs).toBeGreaterThan(120_000);
+    expect(result.current.data?.points.at(-1)?.timestamp).toBe(head?.timestamp);
+    expect(result.current.isError).toBe(false);
   });
 
   it("reports an empty log as an explicit signal", async () => {

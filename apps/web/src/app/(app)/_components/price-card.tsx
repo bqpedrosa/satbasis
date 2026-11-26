@@ -26,6 +26,7 @@ import {
   formatMultiple,
   formatSignedDelta,
 } from "@/lib";
+import { FreshnessLine } from "./freshness-line";
 import { PriceChart } from "./price-chart";
 
 type PriceCardProps = {
@@ -81,7 +82,12 @@ export const PriceCard = ({ currency, range }: Readonly<PriceCardProps>) => {
     series === undefined || reference === null
       ? { points: [], change: null }
       : buildRangeView(series, range, reference.timestamp);
-  const price = head?.price ?? null;
+  const isSpot =
+    series !== undefined &&
+    reference !== null &&
+    series.spotTimestamp !== null &&
+    series.spotTimestamp === reference.timestamp;
+  const price = isSpot ? (head?.price ?? null) : null;
 
   const { points, change } = view;
 
@@ -130,6 +136,14 @@ export const PriceCard = ({ currency, range }: Readonly<PriceCardProps>) => {
               ? t("unavailable")
               : formatFiat(price, currency, locale, { scale: "major" })}
           </p>
+          {price === null || reference === null ? null : (
+            <FreshnessLine
+              testId="price-freshness"
+              timestamp={reference.timestamp}
+              ageMs={reference.ageMs}
+              label={(time, age) => t("freshness", { time, age })}
+            />
+          )}
         </div>
         <div className="flex flex-col gap-1">
           <p className="text-sm text-muted-foreground">{t("change")}</p>

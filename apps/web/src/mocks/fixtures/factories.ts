@@ -1,4 +1,5 @@
-import type { AcquisitionEvent, PricePoint, PriceSeries } from "@zk-sats/core";
+import type { PriceSeriesResponse } from "@zk-sats/api";
+import type { AcquisitionEvent, Currency, PricePoint } from "@zk-sats/core";
 
 const FIXTURE_EPOCH = Date.UTC(2024, 0, 1);
 
@@ -42,29 +43,45 @@ const PRICE_FIXTURE_BASE_USD =
   PRICE_FIXTURE_HEAD_USD -
   (PRICE_FIXTURE_POINT_COUNT - 1) * PRICE_FIXTURE_DAILY_DRIFT_USD;
 
+const toFixturePrice = (usd: number, currency: Currency): number =>
+  currency === "EUR" ? Math.round(usd * PRICE_FIXTURE_EUR_RATIO) : usd;
+
 export const makePricePoint = (
   timestamp: number,
   price: number,
 ): PricePoint => ({ timestamp, price });
 
 export const makePriceSeries = (
-  overrides: Partial<PriceSeries> = {},
-): PriceSeries => {
+  overrides: Partial<PriceSeriesResponse> = {},
+): PriceSeriesResponse => {
   const currency = overrides.currency ?? "USD";
+  const closes = Array.from(
+    { length: PRICE_FIXTURE_POINT_COUNT - 1 },
+    (_, index) =>
+      makePricePoint(
+        PRICE_FIXTURE_START + index * PRICE_FIXTURE_DAY_MS,
+        toFixturePrice(
+          PRICE_FIXTURE_BASE_USD + index * PRICE_FIXTURE_DAILY_DRIFT_USD,
+          currency,
+        ),
+      ),
+  );
+  const defaultPoints = [
+    ...closes,
+    makePricePoint(
+      PRICE_FIXTURE_START +
+        (PRICE_FIXTURE_POINT_COUNT - 1) * PRICE_FIXTURE_DAY_MS,
+      toFixturePrice(PRICE_FIXTURE_HEAD_USD, currency),
+    ),
+  ];
+  const points = overrides.points ?? defaultPoints;
 
   return {
     currency,
-    points: Array.from({ length: PRICE_FIXTURE_POINT_COUNT }, (_, index) => {
-      const usd =
-        PRICE_FIXTURE_BASE_USD + index * PRICE_FIXTURE_DAILY_DRIFT_USD;
-      const price =
-        currency === "EUR" ? Math.round(usd * PRICE_FIXTURE_EUR_RATIO) : usd;
-
-      return makePricePoint(
-        PRICE_FIXTURE_START + index * PRICE_FIXTURE_DAY_MS,
-        price,
-      );
-    }),
-    ...overrides,
+    points,
+    spotTimestamp:
+      overrides.spotTimestamp !== undefined
+        ? overrides.spotTimestamp
+        : (points.at(-1)?.timestamp ?? null),
   };
 };

@@ -10,6 +10,7 @@ export type LocalDataClearPart =
   | "statements"
   | "strikeKeys"
   | "chainState"
+  | "prices"
   | "persistence";
 
 type LocalDataClearer = () => void | Promise<void>;

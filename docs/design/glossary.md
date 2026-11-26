@@ -295,8 +295,10 @@ the passphrase that opened the file, and then applying the file's currency and
 export time as the preferences. A restore replaces rather than merges, and the
 reported backup age is the file header's export time (ADR-0021, ADR-0026).
 
-**Price cache** — market prices fetched for valuation and held transiently. It
-is excluded from a backup and recomputed after a restore.
+**Price cache** — the price series the relay answered, held on this device as one
+row per currency: the points, the instant they were fetched and the timestamp of
+the spot head the relay appended (`null` when it appended none). It is excluded
+from a backup, emptied by delete-all, and left in place by a restore.
 
 ## Ingestion
 

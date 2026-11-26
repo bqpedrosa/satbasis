@@ -5,7 +5,12 @@ import type {
   SelfTransferOutEvent,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
-import { seedPreferences, skipDemoSeed } from "./ledger-helpers";
+import {
+  type StoredPriceRow,
+  seedLedgerRows,
+  seedPreferences,
+  skipDemoSeed,
+} from "./ledger-helpers";
 
 const DAY_MS = 86_400_000;
 const DECEMBER_1 = Date.UTC(2023, 11, 1);
@@ -87,38 +92,24 @@ const pendingOutflow = (
   pairedEventId: null,
 });
 
-const seedLedger = async (page: Page, events: readonly LedgerEvent[]) => {
-  await skipDemoSeed(page);
-  await page.goto("/");
-  await expect(page.getByTestId("portfolio-empty")).toBeVisible();
-
-  await page.evaluate(
-    (rows) =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open("zk-sats");
-
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const transaction = db.transaction("events", "readwrite");
-          const store = transaction.objectStore("events");
-
-          for (const row of rows) {
-            store.put(row);
-          }
-
-          transaction.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          transaction.onerror = () => reject(transaction.error);
-        };
-      }),
-    events,
-  );
-
-  await page.reload();
+const STORED_SERIES_ROW: StoredPriceRow = {
+  currency: "USD",
+  points: [
+    { timestamp: JANUARY_10, price: 60_000 },
+    { timestamp: FEBRUARY_20, price: 50_000 },
+  ],
+  fetchedAt: FEBRUARY_29,
+  spotTimestamp: FEBRUARY_20,
 };
+
+const seedLedger = (
+  page: Page,
+  events: readonly LedgerEvent[],
+  {
+    prices = [],
+    reloadPath = "/",
+  }: { prices?: readonly StoredPriceRow[]; reloadPath?: string } = {},
+) => seedLedgerRows(page, { events, prices, reloadPath });
 
 const trackPortfolio = (page: Page) => {
   const pageErrors: string[] = [];
@@ -368,6 +359,57 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("portfolio-breakdown")).toHaveCount(0);
     await expect(page.getByTestId("portfolio-warnings")).toHaveCount(0);
     await expect(page.getByTestId("price-spot")).toBeVisible();
+  });
+
+  test("C10 — values the stack from the stored series when the price route fails", async ({
+    page,
+  }) => {
+    const priceStatuses: number[] = [];
+
+    page.on("response", (response) => {
+      if (response.url().includes("/api/v1/price/series")) {
+        priceStatuses.push(response.status());
+      }
+    });
+
+    const priceFailures = () =>
+      priceStatuses.filter((status) => status === 502).length;
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(
+      page,
+      [
+        acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+        acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
+      ],
+      { prices: [STORED_SERIES_ROW], reloadPath: "/?priceError=1" },
+    );
+
+    const head = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(FEBRUARY_20);
+
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$750.00");
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "$350.00",
+    );
+    await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+    await expect(page.getByTestId("portfolio-freshness")).toContainText(head);
+    await expect(page.getByTestId("portfolio-error")).toHaveCount(0);
+    await expect(page.getByTestId("price-spot")).toHaveText("$50,000.00");
+
+    const failuresBeforeReload = priceFailures();
+
+    expect(failuresBeforeReload).toBeGreaterThan(0);
+
+    await page.reload();
+
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$750.00");
+    await expect(page.getByTestId("portfolio-freshness")).toContainText(head);
+    await expect(page.getByTestId("portfolio-error")).toHaveCount(0);
+    await expect(page.getByTestId("price-spot")).toHaveText("$50,000.00");
+    expect(priceFailures()).toBeGreaterThan(failuresBeforeReload);
   });
 
   test("renders the portfolio failure state when the price request fails", async ({

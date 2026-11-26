@@ -101,6 +101,7 @@
         "statements": "the statement records",
         "strikeKeys": "the stored exchange keys",
         "chainState": "the derived chain state",
+        "prices": "the cached prices",
         "persistence": "the request to keep storage on this device"
       }
     },
@@ -517,6 +518,7 @@
     "change": "Change over range",
     "insufficientData": "Not enough data for this range.",
     "unavailable": "Unavailable",
+    "freshness": "Price as of {time} · {age}",
     "chartLabel": "Bitcoin price over the selected range"
   },
   "Portfolio": {

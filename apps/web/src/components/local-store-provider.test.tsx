@@ -21,8 +21,10 @@ import {
   listDeposits,
   listStatements,
   listUtxos,
+  readPriceSeries,
   recordAddresses,
   recordUtxos,
+  savePriceSeries,
   saveStatements,
   sourceRepository,
   upsertDeposits,
@@ -40,6 +42,13 @@ const DEPOSIT = {
   occurredAt: 1_685_620_800_000,
   settlementCurrency: "EUR",
   amountMinor: 10_000,
+};
+
+const PRICE_ROW = {
+  currency: "USD" as const,
+  points: [{ timestamp: 1_700_000_000_000, price: 90_000 }],
+  fetchedAt: 1_700_000_000_000,
+  spotTimestamp: 1_700_000_000_000,
 };
 
 const makeAddress = (): Address => ({
@@ -275,6 +284,7 @@ describe("LocalStoreProvider", () => {
     await recordAddresses([makeAddress()]);
     await recordUtxos([makeUtxo()]);
     await saveStatements([makeStatementRecord()]);
+    await savePriceSeries(PRICE_ROW);
 
     renderProvider(false);
 
@@ -294,6 +304,28 @@ describe("LocalStoreProvider", () => {
     expect(await listAddresses(WALLET_ID)).toEqual([]);
     expect(await listUtxos(WALLET_ID)).toEqual([]);
     expect(await listStatements()).toEqual([]);
+    expect(await readPriceSeries("USD")).toBeNull();
+  });
+
+  it("C15 — clears the price cache on delete-all and keeps it cleared after a reopen", async () => {
+    await savePriceSeries(PRICE_ROW);
+
+    renderProvider(false);
+
+    await waitFor(() => {
+      expect(screen.getByText("ready")).toBeInTheDocument();
+    });
+
+    expect(await readPriceSeries("USD")).toEqual(PRICE_ROW);
+
+    await clearLocalData();
+
+    expect(await readPriceSeries("USD")).toBeNull();
+
+    db.close();
+    await db.open();
+
+    expect(await readPriceSeries("USD")).toBeNull();
   });
 
   it("keeps the chain state cleared after a reload", async () => {

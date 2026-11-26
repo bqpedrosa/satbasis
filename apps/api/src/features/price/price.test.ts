@@ -62,6 +62,7 @@ describe("GET /api/v1/price/series", () => {
       2000, 3000, 4000,
     ]);
     expect(data.points.at(-1)?.price).toBe(315);
+    expect(data.spotTimestamp).toBe(4000);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://mempool.space/api/v1/historical-price?currency=EUR",
       expect.objectContaining({ signal: expect.anything() }),
@@ -81,6 +82,7 @@ describe("GET /api/v1/price/series", () => {
     expect(data.points.map((point) => point.timestamp)).toEqual([
       1000, 2000, 3000,
     ]);
+    expect(data.spotTimestamp).toBeNull();
   });
 
   it("keeps the series when the current price request fails", async () => {
@@ -93,6 +95,7 @@ describe("GET /api/v1/price/series", () => {
     expect(data.points.map((point) => point.timestamp)).toEqual([
       1000, 2000, 3000,
     ]);
+    expect(data.spotTimestamp).toBeNull();
   });
 
   it("keeps the series when the current price carries no usable value", async () => {
@@ -104,6 +107,7 @@ describe("GET /api/v1/price/series", () => {
     expect(data.points.map((point) => point.timestamp)).toEqual([
       1000, 2000, 3000,
     ]);
+    expect(data.spotTimestamp).toBeNull();
   });
 
   it("defaults to USD when the currency is omitted", async () => {
@@ -113,6 +117,7 @@ describe("GET /api/v1/price/series", () => {
 
     const data = await expectSuccess<PriceSeriesResponse>(res);
     expect(data.currency).toBe("USD");
+    expect(data.spotTimestamp).toBe(4000);
   });
 
   it("rejects an unsupported currency", async () => {
