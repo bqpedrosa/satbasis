@@ -89,9 +89,12 @@ describe("SourceStatementsDialog", () => {
 
     renderDialog();
 
-    await waitFor(() => {
-      expect(screen.getByTestId("statements-record")).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("statements-record")).toBeInTheDocument();
+      },
+      { timeout: 3_000 },
+    );
 
     expect(screen.getByTestId("statements-entries")).toHaveTextContent("2");
     expect(

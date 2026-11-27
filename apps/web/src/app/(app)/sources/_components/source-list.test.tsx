@@ -131,6 +131,7 @@ const SUMMARIES: Record<string, WalletSummary> = {
 type RenderOptions = {
   sources?: Source[];
   summaries?: Record<string, WalletSummary>;
+  undecided?: Readonly<Record<string, { count: number; sats: number }>>;
   isScanning?: (sourceId: string) => boolean;
   scanProgress?: (sourceId: string) => WalletScan | null;
   scanResult?: (sourceId: string) => WalletScanRunResult | null;
@@ -150,6 +151,7 @@ const renderList = (options: RenderOptions = {}) => {
       <SourceList
         sources={sources}
         summaries={options.summaries ?? SUMMARIES}
+        undecided={options.undecided ?? {}}
         isScanning={options.isScanning ?? (() => false)}
         scanProgress={options.scanProgress ?? (() => null)}
         scanResult={options.scanResult ?? (() => null)}
@@ -272,6 +274,27 @@ describe("SourceList", () => {
     expect(
       within(rowFor("Legacy row")).getByTestId("source-error"),
     ).toHaveTextContent("The node dropped the connection after 40 addresses.");
+  });
+
+  it("states how many of a wallet's stored outputs are undecided and the sats they hold", () => {
+    renderList({ undecided: { src_cold: { count: 2, sats: 45_000 } } });
+
+    expect(
+      within(rowFor("Cold storage")).getByTestId("wallet-unlinked"),
+    ).toHaveTextContent("2 undecided outputs · 45,000 sats");
+    expect(
+      within(rowFor("Boundary wallet")).queryByTestId("wallet-unlinked"),
+    ).toBeNull();
+  });
+
+  it("renders no undecided figure for a wallet whose reading found none", () => {
+    renderList({
+      undecided: { src_cold: { count: 0, sats: 0 } },
+    });
+
+    expect(
+      within(rowFor("Cold storage")).queryByTestId("wallet-unlinked"),
+    ).toBeNull();
   });
 
   it("renders a deeper-scan control only for a summary that offers one", () => {

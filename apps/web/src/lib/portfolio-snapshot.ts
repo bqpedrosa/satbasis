@@ -16,9 +16,11 @@ import {
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
+import type { WalletUnlinkedOutputs } from "./unlinked-outputs";
 
 export type PortfolioSnapshotInputs = PortfolioInputs & {
   chainState: readonly ChainStateUtxo[];
+  unlinkedOutputs: readonly WalletUnlinkedOutputs[];
 };
 
 export type DerivedPortfolioSnapshot = {
@@ -45,7 +47,20 @@ const sourceFailureWarnings = (
       sourceId: source.id,
       label: source.label,
       count: null,
+      sats: null,
     }));
+
+const walletUnlinkedOutputWarnings = (
+  entries: readonly WalletUnlinkedOutputs[],
+): PortfolioWarning[] =>
+  entries.map((entry) => ({
+    id: `wallet-unlinked-${entry.sourceId}`,
+    kind: "walletUnlinkedOutput",
+    sourceId: entry.sourceId,
+    label: entry.label,
+    count: entry.count,
+    sats: entry.sats,
+  }));
 
 const underivedSpendWarnings = (
   chainState: readonly ChainStateUtxo[],
@@ -61,12 +76,20 @@ const underivedSpendWarnings = (
           sourceId: null,
           label: null,
           count: entries.length,
+          sats: null,
         },
       ];
 };
 
 export const derivePortfolioSnapshot = (
-  { events, prices, groups, sources, chainState }: PortfolioSnapshotInputs,
+  {
+    events,
+    prices,
+    groups,
+    sources,
+    chainState,
+    unlinkedOutputs,
+  }: PortfolioSnapshotInputs,
   now: number,
 ): DerivedPortfolioSnapshot => {
   const valuation = valueSeries(events, prices, "ALL", groups);
@@ -89,6 +112,7 @@ export const derivePortfolioSnapshot = (
       ...composition.warnings,
       ...sourceFailureWarnings(sources),
       ...underivedSpendWarnings(chainState),
+      ...walletUnlinkedOutputWarnings(unlinkedOutputs),
     ],
   };
 };

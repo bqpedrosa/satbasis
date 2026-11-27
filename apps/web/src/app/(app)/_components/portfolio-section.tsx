@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
-import { usePortfolio } from "@/hooks";
+import { usePortfolio, useSources } from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import type { Currency } from "@/lib";
 import { useBackupWarnings } from "../_lib/use-backup-warnings";
@@ -32,6 +32,7 @@ export const PortfolioSection = ({
   const isOnline = useOnlineStatus();
   const { data, isEmpty, isPending, isError, refetch } = usePortfolio(currency);
   const backupWarnings = useBackupWarnings();
+  const sources = useSources();
 
   if (isEmpty) {
     return (
@@ -85,7 +86,7 @@ export const PortfolioSection = ({
       <PortfolioCard snapshot={data} currency={currency} range={range} />
       <div className="grid gap-6 lg:grid-cols-2">
         <PortfolioBreakdown snapshot={data} currency={currency} />
-        <PortfolioWarnings warnings={warnings} />
+        <PortfolioWarnings warnings={warnings} sources={sources.data ?? []} />
       </div>
     </div>
   );

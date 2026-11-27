@@ -80,6 +80,7 @@ const renderCard = (
       groups: [],
       sources: [],
       chainState: [],
+      unlinkedOutputs: [],
     },
     now,
   );

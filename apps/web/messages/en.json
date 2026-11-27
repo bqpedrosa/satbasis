@@ -389,6 +389,7 @@
       "unconfirmedBody": "For a Ledger Live \"Bitcoin\" account, an xpub is the same key as a zpub — only the label differs, and this is correct. Confirm the account is native segwit: deriving from a \"Bitcoin Legacy\" or \"Bitcoin Taproot\" account would produce the wrong addresses.",
       "unconfirmedField": "I checked, and this is a native segwit account",
       "row": {
+        "undecided": "{count, plural, one {# undecided output} other {# undecided outputs}} · {sats} sats",
         "found": "{addresses, plural, one {# address} other {# addresses}} · {outputs, plural, one {# output} other {# outputs}} · {sats} sats",
         "none": "—",
         "syncing": "Scanning…",
@@ -553,7 +554,9 @@
       "backupAge": "Last backup was {count} days ago",
       "backupAgeNever": "No backup yet — export one to keep your ledger",
       "syncError": "{label} could not be synced",
-      "underivedSpend": "{count, plural, one {# transaction's net figure could not be derived} other {# transactions' net figures could not be derived}}"
+      "underivedSpend": "{count, plural, one {# transaction's net figure could not be derived} other {# transactions' net figures could not be derived}}",
+      "walletUnlinkedOutput": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, last scanned {lastSyncedAt}",
+      "walletUnlinkedOutputNeverSynced": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, never scanned"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",

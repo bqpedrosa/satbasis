@@ -1,5 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import type { LedgerEvent, Source } from "@zk-sats/core";
+import type {
+  Address,
+  ChainStateUtxo,
+  LedgerEvent,
+  Source,
+} from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 import { gotoSettled } from "./settle";
 
@@ -43,11 +48,17 @@ export const seedLedgerRows = async (
     sources = [],
     events = [],
     prices = [],
+    addresses = [],
+    utxos = [],
+    deletedEvents = [],
     reloadPath = "/",
   }: {
     sources?: readonly Source[];
     events?: readonly LedgerEvent[];
     prices?: readonly StoredPriceRow[];
+    addresses?: readonly Address[];
+    utxos?: readonly ChainStateUtxo[];
+    deletedEvents?: readonly { id: string; deletedAt: number }[];
     reloadPath?: string;
   } = {},
 ): Promise<void> => {
@@ -63,7 +74,14 @@ export const seedLedgerRows = async (
   }
 
   await page.evaluate(
-    ({ sourceRows, eventRows, priceRows }) =>
+    ({
+      sourceRows,
+      eventRows,
+      priceRows,
+      addressRows,
+      utxoRows,
+      deletedRows,
+    }) =>
       new Promise<void>((resolve, reject) => {
         const open = indexedDB.open("zk-sats");
 
@@ -71,7 +89,14 @@ export const seedLedgerRows = async (
         open.onsuccess = () => {
           const db = open.result;
           const transaction = db.transaction(
-            ["sources", "events", "prices"],
+            [
+              "sources",
+              "events",
+              "prices",
+              "addresses",
+              "utxos",
+              "deleted-events",
+            ],
             "readwrite",
           );
 
@@ -87,6 +112,18 @@ export const seedLedgerRows = async (
             transaction.objectStore("prices").put(row);
           }
 
+          for (const row of addressRows) {
+            transaction.objectStore("addresses").put(row);
+          }
+
+          for (const row of utxoRows) {
+            transaction.objectStore("utxos").put(row);
+          }
+
+          for (const row of deletedRows) {
+            transaction.objectStore("deleted-events").put(row);
+          }
+
           transaction.oncomplete = () => {
             db.close();
             resolve();
@@ -94,7 +131,14 @@ export const seedLedgerRows = async (
           transaction.onerror = () => reject(transaction.error);
         };
       }),
-    { sourceRows: sources, eventRows: events, priceRows: prices },
+    {
+      sourceRows: sources,
+      eventRows: events,
+      priceRows: prices,
+      addressRows: addresses,
+      utxoRows: utxos,
+      deletedRows: deletedEvents,
+    },
   );
 
   await gotoSettled(page, reloadPath);

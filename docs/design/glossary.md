@@ -372,8 +372,17 @@ row is read as part of its movement, not as a broken pair (ADR-0037). See
 ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037 and ADR-0042.
 
 **Reconciliation** — checking the imported ledger against an independent source
-(for Strike, `/v1/deposits`) to confirm flows. A reconciliation record is not a
-ledger event (ADR-0003).
+to confirm flows. A reconciliation record is not a ledger event (ADR-0003). The
+one this app runs today is a wallet's own: every stored output the producer
+should have decided carries a `linkedEventId` that resolves to a stored event or
+to a `deleted-events` tombstone, and an output the producer's own rules leave
+undecided is reported as `walletUnlinkedOutput` (ADR-0077). The check is per
+output, never a chain total against a ledger total, because a spend's change
+writes no receipt (ADR-0036) and the two totals would disagree on ordinary data;
+it compares only the outputs the walk stored, so a walk that stopped at its
+address limit is not claimed complete (ADR-0031). A Strike
+balance — `/v1/balances` against the imported rows — is not one of them: that
+needs an exchange integration the app does not have, and it stays out of scope.
 
 **Re-import merge** — matching an imported event to a stored one by id and
 applying only its source-owned fields. A merge whose source-owned fields are all

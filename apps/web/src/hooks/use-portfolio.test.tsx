@@ -26,6 +26,10 @@ const chainStateRead = vi.hoisted(() => ({
   pending: new Promise<never>(() => undefined),
 }));
 
+const tombstonesRead = vi.hoisted(() => ({
+  failure: null as null | "error",
+}));
+
 vi.mock("@/lib/sources-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/sources-store")>();
 
@@ -61,6 +65,10 @@ vi.mock("@/lib/db", async (importOriginal) => {
 
       return actual.listUtxos(walletId);
     },
+    listDeletedEvents: () =>
+      tombstonesRead.failure === "error"
+        ? Promise.reject(new Error("DELETED_EVENTS_UNAVAILABLE"))
+        : actual.listDeletedEvents(),
   };
 });
 
@@ -104,6 +112,7 @@ beforeEach(async () => {
 afterEach(() => {
   sourcesRead.failure = null;
   chainStateRead.failure = null;
+  tombstonesRead.failure = null;
 });
 
 describe("usePortfolio", () => {
@@ -345,6 +354,29 @@ describe("usePortfolio", () => {
     await waitFor(() => {
       expect(result.current.data?.breakdown[0]?.kind).toBe("strike");
     });
+  });
+
+  it("re-reads the tombstones when the snapshot is refetched", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    tombstonesRead.failure = "error";
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+
+    tombstonesRead.failure = null;
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    await waitFor(() => {
+      expect(result.current.data).toBeDefined();
+    });
+
+    expect(result.current.isError).toBe(false);
   });
 
   it("withholds the snapshot while the chain-state read is pending", async () => {

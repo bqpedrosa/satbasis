@@ -104,6 +104,14 @@ describe("portfolio warning producers", () => {
           groups: [],
           sources: [makeDemoSource({ status: "error" })],
           chainState: underivedRows(),
+          unlinkedOutputs: [
+            {
+              sourceId: "wallet_a",
+              label: "Cold storage",
+              count: 1,
+              sats: 12_000,
+            },
+          ],
         },
         Date.now(),
       ).warnings.map((warning) => warning.kind),

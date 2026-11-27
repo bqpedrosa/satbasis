@@ -14,6 +14,7 @@ const backupAgeWarning = (count: number | null): PortfolioWarning => ({
   sourceId: null,
   label: null,
   count,
+  sats: null,
 });
 
 export const useBackupWarnings = (): PortfolioWarning[] => {

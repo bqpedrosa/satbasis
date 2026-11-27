@@ -147,6 +147,7 @@ describe("composePortfolio", () => {
         sourceId: null,
         label: null,
         count: 1,
+        sats: null,
       },
       {
         id: "pending-outflow",
@@ -154,6 +155,7 @@ describe("composePortfolio", () => {
         sourceId: null,
         label: null,
         count: 1,
+        sats: null,
       },
     ]);
   });
@@ -456,6 +458,7 @@ describe("composePortfolio", () => {
         sourceId: null,
         label: null,
         count: 2,
+        sats: null,
       },
     ]);
   });
@@ -560,6 +563,7 @@ describe("composePortfolio", () => {
         sourceId: null,
         label: null,
         count: 2,
+        sats: null,
       },
     ]);
   });

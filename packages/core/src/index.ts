@@ -41,6 +41,7 @@ export {
   type ChainStateUtxo,
   chainStateUtxoSchema,
   deriveUnderivedSpends,
+  deriveUnlinkedOutputs,
   deriveWalletSpendFigure,
   isReDecidableReceipt,
   isWalletSpendOutflow,
@@ -53,6 +54,7 @@ export {
   produceWalletPassDecisions,
   produceWalletSpendOutflows,
   redecideReceiptForGroup,
+  type UnlinkedOutputs,
   type WalletSpendFigure,
   type WalletSpendShape,
 } from "./chain-state";

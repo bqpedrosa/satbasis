@@ -1,25 +1,41 @@
 import { render, screen } from "@testing-library/react";
-import type { PortfolioWarning, PortfolioWarningKind } from "@zk-sats/core";
+import type {
+  PortfolioWarning,
+  PortfolioWarningKind,
+  Source,
+} from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 import messages from "../../../../messages/en.json";
+import { makeSource } from "../../../test/backup-fixtures";
 import { PortfolioWarnings } from "./portfolio-warnings";
 
 const warning = (
   kind: PortfolioWarningKind,
   count: number | null,
   label: string | null = null,
+  sats: number | null = null,
+  sourceId: string | null = null,
 ): PortfolioWarning => ({
   id: `${kind}-warning`,
   kind,
-  sourceId: null,
+  sourceId,
   label,
   count,
+  sats,
 });
+
+const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+};
 
 const WARNING_CASES: {
   kind: PortfolioWarningKind;
   warning: PortfolioWarning;
+  sources?: Source[];
   name: string;
   href: string;
 }[] = [
@@ -53,25 +69,57 @@ const WARNING_CASES: {
     name: "2 transactions' net figures could not be derived",
     href: "/activity",
   },
+  {
+    kind: "walletUnlinkedOutput",
+    warning: warning(
+      "walletUnlinkedOutput",
+      2,
+      "Cold storage",
+      45_000,
+      "src_cold",
+    ),
+    sources: [makeSource({ id: "src_cold", label: "Cold storage" })],
+    name: "Cold storage: 2 outputs worth 45,000 sats have no ledger entry, never scanned",
+    href: "/sources",
+  },
 ];
 
-const renderWarnings = (warnings: PortfolioWarning[]) =>
+const renderWarnings = (warnings: PortfolioWarning[], sources: Source[] = []) =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PortfolioWarnings warnings={warnings} />
+      <PortfolioWarnings warnings={warnings} sources={sources} />
     </NextIntlClientProvider>,
   );
 
 describe("PortfolioWarnings", () => {
   it.each(WARNING_CASES)(
     "links $kind to the screen that resolves it",
-    ({ warning: entry, name, href }) => {
-      renderWarnings([entry]);
+    ({ warning: entry, sources: sourcesForCase, name, href }) => {
+      renderWarnings([entry], sourcesForCase);
 
       expect(screen.getAllByRole("link", { name })).toHaveLength(1);
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     },
   );
+
+  it("names the instant of the wallet's last scan when the source has one", () => {
+    const lastSyncedAt = Date.UTC(2024, 0, 10, 12, 30);
+    const stamp = new Intl.DateTimeFormat("en", SYNCED_FORMAT).format(
+      lastSyncedAt,
+    );
+
+    renderWarnings(
+      [warning("walletUnlinkedOutput", 1, "Cold storage", 12_000, "src_cold")],
+      [makeSource({ id: "src_cold", label: "Cold storage", lastSyncedAt })],
+    );
+
+    expect(
+      screen.getByRole("link", {
+        name: `Cold storage: 1 output worth 12,000 sats has no ledger entry, last scanned ${stamp}`,
+      }),
+    ).toHaveAttribute("href", "/sources");
+    expect(screen.queryByText(/never scanned/)).toBeNull();
+  });
 
   it("renders the one pinned copy for one transaction and for many", () => {
     const { unmount } = renderWarnings([warning("underivedSpend", 1)]);
@@ -104,6 +152,7 @@ describe("PortfolioWarnings", () => {
       "/settings",
       "/sources",
       "/activity",
+      "/sources",
     ]);
   });
 

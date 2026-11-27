@@ -36,6 +36,7 @@ const CHAINS = ["external", "internal"] as const;
 type SourceListProps = {
   sources: Source[];
   summaries: Record<string, WalletSummary>;
+  undecided: Readonly<Record<string, { count: number; sats: number }>>;
   scanProgress: (sourceId: string) => WalletScan | null;
   scanResult: (sourceId: string) => WalletScanRunResult | null;
   isScanning: (sourceId: string) => boolean;
@@ -47,6 +48,7 @@ type SourceListProps = {
 export const SourceList = ({
   sources,
   summaries,
+  undecided,
   scanProgress,
   scanResult,
   isScanning,
@@ -114,6 +116,7 @@ export const SourceList = ({
         {sources.map((source) => {
           const isWallet = source.kind === "wallet";
           const summary = isWallet ? summaries[source.id] : undefined;
+          const undecidedEntry = isWallet ? undecided[source.id] : undefined;
           const inFlight = isWallet && isScanning(source.id);
           const syncing = inFlight || source.status === "syncing";
           const progress = isWallet && syncing ? scanProgress(source.id) : null;
@@ -148,23 +151,37 @@ export const SourceList = ({
                 </TableCell>
                 <TableCell>
                   {isWallet ? (
-                    <span data-testid="wallet-found">
-                      {syncing ? (
-                        <>
-                          {t("wallet.row.syncing")}
-                          {progressView === null
-                            ? null
-                            : ` · ${t("wallet.progress", {
-                                scanned: progressView.scanned,
-                                total: progressView.total,
-                              })}`}
-                        </>
-                      ) : summary === undefined ? null : (
-                        t("wallet.row.found", {
-                          addresses: summary.addresses,
-                          outputs: summary.outputs,
-                          sats: formatSats(summary.sats, locale),
-                        })
+                    <span className="flex flex-col">
+                      <span data-testid="wallet-found">
+                        {syncing ? (
+                          <>
+                            {t("wallet.row.syncing")}
+                            {progressView === null
+                              ? null
+                              : ` · ${t("wallet.progress", {
+                                  scanned: progressView.scanned,
+                                  total: progressView.total,
+                                })}`}
+                          </>
+                        ) : summary === undefined ? null : (
+                          t("wallet.row.found", {
+                            addresses: summary.addresses,
+                            outputs: summary.outputs,
+                            sats: formatSats(summary.sats, locale),
+                          })
+                        )}
+                      </span>
+                      {undecidedEntry === undefined ||
+                      undecidedEntry.count === 0 ? null : (
+                        <span
+                          data-testid="wallet-unlinked"
+                          className="text-xs text-muted-foreground"
+                        >
+                          {t("wallet.row.undecided", {
+                            count: undecidedEntry.count,
+                            sats: formatSats(undecidedEntry.sats, locale),
+                          })}
+                        </span>
                       )}
                     </span>
                   ) : (

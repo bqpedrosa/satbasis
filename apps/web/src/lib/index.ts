@@ -52,4 +52,8 @@ export {
   hasAskedForPersistence,
   noteStorageWrite,
 } from "./storage-durability";
+export {
+  deriveWalletUnlinkedOutputs,
+  type WalletUnlinkedOutputs,
+} from "./unlinked-outputs";
 export { cn } from "./utils";

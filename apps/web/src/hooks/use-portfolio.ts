@@ -6,6 +6,7 @@ import { useChainState } from "./use-chain-state";
 import { usePriceSeries } from "./use-price-series";
 import { useSources } from "./use-sources";
 import { useWalletIds } from "./use-wallet-ids";
+import { useWalletUnlinkedOutputs } from "./use-wallet-unlinked-outputs";
 
 export const usePortfolio = (currency: Currency) => {
   const events = useQuery({
@@ -19,13 +20,15 @@ export const usePortfolio = (currency: Currency) => {
   const sources = useSources();
   const prices = usePriceSeries(currency);
   const chainState = useChainState(useWalletIds());
+  const unlinkedOutputs = useWalletUnlinkedOutputs();
   const data = useMemo(
     () =>
       events.data === undefined ||
       prices.data === undefined ||
       groups.data === undefined ||
       sources.data === undefined ||
-      chainState.data === undefined
+      chainState.data === undefined ||
+      unlinkedOutputs.data === undefined
         ? undefined
         : derivePortfolioSnapshot(
             {
@@ -34,10 +37,18 @@ export const usePortfolio = (currency: Currency) => {
               groups: groups.data,
               sources: sources.data,
               chainState: chainState.data,
+              unlinkedOutputs: unlinkedOutputs.data,
             },
             Date.now(),
           ),
-    [events.data, prices.data, groups.data, sources.data, chainState.data],
+    [
+      events.data,
+      prices.data,
+      groups.data,
+      sources.data,
+      chainState.data,
+      unlinkedOutputs.data,
+    ],
   );
 
   return {
@@ -48,13 +59,15 @@ export const usePortfolio = (currency: Currency) => {
       prices.isPending ||
       groups.isPending ||
       sources.isPending ||
-      chainState.isPending,
+      chainState.isPending ||
+      unlinkedOutputs.isPending,
     isError:
       events.isError ||
       prices.isError ||
       groups.isError ||
       sources.isError ||
-      chainState.isError,
+      chainState.isError ||
+      unlinkedOutputs.isError,
     refetch: async () => {
       await Promise.all([
         events.refetch(),
@@ -62,6 +75,7 @@ export const usePortfolio = (currency: Currency) => {
         groups.refetch(),
         sources.refetch(),
         chainState.refetch(),
+        unlinkedOutputs.refetch(),
       ]);
     },
   };

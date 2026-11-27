@@ -208,6 +208,7 @@ const toWarnings = (
       sourceId: null,
       label: null,
       count: unknownBasisCount,
+      sats: null,
     });
   }
 
@@ -218,6 +219,7 @@ const toWarnings = (
       sourceId: null,
       label: null,
       count: pendingOutflowCount,
+      sats: null,
     });
   }
 

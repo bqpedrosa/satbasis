@@ -19,6 +19,10 @@ export {
 export type { ChainStateRepository } from "./repository";
 export { type ChainStateUtxo, chainStateUtxoSchema } from "./row";
 export {
+  deriveUnlinkedOutputs,
+  type UnlinkedOutputs,
+} from "./unlinked-outputs";
+export {
   deriveUnderivedSpends,
   deriveWalletSpendFigure,
   isWalletSpendOutflow,

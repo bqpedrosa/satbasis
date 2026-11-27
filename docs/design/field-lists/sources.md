@@ -248,6 +248,7 @@ the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 | Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`; the scan panel shows it instead of a result | derived |
 | Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
 | Receipts write failure | `Sources.wallet.receiptsError`, shown beside the scan results when the wallet and its scan were saved but the receipts its outputs produce were not | derived |
+| Undecided outputs | `Sources.wallet.row.undecided`, rendered under the found totals of an `active` wallet row whose stored outputs include one the ledger never turned into an event: the count and their summed sats (ADR-0077) | derived (`useWalletUnlinkedOutputs`) |
 
 ## Wallet row
 
@@ -257,6 +258,18 @@ sum. These are read from the wallet's chain state, which ADR-0026 makes the
 record of how far the wallet was walked, and a later narrower scan merges into
 that record rather than clearing it. They are never a holdings or portfolio
 figure: holdings are recomputed from the ledger.
+
+**Undecided outputs are the row's figure, not a completeness claim.** Under the
+found totals, an `active` wallet row states how many of its stored outputs the
+ledger never turned into an event and the sats they hold
+(`Sources.wallet.row.undecided`, ADR-0077). The figure is the same derivation
+Home's `walletUnlinkedOutput` warning reads, so the two surfaces cannot disagree,
+and it renders only when the count is above zero: a wallet with nothing undecided
+shows no figure, never a zero. It says nothing about outputs the walk never
+stored — the boundary state above stays the figure for how far the walk reached
+(ADR-0031, ADR-0038) — and it is absent for a source that is not `active`, which
+is what makes a never-scanned, scanning or failed wallet "unknown" rather than
+verified.
 
 **Freshness is an age, not a timestamp.** A wallet row states the elapsed
 duration between `Source.lastSyncedAt` and the clock through the

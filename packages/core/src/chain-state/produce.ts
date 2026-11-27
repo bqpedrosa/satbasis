@@ -82,7 +82,7 @@ export type WalletOutputDecision = {
   action: WalletOutputDecisionAction;
 };
 
-type ConfirmedOutput = ChainStateUtxo & {
+export type ConfirmedOutput = ChainStateUtxo & {
   blockHeight: number;
   blockTime: number;
 };
@@ -103,7 +103,9 @@ type WalletSpendCandidacy = {
   figureOf: (txid: string) => WalletSpendFigure | null;
 };
 
-const isConfirmed = (output: ChainStateUtxo): output is ConfirmedOutput =>
+export const isConfirmed = (
+  output: ChainStateUtxo,
+): output is ConfirmedOutput =>
   output.blockHeight !== null && output.blockTime !== null;
 
 const isConfirmedSpend = (output: ChainStateUtxo): output is ConfirmedSpend =>

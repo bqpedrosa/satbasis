@@ -9,6 +9,7 @@ import {
   valueSeries,
 } from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
+import type { WalletUnlinkedOutputs } from "@/lib";
 import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";
 import {
   type DerivedPortfolioSnapshot,
@@ -25,13 +26,18 @@ const HOUR_MS = 3_600_000;
 const NOW = FEBRUARY_29 + HOUR_MS;
 
 const deriveSnapshot = (
-  inputs: Omit<PortfolioSnapshotInputs, "chainState"> & {
+  inputs: Omit<PortfolioSnapshotInputs, "chainState" | "unlinkedOutputs"> & {
     chainState?: readonly ChainStateUtxo[];
+    unlinkedOutputs?: readonly WalletUnlinkedOutputs[];
   },
   now = NOW,
 ): DerivedPortfolioSnapshot =>
   derivePortfolioSnapshot(
-    { ...inputs, chainState: inputs.chainState ?? [] },
+    {
+      ...inputs,
+      chainState: inputs.chainState ?? [],
+      unlinkedOutputs: inputs.unlinkedOutputs ?? [],
+    },
     now,
   );
 
@@ -89,6 +95,7 @@ const underivedWarning = (count: number) => ({
   sourceId: null,
   label: null,
   count,
+  sats: null,
 });
 
 const source = (overrides: Partial<Source> = {}): Source => ({
@@ -505,6 +512,32 @@ describe("derivePortfolioSnapshot", () => {
         sourceId: null,
         label: null,
         count: 1,
+        sats: null,
+      },
+    ]);
+  });
+
+  it("raises one warning per undecided wallet entry, naming its source", () => {
+    const snapshot = deriveSnapshot({
+      events: inWindowLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [
+        source({ id: "src_cold", kind: "wallet", label: "Cold storage" }),
+      ],
+      unlinkedOutputs: [
+        { sourceId: "src_cold", label: "Cold storage", count: 2, sats: 45_000 },
+      ],
+    });
+
+    expect(snapshot.warnings).toEqual([
+      {
+        id: "wallet-unlinked-src_cold",
+        kind: "walletUnlinkedOutput",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        count: 2,
+        sats: 45_000,
       },
     ]);
   });
@@ -531,6 +564,7 @@ describe("derivePortfolioSnapshot", () => {
         sourceId: "src_broken",
         label: "Cold storage",
         count: null,
+        sats: null,
       },
     ]);
   });

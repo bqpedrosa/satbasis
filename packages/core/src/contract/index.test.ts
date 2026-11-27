@@ -28,6 +28,7 @@ const warning = (kind: string) => ({
   sourceId: null,
   label: null,
   count: 1,
+  sats: 1,
 });
 
 describe("portfolio contract kinds", () => {
@@ -59,6 +60,7 @@ describe("portfolio contract kinds", () => {
       "backupAge",
       "syncError",
       "underivedSpend",
+      "walletUnlinkedOutput",
     ]);
   });
 
@@ -75,12 +77,20 @@ describe("portfolio contract kinds", () => {
       sourceId: "src_strike",
       label: "Strike",
       count: null,
+      sats: null,
     };
 
     expect(portfolioWarningSchema.safeParse(syncError)).toEqual({
       success: true,
       data: syncError,
     });
+  });
+
+  it("refuses a warning that omits the sats field", () => {
+    const { sats, ...withoutSats } = warning("unknownBasis");
+
+    expect(sats).toBe(1);
+    expect(portfolioWarningSchema.safeParse(withoutSats).success).toBe(false);
   });
 });
 
