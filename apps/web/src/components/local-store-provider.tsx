@@ -1,8 +1,7 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
-import { StateAlert } from "@/components/state-alert";
+import { type GateState, StateGate } from "@/components/state-gate";
 import { forgetPersistenceRequest, registerLocalDataClearer } from "@/lib";
 import {
   chainStateRepository,
@@ -19,8 +18,6 @@ type LocalStoreProviderProps = {
   children: ReactNode;
   demo: boolean;
 };
-
-type LocalStoreState = "starting" | "ready" | "failed" | "stalled";
 
 const DEMO_SEED_STALL_MS = 4_000;
 
@@ -41,10 +38,7 @@ export const LocalStoreProvider = ({
   children,
   demo,
 }: Readonly<LocalStoreProviderProps>) => {
-  const t = useTranslations("Errors");
-  const [state, setState] = useState<LocalStoreState>(
-    demo ? "starting" : "ready",
-  );
+  const [state, setState] = useState<GateState>(demo ? "starting" : "ready");
 
   useEffect(() => {
     const unregisterLedger = registerLocalDataClearer(
@@ -127,21 +121,9 @@ export const LocalStoreProvider = ({
     };
   }, [demo]);
 
-  if (state === "starting") {
-    return null;
-  }
-
-  if (state === "failed" || state === "stalled") {
-    const alert = STATE_ALERTS[state];
-
-    return (
-      <StateAlert
-        testId={alert.testId}
-        message={t(alert.message)}
-        className={`p-6 text-sm ${alert.tone}`}
-      />
-    );
-  }
-
-  return <>{children}</>;
+  return (
+    <StateGate state={state} alerts={STATE_ALERTS}>
+      {children}
+    </StateGate>
+  );
 };

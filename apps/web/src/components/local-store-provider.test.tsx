@@ -104,8 +104,16 @@ describe("LocalStoreProvider", () => {
   it("seeds the demo fixtures before rendering children", async () => {
     renderProvider();
 
+    expect(document.querySelector("[data-gate-state]")).toHaveAttribute(
+      "data-gate-state",
+      "starting",
+    );
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(await screen.findByText("ready")).toBeInTheDocument();
+    expect(document.querySelector("[data-gate-state]")).toHaveAttribute(
+      "data-gate-state",
+      "ready",
+    );
     expect(await ledgerRepository.listEvents()).toHaveLength(30);
     expect(await sourceRepository.listSources()).toHaveLength(3);
   });
@@ -154,6 +162,10 @@ describe("LocalStoreProvider", () => {
 
     const alert = screen.getByTestId("demo-seed-stalled");
 
+    expect(document.querySelector("[data-gate-state]")).toHaveAttribute(
+      "data-gate-state",
+      "stalled",
+    );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(alert).toHaveTextContent(messages.Errors.demoSeedStalled);
     expect(screen.queryByText("ready")).not.toBeInTheDocument();

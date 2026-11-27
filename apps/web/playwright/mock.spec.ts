@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { skipDemoSeed } from "./ledger-helpers";
+import { gotoSettled } from "./settle";
 
 test.describe("mock page", () => {
   test("renders the translated heading", async ({ page }) => {
-    await page.goto("/mock");
+    await gotoSettled(page, "/mock");
 
     await expect(page.getByTestId("mock-title")).toHaveText(
       "API Mock Playground",
@@ -11,7 +12,7 @@ test.describe("mock page", () => {
   });
 
   test("renders health data served by the MSW handler", async ({ page }) => {
-    await page.goto("/mock");
+    await gotoSettled(page, "/mock");
 
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -27,7 +28,7 @@ test.describe("when the demo seed cannot reach the local store", () => {
       Object.defineProperty(window, "indexedDB", { get: () => undefined });
     });
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const alert = page.getByTestId("demo-seed-error");
 
@@ -70,7 +71,7 @@ test.describe("when the demo seed never settles", () => {
       };
     }, 2_000);
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -90,7 +91,7 @@ test.describe("when the browser refuses the mock worker", () => {
   test("names the worker instead of rendering nothing", async ({ page }) => {
     await skipDemoSeed(page);
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const alert = page.getByTestId("mock-start-error");
 
@@ -110,7 +111,7 @@ test.describe("when the mock worker never starts", () => {
         new Promise<ServiceWorkerRegistration>(() => undefined);
     });
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const alert = page.getByTestId("mock-worker-stalled");
 

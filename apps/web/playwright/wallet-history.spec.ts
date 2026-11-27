@@ -5,6 +5,7 @@ import {
   seedPreferences,
   skipDemoSeed,
 } from "./ledger-helpers";
+import { gotoSettled } from "./settle";
 
 const HEADER =
   "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
@@ -36,7 +37,7 @@ test.describe("a wallet imported after its past was spent", () => {
     await skipDemoSeed(page);
     await seedPreferences(page);
 
-    await page.goto("/sources?walletHistory=1");
+    await gotoSettled(page, "/sources?walletHistory=1");
     await importStatement(
       page,
       "strike-history.csv",
@@ -46,7 +47,7 @@ test.describe("a wallet imported after its past was spent", () => {
     );
     await addWallet(page);
 
-    await page.goto("/activity?walletHistory=1");
+    await gotoSettled(page, "/activity?walletHistory=1");
 
     await expect(receivedMovement(page)).toHaveCount(1);
     await expect(receivedMovement(page)).toContainText("Ledger");
@@ -57,7 +58,7 @@ test.describe("a wallet imported after its past was spent", () => {
     await expect(spentMovement(page)).toHaveCount(1);
     await expect(spentMovement(page)).toContainText("Ledger");
 
-    await page.goto("/?walletHistory=1");
+    await gotoSettled(page, "/?walletHistory=1");
 
     const holdings = page.getByTestId("portfolio-holdings");
 

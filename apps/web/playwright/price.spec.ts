@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoSettled } from "./settle";
 
 test.describe("price card", () => {
   test("renders the mocked price and drives the range through the URL", async ({
@@ -7,7 +8,7 @@ test.describe("price card", () => {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     await expect(page.getByTestId("price-spot")).toHaveText("$61,500.00");
     await expect(page.getByTestId("price-change")).toHaveText(/×$/);
@@ -31,7 +32,7 @@ test.describe("price card", () => {
   });
 
   test("renders the provider failure state", async ({ page }) => {
-    await page.goto("/?priceError=1");
+    await gotoSettled(page, "/?priceError=1");
 
     await expect(page.getByTestId("price-error")).toBeVisible();
   });

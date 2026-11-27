@@ -5,6 +5,7 @@ import {
   seedPreferences,
   skipDemoSeed,
 } from "./ledger-helpers";
+import { gotoSettled } from "./settle";
 
 const HEADER =
   "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
@@ -38,7 +39,7 @@ test.describe("a transfer whose window every other source accounts for", () => {
     await skipDemoSeed(page);
     await seedPreferences(page);
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await importStatement(page, "strike.csv", HISTORY_STATEMENT, "Strike", 3);
     await importStatement(
       page,
@@ -50,11 +51,11 @@ test.describe("a transfer whose window every other source accounts for", () => {
     );
     await addWallet(page);
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(sendRow(page)).toContainText("Awaiting pairing");
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
@@ -63,7 +64,7 @@ test.describe("a transfer whose window every other source accounts for", () => {
       timeout: 30_000,
     });
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(sendRow(page)).toContainText("Unpaired");
 

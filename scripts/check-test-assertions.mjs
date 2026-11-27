@@ -173,9 +173,14 @@
 // (ADR-0017):
 //
 //   * A navigation issued by a click
-//     (`page.getByTestId(…).click()`), or one inside a helper the case calls
-//     (`ledger-helpers.ts:40,74` carry a `goto` and a `reload`). The case body is
-//     the only text read, and neither is one of the four calls above.
+//     (`page.getByTestId(…).click()`), or one inside a helper the case calls —
+//     `apps/web/playwright/settle.ts` is the one place a raw navigation remains
+//     outside `apps/web/playwright/csp.spec.ts`. The case body is the only text
+//     read, and neither is one of the four calls above. On the delivered tree no
+//     case body issues a raw navigation at all, because every navigation goes
+//     through the settle helper, so this rule under-fires rather than mis-fires.
+//     `scripts/check-navigations.mjs` is the oracle for the navigation itself
+//     (§8.4).
 //   * What the action after a navigation was. Any call left once the assertions
 //     are blanked accepts the case, so a `waitForTimeout` or a helper call
 //     under-fires rather than being judged.

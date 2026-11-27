@@ -5,6 +5,7 @@ import {
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import { expandImportReports } from "./ledger-helpers";
+import { gotoSettled, reloadSettled } from "./settle";
 import {
   addStrikeKey,
   findSourceId,
@@ -83,7 +84,7 @@ test.describe("sources screen", () => {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
 
     await expect(page.getByTestId("source-row")).toHaveCount(3);
     await expect(page.getByText("Strike account")).toBeVisible();
@@ -94,7 +95,7 @@ test.describe("sources screen", () => {
 
   test("does not scroll the page sideways", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
 
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
@@ -112,7 +113,7 @@ test.describe("sources screen", () => {
   }) => {
     const apiKey = "fake-strike-key-for-tests";
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseNewAccount(page);
     await page.getByTestId("source-label-input").fill("Strike live");
@@ -128,7 +129,7 @@ test.describe("sources screen", () => {
   test("adds a second statement to the account without adding a source", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
 
@@ -152,7 +153,7 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
-    await page.reload();
+    await reloadSettled(page);
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await openAddFlow(page);
@@ -164,7 +165,7 @@ test.describe("sources screen", () => {
     await expandImportReports(page);
     await expect(page.getByTestId("report-counts")).toContainText("3 imported");
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     for (const amount of ["+₿0.00012345", "+₿0.00000042", "+₿0.00067890"]) {
       const row = page.getByTestId("activity-row").filter({ hasText: amount });
@@ -173,7 +174,7 @@ test.describe("sources screen", () => {
       await expect(row).toContainText("Strike");
     }
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await expect(page.getByTestId("source-row")).toHaveCount(3);
   });
 
@@ -182,7 +183,7 @@ test.describe("sources screen", () => {
   }) => {
     const apiKey = "fake-strike-key-for-tests";
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseNewAccount(page);
     await page.getByTestId("source-label-input").fill("Strike no opt-in");
@@ -198,7 +199,7 @@ test.describe("sources screen", () => {
 
     expect(await readStoredKey(page, defaultId)).toBeNull();
 
-    await page.reload();
+    await reloadSettled(page);
 
     expect(await readStoredKey(page, defaultId)).toBeNull();
 
@@ -223,7 +224,7 @@ test.describe("sources screen", () => {
 
     expect(await readStoredKey(page, storedId)).toBe(apiKey);
 
-    await page.reload();
+    await reloadSettled(page);
 
     expect(await readStoredKey(page, storedId)).toBe(apiKey);
   });
@@ -231,7 +232,7 @@ test.describe("sources screen", () => {
   test("derives a zpub, scans it and reports each chain's boundary", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
@@ -270,7 +271,7 @@ test.describe("sources screen", () => {
   test("syncs a stored wallet and scans deeper past its boundary", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
@@ -310,7 +311,7 @@ test.describe("sources screen", () => {
   });
 
   test("keeps a long account key inside the dialog", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
@@ -323,7 +324,7 @@ test.describe("sources screen", () => {
   });
 
   test("keeps a long rejected row inside the dialog", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
@@ -348,7 +349,7 @@ test.describe("sources screen", () => {
   test("asks before reading an xpub as a native segwit account", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
@@ -376,7 +377,7 @@ test.describe("sources screen", () => {
   test("refuses a legacy account rather than deriving from it", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await chooseAccountType(page, "Legacy (BIP44)");
@@ -393,7 +394,7 @@ test.describe("sources screen", () => {
   test("refuses a nested segwit key as a native segwit account", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
@@ -407,7 +408,7 @@ test.describe("sources screen", () => {
   });
 
   test("refuses a key that fails its checksum", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("Ledger");
@@ -421,7 +422,7 @@ test.describe("sources screen", () => {
   });
 
   test("refuses a label another source already uses", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await page.getByTestId("source-label-input").fill("  strike ");
@@ -437,7 +438,7 @@ test.describe("sources screen", () => {
   test("imports csv exports and reports the unrecognised rows", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
@@ -478,7 +479,7 @@ test.describe("sources screen", () => {
   test("imports inbound rows and pairs one with the statement's send", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await page.getByTestId("sources-csv-input").setInputFiles([
@@ -510,7 +511,7 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(page.getByTestId("activity-table")).toBeVisible();
 
     for (const amount of ["+₿0.00012345", "+₿0.00000042", "+₿0.00067890"]) {
@@ -538,7 +539,7 @@ test.describe("sources screen", () => {
       page.getByTestId("activity-row").filter({ hasText: "+₿0.00067890" }),
     ).toHaveCount(0);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(
       page.getByTestId("activity-row").filter({ hasText: "-₿0.01487199" }),
@@ -557,7 +558,7 @@ test.describe("sources screen", () => {
       buffer: Buffer.from(STRIKE_CSV_STATEMENT),
     };
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
 
     const strikeRow = page
       .getByTestId("source-row")
@@ -579,7 +580,7 @@ test.describe("sources screen", () => {
       .poll(async () => (await syncedAt.textContent()) !== stampBefore)
       .toBe(true);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
@@ -626,7 +627,7 @@ test.describe("sources screen", () => {
   test("C15 — opens a source's statements and the entries it holds after an import, and keeps both across a reload", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await importStatementAccount(page, "September statement");
 
     await openStatements(page, "September statement");
@@ -649,7 +650,7 @@ test.describe("sources screen", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("source-statements-dialog")).toBeHidden();
 
-    await page.reload();
+    await reloadSettled(page);
     await openStatements(page, "September statement");
 
     await expect(page.getByTestId("statements-record-file")).toHaveText(
@@ -661,7 +662,7 @@ test.describe("sources screen", () => {
   test("C16 — keeps the rows a statement could not read after the import dialog closes", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await importStatementAccount(page, "Unreadable rows");
 
     await openStatements(page, "Unreadable rows");
@@ -676,7 +677,7 @@ test.describe("sources screen", () => {
     await expect(unreadableRows.nth(2)).toContainText("unreadable amount");
 
     await page.keyboard.press("Escape");
-    await page.reload();
+    await reloadSettled(page);
     await openStatements(page, "Unreadable rows");
 
     await expect(page.getByTestId("statements-unrecognised-row")).toHaveCount(
@@ -692,7 +693,7 @@ test.describe("sources screen", () => {
   }) => {
     const apiKey = "fake-strike-key-for-tests";
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await openAddFlow(page);
@@ -731,7 +732,7 @@ test.describe("sources screen", () => {
   test("refuses to remove the account that owns ledger entries", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await page
       .getByRole("button", { name: "Remove Strike", exact: true })
       .click();
@@ -745,7 +746,7 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("remove-source-confirm")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Keep source" }).click();
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByTestId("source-row")).toHaveCount(3);
     await expect(page.getByText("Strike", { exact: true })).toHaveCount(1);
@@ -756,7 +757,7 @@ test.describe("sources screen", () => {
   }) => {
     const apiKey = "fake-strike-key-for-tests";
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     const sourceId = await addStrikeKey(page, {
       label: "Strike removable",
       apiKey,
@@ -788,7 +789,7 @@ test.describe("sources screen", () => {
   test("persists a source of every intake kind across a reload", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
 
     await openAddFlow(page);
     await chooseNewAccount(page);
@@ -835,7 +836,7 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("source-row")).toHaveCount(7);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByTestId("source-row")).toHaveCount(7);
     await expect(page.getByText("Strike live", { exact: true })).toBeVisible();
@@ -849,7 +850,7 @@ test.describe("sources screen", () => {
   });
 
   test("persists a removal across a reload", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
     await page
@@ -858,7 +859,7 @@ test.describe("sources screen", () => {
     await page.getByTestId("remove-source-confirm").click();
     await expect(page.getByTestId("source-row")).toHaveCount(2);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByTestId("source-row")).toHaveCount(2);
     await expect(page.getByText("Passport", { exact: true })).toHaveCount(0);
@@ -868,7 +869,7 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await page
@@ -914,7 +915,7 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await page
@@ -956,7 +957,7 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);

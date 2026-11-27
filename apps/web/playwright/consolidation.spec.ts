@@ -9,6 +9,7 @@ import {
   seedPreferences,
   skipDemoSeed,
 } from "./ledger-helpers";
+import { gotoSettled } from "./settle";
 
 test.describe("a consolidation grouped by hand", () => {
   test.describe.configure({ timeout: 120_000 });
@@ -23,7 +24,7 @@ test.describe("a consolidation grouped by hand", () => {
     await skipDemoSeed(page);
     await seedPreferences(page);
 
-    await page.goto("/sources?consolidation=1");
+    await gotoSettled(page, "/sources?consolidation=1");
     await importStatement(
       page,
       "strike-september-2026.csv",
@@ -40,7 +41,7 @@ test.describe("a consolidation grouped by hand", () => {
     );
     await addWallet(page);
 
-    await page.goto("/activity?consolidation=1");
+    await gotoSettled(page, "/activity?consolidation=1");
 
     const outflow = page
       .getByTestId("activity-row")
@@ -79,7 +80,7 @@ test.describe("a consolidation grouped by hand", () => {
     await expect(groupedRow).toContainText("Paired");
     await expect(groupedRow).not.toContainText("Unpaired");
 
-    await page.goto("/?consolidation=1");
+    await gotoSettled(page, "/?consolidation=1");
 
     const holdings = page.getByTestId("portfolio-holdings");
 

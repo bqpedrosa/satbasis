@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { LedgerEvent, Source } from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
+import { gotoSettled } from "./settle";
 
 export const skipDemoSeed = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
@@ -51,8 +52,15 @@ export const seedLedgerRows = async (
   } = {},
 ): Promise<void> => {
   await skipDemoSeed(page);
-  await page.goto("/");
+  await gotoSettled(page, "/");
   await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+  if (prices.length > 0) {
+    // The card publishes its spot only once the document has read the series,
+    // and that read saves what it fetched before it resolves: a seeded row
+    // written under it is the row it overwrites.
+    await expect(page.getByTestId("price-spot")).toBeVisible();
+  }
 
   await page.evaluate(
     ({ sourceRows, eventRows, priceRows }) =>
@@ -89,7 +97,7 @@ export const seedLedgerRows = async (
     { sourceRows: sources, eventRows: events, priceRows: prices },
   );
 
-  await page.goto(reloadPath);
+  await gotoSettled(page, reloadPath);
 };
 
 type StoredEventText = { note: string | null; counterparty: string | null };

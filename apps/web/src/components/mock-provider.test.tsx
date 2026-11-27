@@ -33,8 +33,16 @@ describe("MockProvider", () => {
 
     renderProvider();
 
+    expect(document.querySelector("[data-gate-state]")).toHaveAttribute(
+      "data-gate-state",
+      "starting",
+    );
     expect(screen.queryByText("ready")).not.toBeInTheDocument();
     expect(await screen.findByText("ready")).toBeInTheDocument();
+    expect(document.querySelector("[data-gate-state]")).toHaveAttribute(
+      "data-gate-state",
+      "ready",
+    );
     expect(startMockWorker).toHaveBeenCalledTimes(1);
   });
 
@@ -76,6 +84,10 @@ describe("MockProvider", () => {
 
     const alert = screen.getByTestId("mock-worker-stalled");
 
+    expect(document.querySelector("[data-gate-state]")).toHaveAttribute(
+      "data-gate-state",
+      "stalled",
+    );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(alert).toHaveTextContent(messages.Errors.mockWorkerStalled);
     expect(screen.queryByText("ready")).not.toBeInTheDocument();

@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { addWallet, skipDemoSeed } from "./ledger-helpers";
+import { gotoSettled } from "./settle";
 
 test.describe("wallet floor", () => {
   test("records a floored spend as one paired outflow whose figure is the rows it spent", async ({
     page,
   }) => {
     await skipDemoSeed(page);
-    await page.goto("/sources?walletFloor=1");
+    await gotoSettled(page, "/sources?walletFloor=1");
     await addWallet(page);
 
-    await page.goto("/activity?walletFloor=1");
+    await gotoSettled(page, "/activity?walletFloor=1");
 
     const movement = page
       .getByTestId("activity-row")

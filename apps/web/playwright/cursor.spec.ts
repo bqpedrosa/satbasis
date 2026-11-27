@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { gotoSettled } from "./settle";
 
 const readCursor = (page: Page, testId: string) =>
   page
@@ -7,7 +8,7 @@ const readCursor = (page: Page, testId: string) =>
 
 test.describe("cursor affordances", () => {
   test("shows a pointer over a Button", async ({ page }) => {
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
 
     await expect(page.getByTestId("settings-delete-open")).toBeVisible();
 
@@ -15,7 +16,7 @@ test.describe("cursor affordances", () => {
   });
 
   test("shows a pointer over the activity sort toggle", async ({ page }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-table")).toBeVisible();
 
@@ -23,13 +24,13 @@ test.describe("cursor affordances", () => {
   });
 
   test("shows a pointer over the select trigger", async ({ page }) => {
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
 
     await expect(page.getByTestId("settings-currency")).toBeVisible();
 
     expect(await readCursor(page, "settings-currency")).toBe("pointer");
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-type-filter")).toBeVisible();
 

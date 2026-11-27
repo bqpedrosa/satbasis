@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { gotoSettled, reloadSettled } from "./settle";
 import { slowClear } from "./slow-clear";
 import { addStrikeKey, readStoredKey } from "./strike-key-helpers";
 
@@ -9,14 +10,14 @@ const chooseCurrency = async (page: Page, name: string) => {
 
 test.describe("settings screen", () => {
   test("persists the display currency across a reload", async ({ page }) => {
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
 
     await chooseCurrency(page, "Euro (EUR)");
     await expect(page.getByTestId("settings-currency")).toContainText(
       "Euro (EUR)",
     );
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByTestId("settings-currency")).toContainText(
       "Euro (EUR)",
@@ -24,16 +25,16 @@ test.describe("settings screen", () => {
   });
 
   test("applies the display currency to the home screen", async ({ page }) => {
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await chooseCurrency(page, "Euro (EUR)");
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     await expect(page.getByTestId("price-spot")).toContainText("€");
   });
 
   test("states what each deployment mode can see", async ({ page }) => {
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
 
     await expect(page.getByTestId("settings-trust-self-hosted")).toContainText(
       "your queries never reach us",
@@ -53,7 +54,7 @@ test.describe("settings screen", () => {
   });
 
   test("exports an encrypted backup file", async ({ page }) => {
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
 
     await expect(page.getByTestId("backup-last")).toHaveText("Never");
 
@@ -93,7 +94,7 @@ test.describe("settings screen", () => {
       consoleMessages.push(message.text());
     });
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await chooseCurrency(page, "Euro (EUR)");
 
     await page.getByTestId("backup-export").click();
@@ -120,10 +121,10 @@ test.describe("settings screen", () => {
     await page.getByRole("link", { name: "Sources" }).click();
     await expect(page.getByTestId("sources-empty")).toBeVisible();
 
-    await page.reload();
+    await reloadSettled(page);
     await expect(page.getByTestId("sources-empty")).toBeVisible();
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await page.getByTestId("backup-restore").click();
     await expect(page.getByTestId("backup-restore-dialog")).toContainText(
       "replaces everything saved in this browser",
@@ -164,10 +165,10 @@ test.describe("settings screen", () => {
   test("refuses a corrupt backup file and leaves the data alone", async ({
     page,
   }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await page.getByTestId("backup-restore").click();
     await page.getByLabel("Backup file").setInputFiles({
       name: "broken.zksats",
@@ -203,7 +204,7 @@ test.describe("settings screen", () => {
   }) => {
     const passphrase = "correct horse battery staple";
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await page.getByTestId("backup-export").click();
     await page.getByTestId("backup-passphrase").fill(passphrase);
     await page.getByTestId("backup-passphrase-confirm").fill(passphrase);
@@ -243,10 +244,10 @@ test.describe("settings screen", () => {
   });
 
   test("deletes all local data only after confirmation", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await expect(page.getByTestId("source-row")).toHaveCount(3);
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await page.getByTestId("settings-theme").click();
     await page.getByRole("option", { name: "Dark" }).click();
     await expect(page.getByTestId("settings-theme")).toContainText("Dark");
@@ -281,7 +282,7 @@ test.describe("settings screen", () => {
   }) => {
     await slowClear(page);
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await page.getByTestId("settings-delete-open").click();
 
     const dialog = page.getByTestId("settings-delete-dialog");
@@ -315,7 +316,7 @@ test.describe("settings screen", () => {
   }) => {
     const apiKey = "fake-strike-key-for-tests";
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     const sourceId = await addStrikeKey(page, {
       label: "Strike stored",
       apiKey,
@@ -324,10 +325,10 @@ test.describe("settings screen", () => {
     });
     expect(await readStoredKey(page, sourceId)).toBe(apiKey);
 
-    await page.reload();
+    await reloadSettled(page);
     expect(await readStoredKey(page, sourceId)).toBe(apiKey);
 
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
     await expect(page.getByTestId("settings-strike-key")).toBeVisible();
     await page.getByTestId("settings-strike-key-forget").click();
     await page.getByTestId("settings-strike-key-confirm").click();
@@ -335,17 +336,17 @@ test.describe("settings screen", () => {
     await expect.poll(() => readStoredKey(page, sourceId)).toBeNull();
     await expect(page.getByTestId("settings-strike-key")).toHaveCount(0);
 
-    await page.reload();
+    await reloadSettled(page);
     expect(await readStoredKey(page, sourceId)).toBeNull();
     await expect(page.getByTestId("settings-strike-key")).toHaveCount(0);
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await expect(page.getByText("Strike stored")).toBeVisible();
   });
 
   test("does not scroll the page sideways", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto("/settings");
+    await gotoSettled(page, "/settings");
 
     await expect(page.getByTestId("settings-preferences")).toBeVisible();
 

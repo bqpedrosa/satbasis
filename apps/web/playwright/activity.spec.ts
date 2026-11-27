@@ -16,10 +16,11 @@ import {
   seedLedgerRows,
   waitForStoredEventText,
 } from "./ledger-helpers";
+import { gotoSettled, reloadSettled } from "./settle";
 
 test.describe("activity screen", () => {
   test("filters the ledger by type", async ({ page }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-table")).toBeVisible();
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
@@ -32,7 +33,7 @@ test.describe("activity screen", () => {
   });
 
   test("pages forward and back through cursors", async ({ page }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
     await expect(page.getByTestId("activity-page")).toHaveText("Page 1");
@@ -60,7 +61,7 @@ test.describe("activity screen", () => {
     page,
     context,
   }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
 
@@ -72,7 +73,7 @@ test.describe("activity screen", () => {
   });
 
   test("sorts by date ascending", async ({ page }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row").first()).toContainText(
       "Sep 29",
@@ -87,7 +88,7 @@ test.describe("activity screen", () => {
   });
 
   test("opens a row in the detail drawer", async ({ page }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await page.getByTestId("activity-row-open").first().click();
 
@@ -99,7 +100,7 @@ test.describe("activity screen", () => {
   test("links an unpaired transfer and folds the pair into one movement", async ({
     page,
   }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
     await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(2);
@@ -119,7 +120,7 @@ test.describe("activity screen", () => {
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(2);
     await expect(page.getByTestId("activity-row")).toHaveCount(18);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(2);
@@ -129,7 +130,7 @@ test.describe("activity screen", () => {
   test("unlinks a paired transfer and the unpaired badge survives a reload", async ({
     page,
   }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(1);
 
@@ -143,14 +144,14 @@ test.describe("activity screen", () => {
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
   });
 
   test("shows a scanned wallet's outputs in the feed", async ({ page }) => {
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await page.getByTestId("sources-add").click();
     await page.getByTestId("add-source-intake").click();
     await page.getByRole("option", { name: "Wallet descriptor" }).click();
@@ -165,7 +166,7 @@ test.describe("activity screen", () => {
     await page.getByTestId("wallet-scan-done-button").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
-    await page.goto("/activity?order=asc");
+    await gotoSettled(page, "/activity?order=asc");
 
     const rows = page.getByTestId("activity-row").filter({ hasText: "Ledger" });
 
@@ -192,7 +193,7 @@ test.describe("activity screen", () => {
   test("classifies an unclassified receipt and persists it across a reload", async ({
     page,
   }) => {
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     await page
       .getByTestId("activity-row")
@@ -208,7 +209,7 @@ test.describe("activity screen", () => {
       timeout: 15_000,
     });
 
-    await page.reload();
+    await reloadSettled(page);
 
     await page
       .getByTestId("activity-row")
@@ -304,7 +305,7 @@ const seedOneLiveAccount = async (page: Page): Promise<void> => {
     sources: [seededSource("src_live", "Renamed Strike")],
     events: seededEvents(),
   });
-  await page.goto("/activity");
+  await gotoSettled(page, "/activity");
   await expect(page.getByTestId("activity-row")).toHaveCount(3);
 };
 
@@ -385,7 +386,7 @@ test.describe("activity entry deletion", () => {
       events: soleEvent(),
     });
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(page.getByTestId("activity-row")).toHaveCount(1);
 
     await openRow(page, "Only row");
@@ -395,10 +396,10 @@ test.describe("activity entry deletion", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
     await expect(page.getByTestId("activity-empty")).toBeVisible();
 
-    await page.reload();
+    await reloadSettled(page);
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await page
       .getByRole("button", { name: "Remove Solo Strike", exact: true })
       .click();
@@ -407,10 +408,10 @@ test.describe("activity entry deletion", () => {
 
     await expect(page.getByText("Solo Strike")).toHaveCount(0);
 
-    await page.reload();
+    await reloadSettled(page);
     await expect(page.getByText("Solo Strike")).toHaveCount(0);
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(page.getByTestId("activity-empty")).toBeVisible();
     await expect(page.getByTestId("activity-loading")).toHaveCount(0);
     await expect(page.getByTestId("activity-row")).toHaveCount(0);
@@ -421,7 +422,7 @@ test.describe("activity entry deletion", () => {
   }) => {
     const deletedRow = "Bought, via an on-chain transaction";
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await importStatement(
       page,
       "quoted.csv",
@@ -430,7 +431,7 @@ test.describe("activity entry deletion", () => {
       1,
     );
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(
       page.getByTestId("activity-row").filter({ hasText: deletedRow }),
     ).toHaveCount(1);
@@ -443,7 +444,7 @@ test.describe("activity entry deletion", () => {
       page.getByTestId("activity-row").filter({ hasText: deletedRow }),
     ).toHaveCount(0);
 
-    await page.goto("/sources");
+    await gotoSettled(page, "/sources");
     await page.getByTestId("sources-add").click();
     await expect(page.getByTestId("add-source-dialog")).toBeVisible();
     await page.getByTestId("add-source-intake").click();
@@ -463,7 +464,7 @@ test.describe("activity entry deletion", () => {
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(page.getByTestId("activity-table")).toBeVisible();
     await expect(page.getByTestId("activity-loading")).toHaveCount(0);
     await expect(
@@ -496,7 +497,7 @@ test.describe("activity text edit", () => {
       events: soleEvent(),
     });
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(page.getByTestId("activity-row")).toHaveCount(1);
 
     await openRow(page, "Only row");
@@ -517,7 +518,7 @@ test.describe("activity text edit", () => {
       note: "rent",
       counterparty: "Ana",
     });
-    await page.reload();
+    await reloadSettled(page);
     await openRow(page, "Only row");
 
     await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
@@ -540,7 +541,7 @@ test.describe("activity text edit", () => {
       note: null,
       counterparty: "Ana",
     });
-    await page.reload();
+    await reloadSettled(page);
     await openRow(page, "Only row");
 
     await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
@@ -557,7 +558,7 @@ test.describe("activity text edit", () => {
       events: soleEvent(),
     });
 
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
     await expect(page.getByTestId("activity-row")).toHaveCount(1);
 
     await openRow(page, "Only row");

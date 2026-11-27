@@ -5,9 +5,10 @@ import {
   seedPreferences,
   skipDemoSeed,
 } from "./ledger-helpers";
+import { gotoSettled } from "./settle";
 
 const importCoinbaseExport = async (page: Page) => {
-  await page.goto("/sources");
+  await gotoSettled(page, "/sources");
   await page.getByTestId("sources-add").click();
   await expect(page.getByTestId("add-source-dialog")).toBeVisible();
 
@@ -59,7 +60,7 @@ test.describe("coinbase export", () => {
 
     await importCoinbaseExport(page);
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const holdings = page.getByTestId("portfolio-holdings");
 
@@ -86,7 +87,7 @@ test.describe("coinbase export", () => {
     await seedPreferences(page);
 
     await importCoinbaseExport(page);
-    await page.goto("/activity");
+    await gotoSettled(page, "/activity");
 
     const receive = page
       .getByTestId("activity-row")

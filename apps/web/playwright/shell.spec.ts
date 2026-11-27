@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoSettled } from "./settle";
 
 const ROUTES = [
   { path: "/", heading: "Home" },
@@ -10,7 +11,7 @@ const ROUTES = [
 test.describe("app shell", () => {
   for (const { path, heading } of ROUTES) {
     test(`renders the sidebar and heading on ${path}`, async ({ page }) => {
-      await page.goto(path);
+      await gotoSettled(page, path);
 
       await expect(
         page.getByRole("heading", { name: heading, level: 1 }),
@@ -20,7 +21,7 @@ test.describe("app shell", () => {
   }
 
   test("navigates between screens from the sidebar", async ({ page }) => {
-    await page.goto("/");
+    await gotoSettled(page, "/");
     await page.getByRole("link", { name: "Activity" }).click();
 
     await expect(page).toHaveURL(/\/activity$/);
@@ -30,7 +31,7 @@ test.describe("app shell", () => {
   });
 
   test("collapses the sidebar to an icon rail", async ({ page }) => {
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const sidebar = page.locator('[data-slot="sidebar"][data-state]');
     await expect(sidebar).toHaveAttribute("data-state", "expanded");

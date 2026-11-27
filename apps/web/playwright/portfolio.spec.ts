@@ -11,6 +11,7 @@ import {
   seedPreferences,
   skipDemoSeed,
 } from "./ledger-helpers";
+import { gotoSettled, reloadSettled } from "./settle";
 
 const DAY_MS = 86_400_000;
 const DECEMBER_1 = Date.UTC(2023, 11, 1);
@@ -289,7 +290,7 @@ test.describe("portfolio card", () => {
       lastBackupAt: Date.now() - 3 * DAY_MS,
     });
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const warning = page.getByRole("link", {
       name: "Last backup was 3 days ago",
@@ -308,7 +309,7 @@ test.describe("portfolio card", () => {
   }) => {
     await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const warning = page.getByRole("link", {
       name: "Passport could not be synced",
@@ -327,7 +328,7 @@ test.describe("portfolio card", () => {
   }) => {
     await seedPreferences(page, { currency: "USD", lastBackupAt: null });
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const warning = page.getByRole("link", { name: "No backup yet" });
 
@@ -339,7 +340,7 @@ test.describe("portfolio card", () => {
   test("renders the empty state for an empty local log", async ({ page }) => {
     await skipDemoSeed(page);
 
-    await page.goto("/");
+    await gotoSettled(page, "/");
 
     const settled = page
       .getByTestId("mock-start-error")
@@ -403,7 +404,7 @@ test.describe("portfolio card", () => {
 
     expect(failuresBeforeReload).toBeGreaterThan(0);
 
-    await page.reload();
+    await reloadSettled(page);
 
     await expect(page.getByTestId("portfolio-value")).toHaveText("$750.00");
     await expect(page.getByTestId("portfolio-freshness")).toContainText(head);
@@ -415,7 +416,7 @@ test.describe("portfolio card", () => {
   test("renders the portfolio failure state when the price request fails", async ({
     page,
   }) => {
-    await page.goto("/?priceError=1");
+    await gotoSettled(page, "/?priceError=1");
 
     await expect(page.getByTestId("portfolio-error")).toBeVisible();
   });
