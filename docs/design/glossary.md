@@ -203,6 +203,33 @@ exchange statement, or a wallet descriptor. A feed is a property of what a
 source received, not a kind. Any `strike` account may hold an API key and/or
 statements (ADR-0023).
 
+**Strike key** — the read-only Strike API key a `strike` account may hold, in one
+of two states. The **session key** — also called the **live key**, a name for a
+value the form holds and not for a key in use — is the value the intake keeps in
+the form's own state and writes to no store: with the opt-in off nothing durable
+is written, and the value is cleared once the account is added, while a
+submission that fails keeps it for correction (ADR-0047 §1). The **persisted
+key** is the row a person opts into keeping: the opt-in is one checkbox,
+unchecked by default (`Sources.strikeKey.optIn`), and choosing it writes
+`{sourceId, key}` into the `strike-keys` store — plaintext in IndexedDB, with no
+application-level encryption — keyed by the source id, so an account holds at
+most one key and a later save for it replaces the stored value, while an account
+with no stored key reads `null` (ADR-0047 §2, §3). The stored value is read by
+source id and never through a list: `readStrikeKey` is the only value access, in
+`apps/web/src/lib/db/strike-key-repository.ts`, and the only bulk read,
+`listStrikeKeySourceIds`, returns source ids carrying no value (ADR-0047 §4).
+The copy tells the two states apart — `Sources.strikeKey.privacy`, "It is not
+kept after this session", when the opt-in is off, and
+`Sources.strikeKey.privacyStored` when it is on — and `Settings.strikeKey.action`
+forgets every kept key without touching the account (ADR-0047 §7). A kept key
+travels in a `.zksats` backup payload as the `strikeKeys` member, and a restore
+writes the rows back (ADR-0047 §10, ADR-0020, ADR-0021); `Settings.trust.shared`
+carries the statement about the kept key leaving the device, and what encrypting
+the file protects is *Passphrase*'s to state. Neither state is a key in use:
+the app never sends the value to `apps/api`, no call carries it to Strike, and
+the check today is a local length check (ADR-0047 §10). A Strike key is a
+feed of the account and never a `kind` of its own (ADR-0023).
+
 **Wallet** — a `Source` of kind `wallet`, described by a public descriptor
 (`zpub`). Watch-only: no spending secret is ever held.
 
