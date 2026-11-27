@@ -65,6 +65,13 @@ riskPaths = [
   "packages/core/src/wallet/",
   "apps/web/src/lib/db/client.ts",
 ]
+# A reading that answers with tools and no text is bounded by the words it wrote
+# rather than by the clock (dark-factory ADR-0251), and the engine stops an axis
+# at 24 responses in a row. This project reads deeper than that: run 469 spent 24
+# responses of read/grep/ls per axis without a word, and run 163 spent its whole
+# window the same way and stopped for a person with no verdict. Twelve responses
+# of headroom over the deepest reading recorded here.
+wordlessTurns = 36
 
 [commands]
 # {ticket} is the ticket's number; {id} is the run's id (dark-factory ADR-0141).
