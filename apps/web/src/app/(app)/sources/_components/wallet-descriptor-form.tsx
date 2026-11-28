@@ -33,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useSourceIntake } from "@/hooks";
-import { getScanProgress, hasNoUsedAddresses } from "../_lib/sources";
+import { getScanProgress, provesNoUsedAddresses } from "../_lib/sources";
 import { IntakeForm } from "./intake-form";
 import { SourceLabelField } from "./source-label-field";
 
@@ -176,6 +176,9 @@ export const WalletDescriptorForm = ({
 
   if (scan !== null) {
     const progress = getScanProgress(scan);
+    const stopped = SCAN_CHAINS.some(
+      (chain) => scan.chains[chain].boundaryState === "inconclusive",
+    );
 
     if (failure !== null) {
       return (
@@ -226,10 +229,13 @@ export const WalletDescriptorForm = ({
             <div data-testid="wallet-results" className="flex flex-col gap-3">
               <p className="text-sm font-medium">{t("wallet.resultsTitle")}</p>
               <p data-testid="wallet-scan-done" className="text-sm">
-                {t("wallet.scanDone")} ·{" "}
-                {t("wallet.utxos", { count: scan.utxoCount })}
+                {stopped
+                  ? t("wallet.scanStopped")
+                  : `${t("wallet.scanDone")} · ${t("wallet.utxos", {
+                      count: scan.utxoCount,
+                    })}`}
               </p>
-              {hasNoUsedAddresses(scan) ? (
+              {provesNoUsedAddresses(scan) ? (
                 <Alert variant="destructive" data-testid="wallet-empty-scan">
                   <AlertDescription>{t("wallet.emptyScan")}</AlertDescription>
                 </Alert>

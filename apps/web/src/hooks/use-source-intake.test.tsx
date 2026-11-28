@@ -1721,7 +1721,7 @@ describe("useSourceIntake", () => {
     });
   });
 
-  it("records a chain-state write failure as a failed scan", async () => {
+  it("C13 — keeps the wallet a partial walk observed and reports it added", async () => {
     vi.spyOn(chainStateRepository, "recordUtxos").mockRejectedValueOnce(
       new Error("quota exceeded"),
     );
@@ -1736,23 +1736,21 @@ describe("useSourceIntake", () => {
         onProgress: () => {},
       });
 
-      expect(submission).toMatchObject({
-        ok: false,
-        reason: "scanFailed",
-        code: "CHAIN_STATE_WRITE_FAILED",
+      expect(submission.ok).toBe(true);
+      expect(submission.ok && submission.scan.chains.external).toMatchObject({
+        scannedAddresses: 20,
+        usedAddresses: 2,
       });
     });
 
     const source = await findSource("Ledger cold");
 
     expect(source).toMatchObject({
-      status: "error",
+      status: "active",
       lastError: "CHAIN_STATE_WRITE_FAILED",
-      lastSyncedAt: null,
     });
-    expect(await listAddresses(source.id)).toEqual([]);
-    expect(await listUtxos(source.id)).toEqual([]);
-    expect(await ledgerRepository.listEvents()).toEqual([]);
+    expect(source.lastSyncedAt).not.toBeNull();
+    expect(await listAddresses(source.id)).toHaveLength(40);
   });
 
   it("discards the wallet when the outcome cannot be stamped", async () => {

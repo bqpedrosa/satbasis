@@ -9,6 +9,7 @@ import {
   type DerivedAddress,
   type DescriptorAccount,
   deriveAddress,
+  type GapWalkState,
   initialGapWalk,
   observeGapWalk,
   observeUtxo,
@@ -30,6 +31,7 @@ import {
   foldHistoryPage,
   historyOutpoints,
   makeAddressRows,
+  makeChainAddressRows,
   makeHistoryRows,
   makeUtxoRows,
   type ObservedOutpointSpend,
@@ -38,6 +40,13 @@ import {
 } from "./scan-rows";
 
 const DEFAULT_POOL_WIDTH = 4;
+const MAX_ATTEMPTS = 2;
+
+const TRANSIENT_CODES: readonly ScanFailureCode[] = [
+  "CHAIN_UPSTREAM_TIMEOUT",
+  "CHAIN_UPSTREAM_UNREACHABLE",
+  "CHAIN_UPSTREAM_INVALID_PAYLOAD",
+];
 
 const waitFor = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -46,7 +55,7 @@ const waitFor = (ms: number): Promise<void> =>
 
 export type ChainStateWriter = Pick<
   ChainStateRepository,
-  "recordAddresses" | "recordUtxos" | "removeWalletChainState" | "listUtxos"
+  "recordAddresses" | "recordUtxos" | "listUtxos"
 >;
 
 export type ScanWalletOptions = {
@@ -60,7 +69,12 @@ export type ScanWalletOptions = {
 };
 
 export type WalletScanResult =
-  | { ok: true; scan: WalletScan; walk: WalletWalk }
+  | {
+      ok: true;
+      code: ScanFailureCode | null;
+      scan: WalletScan;
+      walk: WalletWalk;
+    }
   | { ok: false; code: ScanFailureCode; scan: WalletScan };
 
 type ScanTarget = {
@@ -69,15 +83,25 @@ type ScanTarget = {
   address: string;
 };
 
-type ScanStage = "query" | "write";
+type ObservedChain = {
+  chain: WalletChain;
+  addresses: DerivedAddress[];
+  state: GapWalkState;
+  code: ScanFailureCode | null;
+};
 
-type ObservedWalk = {
+type ChainOutcome = {
+  walk: ChainWalk;
+  code: ScanFailureCode | null;
+  committed: boolean;
+};
+
+type ObservedWalkOptions = {
   account: DescriptorAccount;
   chain: WalletChain;
   limit: number;
   query: (address: string) => Promise<readonly ChainHistoryTransaction[]>;
   wait: (ms: number) => Promise<void>;
-  shouldStop: () => boolean;
   onObserved: (chain: WalletChain, index: number, used: boolean) => void;
   onPage: (
     chain: WalletChain,
@@ -85,6 +109,16 @@ type ObservedWalk = {
     page: readonly ChainHistoryTransaction[],
   ) => void;
   cursors: Map<string, string>;
+};
+
+type SpendObservation = {
+  spends: ObservedOutpointSpend[];
+  refusals: Map<string, ScanFailureCode>;
+};
+
+type FeeObservation = {
+  fees: Map<string, number>;
+  refusals: Map<string, ScanFailureCode>;
 };
 
 const chainScan = (
@@ -131,6 +165,9 @@ const failedScan = (gapLimit: number): WalletScan => ({
   },
 });
 
+const stoppedChainWalk = (chain: WalletChain): ChainWalk =>
+  completedChainWalk(chain, [], initialGapWalk(), true);
+
 const runPooled = async <T>(
   items: readonly T[],
   width: number,
@@ -164,21 +201,12 @@ const runPooled = async <T>(
 const failureCodeOf = (error: unknown): ScanFailureCode =>
   isChainQueryFailure(error) ? error.code : "CHAIN_QUERY_FAILED";
 
-const discardChainState = async (
-  repository: ChainStateWriter,
-  walletId: string,
-): Promise<void> => {
-  try {
-    await repository.removeWalletChainState(walletId);
-  } catch {
-    return;
-  }
-};
-
 const paced = async <T>(
   run: () => Promise<T>,
   wait: (ms: number) => Promise<void>,
 ): Promise<T> => {
+  let attempts = 0;
+
   while (true) {
     try {
       return await run();
@@ -189,6 +217,16 @@ const paced = async <T>(
         error.retryAfterMs !== undefined
       ) {
         await wait(error.retryAfterMs);
+        continue;
+      }
+
+      attempts += 1;
+
+      if (
+        attempts < MAX_ATTEMPTS &&
+        isChainQueryFailure(error) &&
+        TRANSIENT_CODES.includes(error.code)
+      ) {
         continue;
       }
 
@@ -203,22 +241,24 @@ const observedWalk = async ({
   limit,
   query,
   wait,
-  shouldStop,
   onObserved,
   onPage,
   cursors,
-}: ObservedWalk): Promise<ChainWalk | null> => {
+}: ObservedWalkOptions): Promise<ObservedChain> => {
   const addresses: DerivedAddress[] = [];
   let state = initialGapWalk();
 
   while (addresses.length < limit) {
-    if (shouldStop()) {
-      return null;
-    }
-
     const index = addresses.length;
     const point = deriveAddress(account, chain, index);
-    const page = await paced(() => query(point.address), wait);
+    let page: readonly ChainHistoryTransaction[];
+
+    try {
+      page = await paced(() => query(point.address), wait);
+    } catch (error) {
+      return { chain, addresses, state, code: failureCodeOf(error) };
+    }
+
     const used = page.length > 0;
 
     if (used) {
@@ -240,7 +280,7 @@ const observedWalk = async ({
     }
   }
 
-  return completedChainWalk(chain, addresses, state);
+  return { chain, addresses, state, code: null };
 };
 
 const usedTargets = (walk: WalletWalk): ScanTarget[] => [
@@ -268,6 +308,9 @@ const usedTargets = (walk: WalletWalk): ScanTarget[] => [
   ),
 ];
 
+const targetKey = (target: ScanTarget): string =>
+  `${target.chain}:${target.index}`;
+
 const byChainThenVout = (
   left: ObservedWalletUtxo,
   right: ObservedWalletUtxo,
@@ -279,33 +322,42 @@ const byChainThenVout = (
 const needsSpendObservation = (row: ChainStateUtxo): boolean =>
   row.spentBlockHeight === null || row.spentBlockHeight === undefined;
 
+const orderedRefusals = (
+  refusals: ReadonlyMap<string, ScanFailureCode>,
+): ScanFailureCode[] => [...refusals.entries()].sort().map(([, code]) => code);
+
 const observedSpends = async (
   stored: readonly ChainStateUtxo[],
   observedOutpoints: ReadonlySet<string>,
   port: ChainQueryPort,
   wait: (ms: number) => Promise<void>,
-): Promise<ObservedOutpointSpend[]> => {
+): Promise<SpendObservation> => {
   const candidates = stored.filter(
     (row) =>
       needsSpendObservation(row) && !observedOutpoints.has(outpointKey(row)),
   );
   const spends: ObservedOutpointSpend[] = [];
+  const refusals = new Map<string, ScanFailureCode>();
 
   await runPooled(candidates, DEFAULT_POOL_WIDTH, async (row) => {
-    const answer = await paced(() => port.outspend(row.txid, row.vout), wait);
+    try {
+      const answer = await paced(() => port.outspend(row.txid, row.vout), wait);
 
-    if (answer.spent) {
-      spends.push({
-        txid: row.txid,
-        vout: row.vout,
-        spentByTxid: answer.txid,
-        blockHeight: answer.blockHeight,
-        blockTime: answer.blockTime,
-      });
+      if (answer.spent) {
+        spends.push({
+          txid: row.txid,
+          vout: row.vout,
+          spentByTxid: answer.txid,
+          blockHeight: answer.blockHeight,
+          blockTime: answer.blockTime,
+        });
+      }
+    } catch (error) {
+      refusals.set(outpointKey(row), failureCodeOf(error));
     }
   });
 
-  return spends;
+  return { spends, refusals };
 };
 
 const rowsOfSpendTxid = (
@@ -330,8 +382,9 @@ const observedSpendFees = async (
   rows: readonly ChainStateUtxo[],
   port: ChainQueryPort,
   wait: (ms: number) => Promise<void>,
-): Promise<Map<string, number>> => {
+): Promise<FeeObservation> => {
   const fees = new Map<string, number>();
+  const refusals = new Map<string, ScanFailureCode>();
   const rowsByTxid = rowsOfSpendTxid(rows);
   const txids = [...rowsByTxid.entries()]
     .filter(([, spending]) => spending.some((row) => row.spentFeeSats == null))
@@ -339,12 +392,16 @@ const observedSpendFees = async (
     .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 
   for (const txid of txids) {
-    const answer = await paced(() => port.transaction(txid), wait);
+    try {
+      const answer = await paced(() => port.transaction(txid), wait);
 
-    fees.set(txid, answer.feeSats);
+      fees.set(txid, answer.feeSats);
+    } catch (error) {
+      refusals.set(txid, failureCodeOf(error));
+    }
   }
 
-  return fees;
+  return { fees, refusals };
 };
 
 const invalidPayload = (): ChainQueryFailure =>
@@ -401,7 +458,6 @@ export const scanWallet = async ({
 }: ScanWalletOptions): Promise<WalletScanResult> => {
   const scanned: Record<WalletChain, number> = { 0: 0, 1: 0 };
   const usedIndices: Record<WalletChain, number[]> = { 0: [], 1: [] };
-  let stage: ScanStage = "query";
 
   const snapshot = (utxoCount: number): WalletScan => ({
     status: "scanning",
@@ -412,98 +468,149 @@ export const scanWallet = async ({
     },
   });
 
-  try {
-    let failure: unknown = null;
-    const walks: Record<WalletChain, ChainWalk | null> = { 0: null, 1: null };
-    const history = emptyHistory();
-    const cursors = new Map<string, string>();
+  const outcomes: Record<WalletChain, ChainOutcome | null> = {
+    0: null,
+    1: null,
+  };
+  const history = emptyHistory();
+  const cursors = new Map<string, string>();
 
-    const walk = async (chain: WalletChain): Promise<void> => {
-      try {
-        walks[chain] = await observedWalk({
-          account,
-          chain,
-          limit,
-          query: (address) => port.history(address),
-          wait,
-          shouldStop: () => failure !== null,
-          onObserved: (_chain, index, used) => {
-            scanned[chain] += 1;
+  const walk = async (chain: WalletChain): Promise<void> => {
+    const observed = await observedWalk({
+      account,
+      chain,
+      limit,
+      query: (address) => port.history(address),
+      wait,
+      onObserved: (_chain, index, used) => {
+        scanned[chain] += 1;
 
-            if (used) {
-              usedIndices[chain].push(index);
-            }
-
-            onProgress?.(snapshot(0));
-          },
-          onPage: (_chain, _index, page) => {
-            foldHistoryPage(history, page);
-          },
-          cursors,
-        });
-      } catch (error) {
-        failure = failure ?? error;
-      }
-    };
-
-    await Promise.all([walk(0), walk(1)]);
-
-    if (failure !== null) {
-      throw failure;
-    }
-
-    const walkResult: WalletWalk = {
-      external: walks[0] as ChainWalk,
-      internal: walks[1] as ChainWalk,
-    };
-    const observations: ObservedWalletUtxo[] = [];
-
-    await runPooled(
-      usedTargets(walkResult),
-      DEFAULT_POOL_WIDTH,
-      async (target) => {
-        const cursor = cursors.get(target.address);
-
-        if (cursor !== undefined) {
-          await walkHistoryTail(port, wait, target.address, cursor, (page) => {
-            foldHistoryPage(history, page);
-          });
+        if (used) {
+          usedIndices[chain].push(index);
         }
 
-        const utxos = await paced(() => port.utxos(target.address), wait);
-
-        observations.push(
-          ...utxos.map((utxo) => ({
-            walletId,
-            chain: target.chain,
-            index: target.index,
-            utxo,
-          })),
-        );
+        onProgress?.(snapshot(0));
       },
+      onPage: (_chain, _index, page) => {
+        foldHistoryPage(history, page);
+      },
+      cursors,
+    });
+    const walked = completedChainWalk(
+      chain,
+      observed.addresses,
+      observed.state,
+      observed.code !== null,
     );
 
-    observations.sort(byChainThenVout);
+    if (walked.addresses.length === 0) {
+      outcomes[chain] = { walk: walked, code: observed.code, committed: false };
 
-    const addressRows = makeAddressRows(walletId, walkResult);
-    const historyRows = makeHistoryRows(walletId, addressRows, history);
-    const utxoRows = makeUtxoRows(observations);
+      return;
+    }
 
-    stage = "write";
+    try {
+      await repository.recordAddresses(makeChainAddressRows(walletId, walked));
+      outcomes[chain] = { walk: walked, code: observed.code, committed: true };
+    } catch {
+      outcomes[chain] = {
+        walk: stoppedChainWalk(chain),
+        code: "CHAIN_STATE_WRITE_FAILED",
+        committed: false,
+      };
+    }
+  };
 
-    await repository.recordAddresses(addressRows);
+  await Promise.all([walk(0), walk(1)]);
 
-    stage = "query";
+  const external = outcomes[0] as ChainOutcome;
+  const internal = outcomes[1] as ChainOutcome;
+  const walkResult: WalletWalk = {
+    external: external.walk,
+    internal: internal.walk,
+  };
+  const codes: ScanFailureCode[] = [];
 
+  for (const outcome of [external, internal]) {
+    if (outcome.code !== null) {
+      codes.push(outcome.code);
+    }
+  }
+
+  const targets = usedTargets(walkResult);
+  const observations: ObservedWalletUtxo[] = [];
+  const targetRefusals = new Map<string, ScanFailureCode>();
+
+  await runPooled(targets, DEFAULT_POOL_WIDTH, async (target) => {
+    const refusals: ScanFailureCode[] = [];
+    const cursor = cursors.get(target.address);
+
+    if (cursor !== undefined) {
+      try {
+        await walkHistoryTail(port, wait, target.address, cursor, (page) => {
+          foldHistoryPage(history, page);
+        });
+      } catch (error) {
+        refusals.push(failureCodeOf(error));
+      }
+    }
+
+    try {
+      const utxos = await paced(() => port.utxos(target.address), wait);
+
+      observations.push(
+        ...utxos.map((utxo) => ({
+          walletId,
+          chain: target.chain,
+          index: target.index,
+          utxo,
+        })),
+      );
+    } catch (error) {
+      refusals.push(failureCodeOf(error));
+    }
+
+    const refusal = refusals[0];
+
+    if (refusal !== undefined) {
+      targetRefusals.set(targetKey(target), refusal);
+    }
+  });
+
+  for (const target of targets) {
+    const refusal = targetRefusals.get(targetKey(target));
+
+    if (refusal !== undefined) {
+      codes.push(refusal);
+    }
+  }
+
+  observations.sort(byChainThenVout);
+
+  const addressRows = makeAddressRows(walletId, walkResult);
+  const historyRows = makeHistoryRows(walletId, addressRows, history);
+  const utxoRows = makeUtxoRows(observations);
+  let utxoCount = 0;
+  let writeCode: ScanFailureCode | null = null;
+
+  try {
     const stored = await repository.listUtxos(walletId);
+
+    utxoCount = stored.length;
+
     const observedOutpoints = new Set([
       ...observations.map((observation) => outpointKey(observation.utxo)),
       ...historyOutpoints(history),
     ]);
-    const spends = await observedSpends(stored, observedOutpoints, port, wait);
+    const observed = await observedSpends(
+      stored,
+      observedOutpoints,
+      port,
+      wait,
+    );
     const rowsById = new Map<string, ChainStateUtxo>();
 
-    for (const row of applySpends(stored, spends)) {
+    for (const row of applySpends(stored, observed.spends)) {
       rowsById.set(row.id, row);
     }
 
@@ -519,25 +626,31 @@ export const scanWallet = async ({
     const observedRows = [...rowsById.values()];
     const fees = await observedSpendFees(observedRows, port, wait);
 
-    stage = "write";
+    codes.push(
+      ...orderedRefusals(observed.refusals),
+      ...orderedRefusals(fees.refusals),
+    );
 
-    await repository.recordUtxos(applyFees(observedRows, fees));
+    await repository.recordUtxos(applyFees(observedRows, fees.fees));
+    utxoCount = observedRows.length;
+  } catch {
+    writeCode = "CHAIN_STATE_WRITE_FAILED";
+  }
 
-    const written = await repository.listUtxos(walletId);
+  const code = writeCode ?? codes[0] ?? null;
 
-    return {
-      ok: true,
-      scan: completedScan(walkResult, written.length, limit),
-      walk: walkResult,
-    };
-  } catch (error) {
-    await discardChainState(repository, walletId);
-
+  if (!external.committed && !internal.committed) {
     return {
       ok: false,
-      code:
-        stage === "write" ? "CHAIN_STATE_WRITE_FAILED" : failureCodeOf(error),
+      code: code ?? "CHAIN_QUERY_FAILED",
       scan: failedScan(limit),
     };
   }
+
+  return {
+    ok: true,
+    code,
+    scan: completedScan(walkResult, utxoCount, limit),
+    walk: walkResult,
+  };
 };

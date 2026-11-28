@@ -4,9 +4,9 @@ import {
   accountsOfKind,
   ageParts,
   getScanProgress,
-  hasNoUsedAddresses,
   INTAKE_KINDS,
   NEW_ACCOUNT_ID,
+  provesNoUsedAddresses,
   resolveAccountSelection,
   STATUS_VARIANTS,
 } from "./sources";
@@ -47,9 +47,9 @@ describe("getScanProgress", () => {
   });
 });
 
-describe("hasNoUsedAddresses", () => {
+describe("provesNoUsedAddresses", () => {
   it("is false once either chain has been used", () => {
-    expect(hasNoUsedAddresses(makeDemoWalletScan())).toBe(false);
+    expect(provesNoUsedAddresses(makeDemoWalletScan())).toBe(false);
   });
 
   it("is true when a completed scan found nothing used", () => {
@@ -71,7 +71,29 @@ describe("hasNoUsedAddresses", () => {
       },
     });
 
-    expect(hasNoUsedAddresses(scan)).toBe(true);
+    expect(provesNoUsedAddresses(scan)).toBe(true);
+  });
+
+  it("C11 — is false when a chain stopped before it proved the gap", () => {
+    const scan = makeDemoWalletScan({
+      utxoCount: 0,
+      chains: {
+        external: {
+          gapLimit: 20,
+          scannedAddresses: 6,
+          usedAddresses: 0,
+          boundaryState: "inconclusive",
+        },
+        internal: {
+          gapLimit: 20,
+          scannedAddresses: 20,
+          usedAddresses: 0,
+          boundaryState: "complete",
+        },
+      },
+    });
+
+    expect(provesNoUsedAddresses(scan)).toBe(false);
   });
 
   it("is false while the scan is still running", () => {
@@ -94,7 +116,7 @@ describe("hasNoUsedAddresses", () => {
       },
     });
 
-    expect(hasNoUsedAddresses(scan)).toBe(false);
+    expect(provesNoUsedAddresses(scan)).toBe(false);
   });
 });
 

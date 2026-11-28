@@ -212,7 +212,7 @@ export const runWalletScan = async ({
   const stamped = await sources
     .recordWalletScanOutcome(walletId, {
       status: result.ok ? "active" : "error",
-      lastError: result.ok ? null : result.code,
+      lastError: result.code,
       at,
     })
     .catch(() => null);

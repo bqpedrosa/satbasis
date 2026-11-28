@@ -3,9 +3,11 @@ import { addressSchema } from "../contract";
 import { DEMO_WALLET_DESCRIPTOR } from "../fixtures";
 import {
   CHAIN_BOUNDARY_STATES,
+  completedChainWalk,
   DEEPER_ADDRESS_LIMIT,
   deriveChain,
   deriveWalletChains,
+  initialGapWalk,
 } from "./walk";
 
 const ACCOUNT = {
@@ -127,18 +129,54 @@ describe("deriveChain", () => {
     },
   );
 
-  it("reports exactly the three exported boundary states", () => {
-    const states = new Set(
-      BOUNDARY_CASES.map(
+  it("reports exactly the four exported boundary states", () => {
+    const states = new Set([
+      ...BOUNDARY_CASES.map(
         (boundaryCase) =>
           deriveChain(ACCOUNT, 0, {
             usedIndices: boundaryCase.used,
             limit: boundaryCase.limit,
           }).state,
       ),
-    );
+      completedChainWalk(
+        0,
+        deriveChain(ACCOUNT, 0, { limit: 4 }).addresses,
+        initialGapWalk(),
+        true,
+      ).state,
+    ]);
 
     expect(states).toEqual(new Set(CHAIN_BOUNDARY_STATES));
+  });
+
+  it("reports a walk that stopped at an unanswered index as inconclusive", () => {
+    const observed = deriveChain(ACCOUNT, 0, { limit: 3 });
+    const stopped = completedChainWalk(
+      0,
+      observed.addresses,
+      initialGapWalk(),
+      true,
+    );
+
+    expect(stopped.state).toBe("inconclusive");
+    expect(stopped.scannedCount).toBe(3);
+    expect(stopped.usedCount).toBe(0);
+    expect(stopped.highestUsedIndex).toBeNull();
+    expect(stopped.boundaryUsed).toBe(false);
+  });
+
+  it("finishes a walk that committed no address at all", () => {
+    const stopped = completedChainWalk(1, [], initialGapWalk(), true);
+
+    expect(stopped).toEqual({
+      chain: 1,
+      addresses: [],
+      state: "inconclusive",
+      highestUsedIndex: null,
+      usedCount: 0,
+      scannedCount: 0,
+      boundaryUsed: false,
+    });
   });
 
   it("names 100 as the raised per-chain limit", () => {

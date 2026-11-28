@@ -143,9 +143,13 @@ export const SourceList = ({
                       data-testid="source-error"
                       className="mt-1 text-xs text-destructive"
                     >
-                      {t("lastError", {
-                        message: describeError(source.lastError),
-                      })}
+                      {isWallet && source.status === "active"
+                        ? t("wallet.lastErrorPartial", {
+                            message: describeError(source.lastError),
+                          })
+                        : t("lastError", {
+                            message: describeError(source.lastError),
+                          })}
                     </p>
                   )}
                 </TableCell>

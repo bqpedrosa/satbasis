@@ -312,6 +312,38 @@ test.describe("sources screen", () => {
     await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
   });
 
+  test("C9, C10 — shows a refused address and the coverage it reached on one row", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/sources?walletRefusal=1");
+    await openAddFlow(page);
+    await chooseIntake(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await expect(page.getByTestId("wallet-scan-done")).toContainText(
+      "these totals are a lower bound",
+    );
+    await expect(page.getByTestId("wallet-boundary-external")).toContainText(
+      "An address could not be read",
+    );
+    await expect(page.getByTestId("wallet-boundary-internal")).toContainText(
+      "Walked to the end of this chain's activity.",
+    );
+
+    await page.getByTestId("wallet-scan-done-button").click();
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await expect(row).toContainText("Active");
+    await expect(row.getByTestId("source-error")).toContainText(
+      "Some addresses could not be read",
+    );
+    await expect(row.getByTestId("wallet-found")).toContainText("39 addresses");
+  });
+
   test("keeps a long account key inside the dialog", async ({ page }) => {
     await gotoSettled(page, "/sources");
     await openAddFlow(page);

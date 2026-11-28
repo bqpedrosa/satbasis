@@ -98,11 +98,31 @@ const scanMock = vi.hoisted(() => {
     },
   };
 
+  const stoppedUnused: WalletScan = {
+    status: "complete",
+    utxoCount: 0,
+    chains: {
+      external: {
+        gapLimit: 20,
+        scannedAddresses: 4,
+        usedAddresses: 0,
+        boundaryState: "inconclusive",
+      },
+      internal: {
+        gapLimit: 20,
+        scannedAddresses: 20,
+        usedAddresses: 0,
+        boundaryState: "complete",
+      },
+    },
+  };
+
   return {
     scanning,
     complete,
     empty,
     unusedBoundary,
+    stoppedUnused,
     override: { current: null as WalletScan | null },
     failure: { current: null as ScanFailureCode | null },
     receiptsFailure: { current: false },
@@ -394,6 +414,33 @@ describe("WalletDescriptorForm", () => {
     expect(panel).not.toHaveTextContent("MISSING_MESSAGE");
     expect(panel).not.toHaveTextContent("CHAIN_UPSTREAM_UNREACHABLE");
     expect(panel).not.toHaveTextContent("Check your connection");
+  });
+
+  it("C14, C10 — names the chain a walk stopped on and claims no complete history", async () => {
+    scanMock.override.current = scanMock.stoppedUnused;
+    renderForm();
+
+    fill("Ledger", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    expect(screen.getByTestId("wallet-scan-done")).toHaveTextContent(
+      "these totals are a lower bound",
+    );
+    expect(screen.getByTestId("wallet-scan-done")).not.toHaveTextContent(
+      "Scan complete",
+    );
+    expect(screen.getByTestId("wallet-boundary-external")).toHaveTextContent(
+      "An address could not be read",
+    );
+    expect(screen.getByTestId("wallet-boundary-external")).toHaveTextContent(
+      "the rows it recorded are kept",
+    );
+    expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
+      "Walked to the end of this chain's activity.",
+    );
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
   });
 
   it("warns when a completed scan found no used addresses", async () => {

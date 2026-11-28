@@ -29,6 +29,7 @@ const PRICE_ERROR_SCENARIO = "priceError";
 const WALLET_SPEND_SCENARIO = "walletSpend";
 const WALLET_FLOOR_SCENARIO = "walletFloor";
 const WALLET_HISTORY_SCENARIO = "walletHistory";
+const WALLET_REFUSAL_SCENARIO = "walletRefusal";
 const CONSOLIDATION_SCENARIO = "consolidation";
 
 const getScenarioParams = (): URLSearchParams => {
@@ -56,6 +57,15 @@ const isConsolidationScenario = (): boolean =>
 
 const isWalletHistoryScenario = (): boolean =>
   getScenarioParams().get(WALLET_HISTORY_SCENARIO) === "1";
+
+const isWalletRefusalScenario = (): boolean =>
+  getScenarioParams().get(WALLET_REFUSAL_SCENARIO) === "1";
+
+const chainRefusal = (code: string, message: string) =>
+  HttpResponse.json(
+    { success: false, error: { code, message } },
+    { status: 502 },
+  );
 
 const priceErrorResponse = () =>
   HttpResponse.json(
@@ -261,6 +271,15 @@ export const HANDLERS = [
     });
   }),
   http.get("*/api/v1/chain/history", ({ request }) => {
+    const address = new URL(request.url).searchParams.get("address");
+
+    if (isWalletRefusalScenario() && address === DEMO_CHAIN_BOUNDARY_ADDRESS) {
+      return chainRefusal(
+        "CHAIN_HISTORY_LIMIT_EXCEEDED",
+        "One address has too much history for the chain service to answer",
+      );
+    }
+
     const page = historyFor(request);
     const afterTxid = new URL(request.url).searchParams.get("afterTxid");
     const position =

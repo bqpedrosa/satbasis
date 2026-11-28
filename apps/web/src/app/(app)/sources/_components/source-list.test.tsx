@@ -410,6 +410,74 @@ describe("SourceList", () => {
     );
   });
 
+  it("C14 — names the stopped walk in the deeper answer", () => {
+    renderList({
+      scanResult: (sourceId) =>
+        sourceId === "src_boundary"
+          ? {
+              ok: true,
+              scan: COMPLETE_SCAN,
+              receipts: 0,
+              source: makeSources()[2],
+              deeper: {
+                ...DEEPER,
+                chains: {
+                  ...DEEPER.chains,
+                  external: {
+                    ...DEEPER.chains.external,
+                    boundaryState: "inconclusive",
+                  },
+                },
+              },
+            }
+          : null,
+    });
+
+    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+      "External chain: an address could not be read",
+    );
+    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+      "so the addresses past that point were not walked",
+    );
+    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+      "the rows it recorded are kept",
+    );
+    expect(screen.getByTestId("wallet-deeper-counts")).toHaveTextContent(
+      "60 addresses scanned",
+    );
+  });
+
+  it("C9 — renders a partial walk's refusal beside the totals it found", () => {
+    renderList({
+      sources: [
+        makeDemoSource({
+          id: "src_partial",
+          kind: "wallet",
+          label: "Cold storage",
+          status: "active",
+          lastSyncedAt: syncedAgo(5 * MINUTE_MS),
+          lastError: "CHAIN_HISTORY_LIMIT_EXCEEDED",
+        }),
+      ],
+      summaries: { src_partial: BOUNDARY },
+    });
+
+    const row = rowFor("Cold storage");
+
+    expect(within(row).getByTestId("source-error")).toHaveTextContent(
+      "Some addresses could not be read",
+    );
+    expect(within(row).getByTestId("source-error")).toHaveTextContent(
+      "could not be saved on this device",
+    );
+    expect(within(row).getByTestId("source-error")).toHaveTextContent(
+      "these totals are a lower bound",
+    );
+    expect(within(row).getByTestId("wallet-found")).toHaveTextContent(
+      "40 addresses · 2 outputs · 135,000 sats",
+    );
+  });
+
   it("reports a receipts refusal beside the wallet", () => {
     renderList({
       scanResult: (sourceId) =>

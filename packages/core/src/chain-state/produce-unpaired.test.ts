@@ -7,7 +7,13 @@ import type {
   Source,
 } from "../contract";
 import { DEMO_WALLET_DESCRIPTOR } from "../fixtures";
-import { type ChainWalk, deriveChain, UNUSED_ADDRESS_GAP } from "../wallet";
+import {
+  type ChainWalk,
+  completedChainWalk,
+  deriveChain,
+  initialGapWalk,
+  UNUSED_ADDRESS_GAP,
+} from "../wallet";
 import { makeAddressId } from "./identity";
 import { observeAddress } from "./observe";
 import {
@@ -702,6 +708,29 @@ describe("produceUnpairedOutflowDecisions", () => {
         ],
       }),
     ).toHaveLength(0);
+  });
+
+  it("C8 — a chain whose walk stopped short leaves the outflow pending, and a proven gap decides it", () => {
+    const internal = deriveChain(DESCRIPTOR_ACCOUNT, 1, {});
+    const stoppedExternal = completedChainWalk(
+      0,
+      deriveChain(DESCRIPTOR_ACCOUNT, 0, { limit: 5 }).addresses,
+      initialGapWalk(),
+      true,
+    );
+    const provenExternal = deriveChain(DESCRIPTOR_ACCOUNT, 0, {});
+
+    expect(stoppedExternal.state).toBe("inconclusive");
+    expect(
+      decide({
+        wallets: [evidenceFromWalks(WALLET_ID, stoppedExternal, internal)],
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        wallets: [evidenceFromWalks(WALLET_ID, provenExternal, internal)],
+      }),
+    ).toHaveLength(1);
   });
 
   it("C17 — a later narrower walk does not downgrade a complete wallet", () => {

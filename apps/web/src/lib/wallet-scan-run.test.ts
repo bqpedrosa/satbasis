@@ -53,9 +53,9 @@ const page = (): ChainHistoryTransaction[] => [
 type PortOptions = {
   used?: readonly string[];
   utxos?: Record<string, readonly ChainObservedUtxo[]>;
-  failAt?: string;
+  failAt?: readonly string[];
   failCode?: ScanFailureCode;
-  refuseWithoutWait?: string;
+  refuseWithoutWait?: readonly string[];
   onFirstCall?: () => void;
 };
 
@@ -77,11 +77,11 @@ const makePort = (options: PortOptions = {}) => {
     history: async (address, afterTxid) => {
       record("history", address);
 
-      if (address === options.refuseWithoutWait) {
+      if (options.refuseWithoutWait?.includes(address) === true) {
         throw new ChainQueryFailure("CHAIN_RATE_LIMITED");
       }
 
-      if (address === options.failAt) {
+      if (options.failAt?.includes(address) === true) {
         throw new ChainQueryFailure(
           options.failCode ?? "CHAIN_UPSTREAM_TIMEOUT",
         );
@@ -388,12 +388,12 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
     "CHAIN_UPSTREAM_TIMEOUT",
     "CHAIN_UPSTREAM_INVALID_PAYLOAD",
   ] as const)(
-    "records %s as a failed scan and discards the walk",
+    "records %s as a failed scan when both chains' first address is refused",
     async (code) => {
       const sources = makeSources();
       const chainState = makeChainState();
       const { port } = makePort({
-        failAt: EXTERNAL[0].address,
+        failAt: [EXTERNAL[0].address, INTERNAL[0].address],
         failCode: code,
       });
 
@@ -411,30 +411,87 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
         lastSyncedAt: 1_000,
       });
       expect(chainState.rows.size).toBe(0);
-      expect(chainState.removed).toEqual([WALLET_ID]);
+      expect(chainState.removed).toEqual([]);
     },
   );
 
-  it("records a chain-state write failure as a failed scan", async () => {
+  it("C7 — runs the receipts pass for the outputs a partial walk observed", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState();
+    const { port } = makePort({
+      used: [EXTERNAL[0].address],
+      failAt: [EXTERNAL[5].address],
+      failCode: "CHAIN_HISTORY_LIMIT_EXCEEDED",
+    });
+    const receiptCalls: unknown[] = [];
+
+    const result = await run(port, chainState.store, sources.store, {
+      receipts: async (input) => {
+        receiptCalls.push(input);
+        return 1;
+      },
+    });
+
+    expect(result.ok && result.receipts).toBe(1);
+    expect(receiptCalls).toHaveLength(1);
+    expect(result.ok && result.scan.chains.external.usedAddresses).toBe(1);
+  });
+
+  it("records active with a refused address and a stamped time", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState();
+    const { port } = makePort({
+      used: [EXTERNAL[0].address],
+      failAt: [EXTERNAL[5].address],
+      failCode: "CHAIN_HISTORY_LIMIT_EXCEEDED",
+    });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.scan.chains.external.boundaryState).toBe(
+      "inconclusive",
+    );
+    expect(sources.stamps.at(-1)).toMatchObject({
+      status: "active",
+      lastError: "CHAIN_HISTORY_LIMIT_EXCEEDED",
+      at: 2_000,
+    });
+    expect(sources.current()).toMatchObject({
+      status: "active",
+      lastError: "CHAIN_HISTORY_LIMIT_EXCEEDED",
+      lastSyncedAt: 2_000,
+    });
+    expect(chainState.rows.size).toBeGreaterThan(0);
+    expect(chainState.removed).toEqual([]);
+  });
+
+  it("records a failed utxo write as active with its code and a stamped time", async () => {
     const sources = makeSources();
     const chainState = makeChainState({ failUtxoWrite: true });
     const { port } = makePort({ used: [EXTERNAL[0].address] });
 
     const result = await run(port, chainState.store, sources.store);
 
-    expect(result).toMatchObject({
-      ok: false,
-      reason: "scan",
-      code: "CHAIN_STATE_WRITE_FAILED",
+    expect(result.ok).toBe(true);
+    expect(chainState.rows.size).toBeGreaterThan(0);
+    expect(sources.stamps.at(-1)).toMatchObject({
+      status: "active",
+      lastError: "CHAIN_STATE_WRITE_FAILED",
+      at: 2_000,
     });
-    expect(chainState.removed).toEqual([WALLET_ID]);
+    expect(sources.current()).toMatchObject({
+      status: "active",
+      lastSyncedAt: 2_000,
+    });
+    expect(chainState.removed).toEqual([]);
   });
 
   it("records a refusal without a usable wait as a failed scan", async () => {
     const sources = makeSources();
     const chainState = makeChainState();
     const { port } = makePort({
-      refuseWithoutWait: EXTERNAL[0].address,
+      refuseWithoutWait: [EXTERNAL[0].address, INTERNAL[0].address],
     });
 
     const result = await run(port, chainState.store, sources.store);
@@ -444,7 +501,7 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
       reason: "scan",
       code: "CHAIN_RATE_LIMITED",
     });
-    expect(chainState.removed).toEqual([WALLET_ID]);
+    expect(chainState.removed).toEqual([]);
   });
 
   it("reports a wallet whose descriptor cannot be read as unavailable", async () => {

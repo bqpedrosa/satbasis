@@ -262,11 +262,15 @@ whichever comes first. A deeper scan re-queries from index 0 and uses the same
 100 on a second run; if the wallet is boundary-used again at that limit, that
 is the answer it reports. Progression beyond 100 is out of scope for the deeper
 scan and would be a separate decision (#216). Because the two differ, a finished walk
-reports one of three outcomes: **complete** when the 20-address gap was proven; **limit reached,
+reports one of four outcomes: **complete** when the 20-address gap was proven; **limit reached,
 boundary address used** when the cap stopped the walk on a used address; and
 **limit reached, boundary address unused** when it stopped on an unused one.
 The last two mean used funds may sit beyond the derived range, which is the
-warning the scan reports. Each chain is walked independently.
+warning the scan reports. The fourth, **inconclusive**, is a walk that ended
+before it reached either bound because an address the relay could not answer —
+or the chain's own rows could not be written — stopped it: it names the rows the
+walk committed and claims nothing about the addresses beyond the unanswered one,
+which the deeper scan re-asks (ADR-0078). Each chain is walked independently.
 
 **Statement record** — what one landed exchange statement left behind: the file's
 name, the dialect that parsed it, the instant it landed, the `{from, to}` bounds

@@ -71,7 +71,12 @@ const assertUsedIndices = (usedIndices: readonly number[]): void => {
 export const boundaryStateOf = (
   gapProven: boolean,
   boundaryUsed: boolean,
+  stopped: boolean,
 ): ChainBoundaryState => {
+  if (stopped) {
+    return "inconclusive";
+  }
+
   if (gapProven) {
     return "complete";
   }
@@ -105,13 +110,14 @@ export const completedChainWalk = (
   chain: WalletChain,
   addresses: readonly DerivedAddress[],
   state: GapWalkState,
+  stopped = false,
 ): ChainWalk => {
-  const boundaryUsed = addresses[addresses.length - 1].used;
+  const boundaryUsed = addresses[addresses.length - 1]?.used ?? false;
 
   return {
     chain,
     addresses,
-    state: boundaryStateOf(state.gapProven, boundaryUsed),
+    state: boundaryStateOf(state.gapProven, boundaryUsed, stopped),
     highestUsedIndex: state.highestUsedIndex,
     usedCount: addresses.filter((address) => address.used).length,
     scannedCount: addresses.length,

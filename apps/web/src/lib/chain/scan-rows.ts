@@ -1,6 +1,7 @@
 import {
   type Address,
   type ChainStateUtxo,
+  type ChainWalk,
   makeAddressId,
   makeUtxoId,
   type WalletChain,
@@ -86,24 +87,30 @@ export const foldHistoryPage = (
 export const historyOutpoints = (history: ObservedHistory): Set<string> =>
   new Set(history.outputs.keys());
 
+export const makeChainAddressRows = (
+  walletId: string,
+  chainWalk: ChainWalk,
+): Address[] =>
+  chainWalk.addresses.map((address) => ({
+    id: makeAddressId({
+      walletId,
+      chain: address.chain,
+      index: address.index,
+    }),
+    walletId,
+    chain: address.chain,
+    index: address.index,
+    address: address.address,
+    derivationPath: address.derivationPath,
+    used: address.used,
+  }));
+
 export const makeAddressRows = (
   walletId: string,
   walk: WalletWalk,
 ): Address[] =>
   [walk.external, walk.internal].flatMap((chainWalk) =>
-    chainWalk.addresses.map((address) => ({
-      id: makeAddressId({
-        walletId,
-        chain: address.chain,
-        index: address.index,
-      }),
-      walletId,
-      chain: address.chain,
-      index: address.index,
-      address: address.address,
-      derivationPath: address.derivationPath,
-      used: address.used,
-    })),
+    makeChainAddressRows(walletId, chainWalk),
   );
 
 export const makeUtxoRows = (

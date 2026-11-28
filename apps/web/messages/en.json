@@ -368,6 +368,7 @@
       "done": "Done"
     },
     "wallet": {
+      "lastErrorPartial": "Some addresses could not be read, or the scan's rows could not be saved on this device ({message}) · the scan kept what it recorded, so these totals are a lower bound.",
       "description": "Paste the account key of the wallet you want to watch.",
       "accountTypeField": "Account type",
       "accountTypes": {
@@ -409,6 +410,7 @@
         "complete": "{chain}: no further address was in use.",
         "limitReachedBoundaryUsed": "{chain}: further addresses were in use at the {limit}-address limit.",
         "limitReachedBoundaryUnused": "{chain}: the {limit}-address limit was reached on an unused address, so funds may still sit beyond it.",
+        "inconclusive": "{chain}: an address could not be read, or the chain's rows could not be saved on this device, so the addresses past that point were not walked; the rows it recorded are kept.",
         "beyondPreviousUsed": "{chain}: addresses beyond the previous range were in use.",
         "beyondPreviousUnused": "{chain}: no address beyond the previous range was in use.",
         "counts": "{addresses} addresses scanned · {outputs, plural, one {# output} other {# outputs}} · {receipts, plural, one {# receipt written} other {# receipts written}}"
@@ -416,6 +418,7 @@
       "scanning": "Deriving addresses…",
       "progress": "{scanned} of {total} addresses scanned",
       "scanDone": "Scan complete",
+      "scanStopped": "Some addresses could not be read, or the scan's rows could not be saved on this device · the scan kept what it recorded, so these totals are a lower bound",
       "resultsTitle": "Gap-limit results",
       "chains": {
         "external": "External chain",
@@ -427,7 +430,8 @@
       "boundaryStates": {
         "complete": "Walked to the end of this chain's activity.",
         "limitReachedBoundaryUsed": "The address limit of {gapLimit} was reached with the last address used, so addresses beyond it may hold funds.",
-        "limitReachedBoundaryUnused": "The address limit of {gapLimit} was reached, and the addresses at the edge were unused."
+        "limitReachedBoundaryUnused": "The address limit of {gapLimit} was reached, and the addresses at the edge were unused.",
+        "inconclusive": "An address could not be read, or the chain's rows could not be saved on this device, so this walk stopped before it proved the gap; the rows it recorded are kept."
       },
       "scanFailedTitle": "This wallet could not be scanned",
       "failure": {

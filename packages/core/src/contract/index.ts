@@ -174,6 +174,7 @@ export const CHAIN_BOUNDARY_STATES = [
   "complete",
   "limitReachedBoundaryUsed",
   "limitReachedBoundaryUnused",
+  "inconclusive",
 ] as const;
 
 export type ChainBoundaryState = (typeof CHAIN_BOUNDARY_STATES)[number];

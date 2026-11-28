@@ -190,6 +190,18 @@ describe("summariseWalletChainState", () => {
     expect(internalBoundary.offersDeeper).toBe(true);
   });
 
+  it("C8 — a chain a walk stopped on proves no gap and still offers the deeper scan", () => {
+    const summary = summariseWalletChainState(
+      [...rows("wallet_a", 0, 6, [0]), ...rows("wallet_a", 1, 20)],
+      [],
+    );
+
+    expect(summary.chains.external.gapProven).toBe(false);
+    expect(summary.chains.external.walkedTo).toBe(5);
+    expect(summary.chains.internal.gapProven).toBe(true);
+    expect(summary.offersDeeper).toBe(true);
+  });
+
   it("offers nothing once the walk has proven its twenty-address gap", () => {
     const summary = summariseWalletChainState(
       rows("wallet_a", 0, 40, [0, 1, 2]),

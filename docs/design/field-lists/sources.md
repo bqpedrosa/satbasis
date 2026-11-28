@@ -42,7 +42,7 @@ consequences worth carrying into #43:
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |
-| Row: scan deeper | label, offered only when the last walk ended on a used boundary address | derived from chain state |
+| Row: scan deeper | label, offered when either chain has stored rows, has not reached the deeper scan's 100-address limit, and has not proven its 20-address gap from them — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078) | derived from chain state |
 | Row: deeper answer | per chain: the boundary branch, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: statements button label | `Sources.statements.openLabel` with `Source.label`, offered on every row; it opens the account's statement records (ADR-0075) | derived |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
@@ -244,9 +244,9 @@ the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 | Scan progress | scanned / total addresses and percent | derived from `WalletScan.chains` |
 | Per-chain scanned, used | `ChainScan.scannedAddresses`, `ChainScan.usedAddresses` | derived |
 | UTXO count | `WalletScan.utxoCount` | derived |
-| Boundary state | `ChainScan.boundaryState` and `ChainScan.gapLimit`, translated via `Sources.wallet.boundaryStates.*`: `complete`, `limitReachedBoundaryUsed` (which warns that addresses beyond the limit may hold funds) and `limitReachedBoundaryUnused` | derived |
-| Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`; the scan panel shows it instead of a result | derived |
-| Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain | derived from `ChainScan.usedAddresses` |
+| Boundary state | `ChainScan.boundaryState` and `ChainScan.gapLimit`, translated via `Sources.wallet.boundaryStates.*`: `complete`, `limitReachedBoundaryUsed` (which warns that addresses beyond the limit may hold funds), `limitReachedBoundaryUnused` and `inconclusive` (an address could not be read, or the chain's observed rows could not be saved on this device, so the walk stopped before it proved the gap and kept the rows it recorded; the panel's `Sources.wallet.boundaryStates.inconclusive` and the row's `Sources.wallet.lastErrorPartial` both name the two causes; ADR-0078) | derived |
+| Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`. An `active` wallet row renders `Sources.wallet.lastErrorPartial`, which names the refusal and the lower bound beside the totals. A failed scan keeps `Sources.lastError` and its panel shows the failure alone; a run that committed rows shows its results instead, with `Sources.wallet.scanStopped` — "Some addresses could not be read, or the scan's rows could not be saved on this device · the scan kept what it recorded, so these totals are a lower bound" — in place of the `Sources.wallet.scanDone` headline and its `Sources.wallet.utxos` count (ADR-0078) | derived |
+| Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain and both chains read `complete`: a chain that stopped at a limit or `inconclusive` leaves the wallet's emptiness unproven, so the warning stays away | derived from `ChainScan.usedAddresses` and `ChainScan.boundaryState` |
 | Receipts write failure | `Sources.wallet.receiptsError`, shown beside the scan results when the wallet and its scan were saved but the receipts its outputs produce were not | derived |
 | Undecided outputs | `Sources.wallet.row.undecided`, rendered under the found totals of an `active` wallet row whose stored outputs include one the ledger never turned into an event: the count and their summed sats (ADR-0077) | derived (`useWalletUnlinkedOutputs`) |
 
@@ -257,7 +257,10 @@ stored `addresses` rows, the number of stored `utxos` rows and their `valueSats`
 sum. These are read from the wallet's chain state, which ADR-0026 makes the
 record of how far the wallet was walked, and a later narrower scan merges into
 that record rather than clearing it. They are never a holdings or portfolio
-figure: holdings are recomputed from the ledger.
+figure: holdings are recomputed from the ledger. A chain that reads
+`inconclusive` leaves the totals a **lower bound** — the walk may hold more — and
+the row states that in `Sources.wallet.lastErrorPartial` rather than claiming
+the wallet's history is complete (ADR-0078).
 
 **Undecided outputs are the row's figure, not a completeness claim.** Under the
 found totals, an `active` wallet row states how many of its stored outputs the
@@ -287,12 +290,15 @@ walk. A scan the relay refuses temporarily pauses for the relay's own
 Sync now stays offered in `active`, `syncing` and `error`, because a scan that
 was interrupted or refused is recoverable without removing the wallet.
 
-**Scan deeper is offered only for the boundary-used state.** The stored row at
-the highest walked index of each chain carries that walk's boundary `used` flag;
-the control is offered when either chain's last stored address row is used. A
-completed walk (including one that used its first address) and one that stopped
-on an unused tail do not offer it, and neither does a wallet with no stored
-rows.
+**Scan deeper is offered for every chain that has not proven its gap.**
+`offersDeeper` reads the stored rows, not a boundary flag: the control is
+offered when either chain has stored rows, has not reached the deeper scan's
+100-address limit, and has not proven its 20-address gap, so a chain that
+stopped before proving it offers the control whichever address the stop landed
+on — a limit state, and `inconclusive` whether an address went unread or the
+chain's own rows could not be saved. A walk whose stored rows prove the gap
+does not offer it, and neither does a wallet with no stored rows (ADR-0031's
+row-derived rule, ADR-0078).
 
 **A deeper scan re-derives and re-queries from index 0** at 100 addresses per
 chain (the glossary's per-chain address limit). It does not reuse stored rows to save
@@ -304,6 +310,7 @@ of what it found, not the boundary warning:
 | The 20-address gap was proven | `complete` | `Sources.wallet.deeper.complete` — no further address was in use |
 | The limit was reached on a used address | `limitReachedBoundaryUsed` | `Sources.wallet.deeper.limitReachedBoundaryUsed` — further addresses were in use at the raised limit |
 | The limit was reached on an unused address | `limitReachedBoundaryUnused` | `Sources.wallet.deeper.limitReachedBoundaryUnused` — funds may still sit beyond it |
+| An address could not be read, or the chain's rows could not be saved on this device | `inconclusive` | `Sources.wallet.deeper.inconclusive` — the walk stopped there, so the addresses beyond it were not walked, and the rows it recorded are kept (ADR-0078) |
 
 The answer also states, per chain, whether an address beyond the previous range
 was in use (`Sources.wallet.deeper.beyondPreviousUsed`/`.beyondPreviousUnused`),
@@ -397,7 +404,7 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 | `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPE` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a legacy or taproot one. | The four types are BIP44/49/84/86 fact. Only native segwit is supported today; the rest exist so the screen can refuse them in words. |
 | `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, unsupportedAccountType, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration into `Wallet.scriptType`. Not rendered by any element today. | Design decision. |
-| `ChainScan.usedAddresses`, `ChainScan.boundaryState`, `ChainScan.gapLimit` | Without them the screen cannot report progress or say which of the three boundaries ended each chain's walk. | **Settled by #179 and #184.** `CHAIN_BOUNDARY_STATES` replaces the `gapLimitReached`/`scanComplete` booleans; `boundaryState` is `null` while the scan runs and after a failure. |
+| `ChainScan.usedAddresses`, `ChainScan.boundaryState`, `ChainScan.gapLimit` | Without them the screen cannot report progress or say which of the four boundaries ended each chain's walk. | **Settled by #179 and #184.** `CHAIN_BOUNDARY_STATES` replaces the `gapLimitReached`/`scanComplete` booleans and gains `inconclusive` (ADR-0078); `boundaryState` is `null` while the scan runs and after a failure. |
 | `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Settled by #179 and #184**, as above. |
 | `Wallet.descriptor` kept out of the list read | §5.4 lists a descriptor as a credential, so the list returns `Source[]` and never `Wallet[]`. The descriptor goes in and is read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), ADR-0036's election, which groups the sources that share one descriptor, and the receipts pass, run by both the wallet scan and a statement import, which supplies them to that election; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026). | Design decision, not a guess. |
 
@@ -447,9 +454,10 @@ Three follow-ups this creates:
   or chain key would derive a different address set. Decoding the serialized key
   exposes the depth byte, so anything else is refused as `notAccountLevel`.
 - **The residual risk is a wrong declaration**, which is now covered by the
-  empty-account warning: a completed scan that finds no used address on either
-  chain is surfaced, so a taproot or legacy account confirmed as segwit produces
-  a visible warning rather than a silently empty portfolio.
+  empty-account warning: a completed scan that proves a 20-address gap on both
+  chains and finds no used address on either is surfaced, so a taproot or legacy
+  account confirmed as segwit produces a visible warning rather than a silently
+  empty portfolio.
 
 ## Unknowns
 
