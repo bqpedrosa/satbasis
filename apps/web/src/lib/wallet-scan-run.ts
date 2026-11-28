@@ -178,15 +178,21 @@ export const runWalletScan = async ({
     accountType: validation.accountType,
   };
 
-  let previous: Record<WalletChain, number | null> = { 0: null, 1: null };
+  let previous: Record<WalletChain, number | null>;
 
-  if (deeper) {
-    try {
-      previous = highestIndices(await chainState.listAddresses(walletId));
-    } catch {
-      return { ok: false, reason: "unavailable" };
-    }
+  try {
+    previous = highestIndices(await chainState.listAddresses(walletId));
+  } catch {
+    return { ok: false, reason: "unavailable" };
   }
+
+  const storedHighest = Math.max(previous[0] ?? -1, previous[1] ?? -1);
+  const limit = deeper
+    ? DEEPER_ADDRESS_LIMIT
+    : Math.min(
+        DEEPER_ADDRESS_LIMIT,
+        Math.max(DEFAULT_ADDRESS_LIMIT, storedHighest + 1),
+      );
 
   const started = await sources
     .recordWalletScanOutcome(walletId, {
@@ -205,7 +211,7 @@ export const runWalletScan = async ({
     account,
     port,
     repository: chainState,
-    limit: deeper ? DEEPER_ADDRESS_LIMIT : DEFAULT_ADDRESS_LIMIT,
+    limit,
     onProgress,
   });
   const at = now();

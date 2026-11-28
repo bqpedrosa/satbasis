@@ -72,3 +72,52 @@ test.describe("a wallet imported after its past was spent", () => {
     );
   });
 });
+
+test.describe("a wallet synced after a deeper scan", () => {
+  test("C9 — a sync keeps the deeper walk's coverage and receives beyond the default limit", async ({
+    page,
+  }) => {
+    await skipDemoSeed(page);
+    await seedPreferences(page);
+
+    await gotoSettled(page, "/sources");
+    await addWallet(page);
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
+    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+
+    await row.getByTestId("wallet-scan-deeper").click();
+
+    await expect(page.getByTestId("wallet-deeper-answer")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(row.getByTestId("wallet-found")).toContainText(
+      "60 addresses",
+      { timeout: 15_000 },
+    );
+
+    await gotoSettled(page, "/sources?walletLateReceive=1");
+
+    await row.getByTestId("wallet-scan-now").click();
+    await expect(row.getByTestId("wallet-scan-now")).toBeEnabled({
+      timeout: 15_000,
+    });
+
+    await expect(row.getByTestId("wallet-found")).toContainText("60 addresses");
+    await expect(row.getByTestId("wallet-found")).toContainText("5 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("280,000 sats");
+    await expect(row).toContainText("Active");
+
+    await gotoSettled(page, "/activity?walletLateReceive=1");
+
+    const lateMovement = page
+      .getByTestId("activity-row")
+      .filter({ hasText: "+₿0.00025000" });
+
+    await expect(lateMovement).toHaveCount(1);
+    await expect(lateMovement).toContainText("Ledger");
+  });
+});

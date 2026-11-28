@@ -2,6 +2,8 @@ import {
   type Address,
   type ChainStateUtxo,
   DEEPER_ADDRESS_LIMIT,
+  DEFAULT_ADDRESS_LIMIT,
+  deriveAddress,
   deriveWalletChains,
   makeAddressId,
   type ScanFailureCode,
@@ -251,6 +253,38 @@ const previousRow = (chain: 0 | 1, index: number, used = true): Address => ({
   derivationPath: `${chain}/${index}`,
   used,
 });
+
+const addressAt = (chain: 0 | 1, index: number): string =>
+  deriveAddress(ACCOUNT, chain, index).address;
+
+const rowsTo = (chain: 0 | 1, last: number, used = true): Address[] =>
+  Array.from({ length: last + 1 }, (_, index) =>
+    previousRow(chain, index, used),
+  );
+
+const queriedIndices = (calls: readonly Call[], chain: 0 | 1): number[] => {
+  const byAddress = new Map<string, number>();
+
+  for (let index = 0; index <= DEEPER_ADDRESS_LIMIT; index += 1) {
+    byAddress.set(addressAt(chain, index), index);
+  }
+
+  const indices = new Set<number>();
+
+  for (const call of calls) {
+    if (call.pass !== "history") {
+      continue;
+    }
+
+    const index = byAddress.get(call.address);
+
+    if (index !== undefined) {
+      indices.add(index);
+    }
+  }
+
+  return [...indices].sort((left, right) => left - right);
+};
 
 const run = (
   port: ChainQueryPort,
@@ -757,5 +791,198 @@ describe("runWalletScan: the deeper answer", () => {
     expect(result.ok && result.deeper?.outputs).toBe(1);
     expect(chainState.utxos).toHaveLength(1);
     expect(INTERNAL).toHaveLength(20);
+  });
+});
+
+describe("runWalletScan: the depth a sync walks", () => {
+  it("C1 — walks the depth the wallet is stored to and stores a receive beyond the default limit", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({
+      previous: [...rowsTo(0, 39), ...rowsTo(1, 19)],
+    });
+    const late = addressAt(0, 21);
+    const { port, calls } = makePort({
+      used: [addressAt(0, 19), late],
+      utxos: {
+        [late]: [
+          {
+            txid: TXID,
+            vout: 0,
+            valueSats: 25_000,
+            blockHeight: 900_000,
+            blockTime: 1_800_000_000_000,
+          },
+        ],
+      },
+    });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok && result.scan.chains.external.gapLimit).toBe(40);
+    expect(queriedIndices(calls, 0)).toHaveLength(40);
+    expect(queriedIndices(calls, 0).at(-1)).toBe(39);
+    expect(chainState.utxos).toContainEqual(
+      expect.objectContaining({
+        addressId: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 21 }),
+        txid: TXID,
+        valueSats: 25_000,
+      }),
+    );
+  });
+
+  it("C2 — walks the whole stored range at the deeper scan's limit", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({
+      previous: [...rowsTo(0, 99), ...rowsTo(1, 99)],
+    });
+    const late = addressAt(0, 60);
+    const { port, calls } = makePort({
+      used: Array.from({ length: 80 }, (_, index) => addressAt(0, index)),
+      utxos: {
+        [late]: [
+          {
+            txid: TXID,
+            vout: 0,
+            valueSats: 25_000,
+            blockHeight: 900_000,
+            blockTime: 1_800_000_000_000,
+          },
+        ],
+      },
+    });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok && result.scan.chains.external.gapLimit).toBe(
+      DEEPER_ADDRESS_LIMIT,
+    );
+    expect(queriedIndices(calls, 0)).toHaveLength(DEEPER_ADDRESS_LIMIT);
+    expect(queriedIndices(calls, 0).at(-1)).toBe(DEEPER_ADDRESS_LIMIT - 1);
+    expect(chainState.utxos).toContainEqual(
+      expect.objectContaining({
+        addressId: makeAddressId({ walletId: WALLET_ID, chain: 0, index: 60 }),
+        valueSats: 25_000,
+      }),
+    );
+  });
+
+  it.each([
+    { label: "no stored rows", previous: [] as Address[] },
+    {
+      label: "20 stored addresses",
+      previous: [...rowsTo(0, 19), ...rowsTo(1, 19)],
+    },
+  ])("C3 — syncs at the default limit with $label", async ({ previous }) => {
+    const sources = makeSources();
+    const chainState = makeChainState({ previous });
+    const { port, calls } = makePort({ used: [addressAt(0, 19)] });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok && result.scan.chains.external.gapLimit).toBe(
+      DEFAULT_ADDRESS_LIMIT,
+    );
+    expect(queriedIndices(calls, 0)).toEqual(
+      Array.from({ length: DEFAULT_ADDRESS_LIMIT }, (_, index) => index),
+    );
+    expect(
+      [...chainState.rows.values()].filter((row) => row.chain === 1),
+    ).toHaveLength(DEFAULT_ADDRESS_LIMIT);
+  });
+
+  it("C4 — never walks past the deeper scan's limit, whatever the store holds", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({
+      previous: [...rowsTo(0, 150), ...rowsTo(1, 150)],
+    });
+    const { port, calls } = makePort({
+      used: Array.from({ length: DEEPER_ADDRESS_LIMIT }, (_, index) =>
+        addressAt(0, index),
+      ),
+    });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok && result.scan.chains.external.gapLimit).toBe(
+      DEEPER_ADDRESS_LIMIT,
+    );
+    expect(queriedIndices(calls, 0)).toHaveLength(DEEPER_ADDRESS_LIMIT);
+    expect(queriedIndices(calls, 0).at(-1)).toBe(DEEPER_ADDRESS_LIMIT - 1);
+  });
+
+  it("C5 — one limit serves both chains, taken from the deeper of the two", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({
+      previous: [...rowsTo(0, 5), ...rowsTo(1, 39)],
+    });
+    const spread = [0, 10, 20, 30];
+    const { port, calls } = makePort({
+      used: [
+        ...spread.map((index) => addressAt(0, index)),
+        ...spread.map((index) => addressAt(1, index)),
+      ],
+    });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok && result.scan.chains.external.gapLimit).toBe(40);
+    expect(queriedIndices(calls, 0).at(-1)).toBe(39);
+    expect(queriedIndices(calls, 1).at(-1)).toBe(39);
+  });
+
+  it("C6 — reads the stored rows on every run and refuses a sync whose read throws", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({ failList: true });
+    const { port, calls } = makePort();
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result).toEqual({ ok: false, reason: "unavailable" });
+    expect(calls).toEqual([]);
+    expect(sources.stamps).toEqual([]);
+  });
+
+  it("C7 — stamps the completion of a sync that covered the stored depth", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({
+      previous: [...rowsTo(0, 39), ...rowsTo(1, 19)],
+    });
+    const { port } = makePort({ used: [addressAt(0, 19)] });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result.ok).toBe(true);
+    expect(sources.stamps.at(-1)).toMatchObject({
+      status: "active",
+      lastError: null,
+      at: 2_000,
+    });
+    expect(sources.current()).toMatchObject({
+      status: "active",
+      lastSyncedAt: 2_000,
+    });
+  });
+
+  it("C7 — records a failed sync's code and leaves its freshness alone", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState({
+      previous: [...rowsTo(0, 39), ...rowsTo(1, 19)],
+    });
+    const { port } = makePort({
+      failAt: [EXTERNAL[0].address, INTERNAL[0].address],
+    });
+
+    const result = await run(port, chainState.store, sources.store);
+
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "scan",
+      code: "CHAIN_UPSTREAM_TIMEOUT",
+    });
+    expect(sources.current()).toMatchObject({
+      status: "error",
+      lastError: "CHAIN_UPSTREAM_TIMEOUT",
+      lastSyncedAt: 1_000,
+    });
   });
 });

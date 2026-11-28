@@ -290,6 +290,16 @@ walk. A scan the relay refuses temporarily pauses for the relay's own
 Sync now stays offered in `active`, `syncing` and `error`, because a scan that
 was interrupted or refused is recoverable without removing the wallet.
 
+**A sync walks the depth the wallet is stored to.** Its address limit is the
+higher of the two chains' largest stored index plus one — never below the
+default 20 and never above the deeper scan's 100 — and one limit serves both
+chains, so a sync re-queries every address an earlier deeper scan walked. The
+depth is read from the stored rows (ADR-0026, ADR-0031) and never persisted on
+the source. `lastSyncedAt` therefore keeps its meaning (§"Freshness is an age,
+not a timestamp"): the instant a completed run — one that re-queried every
+stored index the cap reaches — stamped it. A store holding rows past index 99,
+which no walk writes, is the one shape it covers only to 100.
+
 **Scan deeper is offered for every chain that has not proven its gap.**
 `offersDeeper` reads the stored rows, not a boundary flag: the control is
 offered when either chain has stored rows, has not reached the deeper scan's

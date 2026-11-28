@@ -50,6 +50,9 @@ export const DEMO_CHAIN_FIRST_ADDRESS =
 export const DEMO_CHAIN_BOUNDARY_ADDRESS =
   "bc1q27yd7vz8m5kz230wuyncfe3pyazez6ah58yzy0";
 
+export const DEMO_CHAIN_LATE_ADDRESS =
+  "bc1q7ynxq7vj5uevr243zalsyguttmn636wh7dkml0";
+
 export const DEMO_CHAIN_DESTINATION_ADDRESS =
   "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
 
@@ -79,6 +82,11 @@ const FLOOR_INPUT_TXID =
 const FLOOR_BLOCK_HEIGHT = 800_020;
 const FLOOR_BLOCK_TIME = 1_700_000_120_000;
 const FLOOR_FEE_SATS = 1_000;
+const LATE_TXID =
+  "b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7";
+const LATE_BLOCK_HEIGHT = 800_100;
+const LATE_BLOCK_TIME = 1_700_000_200_000;
+const LATE_VALUE_SATS = 25_000;
 
 const outsideInput: DemoChainVin = {
   spentOutpoint: { txid: EXTERNAL_TXID, vout: 0 },
@@ -237,6 +245,29 @@ export const DEMO_CHAIN_FLOOR_TRANSACTION: DemoChainTransaction = {
     {
       valueSats: DEMO_CHAIN_FLOOR.destination.valueSats,
       address: DEMO_CHAIN_BOUNDARY_ADDRESS,
+    },
+  ],
+};
+
+export const DEMO_CHAIN_LATE_TRANSACTION: DemoChainTransaction = {
+  txid: LATE_TXID,
+  blockHeight: LATE_BLOCK_HEIGHT,
+  blockTime: LATE_BLOCK_TIME,
+  feeSats: 0,
+  vin: [outsideInput],
+  vout: [{ valueSats: LATE_VALUE_SATS, address: DEMO_CHAIN_LATE_ADDRESS }],
+};
+
+export const DEMO_CHAIN_LATE_ANSWER: DemoChainAnswer = {
+  address: DEMO_CHAIN_LATE_ADDRESS,
+  history: [DEMO_CHAIN_LATE_TRANSACTION],
+  utxos: [
+    {
+      txid: LATE_TXID,
+      vout: 0,
+      valueSats: LATE_VALUE_SATS,
+      blockHeight: LATE_BLOCK_HEIGHT,
+      blockTime: LATE_BLOCK_TIME,
     },
   ],
 };

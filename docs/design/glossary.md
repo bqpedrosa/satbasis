@@ -256,9 +256,13 @@ provisional until #33 calibrates them.
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
 20). Without it, used addresses beyond a quiet stretch are silently missed. A
-separate per-chain **address limit** caps how many addresses one scan derives
-(20 by default, **100 per chain for a deeper scan**), and the walk stops at
-whichever comes first. A deeper scan re-queries from index 0 and uses the same
+separate per-chain **address limit** caps how many addresses one scan derives.
+A sync walks at the depth the wallet is stored to — the higher of its two
+chains' largest stored index plus one, never below 20 and never above the
+deeper scan's 100 — so it re-queries the addresses an earlier walk reached;
+the default 20 is the floor that depth is taken against, not the depth itself.
+A deeper scan derives **100 per chain**, and the walk stops at whichever of the
+gap and the limit comes first. A deeper scan re-queries from index 0 and uses the same
 100 on a second run; if the wallet is boundary-used again at that limit, that
 is the answer it reports. Progression beyond 100 is out of scope for the deeper
 scan and would be a separate decision (#216). Because the two differ, a finished walk

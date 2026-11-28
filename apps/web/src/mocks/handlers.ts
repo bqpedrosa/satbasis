@@ -6,7 +6,9 @@ import {
   DEMO_CHAIN_FIRST_ADDRESS,
   DEMO_CHAIN_FLOOR,
   DEMO_CHAIN_FLOOR_TRANSACTION,
+  DEMO_CHAIN_LATE_ANSWER,
   DEMO_CHAIN_LATE_IMPORT_HISTORY,
+  DEMO_CHAIN_LATE_TRANSACTION,
   DEMO_CHAIN_SPEND,
   DEMO_CHAIN_SPEND_TRANSACTION,
   DEMO_CONSOLIDATION_OUTPUTS,
@@ -30,6 +32,7 @@ const WALLET_SPEND_SCENARIO = "walletSpend";
 const WALLET_FLOOR_SCENARIO = "walletFloor";
 const WALLET_HISTORY_SCENARIO = "walletHistory";
 const WALLET_REFUSAL_SCENARIO = "walletRefusal";
+const WALLET_LATE_RECEIVE_SCENARIO = "walletLateReceive";
 const CONSOLIDATION_SCENARIO = "consolidation";
 
 const getScenarioParams = (): URLSearchParams => {
@@ -60,6 +63,9 @@ const isWalletHistoryScenario = (): boolean =>
 
 const isWalletRefusalScenario = (): boolean =>
   getScenarioParams().get(WALLET_REFUSAL_SCENARIO) === "1";
+
+const isWalletLateReceiveScenario = (): boolean =>
+  getScenarioParams().get(WALLET_LATE_RECEIVE_SCENARIO) === "1";
 
 const chainRefusal = (code: string, message: string) =>
   HttpResponse.json(
@@ -100,6 +106,13 @@ const toUtxoResponse = (utxo: DemoChainUtxo) => ({
 
 const chainAnswerFor = (request: Request) => {
   const address = new URL(request.url).searchParams.get("address");
+
+  if (
+    isWalletLateReceiveScenario() &&
+    address === DEMO_CHAIN_LATE_ANSWER.address
+  ) {
+    return DEMO_CHAIN_LATE_ANSWER;
+  }
 
   return DEMO_CHAIN_ANSWERS.find((answer) => answer.address === address);
 };
@@ -185,6 +198,7 @@ const DEMO_CHAIN_TRANSACTIONS = [
   ...DEMO_CHAIN_ANSWERS.flatMap((answer) => answer.history),
   DEMO_CHAIN_SPEND_TRANSACTION,
   DEMO_CHAIN_FLOOR_TRANSACTION,
+  DEMO_CHAIN_LATE_TRANSACTION,
 ];
 
 const feesByTxid = new Map(

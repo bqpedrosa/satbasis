@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deriveWalletChains } from "../wallet";
+import { DEEPER_ADDRESS_LIMIT, deriveWalletChains } from "../wallet";
 import {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
   DEMO_CHAIN_FIRST_ADDRESS,
+  DEMO_CHAIN_LATE_ANSWER,
   DEMO_CHAIN_LATE_IMPORT_HISTORY,
 } from "./chain";
 import { DEMO_WALLET_DESCRIPTOR } from "./sources";
@@ -126,6 +127,21 @@ describe("the demo chain answers", () => {
         expect(transaction?.blockTime).toBe(utxo.blockTime);
       }
     }
+  });
+
+  it("answers the late receive at external index 21, past the default walk", () => {
+    const beyond = deriveWalletChains(
+      { descriptor: DEMO_WALLET_DESCRIPTOR, accountType: "nativeSegwit" },
+      { usedIndices: { external: [19] }, limit: DEEPER_ADDRESS_LIMIT },
+    );
+
+    expect(beyond.external.addresses).toHaveLength(40);
+    expect(beyond.external.addresses[21]?.address).toBe(
+      DEMO_CHAIN_LATE_ANSWER.address,
+    );
+    expect(DEMO_CHAIN_LATE_ANSWER.utxos).toEqual([
+      expect.objectContaining({ valueSats: 25_000, blockHeight: 800_100 }),
+    ]);
   });
 
   it("pays every output that is not the address's own to an address it does not derive", () => {
