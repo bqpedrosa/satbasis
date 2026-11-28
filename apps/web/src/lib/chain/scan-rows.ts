@@ -16,12 +16,15 @@ export type ObservedWalletUtxo = {
   utxo: ChainObservedUtxo;
 };
 
-export type ObservedOutpointSpend = {
-  txid: string;
-  vout: number;
+type ObservedHistorySpend = {
   spentByTxid: string;
   blockHeight: number | null;
   blockTime: number | null;
+};
+
+export type ObservedOutpointSpend = ObservedHistorySpend & {
+  txid: string;
+  vout: number;
 };
 
 type ObservedHistoryOutput = {
@@ -29,12 +32,6 @@ type ObservedHistoryOutput = {
   vout: number;
   valueSats: number;
   address: string | null;
-  blockHeight: number | null;
-  blockTime: number | null;
-};
-
-type ObservedHistorySpend = {
-  spentByTxid: string;
   blockHeight: number | null;
   blockTime: number | null;
 };

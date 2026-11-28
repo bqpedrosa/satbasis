@@ -20,6 +20,7 @@ export const envSchema = z.object({
     .positive()
     .default(60_000),
   CHAIN_UPSTREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
+  CHAIN_HISTORY_PAGE_BOUND: z.coerce.number().int().positive().default(5),
   CHAIN_UPSTREAM_RETRY_AFTER_MS: z.coerce
     .number()
     .int()

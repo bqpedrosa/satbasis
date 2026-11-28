@@ -40,11 +40,14 @@ export type ChainHistoryTransaction = {
   vout: readonly ChainHistoryOutput[];
 };
 
+export type ChainHistoryPage = {
+  transactions: readonly ChainHistoryTransaction[];
+  nextCursor: string | null;
+  hasNextPage: boolean;
+};
+
 export type ChainQueryPort = {
-  history: (
-    address: string,
-    afterTxid?: string,
-  ) => Promise<readonly ChainHistoryTransaction[]>;
+  history: (address: string, cursor?: string) => Promise<ChainHistoryPage>;
   utxos: (address: string) => Promise<readonly ChainObservedUtxo[]>;
   outspend: (txid: string, vout: number) => Promise<ChainObservedOutspend>;
   transaction: (txid: string) => Promise<ChainObservedTransaction>;

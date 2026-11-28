@@ -7,6 +7,7 @@ import { isChainRelayFailureCode } from "@zk-sats/core";
 import { ApiError, apiClient, unwrapApi } from "../api-client";
 import {
   type ChainHistoryOutpoint,
+  type ChainHistoryPage,
   type ChainHistoryTransaction,
   type ChainObservedOutspend,
   type ChainObservedUtxo,
@@ -77,14 +78,14 @@ const toObservedOutspend = (
 };
 
 const toHistoryOutpoint = (
-  vin: ChainHistoryResponse[number]["vin"][number],
+  vin: ChainHistoryResponse["data"][number]["vin"][number],
 ): ChainHistoryOutpoint =>
   vin.txid === null || vin.vout === null
     ? { txid: null, vout: null }
     : { txid: vin.txid, vout: vin.vout };
 
 const toObservedHistory = (
-  page: ChainHistoryResponse,
+  page: ChainHistoryResponse["data"],
 ): ChainHistoryTransaction[] =>
   page.map((transaction) => ({
     txid: transaction.txid,
@@ -97,18 +98,35 @@ const toObservedHistory = (
     })),
   }));
 
+const toHistoryPage = (answer: ChainHistoryResponse): ChainHistoryPage => {
+  const { data, pagination } = answer;
+
+  if (
+    pagination?.nextCursor === undefined ||
+    typeof pagination.hasNextPage !== "boolean"
+  ) {
+    throw new ChainQueryFailure(INVALID_PAYLOAD);
+  }
+
+  return {
+    transactions: toObservedHistory(data),
+    nextCursor: pagination.nextCursor,
+    hasNextPage: pagination.hasNextPage,
+  };
+};
+
 export const createChainQueryPort = (): ChainQueryPort => ({
-  history: async (address, afterTxid) => {
+  history: async (address, cursor) => {
     try {
       const answer = await unwrapApi(
-        afterTxid === undefined
+        cursor === undefined
           ? apiClient.api.v1.chain.history.$get({ query: { address } })
           : apiClient.api.v1.chain.history.$get({
-              query: { address, afterTxid },
+              query: { address, cursor },
             }),
       );
 
-      return toObservedHistory(answer);
+      return toHistoryPage(answer);
     } catch (error) {
       throw toChainQueryFailure(error);
     }

@@ -44,8 +44,58 @@ describe("requestUpstreamJson", () => {
 
     expect(result).toEqual({
       ok: false,
-      failure: { reason: "request", status: 503, url: URL },
+      failure: { reason: "request", status: 503, url: URL, retryAfterMs: null },
     });
+  });
+
+  it("reads a delta-seconds Retry-After as milliseconds", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("429 Too Many Requests", {
+            status: 429,
+            headers: { "retry-after": "3" },
+          }),
+      ),
+    );
+
+    expect(await requestUpstreamJson(schema, URL)).toEqual({
+      ok: false,
+      failure: {
+        reason: "request",
+        status: 429,
+        url: URL,
+        retryAfterMs: 3_000,
+      },
+    });
+  });
+
+  it.each([
+    ["an HTTP-date", "Wed, 21 Oct 2015 07:28:00 GMT"],
+    ["a negative number", "-1"],
+    ["an empty value", ""],
+  ])("reports %s as an unreadable wait", async (_label, header) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("429 Too Many Requests", {
+            status: 429,
+            headers: { "retry-after": header },
+          }),
+      ),
+    );
+
+    const result = await requestUpstreamJson(schema, URL);
+
+    expect(result.ok).toBe(false);
+
+    if (result.ok || result.failure.reason !== "request") {
+      throw new Error("expected a request failure");
+    }
+
+    expect(result.failure.retryAfterMs).toBeNull();
   });
 
   it("reports an invalid payload with the parse error", async () => {

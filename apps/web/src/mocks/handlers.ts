@@ -34,6 +34,7 @@ const WALLET_HISTORY_SCENARIO = "walletHistory";
 const WALLET_REFUSAL_SCENARIO = "walletRefusal";
 const WALLET_LATE_RECEIVE_SCENARIO = "walletLateReceive";
 const CONSOLIDATION_SCENARIO = "consolidation";
+const MOCK_HISTORY_PAGE_SIZE = 2;
 
 const getScenarioParams = (): URLSearchParams => {
   if (typeof window === "undefined") {
@@ -207,6 +208,20 @@ const feesByTxid = new Map(
   ),
 );
 
+const lastConfirmedTxid = (
+  transactions: readonly DemoChainTransaction[],
+): string | null => {
+  for (let index = transactions.length - 1; index >= 0; index -= 1) {
+    const transaction = transactions[index];
+
+    if (transaction !== undefined && transaction.blockHeight !== null) {
+      return transaction.txid;
+    }
+  }
+
+  return null;
+};
+
 const unspentAfter = (
   utxos: readonly DemoChainUtxo[],
   spend: DemoChainSpend,
@@ -294,17 +309,27 @@ export const HANDLERS = [
       );
     }
 
-    const page = historyFor(request);
-    const afterTxid = new URL(request.url).searchParams.get("afterTxid");
+    const cursor = new URL(request.url).searchParams.get("cursor");
+    const transactions = [...historyFor(request)];
     const position =
-      afterTxid === null
+      cursor === null
         ? -1
-        : page.findIndex((transaction) => transaction.txid === afterTxid);
-    const rest = afterTxid === null ? page : page.slice(position + 1);
+        : transactions.findIndex((transaction) => transaction.txid === cursor);
+    const rest = transactions.slice(position + 1);
+    const page = rest.slice(0, MOCK_HISTORY_PAGE_SIZE);
+    const lastConfirmed = lastConfirmedTxid(page);
+    const hasNextPage = rest.length > page.length && lastConfirmed !== null;
 
     return HttpResponse.json({
       success: true,
-      data: rest.map(toHistoryTransaction),
+      data: {
+        data: page.map(toHistoryTransaction),
+        pagination: {
+          nextCursor: hasNextPage ? lastConfirmed : null,
+          prevCursor: cursor,
+          hasNextPage,
+        },
+      },
     });
   }),
   http.get("*/api/v1/chain/utxos", ({ request }) => {

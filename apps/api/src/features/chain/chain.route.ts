@@ -126,11 +126,11 @@ export const createChainRoutes = (
       return c.json(apiResponseSuccess(utxos), 200);
     })
     .get("/history", validateHistoryQuery, async (c) => {
-      const { address, afterTxid } = c.req.valid("query");
+      const { address, cursor } = c.req.valid("query");
       const history: ChainHistoryResponse = await fetchChainHistory(
         port,
         address,
-        afterTxid,
+        cursor,
       );
 
       return c.json(apiResponseSuccess(history), 200);

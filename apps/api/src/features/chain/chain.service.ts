@@ -26,7 +26,9 @@ const raiseFailure = (
     case "rate-limited":
       throw new ChainRateLimitedError(
         "The chain upstream is rate limiting this relay",
-        { retryAfterMs: failure.retryAfterMs },
+        failure.retryAfterMs === undefined
+          ? undefined
+          : { retryAfterMs: failure.retryAfterMs },
       );
     case "refused":
       throw refusal();
@@ -70,9 +72,9 @@ export const fetchChainUtxos = async (
 export const fetchChainHistory = async (
   port: ChainPort,
   address: string,
-  afterTxid?: string,
+  cursor?: string,
 ): Promise<ChainHistoryResponse> => {
-  const result = await port.fetchHistory(address, afterTxid);
+  const result = await port.fetchHistory(address, cursor);
 
   return result.ok
     ? result.data

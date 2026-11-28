@@ -1,4 +1,5 @@
 export {
+  type ChainHistoryPage,
   type ChainHistoryTransaction,
   type ChainObservedUtxo,
   ChainQueryFailure,

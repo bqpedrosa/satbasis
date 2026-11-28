@@ -7,7 +7,6 @@ import type {
   ChainQueryResult,
 } from "./chain.port";
 import type {
-  ChainHistoryResponse,
   ChainHistoryTransaction,
   ChainHistoryVin,
   ChainOutspendResponse,
@@ -161,12 +160,24 @@ const toHistoryTransaction = (
 };
 
 const RATE_LIMITED_STATUS = 429;
+const HISTORY_RETRY_ATTEMPTS = 3;
+const HISTORY_BACKOFF_MULTIPLIER = 2;
+const HISTORY_JITTER_MS = 250;
+const HISTORY_MAX_WAIT_MS = 30_000;
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 const classifyRefusal =
-  (retryAfterMs: number) =>
-  (status: number): ChainQueryFailure => {
+  (fallbackMs: number) =>
+  (status: number, retryAfterMs: number | null): ChainQueryFailure => {
     if (status === RATE_LIMITED_STATUS) {
-      return { reason: "rate-limited", retryAfterMs };
+      return {
+        reason: "rate-limited",
+        retryAfterMs: retryAfterMs ?? fallbackMs,
+      };
     }
 
     return status >= 500
@@ -174,12 +185,21 @@ const classifyRefusal =
       : { reason: "refused", status };
   };
 
-const requestJson = async <T>(
+type Pacing = {
+  attempts: number;
+  baseMs: number;
+};
+
+type Attempt<T> =
+  | { kind: "answer"; data: T }
+  | { kind: "failure"; failure: ChainQueryFailure }
+  | { kind: "refusal"; status: number; retryAfterMs: number | null };
+
+const attemptJson = async <T>(
   schema: z.ZodType<T>,
   url: string,
   timeoutMs: number,
-  classify: (status: number) => ChainQueryFailure,
-): Promise<ChainQueryResult<T>> => {
+): Promise<Attempt<T>> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -187,21 +207,25 @@ const requestJson = async <T>(
     const result = await requestUpstreamJson(schema, url, controller.signal);
 
     if (result.ok) {
-      return { ok: true, data: result.data };
+      return { kind: "answer", data: result.data };
     }
 
     if (result.failure.reason === "invalid-payload") {
-      return { ok: false, failure: { reason: "invalid-payload" } };
+      return { kind: "failure", failure: { reason: "invalid-payload" } };
     }
 
     if (result.failure.reason === "unreachable") {
-      return { ok: false, failure: { reason: "unreachable" } };
+      return { kind: "failure", failure: { reason: "unreachable" } };
     }
 
-    return { ok: false, failure: classify(result.failure.status) };
+    return {
+      kind: "refusal",
+      status: result.failure.status,
+      retryAfterMs: result.failure.retryAfterMs,
+    };
   } catch {
     return {
-      ok: false,
+      kind: "failure",
       failure: controller.signal.aborted
         ? { reason: "timeout" }
         : { reason: "invalid-payload" },
@@ -209,6 +233,69 @@ const requestJson = async <T>(
   } finally {
     clearTimeout(timer);
   }
+};
+
+const backoffMs = (baseMs: number, attempt: number): number =>
+  baseMs * HISTORY_BACKOFF_MULTIPLIER ** (attempt - 1);
+
+const jitterMs = (): number =>
+  Math.floor(Math.random() * (HISTORY_JITTER_MS + 1));
+
+const requestJson = async <T>(
+  schema: z.ZodType<T>,
+  url: string,
+  timeoutMs: number,
+  classify: (status: number, retryAfterMs: number | null) => ChainQueryFailure,
+  pacing?: Pacing,
+): Promise<ChainQueryResult<T>> => {
+  const attempts = pacing === undefined ? 1 : pacing.attempts;
+
+  for (let attempt = 1; ; attempt += 1) {
+    const outcome = await attemptJson(schema, url, timeoutMs);
+
+    if (outcome.kind === "answer") {
+      return { ok: true, data: outcome.data };
+    }
+
+    if (outcome.kind === "failure") {
+      return { ok: false, failure: outcome.failure };
+    }
+
+    const failure = classify(outcome.status, outcome.retryAfterMs);
+
+    if (pacing === undefined || outcome.status !== RATE_LIMITED_STATUS) {
+      return { ok: false, failure };
+    }
+
+    if (attempt >= attempts) {
+      return { ok: false, failure: { reason: "rate-limited" } };
+    }
+
+    const waitMs = outcome.retryAfterMs ?? backoffMs(pacing.baseMs, attempt);
+
+    if (waitMs > HISTORY_MAX_WAIT_MS) {
+      return {
+        ok: false,
+        failure: { reason: "rate-limited", retryAfterMs: waitMs },
+      };
+    }
+
+    await sleep(waitMs + jitterMs());
+  }
+};
+
+const lastConfirmedTxid = (
+  transactions: readonly ChainHistoryTransaction[],
+): string | null => {
+  for (let index = transactions.length - 1; index >= 0; index -= 1) {
+    const transaction = transactions[index];
+
+    if (transaction !== undefined && transaction.status.block_height !== null) {
+      return transaction.txid;
+    }
+  }
+
+  return null;
 };
 
 export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
@@ -249,33 +336,78 @@ export const createEsploraChainPort = (config: ChainConfig): ChainPort => {
 
       return { ok: true, data: utxos };
     },
-    fetchHistory: async (address, afterTxid) => {
-      const result = await requestJson(
-        esploraHistorySchema,
-        afterTxid === undefined
-          ? addressUrl(address, "txs")
-          : `${addressUrl(address, "txs")}/chain/${encodeURIComponent(afterTxid)}`,
-        config.timeoutMs,
-        classify,
-      );
+    fetchHistory: async (address, cursor) => {
+      const data: ChainHistoryTransaction[] = [];
+      let requestCursor = cursor;
+      let nextCursor: string | null = null;
 
-      if (!result.ok) {
-        return result;
-      }
+      for (let page = 0; page < config.historyPageBound; page += 1) {
+        const result = await requestJson(
+          esploraHistorySchema,
+          requestCursor === undefined
+            ? addressUrl(address, "txs")
+            : `${addressUrl(address, "txs")}/chain/${encodeURIComponent(requestCursor)}`,
+          config.timeoutMs,
+          classify,
+          {
+            attempts: HISTORY_RETRY_ATTEMPTS,
+            baseMs: config.upstreamRetryAfterMs,
+          },
+        );
 
-      const page: ChainHistoryResponse = [];
+        if (!result.ok) {
+          return result;
+        }
 
-      for (const transaction of result.data) {
-        const mapped = toHistoryTransaction(transaction);
+        if (result.data.length === 0) {
+          break;
+        }
 
-        if (mapped === null) {
+        const transactions: ChainHistoryTransaction[] = [];
+
+        for (const transaction of result.data) {
+          const mapped = toHistoryTransaction(transaction);
+
+          if (mapped === null) {
+            return { ok: false, failure: { reason: "invalid-payload" } };
+          }
+
+          transactions.push(mapped);
+        }
+
+        const last = transactions[transactions.length - 1];
+
+        if (requestCursor !== undefined && last?.txid === requestCursor) {
           return { ok: false, failure: { reason: "invalid-payload" } };
         }
 
-        page.push(mapped);
+        data.push(...transactions);
+
+        const continuation = lastConfirmedTxid(transactions);
+
+        if (continuation === null) {
+          break;
+        }
+
+        if (page + 1 === config.historyPageBound) {
+          nextCursor = continuation;
+          break;
+        }
+
+        requestCursor = continuation;
       }
 
-      return { ok: true, data: page };
+      return {
+        ok: true,
+        data: {
+          data,
+          pagination: {
+            nextCursor,
+            prevCursor: cursor ?? null,
+            hasNextPage: nextCursor !== null,
+          },
+        },
+      };
     },
     fetchTipHeight: async () => {
       const result = await requestJson(

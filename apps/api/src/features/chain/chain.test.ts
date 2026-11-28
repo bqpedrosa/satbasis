@@ -367,21 +367,24 @@ describe("GET /api/v1/chain/history", () => {
     },
   ];
 
-  const relayPage = () => [
-    {
-      txid: HISTORY_TXID,
-      status: {
-        block_height: 800_000,
-        block_hash: "hash",
-        block_time: 1_700_000_000,
-      },
-      vin: [{ txid: "4d".repeat(32), vout: 0 }],
-      vout: [{ n: 0, value: 150_000, scriptpubkey_address: ADDRESS }],
+  const relayTransaction = () => ({
+    txid: HISTORY_TXID,
+    status: {
+      block_height: 800_000,
+      block_hash: "hash",
+      block_time: 1_700_000_000,
     },
-  ];
+    vin: [{ txid: "4d".repeat(32), vout: 0 }],
+    vout: [{ n: 0, value: 150_000, scriptpubkey_address: ADDRESS }],
+  });
 
-  it("C1 — answers one page of the address's transactions", async () => {
-    const fetchMock = stubFetch(() => jsonResponse(upstreamPage()));
+  const firstPageOnly = () =>
+    stubFetch((url) =>
+      url.endsWith("/txs") ? jsonResponse(upstreamPage()) : jsonResponse([]),
+    );
+
+  it("C3, C5 — answers the address's page inside §4.3's envelope", async () => {
+    const fetchMock = firstPageOnly();
     const { application } = setup();
 
     const res = await request(
@@ -390,24 +393,55 @@ describe("GET /api/v1/chain/history", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual(relayPage());
+    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual({
+      data: [relayTransaction()],
+      pagination: { nextCursor: null, prevCursor: null, hasNextPage: false },
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       `https://mempool.space/api/address/${ADDRESS}/txs`,
       expect.anything(),
     );
   });
 
-  it("C3, C4 — asks for the page after the cursor the caller supplied", async () => {
+  it("C6 — answers 'more' at the configured page bound without reading past it", async () => {
+    const fetchMock = firstPageOnly();
+    const { application } = setup({ CHAIN_HISTORY_PAGE_BOUND: 1 });
+
+    const res = await request(
+      application,
+      `/api/v1/chain/history?address=${ADDRESS}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual({
+      data: [relayTransaction()],
+      pagination: {
+        nextCursor: HISTORY_TXID,
+        prevCursor: null,
+        hasNextPage: true,
+      },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("C3, C4, C7 — asks the chain route from the cursor and echoes it as prevCursor", async () => {
     const fetchMock = stubFetch(() => jsonResponse([]));
     const { application } = setup();
 
     const res = await request(
       application,
-      `/api/v1/chain/history?address=${ADDRESS}&afterTxid=${HISTORY_TXID}`,
+      `/api/v1/chain/history?address=${ADDRESS}&cursor=${HISTORY_TXID}`,
     );
 
     expect(res.status).toBe(200);
-    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual([]);
+    expect(await expectSuccess<ChainHistoryResponse>(res)).toEqual({
+      data: [],
+      pagination: {
+        nextCursor: null,
+        prevCursor: HISTORY_TXID,
+        hasNextPage: false,
+      },
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       `https://mempool.space/api/address/${ADDRESS}/txs/chain/${HISTORY_TXID}`,
       expect.anything(),
@@ -420,12 +454,12 @@ describe("GET /api/v1/chain/history", () => {
     ["an address set", `${ADDRESS},${OTHER_ADDRESS}`],
   ])("C3 — refuses %s before any outbound request", async (_label, cursor) => {
     await expectRefusalWithoutOutboundCall(
-      `/api/v1/chain/history?address=${ADDRESS}&afterTxid=${cursor}`,
+      `/api/v1/chain/history?address=${ADDRESS}&cursor=${cursor}`,
     );
   });
 
-  it.each(["upstream", "host", "baseUrl", "descriptor", "txid"])(
-    "C3 — refuses an extra %s parameter before any outbound request",
+  it.each(["afterTxid", "upstream", "host", "baseUrl", "descriptor", "txid"])(
+    "C3, C8 — refuses an extra %s parameter before any outbound request",
     async (parameter) => {
       await expectRefusalWithoutOutboundCall(
         `/api/v1/chain/history?address=${ADDRESS}&${parameter}=x`,
@@ -433,7 +467,7 @@ describe("GET /api/v1/chain/history", () => {
     },
   );
 
-  it("C6 — surfaces a history cap refusal as a code distinct from the utxo cap", async () => {
+  it("surfaces a history cap refusal as a code distinct from the utxo cap", async () => {
     stubFetch(() => new Response("history page too deep", { status: 400 }));
     const { application } = setup();
 
@@ -446,9 +480,11 @@ describe("GET /api/v1/chain/history", () => {
     expect(await codeOf(res)).toBe("CHAIN_HISTORY_LIMIT_EXCEEDED");
   });
 
-  it("C6 — surfaces a throttled history page as the relay's own rate limit, not a cap", async () => {
-    stubFetch(() => new Response("429 Too Many Requests", { status: 429 }));
-    const { application } = setup({ CHAIN_UPSTREAM_RETRY_AFTER_MS: 1_500 });
+  it("C10 — ends at the attempt cap and answers no usable wait", async () => {
+    const fetchMock = stubFetch(
+      () => new Response("429 Too Many Requests", { status: 429 }),
+    );
+    const { application } = setup({ CHAIN_UPSTREAM_RETRY_AFTER_MS: 1 });
 
     const res = await request(
       application,
@@ -458,7 +494,8 @@ describe("GET /api/v1/chain/history", () => {
     expect(res.status).toBe(429);
     const refusal = await expectError(res);
     expect(refusal.code).toBe("CHAIN_RATE_LIMITED");
-    expect(refusal.details).toEqual({ retryAfterMs: 1_500 });
+    expect(refusal.details).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("C5 — surfaces a wrong-shaped page as the invalid-payload code", async () => {

@@ -16,6 +16,7 @@
     "check:commits": "node scripts/check-commits.mjs",
     "check:pr": "node scripts/check-pull-request.mjs",
     "security": "node scripts/security.mjs",
+    "probe:chain": "pnpm --filter @zk-sats/api probe:chain",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build",
     "hooks:install": "git config core.hooksPath .githooks",
     "typecheck": "turbo run typecheck",

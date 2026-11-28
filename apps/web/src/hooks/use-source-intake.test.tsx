@@ -1630,7 +1630,17 @@ describe("useSourceIntake", () => {
   it("stamps the completion time for a completed scan that found nothing", async () => {
     server.use(
       http.get("*/api/v1/chain/history", () =>
-        HttpResponse.json({ success: true, data: [] }),
+        HttpResponse.json({
+          success: true,
+          data: {
+            data: [],
+            pagination: {
+              nextCursor: null,
+              prevCursor: null,
+              hasNextPage: false,
+            },
+          },
+        }),
       ),
     );
     const { result } = renderIntake();

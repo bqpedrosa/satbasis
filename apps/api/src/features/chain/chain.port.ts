@@ -9,7 +9,7 @@ import type {
 
 export type ChainQueryFailure =
   | { reason: "refused"; status: number }
-  | { reason: "rate-limited"; retryAfterMs: number }
+  | { reason: "rate-limited"; retryAfterMs?: number }
   | { reason: "upstream-error"; status: number }
   | { reason: "timeout" }
   | { reason: "unreachable" }
@@ -25,7 +25,7 @@ export type ChainPort = {
   ) => Promise<ChainQueryResult<ChainUtxoResponse[]>>;
   fetchHistory: (
     address: string,
-    afterTxid?: string,
+    cursor?: string,
   ) => Promise<ChainQueryResult<ChainHistoryResponse>>;
   fetchTipHeight: () => Promise<ChainQueryResult<number>>;
   fetchOutspend: (

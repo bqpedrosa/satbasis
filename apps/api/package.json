@@ -17,6 +17,7 @@
     "start": "node --env-file-if-exists=.env.local --experimental-strip-types src/server.ts",
     "test:unit": "vitest run",
     "typecheck": "tsc --noEmit",
+    "probe:chain": "tsx scripts/probe-chain.ts",
     "lint": "biome check",
     "format": "biome format --write"
   },

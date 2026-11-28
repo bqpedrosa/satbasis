@@ -19,6 +19,7 @@ import {
   type WalletWalk,
 } from "@zk-sats/core";
 import {
+  type ChainHistoryPage,
   type ChainHistoryTransaction,
   ChainQueryFailure,
   type ChainQueryPort,
@@ -100,7 +101,7 @@ type ObservedWalkOptions = {
   account: DescriptorAccount;
   chain: WalletChain;
   limit: number;
-  query: (address: string) => Promise<readonly ChainHistoryTransaction[]>;
+  query: (address: string) => Promise<ChainHistoryPage>;
   wait: (ms: number) => Promise<void>;
   onObserved: (chain: WalletChain, index: number, used: boolean) => void;
   onPage: (
@@ -251,23 +252,25 @@ const observedWalk = async ({
   while (addresses.length < limit) {
     const index = addresses.length;
     const point = deriveAddress(account, chain, index);
-    let page: readonly ChainHistoryTransaction[];
+    let page: ChainHistoryPage;
 
     try {
       page = await paced(() => query(point.address), wait);
+
+      if (page.hasNextPage && page.nextCursor === null) {
+        throw invalidPayload();
+      }
     } catch (error) {
       return { chain, addresses, state, code: failureCodeOf(error) };
     }
 
-    const used = page.length > 0;
+    const used = page.transactions.length > 0;
 
     if (used) {
-      onPage(chain, index, page);
+      onPage(chain, index, page.transactions);
 
-      const cursor = chainCursor(page);
-
-      if (cursor !== null) {
-        cursors.set(point.address, cursor);
+      if (page.hasNextPage && page.nextCursor !== null) {
+        cursors.set(point.address, page.nextCursor);
       }
     }
 
@@ -407,20 +410,6 @@ const observedSpendFees = async (
 const invalidPayload = (): ChainQueryFailure =>
   new ChainQueryFailure("CHAIN_UPSTREAM_INVALID_PAYLOAD");
 
-const chainCursor = (
-  page: readonly ChainHistoryTransaction[],
-): string | null => {
-  for (let index = page.length - 1; index >= 0; index -= 1) {
-    const transaction = page[index];
-
-    if (transaction !== undefined && transaction.blockHeight !== null) {
-      return transaction.txid;
-    }
-  }
-
-  return null;
-};
-
 const walkHistoryTail = async (
   port: ChainQueryPort,
   wait: (ms: number) => Promise<void>,
@@ -428,22 +417,26 @@ const walkHistoryTail = async (
   cursor: string,
   onPage: (page: readonly ChainHistoryTransaction[]) => void,
 ): Promise<void> => {
-  let afterTxid = cursor;
+  let sent: string | undefined = cursor;
 
   while (true) {
-    const page = await paced(() => port.history(address, afterTxid), wait);
-    const last = page[page.length - 1];
+    const page = await paced(() => port.history(address, sent), wait);
 
-    if (last === undefined) {
+    if (page.transactions.length > 0) {
+      onPage(page.transactions);
+    }
+
+    if (!page.hasNextPage) {
       return;
     }
 
-    if (last.txid === afterTxid) {
+    const next = page.nextCursor;
+
+    if (next === null || next === sent) {
       throw invalidPayload();
     }
 
-    onPage(page);
-    afterTxid = last.txid;
+    sent = next;
   }
 };
 

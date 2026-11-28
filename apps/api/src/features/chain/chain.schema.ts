@@ -1,3 +1,4 @@
+import type { CursorPaginatedResponse } from "@zk-sats/core";
 import { z } from "zod";
 
 const BASE58_ADDRESS_PATTERN = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/;
@@ -118,13 +119,22 @@ export type ChainHistoryTransaction = z.infer<
   typeof chainHistoryTransactionSchema
 >;
 
-const chainHistoryResponseSchema = z.array(chainHistoryTransactionSchema);
+const chainHistoryResponseSchema: z.ZodType<
+  CursorPaginatedResponse<ChainHistoryTransaction>
+> = z.object({
+  data: z.array(chainHistoryTransactionSchema),
+  pagination: z.object({
+    nextCursor: z.string().nullable(),
+    prevCursor: z.string().nullable(),
+    hasNextPage: z.boolean(),
+  }),
+});
 
 export type ChainHistoryResponse = z.infer<typeof chainHistoryResponseSchema>;
 
 export const chainHistoryQuerySchema = z.strictObject({
   address: chainAddressSchema,
-  afterTxid: chainTxidSchema.optional(),
+  cursor: chainTxidSchema.optional(),
 });
 
 const chainTipResponseSchema = z.object({

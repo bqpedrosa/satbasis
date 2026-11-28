@@ -1,12 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   COINBASE_CSV_EXPORT,
+  DEMO_CHAIN_FIRST_ADDRESS,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import { countAddressRowsForWallet } from "./chain-state-helpers";
-import { expandImportReports } from "./ledger-helpers";
+import { addWallet, expandImportReports } from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 import {
   addStrikeKey,
@@ -344,6 +345,79 @@ test.describe("sources screen", () => {
     await expect(row.getByTestId("wallet-found")).toContainText("39 addresses");
   });
 
+  test("C18 — reads one history request per chunk per used address and stores every output", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const requests: string[] = [];
+      (
+        window as unknown as { __chainHistoryRequests: string[] }
+      ).__chainHistoryRequests = requests;
+
+      const original = window.fetch;
+      window.fetch = (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+
+        if (url.includes("/api/v1/chain/history")) {
+          requests.push(url);
+        }
+
+        return original(input, init);
+      };
+    });
+
+    const chainHistoryRequests = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __chainHistoryRequests: string[] })
+            .__chainHistoryRequests,
+      );
+
+    await gotoSettled(page, "/sources");
+    await addWallet(page);
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await page.evaluate(() => {
+      (
+        window as unknown as { __chainHistoryRequests: string[] }
+      ).__chainHistoryRequests.length = 0;
+    });
+
+    await row.getByTestId("wallet-scan-now").click();
+
+    await expect
+      .poll(async () => {
+        const requests = await chainHistoryRequests();
+
+        return requests.filter((url) =>
+          url.includes(`address=${DEMO_CHAIN_FIRST_ADDRESS}`),
+        ).length;
+      })
+      .toBe(2);
+    await expect(row.getByTestId("wallet-scan-now")).toBeEnabled({
+      timeout: 15_000,
+    });
+
+    const requests = await chainHistoryRequests();
+    const forFirstAddress = requests.filter((url) =>
+      url.includes(`address=${DEMO_CHAIN_FIRST_ADDRESS}`),
+    );
+
+    expect(forFirstAddress).toHaveLength(2);
+    expect(
+      forFirstAddress.filter((url) => url.includes("cursor=")),
+    ).toHaveLength(1);
+    expect(requests.some((url) => url.includes("afterTxid"))).toBe(false);
+
+    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+  });
   test("keeps a long account key inside the dialog", async ({ page }) => {
     await gotoSettled(page, "/sources");
     await openAddFlow(page);

@@ -76,7 +76,7 @@ const makePort = (options: PortOptions = {}) => {
   };
 
   const port: ChainQueryPort = {
-    history: async (address, afterTxid) => {
+    history: async (address, cursor) => {
       record("history", address);
 
       if (options.refuseWithoutWait?.includes(address) === true) {
@@ -89,7 +89,11 @@ const makePort = (options: PortOptions = {}) => {
         );
       }
 
-      return afterTxid === undefined && used.has(address) ? page() : [];
+      return {
+        transactions: cursor === undefined && used.has(address) ? page() : [],
+        nextCursor: null,
+        hasNextPage: false,
+      };
     },
     utxos: async (address) => {
       record("utxos", address);

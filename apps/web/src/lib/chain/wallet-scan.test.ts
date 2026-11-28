@@ -14,6 +14,7 @@ import {
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
+  type ChainHistoryPage,
   type ChainHistoryTransaction,
   type ChainObservedUtxo,
   ChainQueryFailure,
@@ -138,38 +139,47 @@ const makePort = (options: PortOptions = {}) => {
     }
   };
 
-  const pageFor = (
+  const pageAnswer = (
     address: string,
-    afterTxid: string | undefined,
-  ): HistoryPage => {
+    cursor: string | undefined,
+  ): ChainHistoryPage => {
     const pages = options.pages?.[address];
 
     if (pages === undefined) {
-      return afterTxid === undefined && used.has(address)
-        ? [externalTransaction()]
-        : [];
+      return {
+        transactions:
+          cursor === undefined && used.has(address)
+            ? [externalTransaction()]
+            : [],
+        nextCursor: null,
+        hasNextPage: false,
+      };
     }
 
-    if (afterTxid === undefined) {
-      return pages[0] ?? [];
-    }
+    const index =
+      cursor === undefined
+        ? 0
+        : pages.findIndex((page) => page[page.length - 1]?.txid === cursor) + 1;
+    const page = pages[index] ?? [];
+    const last = page[page.length - 1];
+    const hasNextPage = pages[index + 1] !== undefined && last !== undefined;
 
-    const position = pages.findIndex(
-      (page) => page[page.length - 1]?.txid === afterTxid,
-    );
-
-    return pages[position + 1] ?? [];
+    return {
+      transactions: page,
+      nextCursor: hasNextPage ? (last?.txid ?? null) : null,
+      hasNextPage,
+    };
   };
 
   const port: ChainQueryPort = {
-    history: (address, afterTxid) =>
+    history: (address, cursor) =>
       track(async () => {
         const position = call;
         call += 1;
         calls.push(
-          afterTxid === undefined
+          cursor === undefined
             ? `history:${address}`
-            : `tail:${address}:${afterTxid}`,
+            : `tail:${address}:${cursor}`,
         );
         await delay(options.delayFor?.(position) ?? 0);
         refuse("history", address);
@@ -182,11 +192,11 @@ const makePort = (options: PortOptions = {}) => {
           );
         }
 
-        if (afterTxid !== undefined && selects(options.failTailAt, address)) {
+        if (cursor !== undefined && selects(options.failTailAt, address)) {
           throw new ChainQueryFailure("CHAIN_HISTORY_LIMIT_EXCEEDED");
         }
 
-        return pageFor(address, afterTxid);
+        return pageAnswer(address, cursor);
       }),
     utxos: (address) =>
       track(async () => {
@@ -328,8 +338,20 @@ describe("scanWallet: the walk and its cost", () => {
     ).toBe(true);
   });
 
-  it("costs the gap per chain plus the empty page that ends a used address", async () => {
-    const { port, calls } = makePort({ used: [EXTERNAL[0].address] });
+  it("C1, C2, C13 — costs the gap per chain plus one history request per used address", async () => {
+    const used = [
+      EXTERNAL[0].address,
+      EXTERNAL[1].address,
+      INTERNAL[0].address,
+      INTERNAL[1].address,
+    ];
+    const historyWithinTheBound: readonly HistoryPage[] = [
+      [externalTransaction(TXID_A), externalTransaction(TXID_B)],
+    ];
+    const pages = Object.fromEntries(
+      used.map((address) => [address, historyWithinTheBound]),
+    );
+    const { port, calls } = makePort({ used, pages });
     const { repository } = makeRepository();
 
     await scan(port, repository);
@@ -338,34 +360,52 @@ describe("scanWallet: the walk and its cost", () => {
     const tails = calls.filter((call) => call.startsWith("tail:"));
     const utxos = calls.filter((call) => call.startsWith("utxos:"));
 
+    for (const address of used) {
+      expect(
+        history.filter((call) => call === `history:${address}`),
+      ).toHaveLength(1);
+    }
+
     expect(history).toHaveLength(UNUSED_ADDRESS_GAP * 2);
-    expect(tails).toEqual([`tail:${EXTERNAL[0].address}:${TXID_C}`]);
-    expect(utxos).toEqual([`utxos:${EXTERNAL[0].address}`]);
-    expect(calls).toHaveLength(42);
-    expect(new Set(calls).size).toBe(calls.length);
+    expect(new Set(history).size).toBe(history.length);
+    expect(tails).toEqual([]);
+    expect(utxos).toHaveLength(used.length);
   });
 
-  it("continues from the last confirmed transaction when the page ends on a pending one", async () => {
+  it("C13, C14 — continues from the cursor the relay names, not from the page's last entry", async () => {
     const address = EXTERNAL[0].address;
-    const pending: ChainHistoryTransaction = {
-      ...externalTransaction(TXID_D),
-      blockHeight: null,
-      blockTime: null,
+    const sent: Array<{ address: string; cursor: string | undefined }> = [];
+    const { port } = makePort({ used: [address] });
+    const relayed: ChainQueryPort = {
+      ...port,
+      history: async (readAddress, cursor) => {
+        sent.push({ address: readAddress, cursor });
+
+        if (readAddress !== address) {
+          return { transactions: [], nextCursor: null, hasNextPage: false };
+        }
+
+        return sent.filter((call) => call.address === address).length === 1
+          ? {
+              transactions: [externalTransaction(TXID_B)],
+              nextCursor: TXID_D,
+              hasNextPage: true,
+            }
+          : { transactions: [], nextCursor: null, hasNextPage: false };
+      },
     };
-    const { port, calls } = makePort({
-      used: [address],
-      pages: { [address]: [[externalTransaction(TXID_B), pending]] },
-    });
     const { repository } = makeRepository();
 
-    const result = await scan(port, repository);
-    const tails = calls.filter((call) => call.startsWith("tail:"));
+    const result = await scan(relayed, repository);
 
     expect(result.ok).toBe(true);
-    expect(tails[0]).toBe(`tail:${address}:${TXID_B}`);
+    expect(sent.filter((call) => call.address === address)).toEqual([
+      { address, cursor: undefined },
+      { address, cursor: TXID_D },
+    ]);
   });
 
-  it("reads no tail for a page that carries only pending transactions", async () => {
+  it("C14 — reads no further chunk when the relay says there is none", async () => {
     const address = EXTERNAL[0].address;
     const pending: ChainHistoryTransaction = {
       ...externalTransaction(TXID_D),
@@ -1546,7 +1586,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     vout: [{ n: 0, valueSats: 30_000, address: EXTERNAL_ADDRESS }],
   });
 
-  it("C7, C8, C11 — reads every page to the empty one and stores every output", async () => {
+  it("C2, C13 — reads one chunk per answer and stores every output", async () => {
     const pages = [
       [
         spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
@@ -1581,7 +1621,6 @@ describe("scanWallet: a history that spans more than one page", () => {
     );
     expect(calls.filter((call) => call.startsWith("tail:"))).toEqual([
       `tail:${ADDRESS}:${TXID_B}`,
-      `tail:${ADDRESS}:${TXID_D}`,
     ]);
     expect(
       utxos.some((row) => row.txid === TXID_A || row.txid === TXID_B),
@@ -1664,7 +1703,11 @@ describe("scanWallet: a history that spans more than one page", () => {
     const { port } = makePort({ used: [ADDRESS] });
     const repeating: ChainQueryPort = {
       ...port,
-      history: async () => page,
+      history: async () => ({
+        transactions: page,
+        nextCursor: TXID_D,
+        hasNextPage: true,
+      }),
     };
     const { repository, addresses, utxos } = makeRepository();
 
@@ -1682,6 +1725,7 @@ describe("scanWallet: a history that spans more than one page", () => {
         spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
         funding(TXID_B, 50_000, 700_020, 1_690_000_200_000),
       ],
+      [funding(TXID_D, 30_000, 700_000, 1_690_000_000_000)],
     ];
     const { port } = makePort({
       pages: { [ADDRESS]: pages },
@@ -1700,6 +1744,26 @@ describe("scanWallet: a history that spans more than one page", () => {
     expect(result.ok && result.walk.external.state).toBe(
       "limitReachedBoundaryUnused",
     );
+  });
+
+  it("C14 — a 'more' answer naming no cursor keeps the rows it observed", async () => {
+    const page = [funding(TXID_C, 1_000, 900_000, 1_800_000_000_000)];
+    const { port } = makePort({ used: [ADDRESS] });
+    const impossible: ChainQueryPort = {
+      ...port,
+      history: async (_address, cursor) =>
+        cursor === undefined
+          ? { transactions: page, nextCursor: TXID_D, hasNextPage: true }
+          : { transactions: page, nextCursor: null, hasNextPage: true },
+    };
+    const { repository, addresses, utxos } = makeRepository();
+
+    const result = await scan(impossible, repository);
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.code).toBe("CHAIN_UPSTREAM_INVALID_PAYLOAD");
+    expect(addresses).toHaveLength(DERIVED.length);
+    expect(utxos).toHaveLength(1);
   });
 
   it("C19 — reports the boundary state the address walk alone reached", async () => {

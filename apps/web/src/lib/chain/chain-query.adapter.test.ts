@@ -16,6 +16,15 @@ const answerHistory = (body: Record<string, unknown>, status = 200): void => {
   );
 };
 
+const historyEnvelope = (
+  data: unknown[],
+  pagination: {
+    nextCursor: string | null;
+    prevCursor: string | null;
+    hasNextPage: boolean;
+  } = { nextCursor: null, prevCursor: null, hasNextPage: false },
+): Record<string, unknown> => ({ success: true, data: { data, pagination } });
+
 const answerUtxos = (body: Record<string, unknown>, status = 200): void => {
   server.use(
     http.get("*/api/v1/chain/utxos", () => HttpResponse.json(body, { status })),
@@ -59,10 +68,9 @@ const failureOf = async (
 };
 
 describe("the chain-query adapter", () => {
-  it("C1 — answers a page of one address's history", async () => {
-    answerHistory({
-      success: true,
-      data: [
+  it("C5 — answers a page of one address's history inside the envelope", async () => {
+    answerHistory(
+      historyEnvelope([
         {
           txid: TXID,
           status: {
@@ -73,24 +81,64 @@ describe("the chain-query adapter", () => {
           vin: [{ txid: "e".repeat(64), vout: 1 }],
           vout: [{ n: 0, value: 54_321, scriptpubkey_address: ADDRESS }],
         },
-      ],
-    });
+      ]),
+    );
 
-    await expect(createChainQueryPort().history(ADDRESS)).resolves.toEqual([
-      {
-        txid: TXID,
-        blockHeight: 800_000,
-        blockTime: 1_700_000_000_000,
-        vin: [{ txid: "e".repeat(64), vout: 1 }],
-        vout: [{ n: 0, valueSats: 54_321, address: ADDRESS }],
-      },
-    ]);
+    await expect(createChainQueryPort().history(ADDRESS)).resolves.toEqual({
+      transactions: [
+        {
+          txid: TXID,
+          blockHeight: 800_000,
+          blockTime: 1_700_000_000_000,
+          vin: [{ txid: "e".repeat(64), vout: 1 }],
+          vout: [{ n: 0, valueSats: 54_321, address: ADDRESS }],
+        },
+      ],
+      nextCursor: null,
+      hasNextPage: false,
+    });
+  });
+
+  it("C5, C7 — sends the cursor and answers the relay's continuation", async () => {
+    const queries: URLSearchParams[] = [];
+    server.use(
+      http.get("*/api/v1/chain/history", ({ request }) => {
+        queries.push(new URL(request.url).searchParams);
+
+        return HttpResponse.json(
+          historyEnvelope([], {
+            nextCursor: null,
+            prevCursor: TXID,
+            hasNextPage: false,
+          }),
+        );
+      }),
+    );
+
+    await expect(
+      createChainQueryPort().history(ADDRESS, TXID),
+    ).resolves.toEqual({
+      transactions: [],
+      nextCursor: null,
+      hasNextPage: false,
+    });
+    expect(queries[0]?.get("cursor")).toBe(TXID);
+    expect(queries[0]?.has("afterTxid")).toBe(false);
+  });
+
+  it("C5 — refuses an answer that carries no pagination", async () => {
+    answerHistory({ success: true, data: [] });
+
+    const failure = await failureOf(() =>
+      createChainQueryPort().history(ADDRESS),
+    );
+
+    expect(failure.code).toBe("CHAIN_UPSTREAM_INVALID_PAYLOAD");
   });
 
   it("C1, C28 — carries a coinbase input through as an absent outpoint", async () => {
-    answerHistory({
-      success: true,
-      data: [
+    answerHistory(
+      historyEnvelope([
         {
           txid: TXID,
           status: {
@@ -101,32 +149,35 @@ describe("the chain-query adapter", () => {
           vin: [{ txid: null, vout: null }],
           vout: [{ n: 0, value: 1_000, scriptpubkey_address: ADDRESS }],
         },
-      ],
-    });
+      ]),
+    );
 
-    await expect(createChainQueryPort().history(ADDRESS)).resolves.toEqual([
-      {
-        txid: TXID,
-        blockHeight: null,
-        blockTime: null,
-        vin: [{ txid: null, vout: null }],
-        vout: [{ n: 0, valueSats: 1_000, address: ADDRESS }],
-      },
-    ]);
+    await expect(createChainQueryPort().history(ADDRESS)).resolves.toEqual({
+      transactions: [
+        {
+          txid: TXID,
+          blockHeight: null,
+          blockTime: null,
+          vin: [{ txid: null, vout: null }],
+          vout: [{ n: 0, valueSats: 1_000, address: ADDRESS }],
+        },
+      ],
+      nextCursor: null,
+      hasNextPage: false,
+    });
   });
 
   it("C2 — refuses a half-confirmed history transaction rather than inventing a field", async () => {
-    answerHistory({
-      success: true,
-      data: [
+    answerHistory(
+      historyEnvelope([
         {
           txid: TXID,
           status: { block_height: 800_000, block_hash: null, block_time: null },
           vin: [],
           vout: [],
         },
-      ],
-    });
+      ]),
+    );
 
     const failure = await failureOf(() =>
       createChainQueryPort().history(ADDRESS),
