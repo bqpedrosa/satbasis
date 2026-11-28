@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   useSourceStatements,
   useSources,
   useStrikeKeySourceIds,
 } from "@/hooks";
+import { QUERY_KEYS } from "@/lib";
 import {
   listSources,
   listStatements,
@@ -56,6 +57,8 @@ const renderHarness = () => {
       <Harness />
     </QueryClientProvider>,
   );
+
+  return queryClient;
 };
 
 describe("useRemoveSource", () => {
@@ -75,6 +78,23 @@ describe("useRemoveSource", () => {
     expect((await listSources()).map((source) => source.id)).not.toContain(
       "src_strike",
     );
+  });
+
+  it("invalidates the wallet keys the removal's chain-state delete feeds", async () => {
+    const queryClient = renderHarness();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sources-count")).toHaveTextContent("3");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "act" }));
+
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: QUERY_KEYS.wallets.all,
+      });
+    });
   });
 
   it("drops the removed source from the key presence read", async () => {

@@ -1,3 +1,4 @@
+import type { Address, ChainStateUtxo } from "@zk-sats/core";
 import {
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
@@ -6,8 +7,11 @@ import {
 } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  chainStateRepository,
   forgetStrikeKey,
   ledgerRepository,
+  listDeletedEvents,
+  listGroups,
   listSources,
   listStatements,
   readStrikeKey,
@@ -29,6 +33,34 @@ import {
 beforeEach(async () => {
   await resetSourceStore();
   await ledgerRepository.clear();
+  await db.addresses.clear();
+  await db.utxos.clear();
+});
+
+const makeAddress = (walletId: string, index: number): Address => ({
+  id: `${walletId}:0:${index}`,
+  walletId,
+  chain: 0,
+  index,
+  address: `bc1q${walletId.replaceAll("_", "")}${index}`,
+  derivationPath: `m/84'/0'/0'/0/${index}`,
+  used: false,
+});
+
+const makeUtxo = (walletId: string, index: number): ChainStateUtxo => ({
+  id: `${walletId}:${index}`,
+  walletId,
+  addressId: `${walletId}:0:0`,
+  txid: `${index}`.padStart(64, "f"),
+  vout: index,
+  valueSats: 1_000,
+  blockHeight: 700_000,
+  blockTime: 1_690_000_000_000,
+  linkedEventId: null,
+  spentByTxid: null,
+  spentBlockHeight: null,
+  spentBlockTime: null,
+  spentFeeSats: null,
 });
 
 describe("sources store", () => {
@@ -357,6 +389,86 @@ describe("sources store", () => {
     expect((await listStoreSources()).map((row) => row.id)).not.toContain(
       source.id,
     );
+  });
+
+  it("deletes the removed wallet's chain state and keeps another wallet's", async () => {
+    const removed = await beginWalletSource({
+      label: "Ledger gone",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const kept = await beginWalletSource({
+      label: "Ledger kept",
+      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+    });
+
+    await db.addresses.bulkPut([
+      makeAddress(removed.id, 0),
+      makeAddress(kept.id, 0),
+    ]);
+    await db.utxos.bulkPut([makeUtxo(removed.id, 0), makeUtxo(kept.id, 1)]);
+
+    await removeSource(removed.id);
+
+    expect(
+      await db.addresses.where("walletId").equals(removed.id).count(),
+    ).toBe(0);
+    expect(await db.utxos.where("walletId").equals(removed.id).count()).toBe(0);
+    expect(await db.addresses.where("walletId").equals(kept.id).count()).toBe(
+      1,
+    );
+    expect(await db.utxos.where("walletId").equals(kept.id).count()).toBe(1);
+  });
+
+  it("removes a wallet source that owns no chain-state row", async () => {
+    const source = await beginWalletSource({
+      label: "Ledger empty",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+
+    await expect(removeSource(source.id)).resolves.toBeUndefined();
+
+    expect((await listStoreSources()).map((row) => row.id)).not.toContain(
+      source.id,
+    );
+  });
+
+  it("leaves the ledger and writes no tombstone or group when a wallet is removed", async () => {
+    const source = await beginWalletSource({
+      label: "Ledger moved",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    await ledgerRepository.upsertEvents(
+      makeDemoLedgerEvents().map((event) => ({
+        ...event,
+        sourceId: "src_strike",
+        sourceLabel: "Strike account",
+      })),
+    );
+    const before = await ledgerRepository.listEvents();
+
+    await removeSource(source.id);
+
+    expect(await ledgerRepository.listEvents()).toEqual(before);
+    expect(await listDeletedEvents()).toEqual([]);
+    expect(await listGroups()).toEqual([]);
+  });
+
+  it("swallows a failing chain-state delete and still removes the source", async () => {
+    const source = await beginWalletSource({
+      label: "Ledger stubborn",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const removeChainState = vi
+      .spyOn(chainStateRepository, "removeWalletChainState")
+      .mockRejectedValueOnce(new Error("quota exceeded"));
+
+    await expect(removeSource(source.id)).resolves.toBeUndefined();
+
+    expect(removeChainState).toHaveBeenCalledWith(source.id);
+    expect((await listStoreSources()).map((row) => row.id)).not.toContain(
+      source.id,
+    );
+    removeChainState.mockRestore();
   });
 });
 

@@ -16,6 +16,7 @@ export const useRemoveSource = () => {
       await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.statements.all,
       });
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.wallets.all });
     },
   });
 };

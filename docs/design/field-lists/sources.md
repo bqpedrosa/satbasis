@@ -358,7 +358,7 @@ equals the source's `id` (never by label).
 | Description, zero count | `Sources.removeAllowedDescription` | derived |
 | Revocation reminder | `Sources.removeRevoke`, shown iff the source holds a stored Strike key | derived (key records) |
 | Retry | `Sources.retry`, shown only while the read has failed; it re-runs the same read | derived |
-| Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key and the account's statement records (ADR-0075) | derived |
+| Confirm | `Sources.removeConfirm`, rendered only at zero count and calling `removeSource`, which also forgets the key, deletes the account's statement records (ADR-0075) and its wallet's chain state (ADR-0026) | derived |
 | Cancel | `Sources.removeCancel` | static copy |
 
 The description is exactly one of three states, and the order between them is the
@@ -370,8 +370,8 @@ did not read itself. Confirm exists in the settled-zero state alone; cancel exis
 in all three, and the revocation reminder follows the stored key rather than the
 state.
 
-Only a zero count removes the source, its stored key and its statement records.
-An account that owns
+Only a zero count removes the source, its stored key, its statement records and
+its wallet's chain state. An account that owns
 entries cannot be removed by the dialog itself: removal stays a storage operation
 with no cascade and no event write. The remedy is Activity's per-entry delete or
 reassign action (ADR-0057), after which the count falls to zero and the dialog

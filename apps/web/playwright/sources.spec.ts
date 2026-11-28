@@ -1,9 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   COINBASE_CSV_EXPORT,
+  DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
+import { countAddressRowsForWallet } from "./chain-state-helpers";
 import { expandImportReports } from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 import {
@@ -784,6 +786,65 @@ test.describe("sources screen", () => {
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page.getByTestId("settings-preferences")).toBeVisible();
     await expect(page.getByTestId("settings-strike-key")).toHaveCount(0);
+  });
+
+  test("removes a scanned wallet's chain state and scans it again on a re-add", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger unused");
+    await page
+      .getByTestId("wallet-descriptor-input")
+      .fill(DEMO_SECOND_ACCOUNT_DESCRIPTOR);
+    await page.getByTestId("wallet-descriptor-submit").click();
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await expect(page.getByTestId("source-row")).toHaveCount(4);
+
+    const sourceId = await findSourceId(page, "Ledger unused");
+
+    if (sourceId === null) {
+      throw new Error("the scanned wallet was not persisted");
+    }
+
+    expect(await countAddressRowsForWallet(page, sourceId)).toBeGreaterThan(0);
+
+    await page
+      .getByRole("button", { name: "Remove Ledger unused", exact: true })
+      .click();
+    await expect(page.getByTestId("remove-source-confirm")).toBeVisible();
+    await page.getByTestId("remove-source-confirm").click();
+
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
+    await expect(page.getByText("Ledger unused", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect.poll(() => countAddressRowsForWallet(page, sourceId)).toBe(0);
+
+    await openAddFlow(page);
+    await chooseIntake(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger unused");
+    await page
+      .getByTestId("wallet-descriptor-input")
+      .fill(DEMO_SECOND_ACCOUNT_DESCRIPTOR);
+    await page.getByTestId("wallet-descriptor-submit").click();
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const readdedId = await findSourceId(page, "Ledger unused");
+
+    if (readdedId === null) {
+      throw new Error("the re-added wallet was not persisted");
+    }
+
+    expect(readdedId).not.toBe(sourceId);
+    await expect
+      .poll(() => countAddressRowsForWallet(page, readdedId))
+      .toBeGreaterThan(0);
   });
 
   test("persists a source of every intake kind across a reload", async ({

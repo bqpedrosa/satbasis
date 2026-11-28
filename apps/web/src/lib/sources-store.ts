@@ -6,6 +6,7 @@ import {
   type SourceKind,
 } from "@zk-sats/core";
 import {
+  chainStateRepository,
   forgetStatementsForSource,
   forgetStrikeKey,
   sourceRepository,
@@ -134,6 +135,7 @@ export const beginWalletSource = async ({
 export const removeSource = async (id: string): Promise<void> => {
   await forgetStrikeKey(id);
   await forgetStatementsForSource(id);
+  await chainStateRepository.removeWalletChainState(id).catch(() => undefined);
   await sourceRepository.removeSource(id);
 };
 
