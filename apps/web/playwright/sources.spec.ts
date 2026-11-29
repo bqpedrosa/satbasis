@@ -7,7 +7,11 @@ import {
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import { countAddressRowsForWallet } from "./chain-state-helpers";
-import { addWallet, expandImportReports } from "./ledger-helpers";
+import {
+  addWallet,
+  expandImportReports,
+  waitForStoredRows,
+} from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 import {
   addStrikeKey,
@@ -437,6 +441,10 @@ test.describe("sources screen", () => {
     await chooseIntake(page, "Strike statements");
     await addStatement(page, "statement.csv", STRIKE_CSV_STATEMENT);
     await page.getByTestId("strike-csv-submit").click();
+    await waitForStoredRows(page, {
+      store: "statements",
+      fileName: "statement.csv",
+    });
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await expandImportReports(page);
@@ -898,16 +906,10 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
-    await page.getByTestId("source-label-input").fill("Ledger unused");
-    await page
-      .getByTestId("wallet-descriptor-input")
-      .fill(DEMO_SECOND_ACCOUNT_DESCRIPTOR);
-    await page.getByTestId("wallet-descriptor-submit").click();
-    await expect(page.getByTestId("wallet-results")).toBeVisible();
-    await page.getByTestId("wallet-scan-done-button").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await addWallet(page, {
+      label: "Ledger unused",
+      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+    });
     await expect(page.getByTestId("source-row")).toHaveCount(4);
 
     const sourceId = await findSourceId(page, "Ledger unused");
@@ -930,16 +932,10 @@ test.describe("sources screen", () => {
     );
     await expect.poll(() => countAddressRowsForWallet(page, sourceId)).toBe(0);
 
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
-    await page.getByTestId("source-label-input").fill("Ledger unused");
-    await page
-      .getByTestId("wallet-descriptor-input")
-      .fill(DEMO_SECOND_ACCOUNT_DESCRIPTOR);
-    await page.getByTestId("wallet-descriptor-submit").click();
-    await expect(page.getByTestId("wallet-results")).toBeVisible();
-    await page.getByTestId("wallet-scan-done-button").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await addWallet(page, {
+      label: "Ledger unused",
+      descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+    });
 
     const readdedId = await findSourceId(page, "Ledger unused");
 
@@ -965,6 +961,7 @@ test.describe("sources screen", () => {
       .getByTestId("strike-key-input")
       .fill("fake-strike-key-for-tests");
     await page.getByTestId("strike-key-submit").click();
+    await waitForStoredRows(page, { store: "sources", label: "Strike live" });
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 
     await openAddFlow(page);
@@ -979,6 +976,10 @@ test.describe("sources screen", () => {
       },
     ]);
     await page.getByTestId("strike-csv-submit").click();
+    await waitForStoredRows(page, {
+      store: "statements",
+      fileName: "strike-h1.csv",
+    });
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await page.getByTestId("strike-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -988,6 +989,10 @@ test.describe("sources screen", () => {
     await page.getByTestId("source-label-input").fill("Coinbase export");
     await addStatement(page, "coinbase-transactions.csv", COINBASE_CSV_EXPORT);
     await page.getByTestId("coinbase-csv-submit").click();
+    await waitForStoredRows(page, {
+      store: "statements",
+      fileName: "coinbase-transactions.csv",
+    });
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await page.getByTestId("coinbase-csv-done").click();
     await expect(page.getByTestId("add-source-dialog")).toBeHidden();
@@ -1066,6 +1071,7 @@ test.describe("sources screen", () => {
     expect(chosen.scrollHeight - chosen.clientHeight).toBeLessThanOrEqual(0);
 
     await page.getByTestId("strike-csv-submit").click();
+    await waitForStoredRows(page, { store: "statements", count: 8 });
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await expect(page.getByTestId("strike-csv-done")).toBeInViewport({
       ratio: 1,

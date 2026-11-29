@@ -1,7 +1,10 @@
 import "fake-indexeddb/auto";
-import type { StatementRecord } from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeAcquisitionEvent, makeSource } from "../../test/backup-fixtures";
+import {
+  makeAcquisitionEvent,
+  makeSource,
+  makeStatementRecord,
+} from "../../test/backup-fixtures";
 import { db } from "./client";
 import {
   clearStatements,
@@ -16,18 +19,6 @@ import {
   upsertSources,
 } from "./index";
 
-const makeRecord = (
-  overrides: Partial<StatementRecord> = {},
-): StatementRecord => ({
-  sourceId: "src_strike",
-  fileName: "strike-2025-09.csv",
-  format: "strike",
-  importedAt: 1_760_000_000_000,
-  period: { from: 1_757_000_000_000, to: 1_759_000_000_000 },
-  unrecognisedRows: [],
-  ...overrides,
-});
-
 beforeEach(async () => {
   await db.open();
   await clearStatements();
@@ -35,8 +26,8 @@ beforeEach(async () => {
 
 describe("statement storage", () => {
   it("saves a record under its source and file name, and lists only that source's records", async () => {
-    const strike = makeRecord();
-    const coinbase = makeRecord({
+    const strike = makeStatementRecord();
+    const coinbase = makeStatementRecord({
       sourceId: "src_coinbase",
       fileName: "coinbase-2025.csv",
       format: "coinbase",
@@ -55,8 +46,8 @@ describe("statement storage", () => {
   });
 
   it("updates the one record for a re-imported file rather than adding a second", async () => {
-    const first = makeRecord();
-    const second = makeRecord({
+    const first = makeStatementRecord();
+    const second = makeStatementRecord({
       importedAt: 1_760_000_100_000,
       period: { from: 1_757_000_100_000, to: 1_759_000_100_000 },
       unrecognisedRows: [{ line: 3, raw: "bad,row", reason: "invalidAmount" }],
@@ -69,8 +60,8 @@ describe("statement storage", () => {
   });
 
   it("keeps two records when two accounts import files of the same name", async () => {
-    const strike = makeRecord();
-    const coinbase = makeRecord({
+    const strike = makeStatementRecord();
+    const coinbase = makeStatementRecord({
       sourceId: "src_coinbase",
       format: "coinbase",
     });
@@ -83,7 +74,7 @@ describe("statement storage", () => {
   });
 
   it("keeps a stored record across closing and reopening the database", async () => {
-    const record = makeRecord();
+    const record = makeStatementRecord();
 
     await saveStatements([record]);
 
@@ -96,8 +87,8 @@ describe("statement storage", () => {
 
 describe("forgetStatementsForSource", () => {
   it("removes one source's records and leaves the other source's alone", async () => {
-    const strike = makeRecord();
-    const coinbase = makeRecord({
+    const strike = makeStatementRecord();
+    const coinbase = makeStatementRecord({
       sourceId: "src_coinbase",
       fileName: "coinbase-2025.csv",
       format: "coinbase",
@@ -115,8 +106,8 @@ describe("forgetStatementsForSource", () => {
 describe("clearStatements", () => {
   it("empties every record and the deletion survives a reopen", async () => {
     await saveStatements([
-      makeRecord(),
-      makeRecord({
+      makeStatementRecord(),
+      makeStatementRecord({
         sourceId: "src_coinbase",
         fileName: "coinbase-2025.csv",
         format: "coinbase",
@@ -136,7 +127,7 @@ describe("clearStatements", () => {
 
 describe("statementRepository", () => {
   it("implements the statement repository port", async () => {
-    const record = makeRecord();
+    const record = makeStatementRecord();
 
     await statementRepository.saveStatements([record]);
     expect(await statementRepository.listStatements()).toEqual([record]);
@@ -155,7 +146,7 @@ describe("statementRepository", () => {
   });
 
   it("C8 — leaves every statement record untouched when an entry is reassigned or deleted", async () => {
-    const record = makeRecord();
+    const record = makeStatementRecord();
     await saveStatements([record]);
     await upsertSources([
       makeSource({ id: "src_other", kind: "strike", label: "Other" }),

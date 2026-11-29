@@ -1,62 +1,30 @@
 import { expect, type Page } from "@playwright/test";
+import { readStoreRow, readStoreRows } from "./indexed-db";
 
-export const findSourceId = (
+export const findSourceId = async (
   page: Page,
   label: string,
-): Promise<string | null> =>
-  page.evaluate(async (sourceLabel) => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("zk-sats");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+): Promise<string | null> => {
+  const rows = await readStoreRows<{ id: string; label: string }>(
+    page,
+    "sources",
+  );
 
-    try {
-      const rows = await new Promise<{ id: string; label: string }[]>(
-        (resolve, reject) => {
-          const request = database
-            .transaction("sources", "readonly")
-            .objectStore("sources")
-            .getAll();
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        },
-      );
+  return rows.find((row) => row.label === label)?.id ?? null;
+};
 
-      return rows.find((row) => row.label === sourceLabel)?.id ?? null;
-    } finally {
-      database.close();
-    }
-  }, label);
-
-export const readStoredKey = (
+export const readStoredKey = async (
   page: Page,
   sourceId: string,
-): Promise<string | null> =>
-  page.evaluate(async (id) => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("zk-sats");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+): Promise<string | null> => {
+  const row = await readStoreRow<{ key?: string }>(
+    page,
+    "strike-keys",
+    sourceId,
+  );
 
-    try {
-      const row = await new Promise<{ key?: string } | undefined>(
-        (resolve, reject) => {
-          const request = database
-            .transaction("strike-keys", "readonly")
-            .objectStore("strike-keys")
-            .get(id);
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        },
-      );
-
-      return row?.key ?? null;
-    } finally {
-      database.close();
-    }
-  }, sourceId);
+  return row?.key ?? null;
+};
 
 export const addStrikeKey = async (
   page: Page,

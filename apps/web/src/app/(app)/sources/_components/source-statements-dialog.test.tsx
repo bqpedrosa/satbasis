@@ -20,6 +20,7 @@ import messages from "../../../../../messages/en.json";
 import {
   makeAcquisitionEvent,
   makeSource,
+  makeStatementRecord,
 } from "../../../../test/backup-fixtures";
 import { SourceStatementsDialog } from "./source-statements-dialog";
 
@@ -30,21 +31,6 @@ const makeStrikeSource = (overrides: Partial<Source> = {}): Source =>
     label: "Strike",
     ...overrides,
   });
-
-const makeRecord = (
-  overrides: Partial<StatementRecord> = {},
-): StatementRecord => ({
-  sourceId: "src_strike",
-  fileName: "strike-2025-09.csv",
-  format: "strike",
-  importedAt: Date.UTC(2026, 8, 30, 12, 0, 0),
-  period: {
-    from: Date.UTC(2026, 8, 1, 9, 15, 20),
-    to: Date.UTC(2026, 8, 14, 15, 14, 35),
-  },
-  unrecognisedRows: [],
-  ...overrides,
-});
 
 const renderDialog = (source: Source = makeStrikeSource()) =>
   render(
@@ -79,7 +65,12 @@ describe("SourceStatementsDialog", () => {
       makeAcquisitionEvent({ id: "evt_other", sourceId: "src_wallet" }),
     ]);
     await saveStatements([
-      makeRecord({
+      makeStatementRecord({
+        importedAt: Date.UTC(2026, 8, 30, 12),
+        period: {
+          from: Date.UTC(2026, 8, 1, 9, 15, 20),
+          to: Date.UTC(2026, 8, 14, 15, 14, 35),
+        },
         unrecognisedRows: [
           { line: 9, raw: "transfer,row", reason: "unrecognisedType" },
           { line: 12, raw: "dogecoin,row", reason: "unrecognisedAsset" },
@@ -195,7 +186,15 @@ describe("SourceStatementsDialog", () => {
   it("retries a failed read without reloading the dialog", async () => {
     vi.spyOn(statementRepository, "listStatementsForSource")
       .mockRejectedValueOnce(new Error("the store is unavailable"))
-      .mockResolvedValue([makeRecord()]);
+      .mockResolvedValue([
+        makeStatementRecord({
+          importedAt: Date.UTC(2026, 8, 30, 12),
+          period: {
+            from: Date.UTC(2026, 8, 1, 9, 15, 20),
+            to: Date.UTC(2026, 8, 14, 15, 14, 35),
+          },
+        }),
+      ]);
 
     renderDialog();
 

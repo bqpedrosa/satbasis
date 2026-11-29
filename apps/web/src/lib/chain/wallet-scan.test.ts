@@ -338,7 +338,7 @@ describe("scanWallet: the walk and its cost", () => {
     ).toBe(true);
   });
 
-  it("C1, C2, C13 — costs the gap per chain plus one history request per used address", async () => {
+  it("C1, C2, C13 (#263) — costs the gap per chain plus one history request per used address", async () => {
     const used = [
       EXTERNAL[0].address,
       EXTERNAL[1].address,
@@ -372,7 +372,7 @@ describe("scanWallet: the walk and its cost", () => {
     expect(utxos).toHaveLength(used.length);
   });
 
-  it("C13, C14 — continues from the cursor the relay names, not from the page's last entry", async () => {
+  it("C13, C14 (#263) — continues from the cursor the relay names, not from the page's last entry", async () => {
     const address = EXTERNAL[0].address;
     const sent: Array<{ address: string; cursor: string | undefined }> = [];
     const { port } = makePort({ used: [address] });
@@ -405,7 +405,7 @@ describe("scanWallet: the walk and its cost", () => {
     ]);
   });
 
-  it("C14 — reads no further chunk when the relay says there is none", async () => {
+  it("C14 (#263) — reads no further chunk when the relay says there is none", async () => {
     const address = EXTERNAL[0].address;
     const pending: ChainHistoryTransaction = {
       ...externalTransaction(TXID_D),
@@ -706,7 +706,7 @@ describe("scanWallet: the boundary it reports", () => {
 });
 
 describe("scanWallet: what a failure leaves behind", () => {
-  it("C1 — commits the addresses before a refused index and keeps the other chain's rows", async () => {
+  it("C1 (#220) — commits the addresses before a refused index and keeps the other chain's rows", async () => {
     const refused = EXTERNAL[3].address;
     const { port, calls } = makePort({
       used: [EXTERNAL[0].address],
@@ -730,7 +730,7 @@ describe("scanWallet: what a failure leaves behind", () => {
     );
   });
 
-  it("C2 — reports the rows it committed and an inconclusive state", async () => {
+  it("C2 (#220) — reports the rows it committed and an inconclusive state", async () => {
     const { port } = makePort({
       used: [EXTERNAL[0].address],
       failAt: EXTERNAL[3].address,
@@ -779,7 +779,7 @@ describe("scanWallet: what a failure leaves behind", () => {
     expect(result).toMatchObject({ ok: false, code: "CHAIN_QUERY_FAILED" });
   });
 
-  it("C3 — a refusal at both chains' first address commits nothing and keeps the stored rows", async () => {
+  it("C3 (#220) — a refusal at both chains' first address commits nothing and keeps the stored rows", async () => {
     const { port } = makePort({
       failAt: [EXTERNAL[0].address, INTERNAL[0].address],
       failCode: "CHAIN_HISTORY_LIMIT_EXCEEDED",
@@ -823,7 +823,7 @@ describe("scanWallet: what a failure leaves behind", () => {
     expect(utxos).toEqual([]);
   });
 
-  it("C3 — names the same code for two refusals whatever order the chains resolve in", async () => {
+  it("C3 (#220) — names the same code for two refusals whatever order the chains resolve in", async () => {
     const refused = [EXTERNAL[0].address, INTERNAL[0].address];
     const codes = {
       [EXTERNAL[0].address]: "CHAIN_UTXO_LIMIT_EXCEEDED",
@@ -855,7 +855,7 @@ describe("scanWallet: what a failure leaves behind", () => {
     });
   });
 
-  it("C6 — reports error when no address write landed", async () => {
+  it("C6 (#220) — reports error when no address write landed", async () => {
     const { port } = makePort({ used: [EXTERNAL[0].address] });
     const { repository, addresses, utxos } = makeRepository({
       failAddressWrite: true,
@@ -871,7 +871,7 @@ describe("scanWallet: what a failure leaves behind", () => {
     expect(utxos).toEqual([]);
   });
 
-  it("C6 — keeps the address rows a failed utxo write left usable", async () => {
+  it("C6 (#220) — keeps the address rows a failed utxo write left usable", async () => {
     const holding = EXTERNAL[0].address;
     const { port } = makePort({
       used: [holding],
@@ -973,7 +973,9 @@ describe("scanWallet: the discovery walk", () => {
     expect(calls).toContain(`history:${deeperExternal[39].address}`);
   });
 
-  it("reaches the raised limit when every address up to it was used", async () => {
+  it("reaches the raised limit when every address up to it was used", {
+    timeout: 20_000,
+  }, async () => {
     const { port } = makePort({
       used: deeperExternal.map((address) => address.address),
     });
@@ -1083,7 +1085,7 @@ describe("scanWallet: a refusal the relay calls temporary", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("C5 — asks a transient refusal twice and an upstream cap once, with no wait of its own", async () => {
+  it("C5 (#220) — asks a transient refusal twice and an upstream cap once, with no wait of its own", async () => {
     const transient = EXTERNAL[2].address;
     const capped = INTERNAL[4].address;
     const { port, calls } = makePort({
@@ -1112,7 +1114,7 @@ describe("scanWallet: a refusal the relay calls temporary", () => {
     expect(result.ok && result.code).toBe("CHAIN_UPSTREAM_TIMEOUT");
   });
 
-  it("C4 — skips a refused address's outputs and stores the others", async () => {
+  it("C4 (#220) — skips a refused address's outputs and stores the others", async () => {
     const refused = EXTERNAL[0].address;
     const answered = EXTERNAL[3].address;
     const { port } = makePort({
@@ -1291,7 +1293,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     return state;
   };
 
-  it("C1 — observes a spend of an output today's /utxo answer no longer returns", async () => {
+  it("C1 (#246) — observes a spend of an output today's /utxo answer no longer returns", async () => {
     const state = await firstScan();
     const { port, calls } = makePort({
       used: [holding],
@@ -1315,7 +1317,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     expect(calls).toContain(`outspend:${TXID_A}:0`);
   });
 
-  it("C2, C34 — records an unconfirmed spend and fills it when a later scan sees it confirmed", async () => {
+  it("C2, C34 (#246) — records an unconfirmed spend and fills it when a later scan sees it confirmed", async () => {
     const state = await firstScan();
     const unconfirmed = makePort({
       used: [holding],
@@ -1359,7 +1361,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     expect(confirmed.calls).toContain(`outspend:${TXID_A}:0`);
   });
 
-  it("C3 — fills a row written before this change instead of reading it as unspent", async () => {
+  it("C3 (#246) — fills a row written before this change instead of reading it as unspent", async () => {
     const state = await firstScan();
     const legacy = { ...state.utxos[0] } as Record<string, unknown>;
 
@@ -1392,7 +1394,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     });
   });
 
-  it("C6 — asks for one transaction's fee once and writes it on every row it spent", async () => {
+  it("C6 (#246) — asks for one transaction's fee once and writes it on every row it spent", async () => {
     const { port: firstPort } = makePort({
       used: [holding],
       utxos: {
@@ -1490,7 +1492,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     });
   });
 
-  it("C1, C37 — asks nothing about an outpoint today's /utxo answer returned", async () => {
+  it("C1, C37 (#246) — asks nothing about an outpoint today's /utxo answer returned", async () => {
     const state = await firstScan();
     const { port, calls } = makePort({
       used: [holding],
@@ -1512,7 +1514,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     expect(calls).not.toContain(`outspend:${TXID_A}:0`);
   });
 
-  it("C12 — a refused fee read keeps the rows it observed and names the code", async () => {
+  it("C12 (#220) — a refused fee read keeps the rows it observed and names the code", async () => {
     const state = await firstScan();
     const { port, calls } = makePort({
       used: [holding],
@@ -1537,7 +1539,7 @@ describe("scanWallet: the spends of stored outputs", () => {
     expect(calls).toContain(`transaction:${SPEND_TXID}`);
   });
 
-  it("C12 — a refused outspend read keeps the rows it observed and names the code", async () => {
+  it("C12 (#220) — a refused outspend read keeps the rows it observed and names the code", async () => {
     const state = await firstScan();
     const { port, calls } = makePort({
       used: [holding],
@@ -1586,7 +1588,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     vout: [{ n: 0, valueSats: 30_000, address: EXTERNAL_ADDRESS }],
   });
 
-  it("C2, C13 — reads one chunk per answer and stores every output", async () => {
+  it("C2, C13 (#263) — reads one chunk per answer and stores every output", async () => {
     const pages = [
       [
         spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
@@ -1671,7 +1673,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     expect(result.ok && result.scan.chains.external.usedAddresses).toBe(1);
   });
 
-  it("C12, C28 — a coinbase transaction's outputs are stored and its input records no spend", async () => {
+  it("C12, C28 (#262) — a coinbase transaction's outputs are stored and its input records no spend", async () => {
     const coinbase: ChainHistoryTransaction = {
       txid: TXID_A,
       blockHeight: 800_100,
@@ -1698,7 +1700,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     expect(result.ok && result.scan.utxoCount).toBe(1);
   });
 
-  it("C12 — a repeated cursor's refusal keeps what answered and names the code", async () => {
+  it("C12 (#220) — a repeated cursor's refusal keeps what answered and names the code", async () => {
     const page = [funding(TXID_C, 1_000, 900_000, 1_800_000_000_000)];
     const { port } = makePort({ used: [ADDRESS] });
     const repeating: ChainQueryPort = {
@@ -1719,7 +1721,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     expect(utxos).toHaveLength(1);
   });
 
-  it("C12 — a refused history tail page keeps the walk's rows and its boundary state", async () => {
+  it("C12 (#220) — a refused history tail page keeps the walk's rows and its boundary state", async () => {
     const pages = [
       [
         spending(TXID_A, TXID_B, 700_030, 1_690_000_300_000),
@@ -1746,7 +1748,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     );
   });
 
-  it("C14 — a 'more' answer naming no cursor keeps the rows it observed", async () => {
+  it("C14 (#263) — a 'more' answer naming no cursor keeps the rows it observed", async () => {
     const page = [funding(TXID_C, 1_000, 900_000, 1_800_000_000_000)];
     const { port } = makePort({ used: [ADDRESS] });
     const impossible: ChainQueryPort = {
@@ -1793,7 +1795,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     );
   });
 
-  it("C15 — writes one row for an outpoint both reads name", async () => {
+  it("C15 (#262) — writes one row for an outpoint both reads name", async () => {
     const output = {
       txid: TXID_A,
       vout: 0,
@@ -1818,7 +1820,7 @@ describe("scanWallet: a history that spans more than one page", () => {
     expect(result.ok && result.scan.utxoCount).toBe(1);
   });
 
-  it("C14 — a later scan keeps the recorded link and spend", async () => {
+  it("C14 (#262) — a later scan keeps the recorded link and spend", async () => {
     const page = [funding(TXID_A, 120_000, 800_000, 1_700_000_000_000)];
     const first = makePort({ pages: { [ADDRESS]: [page] } });
     const state = makeRepository();

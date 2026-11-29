@@ -327,8 +327,16 @@ test.describe("portfolio card", () => {
     page,
   }) => {
     await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_backup_warning", DECEMBER_1, 100_000, 1_000),
+    ]);
 
-    await gotoSettled(page, "/");
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          '[data-testid="portfolio-warnings"] a[href="/settings"]',
+        ) !== null,
+    );
 
     const warning = page.getByRole("link", { name: "No backup yet" });
 

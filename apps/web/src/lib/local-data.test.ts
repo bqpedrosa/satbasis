@@ -41,6 +41,29 @@ const DEPOSIT = {
   amountMinor: 10_000,
 };
 
+type EmptiedAndReopened<T> = {
+  read: () => Promise<T>;
+  expected: T;
+  unregister?: () => void;
+};
+
+const expectEmptiedAndSurvivesReopen = async <T>({
+  read,
+  expected,
+  unregister,
+}: EmptiedAndReopened<T>): Promise<void> => {
+  await clearLocalData();
+
+  expect(await read()).toEqual(expected);
+
+  db.close();
+  await db.open();
+
+  expect(await read()).toEqual(expected);
+
+  unregister?.();
+};
+
 const refuseClear = async (): Promise<LocalDataClearError> => {
   const error = await clearLocalData().catch((thrown: unknown) => thrown);
 
@@ -99,29 +122,20 @@ describe("clearLocalData", () => {
       ledgerRepository.clear,
     );
 
-    await clearLocalData();
-
-    expect(await listEvents()).toEqual([]);
-
-    db.close();
-    await db.open();
-
-    expect(await listEvents()).toEqual([]);
-
-    unregister();
+    await expectEmptiedAndSurvivesReopen({
+      read: listEvents,
+      expected: [],
+      unregister,
+    });
   });
 
   it("empties the sources store and the deletion survives a reopen", async () => {
     await addSource({ kind: "wallet", label: "Ledger" });
 
-    await clearLocalData();
-
-    expect(await listSources()).toEqual([]);
-
-    db.close();
-    await db.open();
-
-    expect(await listSources()).toEqual([]);
+    await expectEmptiedAndSurvivesReopen({
+      read: listSources,
+      expected: [],
+    });
   });
 
   it("empties the strike key store and the deletion survives a reopen", async () => {
@@ -131,16 +145,11 @@ describe("clearLocalData", () => {
     );
     await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
 
-    await clearLocalData();
-
-    expect(await readStrikeKey("src_strike")).toBeNull();
-
-    db.close();
-    await db.open();
-
-    expect(await readStrikeKey("src_strike")).toBeNull();
-
-    unregister();
+    await expectEmptiedAndSurvivesReopen({
+      read: () => readStrikeKey("src_strike"),
+      expected: null,
+      unregister,
+    });
   });
 
   it("empties the statement store and the deletion survives a reopen", async () => {
@@ -150,32 +159,22 @@ describe("clearLocalData", () => {
     );
     await saveStatements([makeStatementRecord()]);
 
-    await clearLocalData();
-
-    expect(await listStatements()).toEqual([]);
-
-    db.close();
-    await db.open();
-
-    expect(await listStatements()).toEqual([]);
-
-    unregister();
+    await expectEmptiedAndSurvivesReopen({
+      read: listStatements,
+      expected: [],
+      unregister,
+    });
   });
 
   it("empties the deposits store and the deletion survives a reopen", async () => {
     const unregister = registerLocalDataClearer("deposits", clearDeposits);
     await upsertDeposits([DEPOSIT]);
 
-    await clearLocalData();
-
-    expect(await listDeposits()).toEqual([]);
-
-    db.close();
-    await db.open();
-
-    expect(await listDeposits()).toEqual([]);
-
-    unregister();
+    await expectEmptiedAndSurvivesReopen({
+      read: listDeposits,
+      expected: [],
+      unregister,
+    });
   });
 });
 

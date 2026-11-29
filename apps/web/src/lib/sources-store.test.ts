@@ -1,4 +1,3 @@
-import type { Address, ChainStateUtxo } from "@zk-sats/core";
 import {
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
@@ -8,6 +7,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   chainStateRepository,
+  deleteStoredLedgerEvent,
   forgetStrikeKey,
   ledgerRepository,
   listDeletedEvents,
@@ -21,6 +21,8 @@ import {
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
+import { makeTransferGroup } from "../test/backup-fixtures";
+import { makeAddress, makeUtxo } from "../test/wallet-fixtures";
 import {
   addSource,
   beginWalletSource,
@@ -35,32 +37,6 @@ beforeEach(async () => {
   await ledgerRepository.clear();
   await db.addresses.clear();
   await db.utxos.clear();
-});
-
-const makeAddress = (walletId: string, index: number): Address => ({
-  id: `${walletId}:0:${index}`,
-  walletId,
-  chain: 0,
-  index,
-  address: `bc1q${walletId.replaceAll("_", "")}${index}`,
-  derivationPath: `m/84'/0'/0'/0/${index}`,
-  used: false,
-});
-
-const makeUtxo = (walletId: string, index: number): ChainStateUtxo => ({
-  id: `${walletId}:${index}`,
-  walletId,
-  addressId: `${walletId}:0:0`,
-  txid: `${index}`.padStart(64, "f"),
-  vout: index,
-  valueSats: 1_000,
-  blockHeight: 700_000,
-  blockTime: 1_690_000_000_000,
-  linkedEventId: null,
-  spentByTxid: null,
-  spentBlockHeight: null,
-  spentBlockTime: null,
-  spentFeeSats: null,
 });
 
 describe("sources store", () => {
@@ -401,11 +377,11 @@ describe("sources store", () => {
       descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
     });
 
-    await db.addresses.bulkPut([
-      makeAddress(removed.id, 0),
-      makeAddress(kept.id, 0),
+    await db.addresses.bulkPut([makeAddress(removed.id), makeAddress(kept.id)]);
+    await db.utxos.bulkPut([
+      makeUtxo(removed.id, `${`f`.repeat(63)}0`, 0),
+      makeUtxo(kept.id, `${`f`.repeat(63)}1`, 1),
     ]);
-    await db.utxos.bulkPut([makeUtxo(removed.id, 0), makeUtxo(kept.id, 1)]);
 
     await removeSource(removed.id);
 
@@ -437,20 +413,33 @@ describe("sources store", () => {
       label: "Ledger moved",
       descriptor: DEMO_WALLET_DESCRIPTOR,
     });
-    await ledgerRepository.upsertEvents(
-      makeDemoLedgerEvents().map((event) => ({
+    const events = makeDemoLedgerEvents();
+    const [attributed, deleted] = events;
+
+    await ledgerRepository.upsertEvents([
+      { ...attributed, sourceId: source.id, sourceLabel: "Ledger moved" },
+      ...events.slice(1).map((event) => ({
         ...event,
         sourceId: "src_strike",
         sourceLabel: "Strike account",
       })),
-    );
-    const before = await ledgerRepository.listEvents();
+    ]);
+    await deleteStoredLedgerEvent(deleted.id);
+
+    const groups = [makeTransferGroup({ id: "grp_removal_witness" })];
+    await db["transfer-groups"].bulkPut(groups);
+
+    const ledgerBefore = await ledgerRepository.listEvents();
+    const tombstonesBefore = await listDeletedEvents();
 
     await removeSource(source.id);
 
-    expect(await ledgerRepository.listEvents()).toEqual(before);
-    expect(await listDeletedEvents()).toEqual([]);
-    expect(await listGroups()).toEqual([]);
+    expect(ledgerBefore.some((event) => event.sourceId === source.id)).toBe(
+      true,
+    );
+    expect(await ledgerRepository.listEvents()).toEqual(ledgerBefore);
+    expect(await listDeletedEvents()).toEqual(tombstonesBefore);
+    expect(await listGroups()).toEqual(groups);
   });
 
   it("swallows a failing chain-state delete and still removes the source", async () => {

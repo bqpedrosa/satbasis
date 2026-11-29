@@ -147,6 +147,107 @@ const openAtVersion = async (throughVersion: number): Promise<Dexie> => {
   return database;
 };
 
+type SeededRow = {
+  store: string;
+  key: string | string[];
+  row: Record<string, unknown>;
+};
+
+const storeKey = (
+  store: string,
+  row: Record<string, unknown>,
+): string | string[] => {
+  if (store === "statements") {
+    return [row.sourceId as string, row.fileName as string];
+  }
+
+  return (row.id ?? row.transactionId ?? row.sourceId) as string;
+};
+
+const STORE_ROWS: Record<string, (suffix: string) => Record<string, unknown>> =
+  {
+    events: (suffix) => makeAcquisition(`evt_${suffix}`),
+    deposits: (suffix) => makeDeposit(`txn_${suffix}`),
+    sources: (suffix) => makeSource(`src_${suffix}`),
+    "strike-keys": (suffix) => ({
+      sourceId: `src_${suffix}`,
+      key: `${suffix}-exchange-key`,
+    }),
+    addresses: (suffix) => ({
+      id: `addr_${suffix}`,
+      walletId: `src_${suffix}`,
+      chain: 0,
+      index: 0,
+      address: `bc1q${suffix.replaceAll("_", "")}`,
+      derivationPath: "m/84'/0'/0'/0/0",
+      used: false,
+    }),
+    utxos: (suffix) => ({
+      id: `utxo_${suffix}`,
+      walletId: `src_${suffix}`,
+      addressId: `addr_${suffix}`,
+      txid: `tx_${suffix}`,
+      vout: 0,
+      valueSats: 1_000,
+      blockHeight: 800_000,
+      blockTime: 1_700_000_000_000,
+      linkedEventId: null,
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    }),
+    "transfer-groups": (suffix) => ({
+      id: `grp_${suffix}`,
+      createdAt: 100,
+      updatedAt: 100,
+      outflowEventIds: [`evt_${suffix}_out`],
+      inflowEventIds: [`evt_${suffix}_in`],
+      redecidedInflowIds: [],
+    }),
+    "deleted-events": (suffix) => ({
+      id: `evt_${suffix}_deleted`,
+      deletedAt: 120,
+    }),
+    statements: (suffix) => ({
+      sourceId: `src_${suffix}`,
+      fileName: `${suffix}.csv`,
+      format: "strike",
+      importedAt: 1_760_000_000_000,
+      period: { from: 1_757_000_000_000, to: 1_759_000_000_000 },
+      unrecognisedRows: [],
+    }),
+  };
+
+const seedEveryStore = async (
+  database: Dexie,
+  suffix: string,
+  stores: readonly string[],
+  overrides: Record<string, readonly Record<string, unknown>[]> = {},
+): Promise<SeededRow[]> => {
+  const seeded: SeededRow[] = [];
+
+  for (const store of stores) {
+    const rows = overrides[store] ?? [STORE_ROWS[store](suffix)];
+
+    await database.table(store).bulkPut(rows);
+
+    for (const row of rows) {
+      seeded.push({ store, key: storeKey(store, row), row });
+    }
+  }
+
+  return seeded;
+};
+
+const expectEveryStoreSurvived = async (
+  seeded: readonly SeededRow[],
+): Promise<void> => {
+  for (const { store, key, row } of seeded) {
+    expect(await db.table(store).get(key)).toEqual(row);
+  }
+};
+
 describe("ledger database schema", () => {
   it("declares version 9 with the events, deposits, sources, strike-keys, addresses, utxos, transfer-groups, deleted-events, statements and prices stores", () => {
     expect(db.verno).toBe(9);
@@ -343,53 +444,21 @@ describe("ledger database schema", () => {
     await Dexie.delete(DATABASE_NAME);
 
     const versionFour = await openAtVersion(4);
+    const seeded = await seedEveryStore(versionFour, "version_four", [
+      "events",
+      "deposits",
+      "sources",
+      "strike-keys",
+      "addresses",
+      "utxos",
+    ]);
 
-    const event = makeAcquisition("evt_version_four");
-    const deposit = makeDeposit("txn_version_four");
-    const source = makeSource("src_version_four");
-    const strikeKey = { sourceId: "src_version_four", key: "v4-exchange-key" };
-    const address = {
-      id: "addr_version_four",
-      walletId: "src_version_four",
-      chain: 0 as const,
-      index: 0,
-      address: "bc1qversionfour",
-      derivationPath: "m/84'/0'/0'/0/0",
-      used: false,
-    };
-    const utxo = {
-      id: "utxo_version_four",
-      walletId: "src_version_four",
-      addressId: "addr_version_four",
-      txid: "tx_version_four",
-      vout: 0,
-      valueSats: 1_000,
-      blockHeight: null,
-      blockTime: null,
-      linkedEventId: null,
-      spentByTxid: null,
-      spentBlockHeight: null,
-      spentBlockTime: null,
-      spentFeeSats: null,
-    };
-
-    await versionFour.table("events").put(event);
-    await versionFour.table("deposits").put(deposit);
-    await versionFour.table("sources").put(source);
-    await versionFour.table("strike-keys").put(strikeKey);
-    await versionFour.table("addresses").put(address);
-    await versionFour.table("utxos").put(utxo);
     versionFour.close();
 
     await db.open();
 
     expect(db.verno).toBe(9);
-    expect(await db.events.get(event.id)).toEqual(event);
-    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
-    expect(await db.sources.get(source.id)).toEqual(source);
-    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
-    expect(await db.addresses.get(address.id)).toEqual(address);
-    expect(await db.utxos.get(utxo.id)).toEqual(utxo);
+    await expectEveryStoreSurvived(seeded);
     expect(db.table("transfer-groups")).toBeDefined();
     expect(await db["transfer-groups"].toArray()).toEqual([]);
   });
@@ -402,23 +471,11 @@ describe("ledger database schema", () => {
 
     const walletId = "src_version_five";
     const spendTxid = "e5".repeat(32);
-    const event = makeAcquisition("evt_version_five");
-    const deposit = makeDeposit("txn_version_five");
-    const source = makeSource(walletId);
-    const strikeKey = { sourceId: walletId, key: "v5-exchange-key" };
-    const address = {
-      id: "addr_version_five",
-      walletId,
-      chain: 0 as const,
-      index: 0,
-      address: "bc1qversionfive",
-      derivationPath: "m/84'/0'/0'/0/0",
-      used: false,
-    };
+    const addressId = "addr_version_five";
     const spentRow = {
       id: "utxo_version_five_spent",
       walletId,
-      addressId: address.id,
+      addressId,
       txid: "e6".repeat(32),
       vout: 0,
       valueSats: 120_000,
@@ -433,7 +490,7 @@ describe("ledger database schema", () => {
     const changeRow = {
       id: "utxo_version_five_change",
       walletId,
-      addressId: address.id,
+      addressId,
       txid: spendTxid,
       vout: 1,
       valueSats: 69_000,
@@ -444,14 +501,6 @@ describe("ledger database schema", () => {
       spentBlockHeight: null,
       spentBlockTime: null,
       spentFeeSats: null,
-    };
-    const group = {
-      id: "grp_version_five",
-      createdAt: 100,
-      updatedAt: 100,
-      outflowEventIds: ["evt_self_transfer_out"],
-      inflowEventIds: ["evt_self_transfer_in"],
-      redecidedInflowIds: [],
     };
     const externalId = `${walletId}:${spendTxid}`;
     const outflow = {
@@ -473,26 +522,28 @@ describe("ledger database schema", () => {
       pairedEventId: null,
     };
 
-    await versionFive.table("events").bulkPut([event, outflow]);
-    await versionFive.table("deposits").put(deposit);
-    await versionFive.table("sources").put(source);
-    await versionFive.table("strike-keys").put(strikeKey);
-    await versionFive.table("addresses").put(address);
-    await versionFive.table("utxos").bulkPut([spentRow, changeRow]);
-    await versionFive.table("transfer-groups").put(group);
+    const seeded = await seedEveryStore(
+      versionFive,
+      "version_five",
+      [
+        "events",
+        "deposits",
+        "sources",
+        "strike-keys",
+        "addresses",
+        "utxos",
+        "transfer-groups",
+      ],
+      { utxos: [spentRow, changeRow] },
+    );
+
+    await versionFive.table("events").put(outflow);
     versionFive.close();
 
     await db.open();
 
     expect(db.verno).toBe(9);
-    expect(await db.events.get(event.id)).toEqual(event);
-    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
-    expect(await db.sources.get(source.id)).toEqual(source);
-    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
-    expect(await db.addresses.get(address.id)).toEqual(address);
-    expect(await db.utxos.get(spentRow.id)).toEqual(spentRow);
-    expect(await db.utxos.get(changeRow.id)).toEqual(changeRow);
-    expect(await db["transfer-groups"].get(group.id)).toEqual(group);
+    await expectEveryStoreSurvived(seeded);
     expect(await db.events.get(outflow.id)).toEqual({
       ...outflow,
       sats: 51_000,
@@ -513,65 +564,24 @@ describe("ledger database schema", () => {
     await Dexie.delete(DATABASE_NAME);
 
     const versionSix = await openAtVersion(6);
-    const walletId = "src_version_six";
-    const event = makeAcquisition("evt_version_six");
-    const deposit = makeDeposit("txn_version_six");
-    const source = makeSource(walletId);
-    const strikeKey = { sourceId: walletId, key: "v6-exchange-key" };
-    const address = {
-      id: "addr_version_six",
-      walletId,
-      chain: 0 as const,
-      index: 0,
-      address: "bc1qversionsix",
-      derivationPath: "m/84'/0'/0'/0/0",
-      used: false,
-    };
-    const utxo = {
-      id: "utxo_version_six",
-      walletId,
-      addressId: address.id,
-      txid: "f6".repeat(32),
-      vout: 0,
-      valueSats: 90_000,
-      blockHeight: 810_000,
-      blockTime: 1_710_000_000_000,
-      linkedEventId: null,
-      spentByTxid: null,
-      spentBlockHeight: null,
-      spentBlockTime: null,
-      spentFeeSats: null,
-    };
-    const group = {
-      id: "grp_version_six",
-      createdAt: 100,
-      updatedAt: 100,
-      outflowEventIds: ["evt_self_transfer_out"],
-      inflowEventIds: ["evt_self_transfer_in"],
-      redecidedInflowIds: [],
-    };
+    const seeded = await seedEveryStore(versionSix, "version_six", [
+      "events",
+      "deposits",
+      "sources",
+      "strike-keys",
+      "addresses",
+      "utxos",
+      "transfer-groups",
+    ]);
 
     expect(versionSix.verno).toBe(6);
 
-    await versionSix.table("events").put(event);
-    await versionSix.table("deposits").put(deposit);
-    await versionSix.table("sources").put(source);
-    await versionSix.table("strike-keys").put(strikeKey);
-    await versionSix.table("addresses").put(address);
-    await versionSix.table("utxos").put(utxo);
-    await versionSix.table("transfer-groups").put(group);
     versionSix.close();
 
     await db.open();
 
     expect(db.verno).toBe(9);
-    expect(await db.events.get(event.id)).toEqual(event);
-    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
-    expect(await db.sources.get(source.id)).toEqual(source);
-    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
-    expect(await db.addresses.get(address.id)).toEqual(address);
-    expect(await db.utxos.get(utxo.id)).toEqual(utxo);
-    expect(await db["transfer-groups"].get(group.id)).toEqual(group);
+    await expectEveryStoreSurvived(seeded);
     expect(await db["deleted-events"].toArray()).toEqual([]);
   });
 
@@ -580,70 +590,25 @@ describe("ledger database schema", () => {
     await Dexie.delete(DATABASE_NAME);
 
     const versionSeven = await openAtVersion(7);
-    const walletId = "src_version_seven";
-    const event = makeAcquisition("evt_version_seven");
-    const deposit = makeDeposit("txn_version_seven");
-    const source = makeSource(walletId);
-    const strikeKey = { sourceId: walletId, key: "v7-exchange-key" };
-    const address = {
-      id: "addr_version_seven",
-      walletId,
-      chain: 0 as const,
-      index: 0,
-      address: "bc1qversionseven",
-      derivationPath: "m/84'/0'/0'/0/0",
-      used: false,
-    };
-    const utxo = {
-      id: "utxo_version_seven",
-      walletId,
-      addressId: address.id,
-      txid: "17".repeat(32),
-      vout: 0,
-      valueSats: 70_000,
-      blockHeight: 820_000,
-      blockTime: 1_720_000_000_000,
-      linkedEventId: null,
-      spentByTxid: null,
-      spentBlockHeight: null,
-      spentBlockTime: null,
-      spentFeeSats: null,
-    };
-    const group = {
-      id: "grp_version_seven",
-      createdAt: 100,
-      updatedAt: 100,
-      outflowEventIds: ["evt_version_seven_out"],
-      inflowEventIds: ["evt_version_seven_in"],
-      redecidedInflowIds: [],
-    };
-    const deletedEvent = { id: "evt_version_seven_deleted", deletedAt: 120 };
+    const seeded = await seedEveryStore(versionSeven, "version_seven", [
+      "events",
+      "deposits",
+      "sources",
+      "strike-keys",
+      "addresses",
+      "utxos",
+      "transfer-groups",
+      "deleted-events",
+    ]);
 
     expect(versionSeven.verno).toBe(7);
 
-    await versionSeven.table("events").put(event);
-    await versionSeven.table("deposits").put(deposit);
-    await versionSeven.table("sources").put(source);
-    await versionSeven.table("strike-keys").put(strikeKey);
-    await versionSeven.table("addresses").put(address);
-    await versionSeven.table("utxos").put(utxo);
-    await versionSeven.table("transfer-groups").put(group);
-    await versionSeven.table("deleted-events").put(deletedEvent);
     versionSeven.close();
 
     await db.open();
 
     expect(db.verno).toBe(9);
-    expect(await db.events.get(event.id)).toEqual(event);
-    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
-    expect(await db.sources.get(source.id)).toEqual(source);
-    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
-    expect(await db.addresses.get(address.id)).toEqual(address);
-    expect(await db.utxos.get(utxo.id)).toEqual(utxo);
-    expect(await db["transfer-groups"].get(group.id)).toEqual(group);
-    expect(await db["deleted-events"].get(deletedEvent.id)).toEqual(
-      deletedEvent,
-    );
+    await expectEveryStoreSurvived(seeded);
     expect(await db.statements.toArray()).toEqual([]);
     expect(await db.prices.toArray()).toEqual([]);
   });
@@ -653,82 +618,26 @@ describe("ledger database schema", () => {
     await Dexie.delete(DATABASE_NAME);
 
     const versionEight = await openAtVersion(8);
-    const walletId = "src_version_eight";
-    const event = makeAcquisition("evt_version_eight");
-    const deposit = makeDeposit("txn_version_eight");
-    const source = makeSource(walletId);
-    const strikeKey = { sourceId: walletId, key: "v8-exchange-key" };
-    const address = {
-      id: "addr_version_eight",
-      walletId,
-      chain: 0 as const,
-      index: 0,
-      address: "bc1qversioneight",
-      derivationPath: "m/84'/0'/0'/0/0",
-      used: false,
-    };
-    const utxo = {
-      id: "utxo_version_eight",
-      walletId,
-      addressId: address.id,
-      txid: "18".repeat(32),
-      vout: 0,
-      valueSats: 60_000,
-      blockHeight: 830_000,
-      blockTime: 1_730_000_000_000,
-      linkedEventId: null,
-      spentByTxid: null,
-      spentBlockHeight: null,
-      spentBlockTime: null,
-      spentFeeSats: null,
-    };
-    const group = {
-      id: "grp_version_eight",
-      createdAt: 100,
-      updatedAt: 100,
-      outflowEventIds: ["evt_version_eight_out"],
-      inflowEventIds: ["evt_version_eight_in"],
-      redecidedInflowIds: [],
-    };
-    const deletedEvent = { id: "evt_version_eight_deleted", deletedAt: 120 };
-    const statement = {
-      sourceId: walletId,
-      fileName: "strike-2026-01.csv",
-      format: "strike" as const,
-      importedAt: 1_760_000_000_000,
-      period: { from: 1_757_000_000_000, to: 1_759_000_000_000 },
-      unrecognisedRows: [],
-    };
+    const seeded = await seedEveryStore(versionEight, "version_eight", [
+      "events",
+      "deposits",
+      "sources",
+      "strike-keys",
+      "addresses",
+      "utxos",
+      "transfer-groups",
+      "deleted-events",
+      "statements",
+    ]);
 
     expect(versionEight.verno).toBe(8);
 
-    await versionEight.table("events").put(event);
-    await versionEight.table("deposits").put(deposit);
-    await versionEight.table("sources").put(source);
-    await versionEight.table("strike-keys").put(strikeKey);
-    await versionEight.table("addresses").put(address);
-    await versionEight.table("utxos").put(utxo);
-    await versionEight.table("transfer-groups").put(group);
-    await versionEight.table("deleted-events").put(deletedEvent);
-    await versionEight.table("statements").put(statement);
     versionEight.close();
 
     await db.open();
 
     expect(db.verno).toBe(9);
-    expect(await db.events.get(event.id)).toEqual(event);
-    expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
-    expect(await db.sources.get(source.id)).toEqual(source);
-    expect(await db["strike-keys"].get(strikeKey.sourceId)).toEqual(strikeKey);
-    expect(await db.addresses.get(address.id)).toEqual(address);
-    expect(await db.utxos.get(utxo.id)).toEqual(utxo);
-    expect(await db["transfer-groups"].get(group.id)).toEqual(group);
-    expect(await db["deleted-events"].get(deletedEvent.id)).toEqual(
-      deletedEvent,
-    );
-    expect(
-      await db.statements.get([statement.sourceId, statement.fileName]),
-    ).toEqual(statement);
+    await expectEveryStoreSurvived(seeded);
     expect(await db.prices.toArray()).toEqual([]);
   });
 });

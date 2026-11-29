@@ -18,6 +18,25 @@ const HISTORY_STATEMENT = [
   `a2222222-2222-4222-8222-222222222222,Jul 22 2023 04:26:40,Completed,Send,,,-0.00100000,,,,${SEND_TXID}`,
 ].join("\n");
 
+const waitForActivityRows = async (
+  page: Page,
+  count: number,
+): Promise<void> => {
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelectorAll('[data-testid="activity-row"]').length >=
+        expected &&
+      document.querySelector('[data-testid="activity-loading"]') === null,
+    count,
+  );
+};
+
+const waitForHoldings = async (page: Page): Promise<void> => {
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="portfolio-holdings"]') !== null,
+  );
+};
+
 const receivedMovement = (page: Page) =>
   page.getByTestId("activity-row").filter({ hasText: "+₿0.00020000" });
 
@@ -48,6 +67,7 @@ test.describe("a wallet imported after its past was spent", () => {
     await addWallet(page);
 
     await gotoSettled(page, "/activity?walletHistory=1");
+    await waitForActivityRows(page, 4);
 
     await expect(receivedMovement(page)).toHaveCount(1);
     await expect(receivedMovement(page)).toContainText("Ledger");
@@ -59,6 +79,7 @@ test.describe("a wallet imported after its past was spent", () => {
     await expect(spentMovement(page)).toContainText("Ledger");
 
     await gotoSettled(page, "/?walletHistory=1");
+    await waitForHoldings(page);
 
     const holdings = page.getByTestId("portfolio-holdings");
 

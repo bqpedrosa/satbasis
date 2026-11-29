@@ -192,6 +192,59 @@ export const waitForStoredEventText = async (
     .toEqual(text);
 };
 
+type StoredRowWait = {
+  store: "statements" | "sources";
+  fileName?: string;
+  label?: string;
+  count?: number;
+};
+
+export const waitForStoredRows = async (
+  page: Page,
+  { store, fileName, label, count }: StoredRowWait,
+): Promise<void> => {
+  await page.waitForFunction(
+    async ({
+      store: storeName,
+      fileName: waitedFile,
+      label: waitedLabel,
+      count: waitedCount,
+    }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("zk-sats");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        const rows = await new Promise<Record<string, unknown>[]>(
+          (resolve, reject) => {
+            const request = database
+              .transaction(storeName, "readonly")
+              .objectStore(storeName)
+              .getAll();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          },
+        );
+
+        if (waitedFile !== undefined) {
+          return rows.some((row) => row.fileName === waitedFile);
+        }
+
+        if (waitedLabel !== undefined) {
+          return rows.some((row) => row.label === waitedLabel);
+        }
+
+        return rows.length >= (waitedCount ?? 0);
+      } finally {
+        database.close();
+      }
+    },
+    { store, fileName, label, count },
+  );
+};
+
 export const expandImportReports = async (page: Page): Promise<void> => {
   const toggles = page.getByTestId("report-file-toggle");
 
@@ -260,16 +313,15 @@ export const addWallet = async (
   page: Page,
   {
     label = "Ledger",
+    descriptor = DEMO_WALLET_DESCRIPTOR,
     timeout = 30_000,
-  }: { label?: string; timeout?: number } = {},
+  }: { label?: string; descriptor?: string; timeout?: number } = {},
 ): Promise<void> => {
   await page.getByTestId("sources-add").click();
   await page.getByTestId("add-source-intake").click();
   await page.getByRole("option", { name: "Wallet descriptor" }).click();
   await page.getByTestId("source-label-input").fill(label);
-  await page
-    .getByTestId("wallet-descriptor-input")
-    .fill(DEMO_WALLET_DESCRIPTOR);
+  await page.getByTestId("wallet-descriptor-input").fill(descriptor);
   await page.getByTestId("wallet-descriptor-submit").click();
   await expect(page.getByTestId("wallet-scan-done")).toBeVisible({ timeout });
   await page.getByTestId("wallet-scan-done-button").click();

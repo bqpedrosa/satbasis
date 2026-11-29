@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 import messages from "../../messages/en.json";
+import { gateOf } from "../test/gate";
 import { type GateState, StateGate } from "./state-gate";
 
 const ALERTS = {
@@ -25,9 +26,6 @@ const renderGate = (state: GateState) =>
       </StateGate>
     </NextIntlClientProvider>,
   );
-
-const gateOf = (container: HTMLElement) =>
-  container.querySelector("[data-gate-state]");
 
 describe("StateGate", () => {
   it("publishes starting with no children", () => {
