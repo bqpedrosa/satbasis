@@ -12,6 +12,23 @@ log's records from here on, read off their `Date:` lines, so an earlier record
 is before it rather than in breach; ADR-0047 is the one record whose cited
 evidence no checkout holds, and #319 is where that sentence was superseded.
 
+A record's number is allocated when its file is written, so a record that lands
+on `master` while another branch is still in flight can take the number that
+branch wrote, and the two then add a row at the same line of the index below.
+The record that lands first keeps the number it wrote. A branch still in flight
+renumbers its own record and its file to the next free number, read from
+`origin/master`'s directory at the moment of the renumber
+(`git ls-tree --name-only origin/master docs/design/adr/`) rather than from the
+number it allocated earlier.
+
+The renumber moves the bytes and changes no decision the record takes: the file
+name, the `# ADR-nnnn:` heading and the index row agree on the new number, and
+every clause, quotation and evidence bullet is the one that was written.
+`factory.toml`'s `protectedPaths` lists `docs/design/adr/`, so the rename is
+staged for a person again, and the approval is of the same record under its new
+name — the reconciliation is that index row, not a review of a different
+record.
+
 | ADR | Decision |
 | --- | --- |
 | [0001](0001-strike-csv-tokenizer.md) | Tokenize exchange CSVs with papaparse behind one core wrapper |
@@ -93,3 +110,6 @@ evidence no checkout holds, and #319 is where that sentence was superseded.
 | [0077](0077-a-wallet-output-with-no-ledger-event-is-reported.md) | A wallet output with no ledger event is reported: a pure reading over the stored chain rows counts every confirmed output whose `linkedEventId` is null, excluding a spend's change through the producer's own election and counting a tombstoned link as decided, one `walletUnlinkedOutput` warning per active wallet source carries the count and its summed sats on Home and a figure on the Sources row, and nothing is stored, versioned or repaired |
 | [0078](0078-a-refused-address-leaves-the-walks-rows-committed.md) | A refused address leaves the walk's rows committed: each chain's rows are written as its walk ends and nothing discards a scan's chain state, a walk the relay could not answer for reports the fourth boundary state `inconclusive` over only the rows it committed, a run that committed any row is `active` with the code in `lastError`, a refusal inside a pass skips its subject rather than the scan, a transient code is asked twice and a cap once with no wait invented, and the pairing pass is excluded by the rows a stopped walk never reached |
 | [0079](0079-a-wallets-history-is-walked-and-paced-by-the-relay.md) | A wallet's history is walked and paced by the relay: `ChainPort.fetchHistory` reads up to `CHAIN_HISTORY_PAGE_BOUND` (5) pages on ADR-0039's chain route and answers §4.3's `CursorPaginatedResponse` with `nextCursor`/`prevCursor`/`hasNextPage`, a rate-limited page read waits the readable `Retry-After` or backs off from `CHAIN_UPSTREAM_RETRY_AFTER_MS` × 2 with 0–250 ms jitter for at most 3 attempts, a wait above 30 000 ms is handed to the client instead of spent, the exhausted cap answers with no `retryAfterMs`, the other four queries keep one outbound call and ADR-0030's wait, the client mints no cursor and keeps only its chunk loop and its guard, and the worst case is stated: the cap ends a throttled upstream with an unusable-wait refusal, while a handed-back wait above the ceiling is paced by ADR-0029's uncapped `paced()` and the gap is declared rather than closed. Overtakes ADR-0025's one-call-no-retry, ADR-0030's no-retry-inside-the-relay, ADR-0038's client walk and ADR-0039's mirror-only stop; edits no accepted record |
+| [0080](0080-adr-0021s-restore-clause-is-corrected-by-supersession.md) | ADR-0021's restore clause is corrected by supersession: a restore leaves the `prices` store where it was, so a browser restored inside `PRICE_CACHE_STALE_MS` of a fetch serves the pre-restore row rather than refetching — `replaceStores` names nine tables and no `prices`, the payload carries no price member, and `clearPriceSeries` is delete-all's — while ADR-0026's supersession of the "reserved at v4" phrase reached the reservation and predates the store, so ADR-0021's bytes stand and no accepted record is edited |
+| [0081](0081-adr-0072s-two-pointers-are-corrected-by-supersession.md) | ADR-0072's two pointers are corrected by supersession: the five items ADR-0065 carries are named in its §Decision tables — `frame-ancestors` and `form-action` at `:49-51`, the three response headers at `:68-70` — and not in the `Answers:` block at `:6-12`, which quotes ADR-0059's seven-item clause, restates the superseded total and, of the seven, names only `Strict-Transport-Security`; the split ADR-0066 divides is unchanged and no accepted record is edited |
+| [0082](0082-adr-0078s-quotation-and-predicate-are-corrected-by-supersession.md) | ADR-0078's quotation, its §2 closing paragraph and its predicate are corrected by supersession: §7 quotes `Sources.wallet.lastErrorPartial` as `en.json:371` reads it, §2's closing paragraph names both causes of an `inconclusive` chain, and the predicate is `provesNoUsedAddresses` at its `Reads:` line, §7 and its §Consequences bullet; no accepted record is edited |

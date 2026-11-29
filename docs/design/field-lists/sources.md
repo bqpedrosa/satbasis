@@ -296,9 +296,13 @@ default 20 and never above the deeper scan's 100 — and one limit serves both
 chains, so a sync re-queries every address an earlier deeper scan walked. The
 depth is read from the stored rows (ADR-0026, ADR-0031) and never persisted on
 the source. `lastSyncedAt` therefore keeps its meaning (§"Freshness is an age,
-not a timestamp"): the instant a completed run — one that re-queried every
-stored index the cap reaches — stamped it. A store holding rows past index 99,
-which no walk writes, is the one shape it covers only to 100.
+not a timestamp"): the instant the last run that committed rows stamped it. A run
+that re-queried every stored index the cap reaches stamps it as a reading of the
+whole stored depth; a run an unanswered address — or a chain whose rows could not
+be saved — stopped stamps it too, over the rows it did commit, and the wallet row
+states that lower bound in `Sources.wallet.lastErrorPartial` (§"Found totals",
+ADR-0078). A store holding rows past index 99, which no walk writes, is the one
+shape the cap covers only to 100.
 
 **Scan deeper is offered for every chain that has not proven its gap.**
 `offersDeeper` reads the stored rows, not a boundary flag: the control is
