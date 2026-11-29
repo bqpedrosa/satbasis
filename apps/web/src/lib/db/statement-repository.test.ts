@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import type { StatementRecord } from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   makeAcquisitionEvent,
@@ -71,6 +72,49 @@ describe("statement storage", () => {
     expect(await listStatementsForSource("src_strike")).toEqual([strike]);
     expect(await listStatementsForSource("src_coinbase")).toEqual([coinbase]);
     expect(await listStatements()).toHaveLength(2);
+  });
+
+  it("refuses a record whose format is not one the record admits", async () => {
+    const foreign = {
+      ...makeStatementRecord(),
+      format: "csv",
+    } as unknown as StatementRecord;
+
+    await expect(saveStatements([foreign])).rejects.toThrow();
+
+    expect(await listStatements()).toEqual([]);
+  });
+
+  it("refuses a period that ends before it starts, and stores a null period", async () => {
+    const reversed = makeStatementRecord({
+      period: { from: 1_700_000_200_000, to: 1_700_000_000_000 },
+    });
+
+    await expect(saveStatements([reversed])).rejects.toThrow();
+    expect(await listStatements()).toEqual([]);
+
+    const undated = makeStatementRecord({ period: null });
+
+    await saveStatements([undated]);
+
+    expect(await listStatements()).toEqual([undated]);
+  });
+
+  it("refuses an empty source or file name and a fractional importedAt", async () => {
+    const noSource = makeStatementRecord({ sourceId: "" });
+    const noFileName = makeStatementRecord({ fileName: "" });
+    const fractional = makeStatementRecord({ importedAt: 1_700_000_300_000.5 });
+
+    await expect(saveStatements([noSource])).rejects.toThrow();
+    await expect(saveStatements([noFileName])).rejects.toThrow();
+    await expect(saveStatements([fractional])).rejects.toThrow();
+    expect(await listStatements()).toEqual([]);
+
+    const record = makeStatementRecord();
+
+    await saveStatements([record]);
+
+    expect(await listStatements()).toEqual([record]);
   });
 
   it("keeps a stored record across closing and reopening the database", async () => {

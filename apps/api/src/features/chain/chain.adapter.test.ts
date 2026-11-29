@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "../../test/json-response";
 import { stubRejectedFetch } from "../../test/transport-failure";
 import { createEsploraChainPort } from "./chain.esplora-adapter";
+import type { ChainQueryResult } from "./chain.port";
 import type { ChainConfig } from "./index";
 
 const ADDRESS = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
@@ -22,6 +23,29 @@ const stubJson = (payload: unknown, status = 200) => {
   vi.stubGlobal("fetch", fetchMock);
 
   return fetchMock;
+};
+
+const stubRateLimited = (headers: Record<string, string> = {}) => {
+  const fetchMock = vi.fn(
+    async () => new Response("429 Too Many Requests", { status: 429, headers }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  return fetchMock;
+};
+
+const expectRateLimited = async (
+  read: () => Promise<ChainQueryResult<unknown>>,
+  retryAfterMs: number,
+  headers: Record<string, string> = { "retry-after": "3" },
+) => {
+  const fetchMock = stubRateLimited(headers);
+
+  expect(await read()).toEqual({
+    ok: false,
+    failure: { reason: "rate-limited", retryAfterMs },
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 };
 
 afterEach(() => {
@@ -132,6 +156,10 @@ describe("Esplora chain adapter utxos", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("C4 — answers an upstream 429 with its readable Retry-After, not the configured wait", async () => {
+    await expectRateLimited(() => port().fetchUtxos(ADDRESS), 3_000);
+  });
 });
 
 describe("Esplora chain adapter failures", () => {
@@ -146,16 +174,7 @@ describe("Esplora chain adapter failures", () => {
   });
 
   it("reports an upstream 429 as a rate-limit refusal carrying the configured wait", async () => {
-    const fetchMock = vi.fn(
-      async () => new Response("429 Too Many Requests", { status: 429 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    expect(await port().fetchUtxos(ADDRESS)).toEqual({
-      ok: false,
-      failure: { reason: "rate-limited", retryAfterMs: 2_000 },
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expectRateLimited(() => port().fetchUtxos(ADDRESS), 2_000, {});
   });
 
   it("reports a timeout when the upstream does not answer", async () => {
@@ -317,6 +336,16 @@ describe("Esplora chain adapter outspend", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("C4 — answers an upstream 429 with its readable Retry-After, not the configured wait", async () => {
+    await expectRateLimited(() => port().fetchOutspend(TXID, 0), 3_000);
+  });
+
+  it("C5 — falls back to the configured wait when Retry-After is unreadable", async () => {
+    await expectRateLimited(() => port().fetchOutspend(TXID, 0), 2_000, {
+      "retry-after": "Wed, 21 Oct 2015 07:28:00 GMT",
+    });
+  });
 });
 
 describe("Esplora chain adapter transaction", () => {
@@ -391,15 +420,16 @@ describe("Esplora chain adapter transaction", () => {
   });
 
   it("C17 — reports an upstream 429 as a rate-limit refusal carrying the configured wait", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("429 Too Many Requests", { status: 429 })),
-    );
+    stubRateLimited();
 
     expect(await port().fetchTransaction(TXID)).toEqual({
       ok: false,
       failure: { reason: "rate-limited", retryAfterMs: 2_000 },
     });
+  });
+
+  it("C4 — answers an upstream 429 with its readable Retry-After, not the configured wait", async () => {
+    await expectRateLimited(() => port().fetchTransaction(TXID), 3_000);
   });
 });
 
@@ -500,12 +530,6 @@ describe("Esplora chain adapter history", () => {
 
     return fetchMock;
   };
-
-  const stubRateLimited = (headers: Record<string, string> = {}) =>
-    vi.fn(
-      async () =>
-        new Response("429 Too Many Requests", { status: 429, headers }),
-    );
 
   it("C3, C5 — mirrors the first page inside the cursor envelope", async () => {
     const fetchMock = stubPages({ [pageUrl()]: page() });
@@ -785,7 +809,6 @@ describe("Esplora chain adapter history", () => {
 
     it("C10 — stops at the attempt cap and names no wait", async () => {
       const fetchMock = stubRateLimited();
-      vi.stubGlobal("fetch", fetchMock);
 
       const result = port().fetchHistory(ADDRESS);
 
@@ -802,7 +825,6 @@ describe("Esplora chain adapter history", () => {
 
     it("C10 — hands back a wait above the ceiling instead of spending it", async () => {
       const fetchMock = stubRateLimited({ "retry-after": "31" });
-      vi.stubGlobal("fetch", fetchMock);
 
       expect(await port().fetchHistory(ADDRESS)).toEqual({
         ok: false,
@@ -825,5 +847,15 @@ describe("Esplora chain adapter tip", () => {
       "https://mempool.space/api/blocks/tip/height",
       expect.objectContaining({ signal: expect.anything() }),
     );
+  });
+
+  it("C4 — answers an upstream 429 with its readable Retry-After, not the configured wait", async () => {
+    await expectRateLimited(() => port().fetchTipHeight(), 3_000);
+  });
+
+  it("C5 — falls back to the configured wait when Retry-After is unreadable", async () => {
+    await expectRateLimited(() => port().fetchTipHeight(), 2_000, {
+      "retry-after": "Wed, 21 Oct 2015 07:28:00 GMT",
+    });
   });
 });

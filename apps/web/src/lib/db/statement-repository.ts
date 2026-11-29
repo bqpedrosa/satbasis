@@ -1,11 +1,17 @@
 import "client-only";
-import type { StatementRecord, StatementRepository } from "@zk-sats/core";
+import {
+  type StatementRecord,
+  type StatementRepository,
+  statementRecordSchema,
+} from "@zk-sats/core";
 import { db } from "./client";
 
 export const saveStatements = async (
   records: readonly StatementRecord[],
 ): Promise<void> => {
-  await db.statements.bulkPut([...records]);
+  await db.statements.bulkPut(
+    records.map((record) => statementRecordSchema.parse(record)),
+  );
 };
 
 export const listStatements = async (): Promise<readonly StatementRecord[]> =>
