@@ -522,13 +522,20 @@ describe("Esplora chain adapter history", () => {
       ? `https://mempool.space/api/address/${ADDRESS}/txs`
       : `https://mempool.space/api/address/${ADDRESS}/txs/chain/${cursor}`;
 
-  const stubPages = (pages: Record<string, unknown[]> = {}) => {
+  const stubPages = (pages: Record<string, unknown> = {}) => {
     const fetchMock = vi.fn(async (input: string) =>
       jsonResponse(pages[String(input)] ?? []),
     );
     vi.stubGlobal("fetch", fetchMock);
 
     return fetchMock;
+  };
+
+  const expectInvalidPayload = async (read: () => Promise<unknown>) => {
+    expect(await read()).toEqual({
+      ok: false,
+      failure: { reason: "invalid-payload" },
+    });
   };
 
   it("C3, C5 — mirrors the first page inside the cursor envelope", async () => {
@@ -681,12 +688,9 @@ describe("Esplora chain adapter history", () => {
       [{ ...page()[0], vout: undefined }],
     ],
   ])("C5 — refuses %s as an invalid payload", async (_label, payload) => {
-    stubPages({ [pageUrl()]: [payload] });
+    stubPages({ [pageUrl()]: payload });
 
-    expect(await port().fetchHistory(ADDRESS)).toEqual({
-      ok: false,
-      failure: { reason: "invalid-payload" },
-    });
+    await expectInvalidPayload(() => port().fetchHistory(ADDRESS));
   });
 
   it("C28 — reads a coinbase input's zero outpoint as an absent outpoint", async () => {

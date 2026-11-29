@@ -1,6 +1,6 @@
-import { createChainConfig } from "../src/features/chain/chain.config";
+import { createChainConfig } from "../src/features/chain";
 import { createChainPort } from "../src/features/chain/chain.port";
-import { env } from "../src/lib/env";
+import { env } from "../src/lib";
 
 const ADDRESS_FLAG = "--address";
 const ADDRESS_PLACEHOLDER = "{address}";
