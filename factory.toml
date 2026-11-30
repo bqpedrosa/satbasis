@@ -79,7 +79,7 @@ change = "gh issue view {ticket} --json number,title,body,url"
 # One `FAIL <signature>` line per failure and one `PASS <gate>` line per gate that
 # passed: the engine counts the signatures and hands the gates to the review
 # (dark-factory ADR-0065), so a green verify records what it ran.
-verify = "bash scripts/factory-verify.sh"
+verify = "bash scripts/factory-verify.sh {id}"
 # Run after the engine pushes, where the run's own record is complete: `{id}`
 # names the run whose published description and ticket it reads. A landing has no
 # pull request, so the criteria are the ticket's — `gh issue view` of the number

@@ -43,6 +43,17 @@
 # Playwright suite, so verify runs it. The browsers must be installed once with
 # `pnpm test:integration:setup`.
 #
+# That suite binds a port derived from the run id the engine hands us as `$1`
+# (`{id}` in factory.toml's verify command), not a fixed one. Two `factory run`s
+# execute at once, each in its own worktree, and the suite reuses a server it
+# finds answering, so one shared port would have the second verify reuse the
+# first run's server and report a green integration gate for a tree it never
+# built. The digits leading the id decide the port — 3111 plus those digits
+# modulo 40, an id with no leading digits falling back to 3111 — so it stays in
+# 3111..3150: clear of the 3000 a dev server takes, and of every privileged port.
+# That is what keeps the dedicated port's promise true: a run is off any dev
+# server on 3000 and off any other run's build, so a stale one is never reused.
+#
 # The build is a gate of its own, beside lint and typecheck. After
 # docs/design/adr/0064 the only thing CI runs on a push to master is the setup
 # action and `pnpm build`, so a tree that does not build is a red trunk the run
@@ -89,11 +100,15 @@ fi
 rm -f "$log"
 
 # Scenario tests name each failure. The JSON reporter gives the spec file and
-# title, so a signature carries no line number. A dedicated port keeps the run
-# off any dev server already on 3000, so it never reuses a stale build.
+# title, so a signature carries no line number. The port comes from the run id,
+# as the header says: it keeps the run off any dev server already on 3000 and off
+# the server a concurrent run started, so it never reuses a stale build.
+run_id="${1:-}"
+digits="${run_id%%[!0-9]*}"
+port=$((3111 + (${digits:-0} % 40)))
 log="$(mktemp)"
 err="$(mktemp)"
-if ! PLAYWRIGHT_PORT=3111 pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
+if ! PLAYWRIGHT_PORT="$port" pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
   signatures="$(
     node -e '
       let input = "";
