@@ -29,6 +29,7 @@ protectedPaths = [
   "CONTRIBUTING.md",
   "biome.json",
   "docs/design/adr/",
+  "docs/agents/adr/",
 ]
 
 # The four paths AGENTS.md's contract section names, and the only variable in it
