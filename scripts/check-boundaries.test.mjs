@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -20,7 +26,7 @@ after(() => {
 });
 
 const writeTree = (files) => {
-  const root = mkdtempSync(join(tmpdir(), "check-boundaries-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "check-boundaries-")));
   roots.push(root);
 
   for (const [name, source] of Object.entries(files)) {
