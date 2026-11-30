@@ -226,6 +226,18 @@ const FLAGGED = [
     /"removes the row" claims only toHaveCount/,
   ],
   [
+    "a case that settles on the boot state and then claims only an absence",
+    {
+      "playwright/subject.spec.ts": spec(
+        'test("removes the row", async ({ page }) => {',
+        '  await gotoSettled(page, "/activity");',
+        '  await expect(page.getByTestId("activity-row")).toHaveCount(0);',
+        "});",
+      ),
+    },
+    /"removes the row" claims only toHaveCount/,
+  ],
+  [
     "a case whose only claim after a navigation is a hidden element",
     {
       "playwright/subject.spec.ts": spec(
@@ -594,7 +606,7 @@ const ACCEPTED = [
     },
   ],
   [
-    "a navigation a called helper issues, and then only an absence",
+    "a navigation a helper the check does not read issues, and then only an absence",
     {
       "playwright/subject.spec.ts": spec(
         'test("removes the row", async ({ page }) => {',

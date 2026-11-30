@@ -144,8 +144,9 @@
 //     calls it.
 //
 // Rule 6's shape. A case is a violation when its body navigates — `page.goto(`,
-// `page.reload(`, `page.goBack(` or `page.goForward(` — and every assertion the
-// case makes after the last of those is an absence:
+// `page.reload(`, `page.goBack(`, `page.goForward(`, `gotoSettled(` or
+// `reloadSettled(` — and every assertion the case makes after the last of those
+// is an absence:
 //
 //   * `toHaveCount(0)`, on a filtered locator or not: the filter is about which
 //     rows the document holds, not about whether it finished rendering;
@@ -173,12 +174,17 @@
 // (ADR-0017):
 //
 //   * A navigation issued by a click
-//     (`page.getByTestId(…).click()`), or one inside a helper the case calls —
-//     `apps/web/playwright/settle.ts` is the one place a raw navigation remains
-//     outside `apps/web/playwright/csp.spec.ts`. The case body is the only text
-//     read, and neither is one of the four calls above. On the delivered tree no
-//     case body issues a raw navigation at all, because every navigation goes
-//     through the settle helper, so this rule under-fires rather than mis-fires.
+//     (`page.getByTestId(…).click()`), or one inside a helper the case does not
+//     name. `apps/web/playwright/settle.ts` is the one place a raw navigation
+//     remains outside `apps/web/playwright/csp.spec.ts`, and the two calls the
+//     case body issues from it — `gotoSettled(` and `reloadSettled(` — are read
+//     above, so the navigation every case in this tree issues is one this rule
+//     sees. Any other helper the case calls (`openLedger`, `seedLedgerRows`) is
+//     unread, because the case body is the only text read. Reading the two
+//     settles does not make the rule fire less: one resolves once the loaded
+//     document publishes a `[data-gate-state]` that is not `starting`, not once
+//     the screen's ledger query answers, so `LedgerTableSkeleton` renders
+//     `activity-loading` and no row while an absence is claimed (ADR-0076).
 //     `scripts/check-navigations.mjs` is the oracle for the navigation itself
 //     (§8.4).
 //   * What the action after a navigation was. Any call left once the assertions
@@ -318,7 +324,8 @@ const TEST_SET_TIMEOUT = /\btest\s*\.\s*setTimeout\s*\(\s*(\d[\d_]*)\s*\)/g;
 /** The assertion's own ceiling, as written in its option object. */
 const ASSERTION_TIMEOUT = /\btimeout\s*:\s*(\d[\d_]*)\b/;
 /** A navigation the case body itself issues, which rule 6 reads from. */
-const NAVIGATION = /\bpage\s*\.\s*(?:goto|reload|goBack|goForward)\s*\(/g;
+const NAVIGATION =
+  /\b(?:page\s*\.\s*(?:goto|reload|goBack|goForward)|\b(?:gotoSettled|reloadSettled))\s*\(/g;
 const NUMBER = /^\d[\d_]*$/;
 const configTimeouts = new Map();
 
