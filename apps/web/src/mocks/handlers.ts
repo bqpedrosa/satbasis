@@ -18,7 +18,14 @@ import {
 } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
-import { makePriceSeries } from "./fixtures";
+import {
+  makePriceSeries,
+  STRIKE_BTC_BALANCE_ROW,
+  STRIKE_COMPLETED_DEPOSIT,
+  STRIKE_STACK_BALANCE_ROW,
+  STRIKE_UNUSABLE_BALANCE_ROW,
+  STRIKE_USD_BALANCE_ROW,
+} from "./fixtures";
 
 export const MOCK_HEALTH: HealthResponse = {
   status: "ok",
@@ -35,6 +42,12 @@ const WALLET_REFUSAL_SCENARIO = "walletRefusal";
 const WALLET_LATE_RECEIVE_SCENARIO = "walletLateReceive";
 const CONSOLIDATION_SCENARIO = "consolidation";
 const MOCK_HISTORY_PAGE_SIZE = 2;
+const STRIKE_SCENARIO = "strike";
+const STRIKE_DEPOSITS_EMPTY = {
+  items: [],
+  count: 0,
+  isCountUnknown: false,
+};
 
 const getScenarioParams = (): URLSearchParams => {
   if (typeof window === "undefined") {
@@ -42,6 +55,46 @@ const getScenarioParams = (): URLSearchParams => {
   }
 
   return new URLSearchParams(window.location.search);
+};
+
+const strikeScenario = (): string | null =>
+  getScenarioParams().get(STRIKE_SCENARIO);
+
+const isStrikeRefusal = (): boolean =>
+  ["refused", "rateLimited", "unreachable"].includes(strikeScenario() ?? "");
+
+const strikeRefusal = () => {
+  const scenario = strikeScenario();
+
+  if (scenario === "unreachable") {
+    return HttpResponse.error();
+  }
+
+  const status = scenario === "rateLimited" ? 429 : 401;
+
+  return HttpResponse.json(
+    {
+      data: {
+        status,
+        code: status === 429 ? "TOO_MANY_REQUESTS" : "UNAUTHORIZED",
+        message: "The host answered with a refusal.",
+      },
+    },
+    { status },
+  );
+};
+
+const strikeBalances = () => {
+  switch (strikeScenario()) {
+    case "unusable":
+      return [STRIKE_UNUSABLE_BALANCE_ROW, STRIKE_USD_BALANCE_ROW];
+    case "stack":
+      return [STRIKE_STACK_BALANCE_ROW, STRIKE_USD_BALANCE_ROW];
+    case "noBtcRow":
+      return [STRIKE_USD_BALANCE_ROW];
+    default:
+      return [STRIKE_BTC_BALANCE_ROW, STRIKE_USD_BALANCE_ROW];
+  }
 };
 
 const isPriceErrorScenario = (): boolean =>
@@ -283,6 +336,35 @@ const utxosFor = (request: Request): DemoChainUtxo[] => {
 };
 
 export const HANDLERS = [
+  http.get("https://api.strike.me/v1/balances", () => {
+    if (isStrikeRefusal()) {
+      return strikeRefusal();
+    }
+
+    if (strikeScenario() === "unreadable") {
+      return HttpResponse.json({ rows: strikeBalances() });
+    }
+
+    return HttpResponse.json(strikeBalances());
+  }),
+  http.get("https://api.strike.me/v1/deposits", ({ request }) => {
+    if (isStrikeRefusal()) {
+      return strikeRefusal();
+    }
+
+    const skip = Number(new URL(request.url).searchParams.get("$skip") ?? "0");
+    const withDeposit = strikeScenario() === "deposit" && skip === 0;
+
+    return HttpResponse.json(
+      withDeposit
+        ? {
+            items: [STRIKE_COMPLETED_DEPOSIT],
+            count: 1,
+            isCountUnknown: false,
+          }
+        : STRIKE_DEPOSITS_EMPTY,
+    );
+  }),
   http.get("*/api/v1/health", () => {
     return HttpResponse.json({
       success: true,

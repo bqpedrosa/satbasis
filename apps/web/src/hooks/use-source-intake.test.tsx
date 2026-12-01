@@ -23,8 +23,10 @@ import {
 } from "vitest";
 import {
   forgetPersistenceRequest,
+  forgetSessionStrikeKey,
   hasAskedForPersistence,
   QUERY_KEYS,
+  readSessionStrikeKey,
 } from "@/lib";
 import {
   chainStateRepository,
@@ -931,6 +933,28 @@ describe("useSourceIntake", () => {
     });
 
     expectNotInvalidated(invalidate, QUERY_KEYS.strikeKeys.all);
+  });
+
+  it("C19 — remembers the key for the session even when the user does not opt in", async () => {
+    const { result } = renderIntake();
+    let sourceId: string | null = null;
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeKey({
+        apiKey: KEY,
+        account: null,
+        label: "Strike live",
+        optIn: false,
+      });
+
+      sourceId = submission.ok ? submission.source.id : null;
+    });
+
+    expect(sourceId).not.toBeNull();
+    expect(readSessionStrikeKey(sourceId ?? "")).toBe(KEY);
+    expect(await readStrikeKey(sourceId ?? "")).toBeNull();
+
+    forgetSessionStrikeKey(sourceId ?? "");
   });
 
   it("keeps the stored key out of the query and mutation cache", async () => {

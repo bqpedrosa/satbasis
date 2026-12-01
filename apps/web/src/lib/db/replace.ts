@@ -33,6 +33,7 @@ export const replaceStores = async (
       db["transfer-groups"],
       db["deleted-events"],
       db.statements,
+      db.reconciliations,
     ],
     async () => {
       await db.events.clear();
@@ -45,6 +46,7 @@ export const replaceStores = async (
       await db["transfer-groups"].clear();
       await db["deleted-events"].clear();
       await db.statements.clear();
+      await db.reconciliations.clear();
       await db.events.bulkPut([...input.events]);
       await db.deposits.bulkPut([...input.deposits]);
       await db.sources.bulkPut([...input.sources]);

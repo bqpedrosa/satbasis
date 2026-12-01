@@ -1,3 +1,5 @@
+import { STRIKE_API_ORIGIN } from "./strike-api";
+
 export type CspEnvironment = "development" | "production";
 
 export const CSP_NONCE_HEADER = "x-nonce";
@@ -35,7 +37,7 @@ export const buildContentSecurityPolicy = ({
     scriptSources.push("'unsafe-eval'");
   }
 
-  const connectSources = ["'self'"];
+  const connectSources = ["'self'", STRIKE_API_ORIGIN];
 
   if (apiOrigin !== null) {
     connectSources.push(apiOrigin);

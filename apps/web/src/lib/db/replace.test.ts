@@ -12,6 +12,7 @@ import {
   makeLedgerEvents,
   makeSource,
 } from "../../test/backup-fixtures";
+import { makeReconciliationRecord } from "../../test/reconciliation-fixtures";
 import { db } from "./client";
 import { recordAddresses, recordCoverage, recordUtxos } from "./index";
 import { replaceStores } from "./replace";
@@ -58,6 +59,7 @@ const clearAll = async (): Promise<void> => {
   await db.statements.clear();
   await db.prices.clear();
   await db.coverage.clear();
+  await db.reconciliations.clear();
 };
 
 const snapshot = async () => ({
@@ -70,6 +72,7 @@ const snapshot = async () => ({
   groups: await db["transfer-groups"].toArray(),
   deletedEvents: await db["deleted-events"].toArray(),
   statements: await db.statements.toArray(),
+  reconciliations: await db.reconciliations.toArray(),
 });
 
 beforeEach(clearAll);
@@ -133,6 +136,7 @@ describe("replaceStores", () => {
       groups: [],
       deletedEvents: [],
       statements: [],
+      reconciliations: [],
     });
   });
 
@@ -234,6 +238,22 @@ describe("replaceStores", () => {
     expect(await db.prices.get("USD")).toEqual(row);
   });
 
+  it("clears the reconciliation record a restored file does not carry", async () => {
+    await db.reconciliations.put(makeReconciliationRecord());
+
+    await replaceStores({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      groups: [],
+      deletedEvents: [],
+      statements: [],
+    });
+
+    expect(await db.reconciliations.count()).toBe(0);
+  });
+
   it("C19 — opens one read-write transaction over every store a restore replaces", async () => {
     const transaction = vi.spyOn(db, "transaction");
 
@@ -261,6 +281,7 @@ describe("replaceStores", () => {
         db["transfer-groups"],
         db["deleted-events"],
         db.statements,
+        db.reconciliations,
       ],
       expect.any(Function),
     );
@@ -269,7 +290,7 @@ describe("replaceStores", () => {
   });
 
   it("declares no schema version of its own", () => {
-    expect(db.verno).toBe(10);
+    expect(db.verno).toBe(11);
     expect(db.tables.map((table) => table.name).sort()).toEqual([
       "addresses",
       "coverage",
@@ -277,6 +298,7 @@ describe("replaceStores", () => {
       "deposits",
       "events",
       "prices",
+      "reconciliations",
       "sources",
       "statements",
       "strike-keys",

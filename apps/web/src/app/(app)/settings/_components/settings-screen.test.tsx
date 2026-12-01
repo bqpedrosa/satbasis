@@ -82,7 +82,7 @@ describe("SettingsScreen", () => {
     );
   });
 
-  it("says the descriptor and the exchange key leave only in the exported backup", () => {
+  it("says the descriptor and the exchange key leave only in the exported backup and the Strike call", () => {
     renderScreen();
 
     const shared = screen.getByTestId("settings-trust-shared");
@@ -96,6 +96,9 @@ describe("SettingsScreen", () => {
     expect(shared).not.toHaveTextContent("never transmitted");
     expect(shared).not.toHaveTextContent("never leaves this device");
     expect(shared).toHaveTextContent("encrypted backup file you export");
+    expect(shared).toHaveTextContent(
+      "asks Strike about that account directly from this browser",
+    );
   });
 
   it("surfaces a storage failure when the currency cannot be written", async () => {

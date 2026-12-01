@@ -8,6 +8,7 @@ export type LocalDataClearPart =
   | "deposits"
   | "sources"
   | "statements"
+  | "reconciliations"
   | "strikeKeys"
   | "chainState"
   | "prices"

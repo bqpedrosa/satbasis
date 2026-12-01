@@ -8,6 +8,7 @@ import {
   clearDeposits,
   clearPriceSeries,
   ledgerRepository,
+  reconciliationRepository,
   seedDemoFixtures,
   sourceRepository,
   statementRepository,
@@ -69,6 +70,10 @@ export const LocalStoreProvider = ({
       "prices",
       clearPriceSeries,
     );
+    const unregisterReconciliations = registerLocalDataClearer(
+      "reconciliations",
+      reconciliationRepository.clear,
+    );
     const unregisterPersistence = registerLocalDataClearer(
       "persistence",
       forgetPersistenceRequest,
@@ -82,6 +87,7 @@ export const LocalStoreProvider = ({
       unregisterStatements();
       unregisterChainState();
       unregisterPrices();
+      unregisterReconciliations();
       unregisterPersistence();
     };
   }, []);

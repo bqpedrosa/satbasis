@@ -7,10 +7,15 @@ import {
 } from "@zk-sats/core";
 import {
   chainStateRepository,
+  forgetReconciliation,
   forgetStatementsForSource,
   forgetStrikeKey,
   sourceRepository,
 } from "./db";
+import {
+  forgetAllSessionStrikeKeys,
+  forgetSessionStrikeKey,
+} from "./strike-session-key";
 
 export type NewSource = {
   kind: SourceKind;
@@ -134,11 +139,14 @@ export const beginWalletSource = async ({
 
 export const removeSource = async (id: string): Promise<void> => {
   await forgetStrikeKey(id);
+  forgetSessionStrikeKey(id);
   await forgetStatementsForSource(id);
+  await forgetReconciliation(id);
   await chainStateRepository.removeWalletChainState(id).catch(() => undefined);
   await sourceRepository.removeSource(id);
 };
 
 export const clearSources = async (): Promise<void> => {
+  forgetAllSessionStrikeKeys();
   await sourceRepository.clear();
 };

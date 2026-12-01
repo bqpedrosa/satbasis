@@ -320,15 +320,7 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
-    await page.getByTestId("source-label-input").fill("Ledger");
-    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
-    await page.getByTestId("wallet-descriptor-submit").click();
-
-    await expect(page.getByTestId("wallet-results")).toBeVisible();
-    await page.getByTestId("wallet-scan-done-button").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+    await addWallet(page);
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 

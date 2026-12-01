@@ -1,0 +1,33 @@
+import "client-only";
+import {
+  type ReconciliationRecord,
+  type ReconciliationRepository,
+  reconciliationRecordSchema,
+} from "@zk-sats/core";
+import { db } from "./client";
+
+export const saveReconciliation = async (
+  record: ReconciliationRecord,
+): Promise<void> => {
+  await db.reconciliations.put(reconciliationRecordSchema.parse(record));
+};
+
+export const readReconciliation = async (
+  sourceId: string,
+): Promise<ReconciliationRecord | null> =>
+  (await db.reconciliations.get(sourceId)) ?? null;
+
+export const forgetReconciliation = async (sourceId: string): Promise<void> => {
+  await db.reconciliations.delete(sourceId);
+};
+
+export const clearReconciliations = async (): Promise<void> => {
+  await db.reconciliations.clear();
+};
+
+export const reconciliationRepository: ReconciliationRepository = {
+  saveReconciliation,
+  readReconciliation,
+  forgetReconciliation,
+  clear: clearReconciliations,
+};

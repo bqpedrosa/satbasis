@@ -17,6 +17,7 @@ import { AddSourceDialog } from "./add-source-dialog";
 import { RemoveSourceDialog } from "./remove-source-dialog";
 import { SourceList } from "./source-list";
 import { SourceListSkeleton } from "./source-list-skeleton";
+import { SourceReconciliationDialog } from "./source-reconciliation-dialog";
 import { SourceStatementsDialog } from "./source-statements-dialog";
 
 export const SourcesScreen = () => {
@@ -39,6 +40,7 @@ export const SourcesScreen = () => {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<Source | null>(null);
   const [statementsSource, setStatementsSource] = useState<Source | null>(null);
+  const [reconcileSource, setReconcileSource] = useState<Source | null>(null);
 
   const handleScan = (source: Source, extend: boolean): void => {
     walletScan.scan({ sourceId: source.id, extend });
@@ -100,6 +102,7 @@ export const SourcesScreen = () => {
             isScanning={walletScan.isScanning}
             onScan={handleScan}
             onStatements={setStatementsSource}
+            onReconcile={setReconcileSource}
             onRemove={(source) => {
               removeSource.reset();
               setPendingRemoval(source);
@@ -115,6 +118,16 @@ export const SourcesScreen = () => {
           onOpenChange={(open) => {
             if (!open) {
               setStatementsSource(null);
+            }
+          }}
+        />
+      )}
+      {reconcileSource === null ? null : (
+        <SourceReconciliationDialog
+          source={reconcileSource}
+          onOpenChange={(open) => {
+            if (!open) {
+              setReconcileSource(null);
             }
           }}
         />

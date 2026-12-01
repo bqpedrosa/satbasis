@@ -46,6 +46,7 @@ consequences worth carrying into #43:
 | Row: extend | `Sources.wallet.row.extend` — "Search the next 100" — offered whenever either chain has not proven its 20-address gap, at any depth, with no address count read — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078, ADR-0084) | derived from chain state |
 | Row: extension answer | per chain: the boundary branch or the `observedBeyond` fact that replaces it, the depth walked, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: statements button label | `Sources.statements.openLabel` with `Source.label`, offered on every row; it opens the account's statement records (ADR-0075) | derived |
+| Row: reconcile button label | `Sources.reconcile.openLabel` with `Source.label`, offered on a `strike` row alone; it opens the account's reconciliation record (ADR-0085) | derived |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
 | Empty state | `Sources.empty` | static copy |
 | Failure state | `Sources.error`, or `Sources.offline` when offline | static copy + derived (`navigator.onLine`) |
@@ -100,13 +101,15 @@ account is read through ADR-0036's election (ADR-0049).
 | Key-was-not-stored refusal | `Sources.strikeKey.notStored` with the account's `label`, shown when the account is kept and its key is not | derived |
 
 With the opt-in off nothing durable is written, matching the original "never
-persisted" contract. With it on, the key is written to the dedicated
-`strike-keys` store keyed by the source id and read only through
-`readStrikeKey` (#96, #90); no list read returns it. A stored key leaves the
-device only inside the `.zksats` backup a person exports, which carries it in
-its passphrase-encrypted payload (ADR-0020), and a restore writes the rows back
-(ADR-0021). A key may be added to an account that already holds statements; the
-account row is not created a second time.
+persisted" contract; the value stays in module scope for the session and is what
+a reconciliation uses when no key is stored (ADR-0085). With it on, the key is
+written to the dedicated `strike-keys` store keyed by the source id and read only
+through `readStrikeKey` (#96, #90); no list read returns it. A stored key leaves
+the browser in two directions only: inside the `.zksats` backup a person exports,
+whose passphrase-encrypted payload carries it (ADR-0020, and a restore writes the
+rows back per ADR-0021), and as the `Authorization` header of the two reads a
+reconciliation makes against Strike (ADR-0085). A key may be added to an account
+that already holds statements; the account row is not created a second time.
 
 Every refusal this control produces is true of what survived (ADR-0028). The key
 check runs before an account is resolved, so a rejected key leaves no row. An
@@ -393,6 +396,40 @@ the storage refusal, which says nothing was saved and invites a retry the
 label's uniqueness then refuses. The wallet stays listed with its chain state;
 what is missing is its entries in the ledger.
 
+## Reconciliation dialog
+
+Opened from a `strike` row's reconcile action, it renders the record the last
+check left and asks the host for nothing; only its action runs a check (ADR-0085).
+A visit states what changed by comparing the record's host entries with the
+deposit rows as they stand, never by a second call.
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Title, description | `Sources.reconcile.title` with `Source.label`, `.description` | static copy |
+| Check button | `Sources.reconcile.run`, or `.runAgain` once a check has run | static copy |
+| Checking state | `Sources.reconcile.checking` while the two reads are in flight | derived |
+| Reading the record | `Sources.reconcile.checkingRecord`, while the stored record is read from the device | derived (the record read has not settled) |
+| Record read failed | `Sources.reconcile.recordFailed`, when the stored record's read refuses — its copy names the read, not a write | derived from the read |
+| Never checked | `Sources.reconcile.neverChecked`, when the store holds no row for the account — the first visit, and the first after a restore (ADR-0021, ADR-0085) | fetched, empty |
+| No key | `Sources.reconcile.noKey`, when neither a stored nor a session key exists; no request is made | fetched, empty |
+| Refused | `Sources.reconcile.refused`, on a `401`; one string for a wrong key and an expired one | derived from the host's status |
+| Rate limited | `Sources.reconcile.rateLimited`, on a `429` | derived from the host's status |
+| Unreachable | `Sources.reconcile.unreachable`, on a rejected request, a DNS or TLS failure, a CORS refusal | derived from the transport |
+| Unusable answer | `Sources.reconcile.unusableAnswer`, on a `200` whose body fails either schema, a `BTC` row present and unusable, or a status other than `200`, `401` and `429` | derived from the host's answer |
+| Not stored | `Sources.reconcile.notStored`, beside the answer, when the record write failed; the action retries | derived from the write (ADR-0028) |
+| Check failed | `Sources.reconcile.checkFailed`, when the check's own promise rejects instead of answering | derived from the mutation |
+| Checked at | record `checkedAt`, formatted through `@/lib`'s `Intl` helper | fetched |
+| Trading figure | record `currentSats` — the host's `current`, named as the figure compared | fetched |
+| Stack total | the sum of record `stacks[].sats`, derived at render (ADR-0046) | derived |
+| Each Stack | `Sources.reconcile.stackLine` with `stacks[].name` as user text and `stacks[].sats` | fetched |
+| This ledger | record `ledgerSats` | fetched |
+| Strike holds | `currentSats` plus the Stack total, derived at render | derived |
+| Match | `Sources.reconcile.match` when the difference is zero | derived |
+| Difference | `Sources.reconcile.difference` or `.differenceNegative` with the absolute figure and which side holds more | derived |
+| Explanatory figures | `Sources.reconcile.explain.*` for record `pendingSats`, `reservedSats`, `outgoingSats`, `availableSats`, rendered only when the difference is not zero | fetched |
+| Deposit lines | one per record `exchangeDeposits` entry, the host's `amount` formatted through `@/lib`'s `Intl` helper in the entry's own currency: `.deposits.matched`, `.notImported`, `.amountDiffers` with the stored figure formatted the same way, `.currencyDiffers` with the stored currency code | fetched + derived (ADR-0046) |
+| No deposits | `Sources.reconcile.deposits.none` when the record holds no completed deposit | fetched, empty |
+
 ## Remove-source confirm
 
 The dialog recomputes, when it opens, the number of events whose `sourceId`
@@ -573,14 +610,16 @@ Three follow-ups this creates:
 
 Summarised here because #43 and #31 both need it:
 
-- The Strike key lives in component state for the duration of the add flow and
-  is never a query key, a query payload or a mutation variable — so it cannot
-  reach the TanStack caches, which outlive the form and are readable by
-  unrelated code. When the user opts in it is also written to the `strike-keys`
-  store, keyed by the source id and read only through `readStrikeKey`; when the
-  opt-in is off the component drops it on success and nothing is persisted. A
-  stored key leaves the device only inside the exported `.zksats` file, whose
-  payload carries it in the passphrase-encrypted ciphertext (ADR-0020).
+- The Strike key lives in component state, and then in module scope for the rest
+  of the session, and is never a query key, a query payload or a mutation
+  variable — so it cannot reach the TanStack caches, which outlive the form and
+  are readable by unrelated code. When the user opts in it is also written to the
+  `strike-keys` store, keyed by the source id and read only through
+  `readStrikeKey`; when the opt-in is off nothing is persisted, and the session
+  value is what a check falls back to. A stored key leaves the browser only
+  inside the exported `.zksats` file, whose payload carries it in the
+  passphrase-encrypted ciphertext (ADR-0020), and as the `Authorization` header
+  of the two reads a reconciliation makes against Strike (ADR-0085).
 - The descriptor follows the same rule. No list read returns it; the reads that
   do are `SourceRepository.listWalletDescriptors`, which the encrypted backup
   export uses to include it in the file (ADR-0020), the intake guard uses to

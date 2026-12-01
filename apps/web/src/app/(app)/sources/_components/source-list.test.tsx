@@ -146,12 +146,14 @@ type RenderOptions = {
   scanResult?: (sourceId: string) => WalletScanRunResult | null;
   onScan?: (source: Source, deeper: boolean) => void;
   onStatements?: (source: Source) => void;
+  onReconcile?: (source: Source) => void;
   onRemove?: (source: Source) => void;
 };
 
 const renderList = (options: RenderOptions = {}) => {
   const onScan = options.onScan ?? vi.fn();
   const onStatements = options.onStatements ?? vi.fn();
+  const onReconcile = options.onReconcile ?? vi.fn();
   const onRemove = options.onRemove ?? vi.fn();
   const sources = options.sources ?? makeSources();
 
@@ -166,12 +168,13 @@ const renderList = (options: RenderOptions = {}) => {
         scanResult={options.scanResult ?? (() => null)}
         onScan={onScan}
         onStatements={onStatements}
+        onReconcile={onReconcile}
         onRemove={onRemove}
       />
     </NextIntlClientProvider>,
   );
 
-  return { sources, onScan, onStatements, onRemove };
+  return { sources, onScan, onStatements, onReconcile, onRemove };
 };
 
 const renderExtensionAnswer = (extension: ExtensionAnswer = EXTENSION) =>
@@ -585,6 +588,17 @@ describe("SourceList", () => {
     within(rowFor("Strike account")).getByTestId("source-statements").click();
 
     expect(onStatements).toHaveBeenCalledWith(sources[0]);
+  });
+
+  it("opens an account's reconciliation from a strike row alone", () => {
+    const { sources, onReconcile } = renderList();
+
+    within(rowFor("Strike account")).getByTestId("source-reconcile").click();
+
+    expect(onReconcile).toHaveBeenCalledWith(sources[0]);
+    expect(
+      within(rowFor("Cold storage")).queryByTestId("source-reconcile"),
+    ).toBeNull();
   });
 
   it("opens a wallet's statements too, so the no-record state is reachable", () => {

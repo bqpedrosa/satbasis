@@ -102,7 +102,8 @@
         "strikeKeys": "the stored exchange keys",
         "chainState": "the derived chain state",
         "prices": "the cached prices",
-        "persistence": "the request to keep storage on this device"
+        "persistence": "the request to keep storage on this device",
+        "reconciliations": "the reconciliation records"
       }
     },
     "strikeKey": {
@@ -117,7 +118,7 @@
     },
     "trust": {
       "title": "What each mode can see",
-      "description": "zk-sats is local-first. These are the only network calls the app makes.",
+      "description": "zk-sats is local-first. The app calls the relay for chain queries and prices, and Strike for the account checks you start.",
       "selfHosted": {
         "title": "Self-hosted",
         "body": "You run the web app and the relay yourself, so your queries never reach us."
@@ -126,7 +127,7 @@
         "title": "Hosted",
         "body": "You use our relay. It can see which addresses you query — and nothing else. It never receives your exchange key, your ledger or your descriptor."
       },
-      "shared": "In both modes: only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export.",
+      "shared": "In both modes: only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export, and in the request that asks Strike about that account directly from this browser.",
       "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
       "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }
@@ -510,6 +511,48 @@
         "unrecognisedType": "unrecognised transaction type",
         "unrecognisedAsset": "asset is not bitcoin",
         "unrecognisedCurrency": "currency does not match the export"
+      }
+    },
+    "reconcile": {
+      "open": "Reconcile",
+      "openLabel": "Reconcile {label} against Strike",
+      "title": "Reconcile {label}",
+      "description": "Check this account against Strike's own balance and deposits. The key goes from this browser to Strike and nowhere else.",
+      "run": "Check against Strike",
+      "runAgain": "Check again",
+      "checking": "Checking with Strike…",
+      "checkingRecord": "Reading the last check…",
+      "neverChecked": "This account has not been checked against Strike yet.",
+      "noKey": "No key is available for this account. Add a read-only API key, or enter one in this session, and check again.",
+      "refused": "Strike refused the key. Check that it is the right key, and that it has not expired.",
+      "rateLimited": "Strike is limiting how often this browser may ask. Wait a moment and check again.",
+      "unreachable": "Strike could not be reached. Check the connection and try again.",
+      "unusableAnswer": "Strike answered something this app cannot use, so nothing was compared. The last check stands.",
+      "notStored": "The answer is above, but the record could not be stored in this browser.",
+      "recordFailed": "The last check could not be read from this browser.",
+      "checkFailed": "The check could not be completed in this browser. Try again.",
+      "checkedAt": "Checked {date}",
+      "trading": "Trading at Strike (current): {sats} sats",
+      "stackTotal": "In Stacks: {sats} sats",
+      "stackLine": "{name}: {sats} sats",
+      "ledger": "This ledger: {sats} sats",
+      "exchange": "Strike holds: {sats} sats",
+      "match": "The figures match.",
+      "difference": "This ledger holds {sats} sats more than Strike reports.",
+      "differenceNegative": "This ledger holds {sats} sats less than Strike reports.",
+      "explain": {
+        "pending": "Pending deposits: {sats} sats",
+        "reserved": "Reserved: {sats} sats",
+        "outgoing": "Outgoing: {sats} sats",
+        "available": "Available: {sats} sats"
+      },
+      "deposits": {
+        "title": "Deposits Strike listed when this account was checked",
+        "none": "Strike listed no completed deposit.",
+        "matched": "{amount} — imported",
+        "notImported": "{amount} — at Strike, not imported",
+        "amountDiffers": "{amount} — the imported row holds {stored}",
+        "currencyDiffers": "{amount} — the imported row settles in {storedCurrency}"
       }
     }
   },

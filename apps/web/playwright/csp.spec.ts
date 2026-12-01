@@ -96,7 +96,9 @@ test.describe("content security policy", () => {
       const nonce = nonceOf(policy);
 
       expect(nonce).not.toBeNull();
-      expect(directiveOf(policy, "connect-src")).toBe("connect-src 'self'");
+      expect(directiveOf(policy, "connect-src")).toBe(
+        "connect-src 'self' https://api.strike.me",
+      );
       expect(policy).not.toContain("'unsafe-eval'");
       expect(await documentNonces(page)).toEqual([nonce]);
     });

@@ -50,6 +50,11 @@ export {
   makeDemoWalletScan,
 } from "./sources";
 export {
+  makeStrikeBalance,
+  makeStrikeCsvDeposit,
+  makeStrikeDepositItem,
+} from "./strike";
+export {
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,

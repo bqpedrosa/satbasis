@@ -44,6 +44,7 @@ type SourceListProps = {
   isScanning: (sourceId: string) => boolean;
   onScan: (source: Source, extend: boolean) => void;
   onStatements: (source: Source) => void;
+  onReconcile: (source: Source) => void;
   onRemove: (source: Source) => void;
 };
 
@@ -56,6 +57,7 @@ export const SourceList = ({
   isScanning,
   onScan,
   onStatements,
+  onReconcile,
   onRemove,
 }: Readonly<SourceListProps>) => {
   const t = useTranslations("Sources");
@@ -278,6 +280,20 @@ export const SourceList = ({
                           </Button>
                         ) : null}
                       </>
+                    ) : null}
+                    {source.kind === "strike" ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="source-reconcile"
+                        aria-label={t("reconcile.openLabel", {
+                          label: source.label,
+                        })}
+                        onClick={() => onReconcile(source)}
+                      >
+                        {t("reconcile.open")}
+                      </Button>
                     ) : null}
                     <Button
                       type="button"

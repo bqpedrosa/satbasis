@@ -6,6 +6,7 @@ import type {
   DeletedEvent,
   LedgerEvent,
   PricePoint,
+  ReconciliationRecord,
   Source,
   StatementKey,
   StatementRecord,
@@ -21,6 +22,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_RECONCILIATIONS = 11;
 const SCHEMA_VERSION_WITH_COVERAGE = 10;
 const SCHEMA_VERSION_WITH_PRICES = 9;
 const SCHEMA_VERSION_WITH_STATEMENTS = 8;
@@ -46,6 +48,7 @@ export const DELETED_EVENTS_STORE = "id";
 export const STATEMENTS_STORE = "[sourceId+fileName]";
 export const PRICES_STORE = "currency";
 export const COVERAGE_STORE = "id, walletId";
+export const RECONCILIATIONS_STORE = "sourceId";
 
 const STORES_SINCE_VERSION_7 = {
   events: EVENTS_STORE,
@@ -82,6 +85,7 @@ class LedgerDatabase extends Dexie {
   declare statements: Table<StatementRecord, StatementKey>;
   declare prices: Table<StoredPriceSeries, string>;
   declare coverage: Table<WalletCoverage, string>;
+  declare reconciliations: Table<ReconciliationRecord, string>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -159,6 +163,13 @@ class LedgerDatabase extends Dexie {
       statements: STATEMENTS_STORE,
       prices: PRICES_STORE,
       coverage: COVERAGE_STORE,
+    });
+    this.version(SCHEMA_VERSION_WITH_RECONCILIATIONS).stores({
+      ...STORES_SINCE_VERSION_7,
+      statements: STATEMENTS_STORE,
+      prices: PRICES_STORE,
+      coverage: COVERAGE_STORE,
+      reconciliations: RECONCILIATIONS_STORE,
     });
   }
 }

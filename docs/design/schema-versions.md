@@ -22,6 +22,7 @@ consumes a version. The ADR is a dated decision and is not edited.
 | 8 | `statements` — version 7's eight stores repeated unchanged, plus one store keyed `[sourceId+fileName]` holding the file's name, the dialect that parsed it, the instant it landed, the `{from, to}` bounds of the rows it produced and every row it could not read, and no count; no secondary index and no upgrade, because nothing existing is rewritten. ADR-0075 decides the store, the record's fields and the payload member beside it | #162 |
 | 9 | `prices` — version 8's nine stores repeated unchanged, plus one store keyed by `currency` holding the series the relay answered, the instant it was fetched and the timestamp of the spot head it appended (`null` when it appended none); no upgrade runs and no stored row is rewritten, because a database below version 9 has no price row to migrate | #101 |
 | 10 | `coverage` — version 9's ten stores repeated unchanged, plus one store keyed by `id` (`` `${walletId}:${chain}` ``) and indexed by `walletId`, holding one claim per wallet and chain: the instant the last walk that covered that chain's range ran; no upgrade runs and no stored row is rewritten, because a database below version 10 has no coverage claim to migrate. ADR-0084 decides the store, the claim it carries and the surfaces that read it | #216 |
+| 11 | `reconciliations` — version 10's eleven stores repeated unchanged, plus one store keyed `sourceId` holding what the last check of a Strike account compared and found: the instant, the app's sats, the host's `current`/`pending`/`reserved`/`outgoing`/`available`, the Stack `{name, sats}` pairs and each `COMPLETED` deposit's `{id, amount, currency}` strings, and nothing a visit can derive (ADR-0046, ADR-0085); no secondary index and no upgrade, because nothing existing is rewritten | #482 |
 
 A version is declared once. A rename, a key change or a transform of existing
 rows is a different decision from adding a store: ADR-0019 puts it on an
@@ -44,5 +45,5 @@ as stored. ADR-0040 decides the figure and ADR-0051 the transform's predicate.
    each store that version declares, reopen at the current schema, and assert
    every row survives, the new store exists, and it is empty —
    `apps/web/src/lib/db/client.test.ts` holds one for each version a database can
-   be opened at (versions 1 to 9 today), plus one that upgrades a version-1
+   be opened at (versions 1 to 10 today), plus one that upgrades a version-1
    database through version 3.

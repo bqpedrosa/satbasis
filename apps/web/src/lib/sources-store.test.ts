@@ -6,6 +6,11 @@ import {
 } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forgetAllSessionStrikeKeys,
+  readSessionStrikeKey,
+  rememberStrikeKey,
+} from "@/lib";
+import {
   chainStateRepository,
   deleteStoredLedgerEvent,
   forgetStrikeKey,
@@ -14,18 +19,22 @@ import {
   listGroups,
   listSources,
   listStatements,
+  readReconciliation,
   readStrikeKey,
   recordDelivery,
+  saveReconciliation,
   saveStatements,
   saveStrikeKey,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
 import { makeTransferGroup } from "../test/backup-fixtures";
+import { makeReconciliationRecord } from "../test/reconciliation-fixtures";
 import { makeAddress, makeUtxo } from "../test/wallet-fixtures";
 import {
   addSource,
   beginWalletSource,
+  clearSources,
   DuplicateSourceDescriptorError,
   DuplicateSourceLabelError,
   listSources as listStoreSources,
@@ -33,10 +42,12 @@ import {
 } from "./sources-store";
 
 beforeEach(async () => {
+  forgetAllSessionStrikeKeys();
   await resetSourceStore();
   await ledgerRepository.clear();
   await db.addresses.clear();
   await db.utxos.clear();
+  await db.reconciliations.clear();
 });
 
 describe("sources store", () => {
@@ -316,6 +327,33 @@ describe("sources store", () => {
 
     expect(await readStrikeKey("src_strike")).toBeNull();
     expect(await readStrikeKey("src_cold")).toBe("fake-strike-key-for-cold");
+  });
+
+  it("forgets the removed source's session key and reconciliation record, and keeps another source's", async () => {
+    rememberStrikeKey("src_strike", "fake-session-key-for-strike");
+    rememberStrikeKey("src_cold", "fake-session-key-for-cold");
+
+    await saveReconciliation(
+      makeReconciliationRecord({ sourceId: "src_strike" }),
+    );
+    await saveReconciliation(
+      makeReconciliationRecord({ sourceId: "src_cold" }),
+    );
+
+    await removeSource("src_strike");
+
+    expect(readSessionStrikeKey("src_strike")).toBeNull();
+    expect(readSessionStrikeKey("src_cold")).toBe("fake-session-key-for-cold");
+    expect(await readReconciliation("src_strike")).toBeNull();
+    expect(await readReconciliation("src_cold")).not.toBeNull();
+  });
+
+  it("drops every session key when the sources are cleared", async () => {
+    rememberStrikeKey("src_strike", "fake-session-key-for-strike");
+
+    await clearSources();
+
+    expect(readSessionStrikeKey("src_strike")).toBeNull();
   });
 
   it("C19 — removes the removed source's statement records before its row goes", async () => {

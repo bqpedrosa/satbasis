@@ -52,6 +52,13 @@ export {
   hasAskedForPersistence,
   noteStorageWrite,
 } from "./storage-durability";
+export { STRIKE_API_ORIGIN, strikeTransport } from "./strike-api";
+export {
+  forgetAllSessionStrikeKeys,
+  forgetSessionStrikeKey,
+  readSessionStrikeKey,
+  rememberStrikeKey,
+} from "./strike-session-key";
 export {
   deriveWalletUnlinkedOutputs,
   type WalletUnlinkedOutputs,

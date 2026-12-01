@@ -488,6 +488,15 @@ const reachByTab = async (page: Page, target: Locator): Promise<void> => {
   }
 };
 
+const waitForFocusFrame = async (page: Page): Promise<void> => {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+};
+
 test.describe("activity text edit", () => {
   test("writes a note and a counterparty and keeps them across a reload", async ({
     page,
@@ -506,6 +515,7 @@ test.describe("activity text edit", () => {
     await expect(detailTextRowOf(dialog, "Note")).toHaveText("Not provided");
 
     await page.getByTestId("activity-edit-open").click();
+    await waitForFocusFrame(page);
     await page.getByLabel("Note").fill("rent");
     await page.getByLabel("Counterparty").fill("Ana");
     await page.getByTestId("activity-edit-save").click();
@@ -529,6 +539,7 @@ test.describe("activity text edit", () => {
     ).toHaveText("Ana");
 
     await page.getByTestId("activity-edit-open").click();
+    await waitForFocusFrame(page);
     await expect(page.getByLabel("Note")).toHaveValue("rent");
     await page.getByLabel("Note").fill("");
     await page.getByTestId("activity-edit-save").click();
@@ -569,6 +580,8 @@ test.describe("activity text edit", () => {
 
     await page.getByTestId("activity-edit-open").focus();
     await page.keyboard.press("Enter");
+    await expect(dialog).toBeFocused();
+    await waitForFocusFrame(page);
     await expect(note).toBeVisible();
 
     await reachByTab(page, note);

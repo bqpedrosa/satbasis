@@ -33,7 +33,11 @@ describe("buildContentSecurityPolicy", () => {
       "style-src": ["'self'", "'unsafe-inline'"],
       "img-src": ["'self'"],
       "font-src": ["'self'"],
-      "connect-src": ["'self'", "http://localhost:3001"],
+      "connect-src": [
+        "'self'",
+        "https://api.strike.me",
+        "http://localhost:3001",
+      ],
       "worker-src": ["'self'"],
       "object-src": ["'none'"],
       "base-uri": ["'none'"],
@@ -51,14 +55,15 @@ describe("buildContentSecurityPolicy", () => {
     });
   });
 
-  it("names no origin in connect-src beyond 'self' and the relay", () => {
+  it("names the relay and the issuer in connect-src, and no other origin", () => {
     expect(directivesOf(build())["connect-src"]).toEqual([
       "'self'",
+      "https://api.strike.me",
       "http://localhost:3001",
     ]);
   });
 
-  it("narrows connect-src to 'self' when the relay is the app's own origin", () => {
+  it("keeps the issuer's origin when the relay is the app's own origin", () => {
     const apiOrigin = resolveCspApiOrigin(
       "http://localhost:3000/api/",
       "http://localhost:3000",
@@ -67,6 +72,7 @@ describe("buildContentSecurityPolicy", () => {
     expect(apiOrigin).toBeNull();
     expect(directivesOf(build({ apiOrigin }))["connect-src"]).toEqual([
       "'self'",
+      "https://api.strike.me",
     ]);
   });
 
@@ -81,6 +87,12 @@ describe("buildContentSecurityPolicy", () => {
 
     expect(scriptSources).not.toContain("'unsafe-eval'");
     expect(scriptSources).not.toContain("'unsafe-inline'");
+  });
+
+  it("carries the issuer's origin in the development policy too", () => {
+    expect(
+      directivesOf(build({ environment: "development" }))["connect-src"],
+    ).toContain("https://api.strike.me");
   });
 
   it("adds only 'unsafe-eval' to the development policy", () => {

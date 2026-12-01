@@ -205,10 +205,11 @@ statements (ADR-0023).
 
 **Strike key** — the read-only Strike API key a `strike` account may hold, in one
 of two states. The **session key** — also called the **live key**, a name for a
-value the form holds and not for a key in use — is the value the intake keeps in
-the form's own state and writes to no store: with the opt-in off nothing durable
-is written, and the value is cleared once the account is added, while a
-submission that fails keeps it for correction (ADR-0047 §1). The **persisted
+value the form holds and not for a key in use — is the value the intake keeps and
+writes to no store: with the opt-in off nothing durable is written, and the value
+lives in module scope for the rest of the session, kept for correction when the
+submission fails and kept after it succeeds because it is what a check uses when
+no key is stored (ADR-0047 §1, ADR-0085). The **persisted
 key** is the row a person opts into keeping: the opt-in is one checkbox,
 unchecked by default (`Sources.strikeKey.optIn`), and choosing it writes
 `{sourceId, key}` into the `strike-keys` store — plaintext in IndexedDB, with no
@@ -225,10 +226,13 @@ forgets every kept key without touching the account (ADR-0047 §7). A kept key
 travels in a `.zksats` backup payload as the `strikeKeys` member, and a restore
 writes the rows back (ADR-0047 §10, ADR-0020, ADR-0021); `Settings.trust.shared`
 carries the statement about the kept key leaving the device, and what encrypting
-the file protects is *Passphrase*'s to state. Neither state is a key in use:
-the app never sends the value to `apps/api`, no call carries it to Strike, and
-the check today is a local length check (ADR-0047 §10). A Strike key is a
-feed of the account and never a `kind` of its own (ADR-0023).
+the file protects is *Passphrase*'s to state. Neither state is a key in use by the app:
+the value is never sent to `apps/api`, and the browser sends it to the party that
+issued it alone, as the `Authorization` header of the two reads one check makes
+(ADR-0047 §10, ADR-0085). The intake's length gate still refuses an obviously
+truncated paste, and what proves a key is the host's answer to those reads, not
+that gate. A Strike key is a feed of the account and never a `kind` of its own
+(ADR-0023).
 
 **Wallet** — a `Source` of kind `wallet`, described by a public descriptor
 (`zpub`). Watch-only: no spending secret is ever held.
@@ -332,7 +336,8 @@ forgotten one cannot be recovered (ADR-0020).
 **Restore** — replacing the seven carried local database stores (`events`,
 `deposits`, `sources`, `strike-keys`, `transfer-groups`, `deleted-events`,
 `statements`) from a `.zksats` file in one transaction that also
-clears the derived chain state, after exporting the current data encrypted under
+clears the derived chain state and the reconciliation records the file does not
+carry, after exporting the current data encrypted under
 the passphrase that opened the file, and then applying the file's currency and
 export time as the preferences. A restore replaces rather than merges, and the
 reported backup age is the file header's export time (ADR-0021, ADR-0026).
@@ -395,9 +400,18 @@ undecided is reported as `walletUnlinkedOutput` (ADR-0077). The check is per
 output, never a chain total against a ledger total, because a spend's change
 writes no receipt (ADR-0036) and the two totals would disagree on ordinary data;
 it compares only the outputs the walk stored, so a walk that stopped at its
-address limit is not claimed complete (ADR-0031). A Strike
-balance — `/v1/balances` against the imported rows — is not one of them: that
-needs an exchange integration the app does not have, and it stays out of scope.
+address limit is not claimed complete (ADR-0031). The app runs a second one: a
+`strike` account's open-lot sats against the host's own BTC figure, `current`
+plus every open Stack, with the deposit records joined on the exchange-side id
+(ADR-0085). Neither check is a ledger event and neither rewrites one (ADR-0003).
+
+**Strike reconciliation record** — what one check of a `strike` account found:
+the instant, the app's open-lot sats, the host's `current`, `pending`,
+`reserved`, `outgoing` and `available`, the Stack `{name, sats}` pairs and each
+`COMPLETED` deposit's `{id, amount, currency}`. One row per account, keyed by the
+source id and replaced by each check, holding nothing a visit can derive and
+nothing derived from the key; it is not carried by a `.zksats` file, so a restore
+clears it (ADR-0003, ADR-0046, ADR-0085).
 
 **Re-import merge** — matching an imported event to a stored one by id and
 applying only its source-owned fields. A merge whose source-owned fields are all

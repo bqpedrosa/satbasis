@@ -52,6 +52,12 @@ const WALLET_KEYS = {
     [...WALLET_KEYS.all, "chain-state", [...walletIds].sort()] as const,
 };
 
+const RECONCILIATION_KEYS = {
+  all: ["reconciliations"] as const,
+  forSource: (sourceId: string) =>
+    [...RECONCILIATION_KEYS.all, sourceId] as const,
+};
+
 export const QUERY_KEYS = {
   health: {
     all: ["health"] as const,
@@ -66,5 +72,6 @@ export const QUERY_KEYS = {
     all: ["strike-keys"] as const,
   },
   statements: STATEMENT_KEYS,
+  reconciliations: RECONCILIATION_KEYS,
   wallets: WALLET_KEYS,
 };

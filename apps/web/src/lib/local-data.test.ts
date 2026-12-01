@@ -13,7 +13,10 @@ import {
   listDeposits,
   listEvents,
   listStatements,
+  readReconciliation,
   readStrikeKey,
+  reconciliationRepository,
+  saveReconciliation,
   saveStatements,
   saveStrikeKey,
   sourceRepository,
@@ -24,6 +27,7 @@ import {
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
 import { makeStatementRecord } from "../test/backup-fixtures";
+import { makeReconciliationRecord } from "../test/reconciliation-fixtures";
 import {
   clearLocalData,
   isLocalDataClearError,
@@ -162,6 +166,20 @@ describe("clearLocalData", () => {
     await expectEmptiedAndSurvivesReopen({
       read: listStatements,
       expected: [],
+      unregister,
+    });
+  });
+
+  it("empties the reconciliation store and the deletion survives a reopen", async () => {
+    const unregister = registerLocalDataClearer(
+      "reconciliations",
+      reconciliationRepository.clear,
+    );
+    await saveReconciliation(makeReconciliationRecord());
+
+    await expectEmptiedAndSurvivesReopen({
+      read: () => readReconciliation("src_strike"),
+      expected: null,
       unregister,
     });
   });

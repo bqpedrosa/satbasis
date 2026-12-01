@@ -111,6 +111,16 @@ counterparty, reference, source and fee
 | `CursorPagination.nextCursor`, `.hasNextPage` | pagination | rendered |
 | `CursorPagination.prevCursor` | Activity Previous, through `hasPreviousPage` | rendered (ADR-0018) |
 
+## Strike deposits
+
+`StrikeCsvDeposit` rows are read by the reconciliation dialog's deposit join
+against the host entries the last check recorded (ADR-0085).
+
+| Field | Where rendered | Verdict |
+| --- | --- | --- |
+| `StrikeCsvDeposit.transactionId` | the join to the record's host entry `id`, and the line's React key | domain |
+| `StrikeCsvDeposit.amountMinor`, `.settlementCurrency` | the deposit line's stored figure and stored currency, when the host entry matched a stored row | rendered (ADR-0085) |
+
 ## Shapes with no rendering element
 
 No element renders any row below, so each is a removal candidate. The named
@@ -119,7 +129,6 @@ included for contrast: they *are* rendered, on Sources.
 
 | Shape | Named epic | Status |
 | --- | --- | --- |
-| `StrikeCsvDeposit` | #31 deposit reconciliation | retained; import report counts are rendered, the deposit rows are not |
 | `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason` | #30, Sources screen | rendered on Sources, not a candidate |
 | `Address` | #33 derivation | not in the contract yet |
 | `Utxo` | #33 reconciliation | not in the contract yet |
@@ -134,7 +143,6 @@ only for their consumer and are removed if it drops them.
 Retained by a named epic:
 
 - `LedgerEvent.txid` — #33 pairing.
-- `StrikeCsvDeposit` — #31 reconciliation.
 
 Retained by a landed decision:
 

@@ -41,6 +41,7 @@ const REMOVED_QUERY_KEYS = {
   strikeKeys: QUERY_KEYS.strikeKeys.all,
   chainState: QUERY_KEYS.wallets.all,
   prices: QUERY_KEYS.price.all,
+  reconciliations: QUERY_KEYS.reconciliations.all,
   persistence: null,
 } satisfies Record<LocalDataClearPart, readonly unknown[] | null>;
 

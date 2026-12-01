@@ -15,11 +15,13 @@ export { usePortfolio } from "./use-portfolio";
 export { usePriceSeries } from "./use-price-series";
 export { useReassignLedgerEvent } from "./use-reassign-ledger-event";
 export { useRemoveSource } from "./use-remove-source";
+export { useRunStrikeReconciliation } from "./use-run-strike-reconciliation";
 export { useSourceEventCount } from "./use-source-event-count";
 export {
   type CsvStatementSubmission,
   useSourceIntake,
 } from "./use-source-intake";
+export { useSourceReconciliation } from "./use-source-reconciliation";
 export { useSourceStatements } from "./use-source-statements";
 export { useSources } from "./use-sources";
 export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";

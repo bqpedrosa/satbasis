@@ -11,6 +11,7 @@ import type {
 import {
   noteStorageWrite,
   QUERY_KEYS,
+  rememberStrikeKey,
   type StrikeKeyValidation,
   validateStrikeKey,
   validateWalletDescriptor,
@@ -205,9 +206,13 @@ export const useSourceIntake = () => {
           queryKey: QUERY_KEYS.sources.all,
         });
 
-        return createdRow && discarded
-          ? storageRefusal()
-          : { ok: false, reason: "keyNotStored", source };
+        if (createdRow && discarded) {
+          return storageRefusal();
+        }
+
+        rememberStrikeKey(source.id, apiKey);
+
+        return { ok: false, reason: "keyNotStored", source };
       }
 
       await queryClient.invalidateQueries({
@@ -215,6 +220,8 @@ export const useSourceIntake = () => {
       });
       void noteStorageWrite();
     }
+
+    rememberStrikeKey(source.id, apiKey);
 
     return { ok: true, source };
   };
