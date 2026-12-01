@@ -19,7 +19,14 @@ import {
   sep,
 } from "node:path";
 
-const SRC = resolve(process.argv[2] ?? "apps/web/src");
+const WEB_SRC = resolve("apps/web/src");
+// §4.8 binds production code in every workspace, so the bare invocation
+// `pnpm lint` uses walks the API's source and scripts beside the web root.
+const WALK_ROOTS = ["apps/web/src", "apps/api/src", "apps/api/scripts"];
+const roots =
+  process.argv.length > 2
+    ? process.argv.slice(2).map((root) => resolve(root))
+    : WALK_ROOTS.map((root) => resolve(root));
 const ROOT = process.cwd();
 
 const SOURCE_EXTENSIONS = [
@@ -118,7 +125,7 @@ const resolveSpecifier = (fromFile, specifier) => {
   let base;
 
   if (specifier.startsWith("@/")) {
-    base = join(SRC, specifier.slice(2));
+    base = join(WEB_SRC, specifier.slice(2));
   } else if (specifier.startsWith(".")) {
     base = resolve(dirname(fromFile), specifier);
   } else {
@@ -221,8 +228,18 @@ const barrelNames = (barrelFile) => {
   return names;
 };
 
-const barrelAlias = (barrel) => {
-  const directory = toPosix(relative(SRC, dirname(barrel)));
+const barrelAlias = (barrel, file) => {
+  if (!barrel.startsWith(`${WEB_SRC}${sep}`)) {
+    const specifier = toPosix(relative(dirname(file), dirname(barrel)));
+
+    if (specifier === "" || specifier === ".") {
+      return ".";
+    }
+
+    return specifier.startsWith(".") ? specifier : `./${specifier}`;
+  }
+
+  const directory = toPosix(relative(WEB_SRC, dirname(barrel)));
 
   return directory === "" ? "@" : `@/${directory}`;
 };
@@ -245,7 +262,7 @@ const reportTestHelperImports = (file, source) => {
   }
 };
 
-const files = walk(SRC);
+const files = roots.flatMap((root) => walk(root));
 
 for (const file of files) {
   const source = read(file);
@@ -325,7 +342,7 @@ for (const file of files) {
           report(
             "§8.4",
             file,
-            `takes ${name} from ${specifier} instead of the barrel ${barrelAlias(barrel)}`,
+            `takes ${name} from ${specifier} instead of the barrel ${barrelAlias(barrel, file)}`,
           );
         }
       }
@@ -334,7 +351,10 @@ for (const file of files) {
 
   if (!isTest(file) && !inMocks && !inVendoredUi) {
     for (const { clause, specifier } of clausesOf(source)) {
-      if (!specifier.startsWith("@/")) {
+      const isAlias = specifier.startsWith("@/");
+      const leavesDirectory = specifier.startsWith("..");
+
+      if (!isAlias && !leavesDirectory) {
         continue;
       }
 
@@ -351,12 +371,18 @@ for (const file of files) {
       }
 
       const names = namesFromClause(clause);
+      const exported = barrelNames(barrel);
+
+      if (names.length > 0 && !names.some((name) => exported.has(name))) {
+        continue;
+      }
+
       const subject = names.length > 0 ? names.join(", ") : "this module";
 
       report(
         "§4.8",
         file,
-        `imports ${subject} from ${specifier}; production code takes it from the barrel ${barrelAlias(barrel)}`,
+        `imports ${subject} from ${specifier}; production code takes it from the barrel ${barrelAlias(barrel, file)}`,
       );
     }
   }
