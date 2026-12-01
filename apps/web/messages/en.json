@@ -396,8 +396,8 @@
         "syncing": "Scanning…",
         "syncNow": "Sync now",
         "syncNowLabel": "Sync now for {label}",
-        "deeper": "Scan deeper",
-        "deeperLabel": "Scan deeper for {label}",
+        "extend": "Search the next 100",
+        "extendLabel": "Search the next 100 addresses for {label}",
         "unavailable": "That wallet could not be scanned. Its descriptor is not available on this device.",
         "age": {
           "minute": "{count, plural, one {# minute ago} other {# minutes ago}}",
@@ -405,15 +405,24 @@
           "day": "{count, plural, one {# day ago} other {# days ago}}"
         }
       },
-      "deeper": {
-        "title": "Deeper scan result",
+      "extension": {
+        "title": "Range search result",
+        "walkedTo": "{chain}: {depth, plural, one {# address} other {# addresses}} walked.",
         "complete": "{chain}: no further address was in use.",
-        "limitReachedBoundaryUsed": "{chain}: further addresses were in use at the {limit}-address limit.",
-        "limitReachedBoundaryUnused": "{chain}: the {limit}-address limit was reached on an unused address, so funds may still sit beyond it.",
+        "limitReachedBoundaryUsed": "{chain}: further addresses were in use at the end of the batch.",
+        "limitReachedBoundaryUnused": "{chain}: the batch ended on an unused address, so funds may still sit beyond it.",
         "inconclusive": "{chain}: an address could not be read, or the chain's rows could not be saved on this device, so the addresses past that point were not walked; the rows it recorded are kept.",
+        "observedBeyond": "{chain}: a transaction we saw pays an address beyond the range this walk covered.",
         "beyondPreviousUsed": "{chain}: addresses beyond the previous range were in use.",
         "beyondPreviousUnused": "{chain}: no address beyond the previous range was in use.",
         "counts": "{addresses} addresses scanned · {outputs, plural, one {# output} other {# outputs}} · {receipts, plural, one {# receipt written} other {# receipts written}}"
+      },
+      "coverage": {
+        "chain": "{chain}: {depth, plural, one {# address} other {# addresses}} walked · {boundary}",
+        "complete": "the 20-address gap is proven",
+        "limitReachedBoundaryUsed": "the last address was in use, so further addresses may hold funds",
+        "limitReachedBoundaryUnused": "the 20-address gap was not proven, so funds may still sit beyond it",
+        "asOf": "range covered {age}"
       },
       "scanning": "Deriving addresses…",
       "progress": "{scanned} of {total} addresses scanned",
@@ -429,8 +438,8 @@
       "utxos": "{count, plural, one {# UTXO found} other {# UTXOs found}}",
       "boundaryStates": {
         "complete": "Walked to the end of this chain's activity.",
-        "limitReachedBoundaryUsed": "The address limit of {gapLimit} was reached with the last address used, so addresses beyond it may hold funds.",
-        "limitReachedBoundaryUnused": "The address limit of {gapLimit} was reached, and the addresses at the edge were unused.",
+        "limitReachedBoundaryUsed": "The walk stopped after {gapLimit} addresses with the last one used, so addresses beyond it may hold funds.",
+        "limitReachedBoundaryUnused": "The walk stopped after {gapLimit} addresses, and the addresses at the edge were unused.",
         "inconclusive": "An address could not be read, or the chain's rows could not be saved on this device, so this walk stopped before it proved the gap; the rows it recorded are kept."
       },
       "scanFailedTitle": "This wallet could not be scanned",
@@ -560,7 +569,8 @@
       "syncError": "{label} could not be synced",
       "underivedSpend": "{count, plural, one {# transaction's net figure could not be derived} other {# transactions' net figures could not be derived}}",
       "walletUnlinkedOutput": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, last scanned {lastSyncedAt}",
-      "walletUnlinkedOutputNeverSynced": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, never scanned"
+      "walletUnlinkedOutputNeverSynced": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, never scanned",
+      "walletShortWalk": "{count, plural, one {# wallet walked short of its gap} other {# wallets walked short of their gaps}} — search further in Sources"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",

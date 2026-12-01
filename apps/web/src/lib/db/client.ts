@@ -11,6 +11,7 @@ import type {
   StatementRecord,
   StrikeCsvDeposit,
   TransferGroup,
+  WalletCoverage,
 } from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
 import type { StoredSourceKind } from "./source-kind";
@@ -20,6 +21,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_COVERAGE = 10;
 const SCHEMA_VERSION_WITH_PRICES = 9;
 const SCHEMA_VERSION_WITH_STATEMENTS = 8;
 const SCHEMA_VERSION_WITH_DELETED_EVENTS = 7;
@@ -43,6 +45,7 @@ export const TRANSFER_GROUPS_STORE = "id";
 export const DELETED_EVENTS_STORE = "id";
 export const STATEMENTS_STORE = "[sourceId+fileName]";
 export const PRICES_STORE = "currency";
+export const COVERAGE_STORE = "id, walletId";
 
 const STORES_SINCE_VERSION_7 = {
   events: EVENTS_STORE,
@@ -78,6 +81,7 @@ class LedgerDatabase extends Dexie {
   declare "deleted-events": Table<DeletedEvent, string>;
   declare statements: Table<StatementRecord, StatementKey>;
   declare prices: Table<StoredPriceSeries, string>;
+  declare coverage: Table<WalletCoverage, string>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -149,6 +153,12 @@ class LedgerDatabase extends Dexie {
       ...STORES_SINCE_VERSION_7,
       statements: STATEMENTS_STORE,
       prices: PRICES_STORE,
+    });
+    this.version(SCHEMA_VERSION_WITH_COVERAGE).stores({
+      ...STORES_SINCE_VERSION_7,
+      statements: STATEMENTS_STORE,
+      prices: PRICES_STORE,
+      coverage: COVERAGE_STORE,
     });
   }
 }

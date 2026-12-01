@@ -255,26 +255,31 @@ provisional until #33 calibrates them.
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
-20). Without it, used addresses beyond a quiet stretch are silently missed. A
-separate per-chain **address limit** caps how many addresses one scan derives.
-A sync walks at the depth the wallet is stored to — the higher of its two
-chains' largest stored index plus one, never below 20 and never above the
-deeper scan's 100 — so it re-queries the addresses an earlier walk reached;
-the default 20 is the floor that depth is taken against, not the depth itself.
-A deeper scan derives **100 per chain**, and the walk stops at whichever of the
-gap and the limit comes first. A deeper scan re-queries from index 0 and uses the same
-100 on a second run; if the wallet is boundary-used again at that limit, that
-is the answer it reports. Progression beyond 100 is out of scope for the deeper
-scan and would be a separate decision (#216). Because the two differ, a finished walk
+20). Without it, used addresses beyond a quiet stretch are silently missed. Each
+chain's **depth** is a fact about that chain: its largest stored index plus one,
+derived from the stored rows and never persisted, so a chain whose walk stopped
+early starts its next press where it stopped rather than at a floor. A sync walks
+the **refresh set** per chain — every stored address that is used, every hole (an
+unused row below the highest used) and the tail from the highest used plus one
+until twenty consecutive unused, which runs past the stored depth where the
+stored tail is shorter than twenty — so it costs the wallet's usage rather than
+its depth, and stored unused rows beyond that tail are not re-queried until a
+person extends. An **extension** (the
+press that was the deeper scan) derives and queries only `[depth, depth + 100)`
+per chain, never an already-walked index, and a person may press as often as
+they like: the range has **no ceiling**, so ten presses are ten batches rather
+than one limit reported again (ADR-0084). The walk carries a gap state seeded
+from the stored tail, so the 20-unused proof spans the batch boundary. Because
+the gap and the batch differ, a finished walk
 reports one of four outcomes: **complete** when the 20-address gap was proven; **limit reached,
-boundary address used** when the cap stopped the walk on a used address; and
+boundary address used** when the batch stopped the walk on a used address; and
 **limit reached, boundary address unused** when it stopped on an unused one.
 The last two mean used funds may sit beyond the derived range, which is the
 warning the scan reports. The fourth, **inconclusive**, is a walk that ended
 before it reached either bound because an address the relay could not answer —
 or the chain's own rows could not be written — stopped it: it names the rows the
 walk committed and claims nothing about the addresses beyond the unanswered one,
-which the deeper scan re-asks (ADR-0078). Each chain is walked independently.
+which an extension re-asks (ADR-0078). Each chain is walked independently.
 
 **Statement record** — what one landed exchange statement left behind: the file's
 name, the dialect that parsed it, the instant it landed, the `{from, to}` bounds
@@ -297,13 +302,15 @@ no row carried a date, so a file of deposits alone is not a file that produced
 nothing (ADR-0003, ADR-0075).
 
 **Chain state** — the wallet's on-chain record as it was last observed: the
-derived addresses of each wallet descriptor (`addresses`) and the outputs the
-chain reports at them (`utxos`), stored per wallet, with an unused address kept
-because the gap is measured in stored unused addresses. It is derived from the
-descriptor and the chain, never a balance source — holdings are recomputed from
-the ledger event log — and it is excluded from a backup. It is disposable:
-deleting it costs a rescan and never user data, and a restore clears it rather
-than carrying it across (ADR-0026).
+derived addresses of each wallet descriptor (`addresses`), the outputs the chain
+reports at them (`utxos`) and the instant a walk last covered each chain's range
+(`coverage`), stored per wallet, with an unused address kept because the gap is
+measured in stored unused addresses. The addresses and outputs are derived from
+the descriptor and the chain, while the coverage instant is the clock's and is
+recorded rather than derived; chain state is never a balance source — holdings
+are recomputed from the ledger event log — and it is excluded from a backup. It
+is disposable: deleting it costs a rescan and never user data, and a restore
+clears it rather than carrying it across (ADR-0026, ADR-0084).
 
 ## Backup
 

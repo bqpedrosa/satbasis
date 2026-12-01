@@ -275,7 +275,7 @@ test.describe("sources screen", () => {
 
   // Pacing is proved by the walk seam's unit tests, not here: DEMO_CHAIN_ANSWERS
   // fits one relay window, so this scenario passes with or without pacing.
-  test("syncs a stored wallet and scans deeper past its boundary", async ({
+  test("syncs a stored wallet and proves the boundary gap", async ({
     page,
   }) => {
     await gotoSettled(page, "/sources");
@@ -294,27 +294,84 @@ test.describe("sources screen", () => {
     await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
     await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
     await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
-    await expect(row.getByTestId("wallet-scan-deeper")).toBeVisible();
+    await expect(row.getByTestId("wallet-scan-extend")).toBeVisible();
 
     await row.getByTestId("wallet-scan-now").click();
     await expect(row.getByTestId("wallet-scan-now")).toBeEnabled({
       timeout: 15_000,
     });
     await expect(row).toContainText("Active");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
-
-    await row.getByTestId("wallet-scan-deeper").click();
-
-    const answer = page.getByTestId("wallet-deeper-answer");
-
-    await expect(answer).toBeVisible({ timeout: 15_000 });
-    await expect(answer).toContainText("no further address was in use");
     await expect(row.getByTestId("wallet-found")).toContainText(
       "60 addresses",
       { timeout: 15_000 },
     );
     await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
     await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
+      "40 addresses walked",
+    );
+    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
+      "the 20-address gap is proven",
+    );
+    await expect(row.getByTestId("wallet-scan-extend")).toHaveCount(0);
+  });
+
+  test("C6 — states the depth and boundary per chain across a reload and clears the press once proven", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Wallet descriptor");
+    await page.getByTestId("source-label-input").fill("Ledger");
+    await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-results")).toBeVisible();
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
+      "20 addresses walked",
+    );
+    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
+      "the last address was in use",
+    );
+    await expect(row.getByTestId("wallet-coverage-internal")).toContainText(
+      "the 20-address gap is proven",
+    );
+    await expect(row.getByTestId("wallet-scan-extend")).toBeVisible();
+
+    await reloadSettled(page);
+
+    const reloaded = page
+      .getByTestId("source-row")
+      .filter({ hasText: "Ledger" });
+
+    await expect(
+      reloaded.getByTestId("wallet-coverage-external"),
+    ).toContainText("20 addresses walked");
+    await expect(
+      reloaded.getByTestId("wallet-coverage-external"),
+    ).toContainText("the last address was in use");
+    await expect(reloaded.getByTestId("wallet-scan-extend")).toBeVisible();
+
+    await reloaded.getByTestId("wallet-scan-extend").click();
+    await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await expect(
+      reloaded.getByTestId("wallet-coverage-external"),
+    ).toContainText("40 addresses walked", { timeout: 15_000 });
+    await expect(
+      reloaded.getByTestId("wallet-coverage-external"),
+    ).toContainText("the 20-address gap is proven");
+    await expect(
+      reloaded.getByTestId("wallet-coverage-external"),
+    ).toContainText("range covered");
+    await expect(reloaded.getByTestId("wallet-scan-extend")).toHaveCount(0);
   });
 
   test("C9, C10 — shows a refused address and the coverage it reached on one row", async ({

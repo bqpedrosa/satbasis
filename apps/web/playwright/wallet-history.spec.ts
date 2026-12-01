@@ -110,9 +110,9 @@ test.describe("a wallet synced after a deeper scan", () => {
     await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
     await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
 
-    await row.getByTestId("wallet-scan-deeper").click();
+    await row.getByTestId("wallet-scan-extend").click();
 
-    await expect(page.getByTestId("wallet-deeper-answer")).toBeVisible({
+    await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
       timeout: 15_000,
     });
     await expect(row.getByTestId("wallet-found")).toContainText(
@@ -140,5 +140,45 @@ test.describe("a wallet synced after a deeper scan", () => {
 
     await expect(lateMovement).toHaveCount(1);
     await expect(lateMovement).toContainText("Ledger");
+  });
+
+  test("C7 — Home warns while the wallet's range is unproven and clears once a press proves it", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+
+    await skipDemoSeed(page);
+    await seedPreferences(page, { lastBackupAt: Date.now() });
+
+    await gotoSettled(page, "/sources");
+    await addWallet(page);
+
+    await gotoSettled(page, "/");
+
+    const warning = page.getByRole("link", {
+      name: "1 wallet walked short of its gap — search further in Sources",
+    });
+
+    await expect(warning).toBeVisible({ timeout: 15_000 });
+    await expect(warning).toHaveAttribute("href", "/sources");
+
+    await warning.click();
+    await expect(page).toHaveURL(/\/sources$/);
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await row.getByTestId("wallet-scan-extend").click();
+    await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
+      timeout: 30_000,
+    });
+
+    await gotoSettled(page, "/");
+
+    await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: "1 wallet walked short of its gap — search further in Sources",
+      }),
+    ).toHaveCount(0);
   });
 });

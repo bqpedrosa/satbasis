@@ -40,8 +40,8 @@ export const SourcesScreen = () => {
   const [pendingRemoval, setPendingRemoval] = useState<Source | null>(null);
   const [statementsSource, setStatementsSource] = useState<Source | null>(null);
 
-  const handleScan = (source: Source, deeper: boolean): void => {
-    walletScan.scan({ sourceId: source.id, deeper });
+  const handleScan = (source: Source, extend: boolean): void => {
+    walletScan.scan({ sourceId: source.id, extend });
   };
 
   if (isPending) {

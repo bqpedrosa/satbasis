@@ -12,7 +12,7 @@ export { CHAIN_BOUNDARY_STATES } from "../contract";
 
 export const UNUSED_ADDRESS_GAP = 20;
 export const DEFAULT_ADDRESS_LIMIT = 20;
-export const DEEPER_ADDRESS_LIMIT = 100;
+export const EXTENSION_BATCH_SIZE = 100;
 
 const INVALID_LIMIT_MESSAGE = "The address limit must be a positive integer";
 const INVALID_USED_INDEX_MESSAGE =
@@ -39,6 +39,15 @@ export type GapWalkState = {
   highestUsedIndex: number | null;
   unusedRun: number;
   gapProven: boolean;
+};
+
+export type GapWalkSeed = {
+  highestUsedIndex: number | null;
+  unusedRun: number;
+};
+
+export type StoredGapState = GapWalkState & {
+  depth: number;
 };
 
 export type WalletWalk = {
@@ -86,11 +95,43 @@ export const boundaryStateOf = (
     : "limitReachedBoundaryUnused";
 };
 
-export const initialGapWalk = (): GapWalkState => ({
-  highestUsedIndex: null,
-  unusedRun: 0,
+export const initialGapWalk = (
+  seed: Partial<GapWalkSeed> = {},
+): GapWalkState => ({
+  highestUsedIndex: seed.highestUsedIndex ?? null,
+  unusedRun: Math.min(seed.unusedRun ?? 0, UNUSED_ADDRESS_GAP - 1),
   gapProven: false,
 });
+
+export const storedGapState = (
+  addresses: readonly Pick<Address, "index" | "used">[],
+): StoredGapState => {
+  let highestUsedIndex: number | null = null;
+  let depth = 0;
+
+  for (const address of addresses) {
+    depth = Math.max(depth, address.index + 1);
+
+    if (
+      address.used &&
+      (highestUsedIndex === null || address.index > highestUsedIndex)
+    ) {
+      highestUsedIndex = address.index;
+    }
+  }
+
+  const unusedRun =
+    highestUsedIndex === null
+      ? addresses.length
+      : addresses.filter((address) => address.index > highestUsedIndex).length;
+
+  return {
+    highestUsedIndex,
+    unusedRun,
+    gapProven: unusedRun >= UNUSED_ADDRESS_GAP,
+    depth,
+  };
+};
 
 export const observeGapWalk = (
   state: GapWalkState,

@@ -393,7 +393,7 @@ export const useSourceIntake = () => {
     const pending = creation.source;
     const run = await runWalletScan({
       walletId: pending.id,
-      deeper: false,
+      extend: false,
       onProgress,
     });
 

@@ -4,8 +4,10 @@ export {
   findAddressesByAddress,
   findUtxosByLinkedEvent,
   listAddresses,
+  listCoverage,
   listUtxos,
   recordAddresses,
+  recordCoverage,
   recordUtxos,
   removeWalletChainState,
 } from "./chain-state-repository";

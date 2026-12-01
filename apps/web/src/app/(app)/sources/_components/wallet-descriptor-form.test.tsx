@@ -180,7 +180,7 @@ vi.mock("@/lib/wallet-scan-run", async (importOriginal) => {
         scan,
         receipts: 1,
         source: sourceFor(input.walletId, "active"),
-        deeper: null,
+        extension: null,
       };
     },
   };
@@ -353,7 +353,7 @@ describe("WalletDescriptorForm", () => {
       "Walked to the end of this chain's activity.",
     );
     expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
-      "The address limit of 20 was reached with the last address used",
+      "The walk stopped after 20 addresses with the last one used",
     );
     expect(screen.getByTestId("wallet-boundary-internal")).toHaveTextContent(
       "may hold funds",

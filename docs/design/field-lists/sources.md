@@ -42,8 +42,9 @@ consequences worth carrying into #43:
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |
-| Row: scan deeper | label, offered when either chain has stored rows, has not reached the deeper scan's 100-address limit, and has not proven its 20-address gap from them — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078) | derived from chain state |
-| Row: deeper answer | per chain: the boundary branch, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
+| Row: coverage | per chain: the depth walked and the boundary (`Sources.wallet.coverage.chain`), and the instant the last walk that covered the range ran (`Sources.wallet.coverage.asOf`, "range covered {age}") | derived from chain state and the stored `coverage` row (ADR-0084) |
+| Row: extend | `Sources.wallet.row.extend` — "Search the next 100" — offered whenever either chain has not proven its 20-address gap, at any depth, with no address count read — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078, ADR-0084) | derived from chain state |
+| Row: extension answer | per chain: the boundary branch or the `observedBeyond` fact that replaces it, the depth walked, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: statements button label | `Sources.statements.openLabel` with `Source.label`, offered on every row; it opens the account's statement records (ADR-0075) | derived |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
 | Empty state | `Sources.empty` | static copy |
@@ -290,49 +291,76 @@ walk. A scan the relay refuses temporarily pauses for the relay's own
 Sync now stays offered in `active`, `syncing` and `error`, because a scan that
 was interrupted or refused is recoverable without removing the wallet.
 
-**A sync walks the depth the wallet is stored to.** Its address limit is the
-higher of the two chains' largest stored index plus one — never below the
-default 20 and never above the deeper scan's 100 — and one limit serves both
-chains, so a sync re-queries every address an earlier deeper scan walked. The
-depth is read from the stored rows (ADR-0026, ADR-0031) and never persisted on
-the source. `lastSyncedAt` therefore keeps its meaning (§"Freshness is an age,
-not a timestamp"): the instant the last run that committed rows stamped it. A run
-that re-queried every stored index the cap reaches stamps it as a reading of the
-whole stored depth; a run an unanswered address — or a chain whose rows could not
-be saved — stopped stamps it too, over the rows it did commit, and the wallet row
-states that lower bound in `Sources.wallet.lastErrorPartial` (§"Found totals",
-ADR-0078). A store holding rows past index 99, which no walk writes, is the one
-shape the cap covers only to 100.
+**A sync re-queries the refresh set, not the depth.** Its addresses are every
+stored address that is used, every hole (an unused row below the highest used)
+and the tail from the highest used plus one until twenty consecutive unused are
+seen, even where that tail runs past the stored depth — the rows it adds become
+the chain's new depth, so a shallow wallet's sync can prove its gap without a
+press. Stored unused rows beyond that tail are not re-queried until a person
+extends. A 600-deep wallet with twelve used addresses and no holes therefore
+costs 32 history reads, not 600. The depth is read from the stored rows
+(ADR-0026, ADR-0084) and never persisted on the source. Spends stay covered
+either way: every stored utxo's outspend is re-read whatever the refresh set
+holds. `lastSyncedAt` therefore keeps its meaning (§"Freshness is an age, not a
+timestamp"): the instant the last run that committed rows stamped it. A run that
+re-queried the whole refresh set stamps it as a reading of the stored activity; a
+run an unanswered address — or a chain whose rows could not be saved — stopped
+stamps it too, over the rows it did commit, and the wallet row states that lower
+bound in `Sources.wallet.lastErrorPartial` (§"Found totals", ADR-0078).
 
-**Scan deeper is offered for every chain that has not proven its gap.**
-`offersDeeper` reads the stored rows, not a boundary flag: the control is
-offered when either chain has stored rows, has not reached the deeper scan's
-100-address limit, and has not proven its 20-address gap, so a chain that
-stopped before proving it offers the control whichever address the stop landed
-on — a limit state, and `inconclusive` whether an address went unread or the
-chain's own rows could not be saved. A walk whose stored rows prove the gap
-does not offer it, and neither does a wallet with no stored rows (ADR-0031's
-row-derived rule, ADR-0078).
+**The extension press is offered for every chain that has not proven its gap.**
+`offersExtension` reads the stored rows, not a boundary flag: the control is
+offered whenever either chain has not proven its 20-address gap, at any depth and
+however many presses came before it, so a chain that stopped before proving it
+offers the control whichever address the stop landed on — a batch state, and
+`inconclusive` whether an address went unread or the chain's own rows could not
+be saved. No address count is read, and there is no limit at which the offer
+ends. A walk whose stored rows prove the gap does not offer it (ADR-0031's
+row-derived rule, ADR-0078, ADR-0084).
 
-**A deeper scan re-derives and re-queries from index 0** at 100 addresses per
-chain (the glossary's per-chain address limit). It does not reuse stored rows to save
-requests; ADR-0026 makes the re-observation a merge. Its answer is a statement
-of what it found, not the boundary warning:
+**An extension derives and queries only the batch past the stored depth.** It
+walks `[depth, depth + 100)` per chain — 100 addresses per chain, seeded by the
+stored tail so the 20-unused proof spans the batch boundary — and never
+re-queries an already-walked index. There is no ceiling, so a person may press as
+often as they like and each press commits the rows it walked; ADR-0026 makes the
+observation a merge. Its answer is a statement of what it found, not the boundary
+warning:
 
 | Per chain | `ChainScan.boundaryState` | Statement |
 | --- | --- | --- |
-| The 20-address gap was proven | `complete` | `Sources.wallet.deeper.complete` — no further address was in use |
-| The limit was reached on a used address | `limitReachedBoundaryUsed` | `Sources.wallet.deeper.limitReachedBoundaryUsed` — further addresses were in use at the raised limit |
-| The limit was reached on an unused address | `limitReachedBoundaryUnused` | `Sources.wallet.deeper.limitReachedBoundaryUnused` — funds may still sit beyond it |
-| An address could not be read, or the chain's rows could not be saved on this device | `inconclusive` | `Sources.wallet.deeper.inconclusive` — the walk stopped there, so the addresses beyond it were not walked, and the rows it recorded are kept (ADR-0078) |
+| The 20-address gap was proven | `complete` | `Sources.wallet.extension.complete` — no further address was in use |
+| The batch ended on a used address | `limitReachedBoundaryUsed` | `Sources.wallet.extension.limitReachedBoundaryUsed` — further addresses were in use at the end of the batch |
+| The batch ended on an unused address | `limitReachedBoundaryUnused` | `Sources.wallet.extension.limitReachedBoundaryUnused` — funds may still sit beyond it |
+| An address could not be read, or the chain's rows could not be saved on this device | `inconclusive` | `Sources.wallet.extension.inconclusive` — the walk stopped there, so the addresses beyond it were not walked, and the rows it recorded are kept (ADR-0078) |
 
-The answer also states, per chain, whether an address beyond the previous range
-was in use (`Sources.wallet.deeper.beyondPreviousUsed`/`.beyondPreviousUnused`),
-and the addresses scanned, outputs found and receipts written
-(`Sources.wallet.deeper.counts`). A second deeper scan uses the same 100 and
-reports the same answer; progression beyond it is a separate decision. The
-answer is transient: nothing persists it on the source, and a reload no longer
-shows it.
+A page the walk already read can pay an address past the batch's last index, when
+derivation already covers it; that is a fact, not a probability, so the chain's
+answer states `Sources.wallet.extension.observedBeyond` — a transaction we saw
+pays an address beyond the range this walk covered — in place of the boundary
+line above, and nothing stores it. The answer also states, per chain, the depth
+walked (`Sources.wallet.extension.walkedTo`), whether an address beyond the
+previous range was in use
+(`Sources.wallet.extension.beyondPreviousUsed`/`.beyondPreviousUnused`), and the
+addresses scanned, outputs found and receipts written
+(`Sources.wallet.extension.counts`). The answer is transient: nothing persists it
+on the source, and a reload no longer shows it.
+
+**Coverage and freshness are separate claims.** Beside the found totals a wallet
+row states, per chain, the depth walked and the boundary
+(`Sources.wallet.coverage.chain`, with the chain's own
+`Sources.wallet.coverage.complete`/`.limitReachedBoundaryUsed`/`.limitReachedBoundaryUnused`
+statement) and the instant the last walk that covered that range ran
+(`Sources.wallet.coverage.asOf` — "range covered {age}", `{age}` in the row's
+minute/hour/day form). The walk is a press, the intake scan that first covers
+`[0, 20)`, or the first sync after a restore: any walk that grows a chain past
+its stored depth dates the claim, and nothing claims a press that did not happen.
+The claim is a stored `coverage` row per wallet and chain,
+so it survives a reload, is separate from `Source.lastSyncedAt` and the freshness
+line beside it, and a restore clears it because it is chain state (ADR-0026,
+ADR-0021). A chain whose walk proves its gap keeps its row and its instant; it
+simply offers no press. The row's write is best-effort: a scan whose coverage
+write is refused still commits its address rows and answers with its extension
+answer, and the row keeps the previous instant it held (ADR-0084).
 
 **A wallet exists only once its scan is recorded.** The row is written `syncing`
 before the walk and stamped when it ends. When the completion cannot be stamped,

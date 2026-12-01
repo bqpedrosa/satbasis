@@ -13,7 +13,7 @@ import {
   makeSource,
 } from "../../test/backup-fixtures";
 import { db } from "./client";
-import { recordAddresses, recordUtxos } from "./index";
+import { recordAddresses, recordCoverage, recordUtxos } from "./index";
 import { replaceStores } from "./replace";
 
 const makeAddress = (walletId = "src_wallet"): Address => ({
@@ -57,6 +57,7 @@ const clearAll = async (): Promise<void> => {
   await db["deleted-events"].clear();
   await db.statements.clear();
   await db.prices.clear();
+  await db.coverage.clear();
 };
 
 const snapshot = async () => ({
@@ -155,8 +156,29 @@ describe("replaceStores", () => {
       statements: [],
     });
 
+    await recordCoverage([
+      {
+        id: `${retiredWallet}:0`,
+        walletId: retiredWallet,
+        chain: 0,
+        coveredAt: 100,
+      },
+    ]);
+    expect(await db.coverage.count()).toBe(1);
+
+    await replaceStores({
+      events: [makeAcquisitionEvent({ id: "evt_restored" })],
+      deposits: [],
+      sources: [makeSource({ id: "src_restored" })],
+      strikeKeys: [],
+      groups: [],
+      deletedEvents: [],
+      statements: [],
+    });
+
     expect(await db.addresses.toArray()).toEqual([]);
     expect(await db.utxos.toArray()).toEqual([]);
+    expect(await db.coverage.toArray()).toEqual([]);
     expect(await db.events.count()).toBe(1);
     expect(await db.sources.count()).toBe(1);
   });
@@ -212,7 +234,7 @@ describe("replaceStores", () => {
     expect(await db.prices.get("USD")).toEqual(row);
   });
 
-  it("C19 — opens one read-write transaction over all nine stores", async () => {
+  it("C19 — opens one read-write transaction over every store a restore replaces", async () => {
     const transaction = vi.spyOn(db, "transaction");
 
     await replaceStores({
@@ -235,6 +257,7 @@ describe("replaceStores", () => {
         db["strike-keys"],
         db.addresses,
         db.utxos,
+        db.coverage,
         db["transfer-groups"],
         db["deleted-events"],
         db.statements,
@@ -246,9 +269,10 @@ describe("replaceStores", () => {
   });
 
   it("declares no schema version of its own", () => {
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     expect(db.tables.map((table) => table.name).sort()).toEqual([
       "addresses",
+      "coverage",
       "deleted-events",
       "deposits",
       "events",

@@ -1,10 +1,14 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   type Address,
   addressSchema,
   type ChainStateUtxo,
   chainStateUtxoSchema,
-  DEEPER_ADDRESS_LIMIT,
+  deriveAddress,
   deriveWalletChains,
+  EXTENSION_BATCH_SIZE,
   makeAddressId,
   makeUtxoId,
   type ScanFailureCode,
@@ -20,7 +24,11 @@ import {
   ChainQueryFailure,
   type ChainQueryPort,
 } from "@/lib/chain";
-import { type ChainStateWriter, scanWallet } from "./wallet-scan";
+import {
+  type ChainStateWriter,
+  type ChainWalkPlan,
+  scanWallet,
+} from "./wallet-scan";
 
 const ACCOUNT = {
   descriptor: DEMO_WALLET_DESCRIPTOR,
@@ -301,6 +309,7 @@ const scan = (
   options: {
     walletId?: string;
     limit?: number;
+    plans?: Record<0 | 1, ChainWalkPlan>;
     wait?: (ms: number) => Promise<void>;
     onProgress?: (scan: WalletScan) => void;
   } = {},
@@ -311,6 +320,7 @@ const scan = (
     port,
     repository,
     limit: options.limit,
+    plans: options.plans,
     wait: options.wait,
     onProgress: options.onProgress,
   });
@@ -929,12 +939,12 @@ describe("scanWallet: what a failure leaves behind", () => {
 
 describe("scanWallet: the discovery walk", () => {
   const USED_INDICES = Array.from(
-    { length: DEEPER_ADDRESS_LIMIT },
+    { length: EXTENSION_BATCH_SIZE },
     (_, index) => index,
   );
   const deeper = deriveWalletChains(ACCOUNT, {
     usedIndices: { external: USED_INDICES },
-    limit: DEEPER_ADDRESS_LIMIT,
+    limit: EXTENSION_BATCH_SIZE,
   });
   const deeperExternal = deeper.external.addresses;
 
@@ -942,7 +952,7 @@ describe("scanWallet: the discovery walk", () => {
     const { port, calls } = makePort({ used: [EXTERNAL[0].address] });
     const { repository, addresses } = makeRepository();
 
-    await scan(port, repository, { limit: DEEPER_ADDRESS_LIMIT });
+    await scan(port, repository, { limit: EXTENSION_BATCH_SIZE });
 
     const queried = calls
       .filter((call) => call.startsWith("history:"))
@@ -961,7 +971,7 @@ describe("scanWallet: the discovery walk", () => {
     const { repository } = makeRepository();
 
     const result = await scan(port, repository, {
-      limit: DEEPER_ADDRESS_LIMIT,
+      limit: EXTENSION_BATCH_SIZE,
     });
 
     expect(result.ok && result.scan.chains.external).toMatchObject({
@@ -982,16 +992,16 @@ describe("scanWallet: the discovery walk", () => {
     const { repository, addresses } = makeRepository();
 
     const result = await scan(port, repository, {
-      limit: DEEPER_ADDRESS_LIMIT,
+      limit: EXTENSION_BATCH_SIZE,
     });
 
     expect(result.ok && result.scan.chains.external).toMatchObject({
-      scannedAddresses: DEEPER_ADDRESS_LIMIT,
-      usedAddresses: DEEPER_ADDRESS_LIMIT,
+      scannedAddresses: EXTENSION_BATCH_SIZE,
+      usedAddresses: EXTENSION_BATCH_SIZE,
       boundaryState: "limitReachedBoundaryUsed",
     });
     expect(addresses.filter((row) => row.chain === 0)).toHaveLength(
-      DEEPER_ADDRESS_LIMIT,
+      EXTENSION_BATCH_SIZE,
     );
   });
 
@@ -1000,7 +1010,7 @@ describe("scanWallet: the discovery walk", () => {
     const { port: widePort } = makePort({ used });
     const { repository, addresses, writes } = makeRepository();
 
-    await scan(widePort, repository, { limit: DEEPER_ADDRESS_LIMIT });
+    await scan(widePort, repository, { limit: EXTENSION_BATCH_SIZE });
     const before = writes.length;
     const wide = addresses.length;
     const { port, calls } = makePort({ used });
@@ -1019,6 +1029,147 @@ describe("scanWallet: the discovery walk", () => {
         .sort(),
     ).toEqual([...queried].sort());
     expect(addresses).toHaveLength(wide);
+  });
+});
+
+describe("scanWallet: an extension's range", () => {
+  const skipProven: ChainWalkPlan = {
+    mode: "skip",
+    state: { highestUsedIndex: 19, unusedRun: 20, gapProven: true },
+  };
+
+  const queried = (calls: readonly string[]): string[] =>
+    calls
+      .filter((call) => call.startsWith("history:"))
+      .map((call) => call.slice("history:".length));
+
+  it("derives and queries only the batch past the stored depth", async () => {
+    const { port, calls } = makePort();
+    const { repository, addresses } = makeRepository();
+
+    await scan(port, repository, {
+      plans: {
+        0: {
+          mode: "walk",
+          start: 200,
+          limit: 300,
+          seed: { highestUsedIndex: 199, unusedRun: 0 },
+        },
+        1: skipProven,
+      },
+    });
+
+    const expected = Array.from(
+      { length: UNUSED_ADDRESS_GAP },
+      (_, offset) => deriveAddress(ACCOUNT, 0, 200 + offset).address,
+    );
+
+    expect(queried(calls)).toEqual(expected);
+    expect(
+      addresses.filter((row) => row.chain === 0).map((row) => row.index),
+    ).toEqual(
+      Array.from({ length: UNUSED_ADDRESS_GAP }, (_, offset) => 200 + offset),
+    );
+    expect(addresses.filter((row) => row.chain === 1)).toEqual([]);
+  });
+
+  it("seeds the gap run from the stored tail so the proof spans the boundary", async () => {
+    const { port, calls } = makePort();
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository, {
+      plans: {
+        0: {
+          mode: "walk",
+          start: 20,
+          limit: 120,
+          seed: { highestUsedIndex: 19, unusedRun: 5 },
+        },
+        1: skipProven,
+      },
+    });
+
+    expect(queried(calls)).toEqual(
+      Array.from(
+        { length: 15 },
+        (_, offset) => deriveAddress(ACCOUNT, 0, 20 + offset).address,
+      ),
+    );
+    expect(result.ok && result.walk.external.highestUsedIndex).toBe(19);
+    expect(result.ok && result.walk.external.state).toBe("complete");
+  });
+
+  it("reports a payment the walk saw to an address its own batch covers", async () => {
+    const paid = deriveAddress(ACCOUNT, 0, 60).address;
+    const later: ChainHistoryTransaction = {
+      ...externalTransaction(),
+      vout: [{ n: 0, valueSats: 1_000, address: paid }],
+    };
+    const { port } = makePort({
+      pages: {
+        [deriveAddress(ACCOUNT, 0, 5).address]: [[later]],
+      },
+    });
+    const { repository, addresses } = makeRepository();
+
+    const result = await scan(port, repository, { limit: 100 });
+
+    expect(result.ok && result.observedBeyond[0]).toBe(true);
+    expect(result.ok && result.observedBeyond[1]).toBe(false);
+    expect(addresses.map((row) => row.address)).not.toContain(paid);
+    expect(result.ok && result.scan.chains.external.boundaryState).toBe(
+      "complete",
+    );
+  });
+
+  it("treats a proven chain it was told to skip as no work and no failure", async () => {
+    const { port, calls } = makePort();
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository, {
+      plans: { 0: skipProven, 1: skipProven },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual([]);
+    expect(result.ok && result.scan.status).toBe("complete");
+    expect(result.ok && result.code).toBeNull();
+  });
+
+  it("paces on the relay's own wait and no budget or window value appears in apps/web/src", async () => {
+    const walk = await readFile(
+      new URL("./wallet-scan.ts", import.meta.url),
+      "utf8",
+    );
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const names = (await readdir(root, { recursive: true })).filter(
+      (name) => name.endsWith(".ts") || name.endsWith(".tsx"),
+    );
+    const scanned = await Promise.all(
+      names.map(async (name) => ({
+        name,
+        source: await readFile(join(root, name), "utf8"),
+      })),
+    );
+
+    expect(
+      scanned
+        .filter(({ source }) => /CHAIN_RATE_LIMIT_(BUDGET|WINDOW)/.test(source))
+        .map(({ name }) => name),
+    ).toEqual([]);
+    expect(walk).toMatch(/retryAfterMs/);
+  });
+
+  it("keeps the boundary statement when no payment was seen past the walk", async () => {
+    const { port } = makePort({ used: [EXTERNAL[5].address] });
+    const { repository } = makeRepository();
+
+    const result = await scan(port, repository, { limit: 100 });
+
+    expect(result.ok && result.observedBeyond).toEqual({ 0: false, 1: false });
+    expect(result.ok && result.scan.chains.external.boundaryState).toBe(
+      "complete",
+    );
   });
 });
 

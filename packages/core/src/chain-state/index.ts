@@ -1,4 +1,4 @@
-export { makeAddressId, makeUtxoId } from "./identity";
+export { makeAddressId, makeCoverageId, makeUtxoId } from "./identity";
 export { observeAddress, observeUtxo } from "./observe";
 export {
   isReDecidableReceipt,

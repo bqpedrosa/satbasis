@@ -8,5 +8,6 @@ export {
 export { createChainQueryPort } from "./chain-query.adapter";
 export {
   type ChainStateWriter,
+  type ChainWalkPlan,
   scanWallet,
 } from "./wallet-scan";

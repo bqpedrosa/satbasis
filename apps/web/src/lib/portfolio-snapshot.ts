@@ -17,10 +17,12 @@ import {
   valueSeries,
 } from "@zk-sats/core";
 import type { WalletUnlinkedOutputs } from "./unlinked-outputs";
+import type { WalletShortWalk } from "./wallet-summary";
 
 export type PortfolioSnapshotInputs = PortfolioInputs & {
   chainState: readonly ChainStateUtxo[];
   unlinkedOutputs: readonly WalletUnlinkedOutputs[];
+  shortWalks?: readonly WalletShortWalk[];
 };
 
 export type DerivedPortfolioSnapshot = {
@@ -62,6 +64,22 @@ const walletUnlinkedOutputWarnings = (
     sats: entry.sats,
   }));
 
+const shortWalkWarnings = (
+  entries: readonly WalletShortWalk[],
+): PortfolioWarning[] =>
+  entries.length === 0
+    ? []
+    : [
+        {
+          id: "wallet-short-walk",
+          kind: "walletShortWalk",
+          sourceId: null,
+          label: null,
+          count: entries.length,
+          sats: null,
+        },
+      ];
+
 const underivedSpendWarnings = (
   chainState: readonly ChainStateUtxo[],
 ): PortfolioWarning[] => {
@@ -89,6 +107,7 @@ export const derivePortfolioSnapshot = (
     sources,
     chainState,
     unlinkedOutputs,
+    shortWalks,
   }: PortfolioSnapshotInputs,
   now: number,
 ): DerivedPortfolioSnapshot => {
@@ -113,6 +132,7 @@ export const derivePortfolioSnapshot = (
       ...sourceFailureWarnings(sources),
       ...underivedSpendWarnings(chainState),
       ...walletUnlinkedOutputWarnings(unlinkedOutputs),
+      ...shortWalkWarnings(shortWalks ?? []),
     ],
   };
 };

@@ -17,6 +17,7 @@ const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   syncError: "/sources",
   underivedSpend: "/activity",
   walletUnlinkedOutput: "/sources",
+  walletShortWalk: "/sources",
 };
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {

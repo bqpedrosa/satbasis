@@ -70,29 +70,33 @@ const COMPLETE: WalletScan = {
   },
 };
 
-const resultFor = (deeper: boolean): WalletScanRunResult => ({
+const resultFor = (extend: boolean): WalletScanRunResult => ({
   ok: true,
   scan: COMPLETE,
   receipts: 0,
   source: SOURCE,
-  deeper: deeper
+  extension: extend
     ? {
         chains: {
           external: {
             chain: 0,
             boundaryState: "complete",
-            scannedAddresses: 40,
-            usedAddresses: 2,
+            scannedAddresses: 20,
+            usedAddresses: 0,
+            walkedTo: 40,
             previousHighestIndex: 19,
-            usedBeyondPrevious: false,
+            usedBeyondPrevious: true,
+            observedBeyond: false,
           },
           internal: {
             chain: 1,
             boundaryState: "complete",
             scannedAddresses: 20,
             usedAddresses: 0,
+            walkedTo: 40,
             previousHighestIndex: 19,
             usedBeyondPrevious: false,
+            observedBeyond: false,
           },
         },
         addresses: 60,
@@ -117,10 +121,10 @@ const makeWrapper = () => {
 
 beforeEach(() => {
   runMock.mockReset();
-  runMock.mockImplementation(async (options: { deeper: boolean }) => {
+  runMock.mockImplementation(async (options: { extend: boolean }) => {
     await delay(10);
 
-    return resultFor(options.deeper);
+    return resultFor(options.extend);
   });
 });
 
@@ -134,12 +138,12 @@ describe("useWalletScan", () => {
     expect(runMock).not.toHaveBeenCalled();
   });
 
-  it("scans the source it is told to, deeper only when asked", async () => {
+  it("scans the source it is told to, extending only when asked", async () => {
     const { wrapper } = makeWrapper();
     const { result } = renderHook(() => useWalletScan(), { wrapper });
 
     act(() => {
-      result.current.scan({ sourceId: "src_cold", deeper: true });
+      result.current.scan({ sourceId: "src_cold", extend: true });
     });
 
     await waitFor(() => {
@@ -149,7 +153,7 @@ describe("useWalletScan", () => {
     expect(runMock).toHaveBeenCalledWith(
       expect.objectContaining({
         walletId: "src_cold",
-        deeper: true,
+        extend: true,
         onProgress: expect.any(Function),
       }),
     );
@@ -161,7 +165,7 @@ describe("useWalletScan", () => {
     const { result } = renderHook(() => useWalletScan(), { wrapper });
 
     act(() => {
-      result.current.scan({ sourceId: "src_cold", deeper: false });
+      result.current.scan({ sourceId: "src_cold", extend: false });
     });
 
     await waitFor(() => {
@@ -173,7 +177,7 @@ describe("useWalletScan", () => {
       .getAll()
       .map((mutation) => mutation.state.variables);
 
-    expect(variables).toEqual([{ sourceId: "src_cold", deeper: false }]);
+    expect(variables).toEqual([{ sourceId: "src_cold", extend: false }]);
   });
 
   it("reports syncing and progress only for the source being scanned", async () => {
@@ -189,7 +193,7 @@ describe("useWalletScan", () => {
     const { result } = renderHook(() => useWalletScan(), { wrapper });
 
     act(() => {
-      result.current.scan({ sourceId: "src_cold", deeper: false });
+      result.current.scan({ sourceId: "src_cold", extend: false });
     });
 
     await waitFor(() => {
@@ -209,14 +213,14 @@ describe("useWalletScan", () => {
     const { result } = renderHook(() => useWalletScan(), { wrapper });
 
     act(() => {
-      result.current.scan({ sourceId: "src_cold", deeper: true });
+      result.current.scan({ sourceId: "src_cold", extend: true });
     });
     await waitFor(() => {
       expect(result.current.result("src_cold")).not.toBeNull();
     });
 
     act(() => {
-      result.current.scan({ sourceId: "src_passport", deeper: false });
+      result.current.scan({ sourceId: "src_passport", extend: false });
     });
     await waitFor(() => {
       expect(result.current.result("src_passport")).not.toBeNull();
@@ -232,7 +236,7 @@ describe("useWalletScan", () => {
     const { result } = renderHook(() => useWalletScan(), { wrapper });
 
     act(() => {
-      result.current.scan({ sourceId: "src_cold", deeper: false });
+      result.current.scan({ sourceId: "src_cold", extend: false });
     });
 
     await waitFor(() => {

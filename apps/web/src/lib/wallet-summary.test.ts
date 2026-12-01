@@ -8,9 +8,10 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { clearChainState, recordAddresses, recordUtxos } from "./db";
 import {
-  readWalletSummaries,
+  deriveWalletShortWalks,
   summariseWalletChainState,
 } from "./wallet-summary";
+import { readWalletSummaries } from "./wallet-summary-store";
 
 const TXID = "a".repeat(64);
 
@@ -80,21 +81,25 @@ describe("summariseWalletChainState", () => {
       addresses: 40,
       outputs: 2,
       sats: 135_000,
-      offersDeeper: true,
+      offersExtension: true,
       chains: {
         external: {
           addresses: 20,
           outputs: 2,
           sats: 135_000,
           walkedTo: 19,
+          boundaryState: "limitReachedBoundaryUnused",
           gapProven: false,
+          coveredAt: null,
         },
         internal: {
           addresses: 20,
           outputs: 0,
           sats: 0,
           walkedTo: 19,
+          boundaryState: "complete",
           gapProven: true,
+          coveredAt: null,
         },
       },
     });
@@ -144,26 +149,30 @@ describe("summariseWalletChainState", () => {
     expect(second).toMatchObject({ addresses: 20, outputs: 2, sats: 25_000 });
   });
 
-  it("reports zeros and no deeper offer for a wallet with no chain state", () => {
+  it("reports zeros and an extension for a wallet with no chain state", () => {
     expect(summariseWalletChainState([], [])).toEqual({
       addresses: 0,
       outputs: 0,
       sats: 0,
-      offersDeeper: false,
+      offersExtension: true,
       chains: {
         external: {
           addresses: 0,
           outputs: 0,
           sats: 0,
           walkedTo: null,
+          boundaryState: "limitReachedBoundaryUnused",
           gapProven: false,
+          coveredAt: null,
         },
         internal: {
           addresses: 0,
           outputs: 0,
           sats: 0,
           walkedTo: null,
+          boundaryState: "limitReachedBoundaryUnused",
           gapProven: false,
+          coveredAt: null,
         },
       },
     });
@@ -184,10 +193,10 @@ describe("summariseWalletChainState", () => {
     );
 
     expect(boundaryUsed.chains.external.gapProven).toBe(false);
-    expect(boundaryUsed.offersDeeper).toBe(true);
+    expect(boundaryUsed.offersExtension).toBe(true);
     expect(unusedTail.chains.external.gapProven).toBe(false);
-    expect(unusedTail.offersDeeper).toBe(true);
-    expect(internalBoundary.offersDeeper).toBe(true);
+    expect(unusedTail.offersExtension).toBe(true);
+    expect(internalBoundary.offersExtension).toBe(true);
   });
 
   it("C8 — a chain a walk stopped on proves no gap and still offers the deeper scan", () => {
@@ -199,28 +208,90 @@ describe("summariseWalletChainState", () => {
     expect(summary.chains.external.gapProven).toBe(false);
     expect(summary.chains.external.walkedTo).toBe(5);
     expect(summary.chains.internal.gapProven).toBe(true);
-    expect(summary.offersDeeper).toBe(true);
+    expect(summary.offersExtension).toBe(true);
   });
 
-  it("offers nothing once the walk has proven its twenty-address gap", () => {
+  it("offers nothing once both chains have proven their twenty-address gap", () => {
     const summary = summariseWalletChainState(
-      rows("wallet_a", 0, 40, [0, 1, 2]),
+      [...rows("wallet_a", 0, 40, [0, 1, 2]), ...rows("wallet_a", 1, 20)],
       [],
     );
 
     expect(summary.chains.external.gapProven).toBe(true);
-    expect(summary.offersDeeper).toBe(false);
+    expect(summary.chains.internal.gapProven).toBe(true);
+    expect(summary.offersExtension).toBe(false);
   });
 
-  it("offers nothing at the deeper scan's own address limit", () => {
+  it("offers an extension at any depth while the gap is unproven", () => {
     const summary = summariseWalletChainState(
-      rows("wallet_a", 0, 100, [99]),
+      rows("wallet_a", 0, 600, [599]),
       [],
     );
 
     expect(summary.chains.external.gapProven).toBe(false);
-    expect(summary.chains.external.walkedTo).toBe(99);
-    expect(summary.offersDeeper).toBe(false);
+    expect(summary.chains.external.walkedTo).toBe(599);
+    expect(summary.chains.external.boundaryState).toBe(
+      "limitReachedBoundaryUsed",
+    );
+    expect(summary.offersExtension).toBe(true);
+  });
+
+  it("derives each chain's boundary state from its stored rows", () => {
+    const summary = summariseWalletChainState(
+      [...rows("wallet_a", 0, 40, [0, 1, 2]), ...rows("wallet_a", 1, 20, [19])],
+      [],
+    );
+
+    expect(summary.chains.external.boundaryState).toBe("complete");
+    expect(summary.chains.internal.boundaryState).toBe(
+      "limitReachedBoundaryUsed",
+    );
+  });
+
+  it("reads the coverage instant the walk recorded, and null when it has none", () => {
+    const summary = summariseWalletChainState(
+      rows("wallet_a", 0, 20, [0]),
+      [],
+      [
+        {
+          id: "wallet_a:0",
+          walletId: "wallet_a",
+          chain: 0,
+          coveredAt: 1_700_000_000_000,
+        },
+      ],
+    );
+
+    expect(summary.chains.external.coveredAt).toBe(1_700_000_000_000);
+    expect(summary.chains.internal.coveredAt).toBeNull();
+  });
+
+  it("names the wallets whose stored rows have not proven a chain's gap", () => {
+    const unproven = summariseWalletChainState(
+      [...rows("wallet_a", 0, 20, [0]), ...rows("wallet_a", 1, 20)],
+      [],
+    );
+    const proven = summariseWalletChainState(
+      [...rows("wallet_b", 0, 40, [0, 1, 2]), ...rows("wallet_b", 1, 20)],
+      [],
+    );
+    const source = (id: string) => ({
+      id,
+      kind: "wallet" as const,
+      label: id,
+      status: "active" as const,
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+
+    expect(
+      deriveWalletShortWalks([source("wallet_a"), source("wallet_b")], {
+        wallet_a: unproven,
+        wallet_b: proven,
+      }),
+    ).toEqual([{ sourceId: "wallet_a", label: "wallet_a", unprovenChains: 1 }]);
   });
 
   it("measures the unused run from the highest used index, whatever order the rows arrive in", () => {
@@ -230,7 +301,7 @@ describe("summariseWalletChainState", () => {
 
     expect(summary.chains.external.walkedTo).toBe(39);
     expect(summary.chains.external.gapProven).toBe(false);
-    expect(summary.offersDeeper).toBe(true);
+    expect(summary.offersExtension).toBe(true);
   });
 
   it("adds a wallet's two chains together", () => {

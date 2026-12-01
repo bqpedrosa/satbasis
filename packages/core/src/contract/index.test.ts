@@ -53,7 +53,7 @@ describe("portfolio contract kinds", () => {
     ).toBe(false);
   });
 
-  it("declares the warnings with producers, the sync error among them", () => {
+  it("declares the warnings with producers, the sync error and a short walk among them", () => {
     expect(PORTFOLIO_WARNING_KINDS).toEqual([
       "unknownBasis",
       "pendingOutflow",
@@ -61,6 +61,7 @@ describe("portfolio contract kinds", () => {
       "syncError",
       "underivedSpend",
       "walletUnlinkedOutput",
+      "walletShortWalk",
     ]);
   });
 

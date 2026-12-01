@@ -1,31 +1,39 @@
-"use client";
-
 import {
   type Address,
+  boundaryStateOf,
+  type ChainBoundaryState,
   type ChainStateUtxo,
-  DEEPER_ADDRESS_LIMIT,
-  UNUSED_ADDRESS_GAP,
+  type Source,
+  storedGapState,
   type WalletChain,
+  type WalletCoverage,
 } from "@zk-sats/core";
-import { listAddresses, listUtxos } from "./db";
 
-type WalletChainSummary = {
+export type WalletChainSummary = {
   addresses: number;
   outputs: number;
   sats: number;
   walkedTo: number | null;
+  boundaryState: ChainBoundaryState;
   gapProven: boolean;
+  coveredAt: number | null;
 };
 
 export type WalletSummary = {
   addresses: number;
   outputs: number;
   sats: number;
-  offersDeeper: boolean;
+  offersExtension: boolean;
   chains: {
     external: WalletChainSummary;
     internal: WalletChainSummary;
   };
+};
+
+export type WalletShortWalk = {
+  sourceId: string;
+  label: string;
+  unprovenChains: number;
 };
 
 const CHAIN_KEYS: Record<WalletChain, "external" | "internal"> = {
@@ -38,7 +46,9 @@ const emptyChain = (): WalletChainSummary => ({
   outputs: 0,
   sats: 0,
   walkedTo: null,
+  boundaryState: boundaryStateOf(false, false, false),
   gapProven: false,
+  coveredAt: null,
 });
 
 const lastAddress = (addresses: readonly Address[]): Address | null =>
@@ -48,33 +58,16 @@ const lastAddress = (addresses: readonly Address[]): Address | null =>
     null,
   );
 
-const provenGap = (addresses: readonly Address[]): boolean => {
-  const highestUsed = addresses.reduce<number | null>(
-    (highest, address) =>
-      address.used && (highest === null || address.index > highest)
-        ? address.index
-        : highest,
-    null,
-  );
-  const unusedBeyond =
-    highestUsed === null
-      ? addresses.length
-      : addresses.filter((address) => address.index > highestUsed).length;
-
-  return unusedBeyond >= UNUSED_ADDRESS_GAP;
-};
-
-const offersDeeper = (chain: WalletChainSummary): boolean =>
-  chain.addresses > 0 &&
-  chain.addresses < DEEPER_ADDRESS_LIMIT &&
-  !chain.gapProven;
-
 export const summariseWalletChainState = (
   addresses: readonly Address[],
   utxos: readonly ChainStateUtxo[],
+  coverage: readonly WalletCoverage[] = [],
 ): WalletSummary => {
   const chainOfAddress = new Map(
     addresses.map((address) => [address.id, address.chain]),
+  );
+  const coveredAt = new Map(
+    coverage.map((row) => [row.chain, row.coveredAt] as const),
   );
   const chains = {
     external: emptyChain(),
@@ -88,6 +81,7 @@ export const summariseWalletChainState = (
     const chainUtxos = utxos.filter(
       (utxo) => chainOfAddress.get(utxo.addressId) === chain,
     );
+    const gap = storedGapState(chainAddresses);
     const last = lastAddress(chainAddresses);
 
     chains[CHAIN_KEYS[chain]] = {
@@ -95,7 +89,9 @@ export const summariseWalletChainState = (
       outputs: chainUtxos.length,
       sats: chainUtxos.reduce((total, utxo) => total + utxo.valueSats, 0),
       walkedTo: last?.index ?? null,
-      gapProven: provenGap(chainAddresses),
+      boundaryState: boundaryStateOf(gap.gapProven, last?.used ?? false, false),
+      gapProven: gap.gapProven,
+      coveredAt: coveredAt.get(chain) ?? null,
     };
   }
 
@@ -103,25 +99,30 @@ export const summariseWalletChainState = (
     addresses: chains.external.addresses + chains.internal.addresses,
     outputs: chains.external.outputs + chains.internal.outputs,
     sats: chains.external.sats + chains.internal.sats,
-    offersDeeper:
-      offersDeeper(chains.external) || offersDeeper(chains.internal),
+    offersExtension: !chains.external.gapProven || !chains.internal.gapProven,
     chains,
   };
 };
 
-export const readWalletSummaries = async (
-  walletIds: readonly string[],
-): Promise<Record<string, WalletSummary>> => {
-  const entries = await Promise.all(
-    walletIds.map(async (walletId) => {
-      const [addresses, utxos] = await Promise.all([
-        listAddresses(walletId),
-        listUtxos(walletId),
-      ]);
+export const deriveWalletShortWalks = (
+  sources: readonly Source[],
+  summaries: Readonly<Record<string, WalletSummary>>,
+): WalletShortWalk[] =>
+  sources
+    .filter((source) => source.kind === "wallet" && source.status === "active")
+    .flatMap((source) => {
+      const summary = summaries[source.id];
 
-      return [walletId, summariseWalletChainState(addresses, utxos)] as const;
-    }),
-  );
+      if (summary === undefined) {
+        return [];
+      }
 
-  return Object.fromEntries(entries);
-};
+      const unprovenChains = [
+        summary.chains.external,
+        summary.chains.internal,
+      ].filter((chain) => !chain.gapProven).length;
+
+      return unprovenChains === 0
+        ? []
+        : [{ sourceId: source.id, label: source.label, unprovenChains }];
+    });

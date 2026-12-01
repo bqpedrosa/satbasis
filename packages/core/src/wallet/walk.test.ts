@@ -4,10 +4,11 @@ import { DEMO_WALLET_DESCRIPTOR } from "../fixtures";
 import {
   CHAIN_BOUNDARY_STATES,
   completedChainWalk,
-  DEEPER_ADDRESS_LIMIT,
   deriveChain,
   deriveWalletChains,
+  EXTENSION_BATCH_SIZE,
   initialGapWalk,
+  storedGapState,
 } from "./walk";
 
 const ACCOUNT = {
@@ -90,9 +91,9 @@ const BOUNDARY_CASES = [
     boundaryUsed: true,
   },
   {
-    label: "a deeper scan of a wallet used up to index five",
+    label: "an extension batch of a wallet used up to index five",
     used: range(0, 5),
-    limit: DEEPER_ADDRESS_LIMIT,
+    limit: EXTENSION_BATCH_SIZE,
     last: 25,
     state: "complete",
     highest: 5,
@@ -100,13 +101,13 @@ const BOUNDARY_CASES = [
     boundaryUsed: false,
   },
   {
-    label: "usage filling the raised limit",
-    used: range(0, DEEPER_ADDRESS_LIMIT - 1),
-    limit: DEEPER_ADDRESS_LIMIT,
-    last: DEEPER_ADDRESS_LIMIT - 1,
+    label: "usage filling one extension batch",
+    used: range(0, EXTENSION_BATCH_SIZE - 1),
+    limit: EXTENSION_BATCH_SIZE,
+    last: EXTENSION_BATCH_SIZE - 1,
     state: "limitReachedBoundaryUsed",
-    highest: DEEPER_ADDRESS_LIMIT - 1,
-    usedCount: DEEPER_ADDRESS_LIMIT,
+    highest: EXTENSION_BATCH_SIZE - 1,
+    usedCount: EXTENSION_BATCH_SIZE,
     boundaryUsed: true,
   },
 ];
@@ -128,6 +129,72 @@ describe("deriveChain", () => {
       expect(walk.boundaryUsed).toBe(boundaryUsed);
     },
   );
+
+  it("seeds a walk from a stored tail so the proof spans the batch boundary", () => {
+    expect(initialGapWalk({ highestUsedIndex: 41, unusedRun: 5 })).toEqual({
+      highestUsedIndex: 41,
+      unusedRun: 5,
+      gapProven: false,
+    });
+  });
+
+  it("clamps a stored unused run below the gap so an unproven tail stays unproven", () => {
+    expect(initialGapWalk({ unusedRun: 20 })).toEqual({
+      highestUsedIndex: null,
+      unusedRun: 19,
+      gapProven: false,
+    });
+  });
+
+  describe("storedGapState", () => {
+    const rows = (
+      indices: readonly number[],
+      used: readonly number[],
+    ): { index: number; used: boolean }[] =>
+      indices.map((index) => ({ index, used: used.includes(index) }));
+
+    it("reads an empty list as a chain with no depth and no proof", () => {
+      expect(storedGapState([])).toEqual({
+        highestUsedIndex: null,
+        unusedRun: 0,
+        gapProven: false,
+        depth: 0,
+      });
+    });
+
+    it("counts every stored row as the run when no address was used", () => {
+      expect(storedGapState(rows(range(0, 19), []))).toEqual({
+        highestUsedIndex: null,
+        unusedRun: 20,
+        gapProven: true,
+        depth: 20,
+      });
+    });
+
+    it("keeps the first used index when a later row has a lower one", () => {
+      expect(storedGapState(rows([5, 2], [5]))).toEqual({
+        highestUsedIndex: 5,
+        unusedRun: 0,
+        gapProven: false,
+        depth: 6,
+      });
+    });
+
+    it("counts only the rows above the highest used as the run", () => {
+      expect(storedGapState(rows(range(0, 29), [0, 29]))).toEqual({
+        highestUsedIndex: 29,
+        unusedRun: 0,
+        gapProven: false,
+        depth: 30,
+      });
+      expect(storedGapState(rows(range(0, 44), [0, 24]))).toEqual({
+        highestUsedIndex: 24,
+        unusedRun: 20,
+        gapProven: true,
+        depth: 45,
+      });
+    });
+  });
 
   it("reports exactly the four exported boundary states", () => {
     const states = new Set([
@@ -179,8 +246,8 @@ describe("deriveChain", () => {
     });
   });
 
-  it("names 100 as the raised per-chain limit", () => {
-    expect(DEEPER_ADDRESS_LIMIT).toBe(100);
+  it("names 100 as one extension batch per chain", () => {
+    expect(EXTENSION_BATCH_SIZE).toBe(100);
   });
 
   it("applies the default limit of twenty addresses", () => {

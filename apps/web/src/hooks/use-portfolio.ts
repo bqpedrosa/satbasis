@@ -1,11 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type Currency, derivePortfolioSnapshot, QUERY_KEYS } from "@/lib";
+import {
+  type Currency,
+  derivePortfolioSnapshot,
+  deriveWalletShortWalks,
+  QUERY_KEYS,
+} from "@/lib";
 import { listEvents, listGroups } from "@/lib/db";
 import { useChainState } from "./use-chain-state";
 import { usePriceSeries } from "./use-price-series";
 import { useSources } from "./use-sources";
 import { useWalletIds } from "./use-wallet-ids";
+import { useWalletSummaries } from "./use-wallet-summaries";
 import { useWalletUnlinkedOutputs } from "./use-wallet-unlinked-outputs";
 
 export const usePortfolio = (currency: Currency) => {
@@ -19,7 +25,9 @@ export const usePortfolio = (currency: Currency) => {
   });
   const sources = useSources();
   const prices = usePriceSeries(currency);
-  const chainState = useChainState(useWalletIds());
+  const walletIds = useWalletIds();
+  const chainState = useChainState(walletIds);
+  const summaries = useWalletSummaries(walletIds ?? []);
   const unlinkedOutputs = useWalletUnlinkedOutputs();
   const data = useMemo(
     () =>
@@ -28,6 +36,7 @@ export const usePortfolio = (currency: Currency) => {
       groups.data === undefined ||
       sources.data === undefined ||
       chainState.data === undefined ||
+      summaries.data === undefined ||
       unlinkedOutputs.data === undefined
         ? undefined
         : derivePortfolioSnapshot(
@@ -38,6 +47,7 @@ export const usePortfolio = (currency: Currency) => {
               sources: sources.data,
               chainState: chainState.data,
               unlinkedOutputs: unlinkedOutputs.data,
+              shortWalks: deriveWalletShortWalks(sources.data, summaries.data),
             },
             Date.now(),
           ),
@@ -47,6 +57,7 @@ export const usePortfolio = (currency: Currency) => {
       groups.data,
       sources.data,
       chainState.data,
+      summaries.data,
       unlinkedOutputs.data,
     ],
   );
@@ -60,6 +71,7 @@ export const usePortfolio = (currency: Currency) => {
       groups.isPending ||
       sources.isPending ||
       chainState.isPending ||
+      summaries.isPending ||
       unlinkedOutputs.isPending,
     isError:
       events.isError ||
@@ -67,6 +79,7 @@ export const usePortfolio = (currency: Currency) => {
       groups.isError ||
       sources.isError ||
       chainState.isError ||
+      summaries.isError ||
       unlinkedOutputs.isError,
     refetch: async () => {
       await Promise.all([
@@ -75,6 +88,7 @@ export const usePortfolio = (currency: Currency) => {
         groups.refetch(),
         sources.refetch(),
         chainState.refetch(),
+        summaries.refetch(),
         unlinkedOutputs.refetch(),
       ]);
     },

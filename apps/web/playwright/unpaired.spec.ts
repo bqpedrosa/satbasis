@@ -59,8 +59,8 @@ test.describe("a transfer whose window every other source accounts for", () => {
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
-    await row.getByTestId("wallet-scan-deeper").click();
-    await expect(page.getByTestId("wallet-deeper-answer")).toBeVisible({
+    await row.getByTestId("wallet-scan-extend").click();
+    await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
       timeout: 30_000,
     });
 

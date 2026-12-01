@@ -29,6 +29,7 @@ export const replaceStores = async (
       db["strike-keys"],
       db.addresses,
       db.utxos,
+      db.coverage,
       db["transfer-groups"],
       db["deleted-events"],
       db.statements,
@@ -40,6 +41,7 @@ export const replaceStores = async (
       await db["strike-keys"].clear();
       await db.addresses.clear();
       await db.utxos.clear();
+      await db.coverage.clear();
       await db["transfer-groups"].clear();
       await db["deleted-events"].clear();
       await db.statements.clear();

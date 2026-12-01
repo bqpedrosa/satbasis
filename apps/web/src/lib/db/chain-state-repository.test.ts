@@ -5,8 +5,10 @@ import {
   type ChainStateUtxo,
   chainStateUtxoSchema,
   makeAddressId,
+  makeCoverageId,
   makeUtxoId,
   utxoSchema,
+  type WalletCoverage,
 } from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
@@ -16,8 +18,10 @@ import {
   findAddressesByAddress,
   findUtxosByLinkedEvent,
   listAddresses,
+  listCoverage,
   listUtxos,
   recordAddresses,
+  recordCoverage,
   recordUtxos,
   removeWalletChainState,
 } from "./index";
@@ -497,21 +501,83 @@ describe("removeWalletChainState", () => {
   });
 });
 
+const makeCoverage = (
+  walletId: string,
+  chain: 0 | 1,
+  coveredAt = 1_700_000_000_000,
+): WalletCoverage => ({
+  id: makeCoverageId({ walletId, chain }),
+  walletId,
+  chain,
+  coveredAt,
+});
+
+describe("recordCoverage and listCoverage", () => {
+  it("records one claim per chain and reads back only that wallet's claims", async () => {
+    await recordCoverage([
+      makeCoverage("wallet_a", 0),
+      makeCoverage("wallet_b", 1),
+    ]);
+
+    expect(await listCoverage("wallet_a")).toEqual([
+      makeCoverage("wallet_a", 0),
+    ]);
+    expect(await listCoverage("wallet_b")).toEqual([
+      makeCoverage("wallet_b", 1),
+    ]);
+    expect(await listCoverage("wallet_c")).toEqual([]);
+  });
+
+  it("replaces a chain's claim with the newer instant", async () => {
+    await recordCoverage([makeCoverage("wallet_a", 0, 100)]);
+
+    await recordCoverage([makeCoverage("wallet_a", 0, 200)]);
+
+    expect(await listCoverage("wallet_a")).toEqual([
+      makeCoverage("wallet_a", 0, 200),
+    ]);
+  });
+
+  it("refuses a claim whose id is not the wallet and chain it names", async () => {
+    await expect(
+      recordCoverage([{ ...makeCoverage("wallet_a", 0), id: "wallet_b:0" }]),
+    ).rejects.toThrow();
+    expect(await listCoverage("wallet_a")).toEqual([]);
+  });
+
+  it("drops a wallet's claims with the chain state it owns", async () => {
+    await recordCoverage([
+      makeCoverage("wallet_a", 0),
+      makeCoverage("wallet_b", 0),
+    ]);
+
+    await removeWalletChainState("wallet_a");
+
+    expect(await listCoverage("wallet_a")).toEqual([]);
+    expect(await listCoverage("wallet_b")).toEqual([
+      makeCoverage("wallet_b", 0),
+    ]);
+  });
+});
+
 describe("clearChainState", () => {
   it("empties both stores and survives closing and reopening the database", async () => {
     await recordAddresses([makeAddress("wallet_a", 0, 0)]);
     await recordUtxos([makeUtxo("wallet_a", "tx1", 0)]);
+    await recordCoverage([makeCoverage("wallet_a", 0)]);
 
     await clearChainState();
 
     expect(await db.addresses.count()).toBe(0);
     expect(await db.utxos.count()).toBe(0);
+    expect(await db.coverage.count()).toBe(0);
 
     db.close();
     await db.open();
 
     expect(await db.addresses.count()).toBe(0);
     expect(await db.utxos.count()).toBe(0);
+    expect(await db.coverage.count()).toBe(0);
   });
 });
 
@@ -520,13 +586,19 @@ describe("chainStateRepository", () => {
     const address = makeAddress("wallet_a", 0, 0);
     const utxo = makeUtxo("wallet_a", "tx_port", 0);
 
+    const coverage = makeCoverage("wallet_a", 0);
+
     await chainStateRepository.recordAddresses([address]);
     await chainStateRepository.recordUtxos([utxo]);
+    await chainStateRepository.recordCoverage([coverage]);
 
     expect(await chainStateRepository.listAddresses("wallet_a")).toEqual([
       address,
     ]);
     expect(await chainStateRepository.listUtxos("wallet_a")).toEqual([utxo]);
+    expect(await chainStateRepository.listCoverage("wallet_a")).toEqual([
+      coverage,
+    ]);
     expect(
       await chainStateRepository.findAddressesByAddress(address.address),
     ).toEqual([address]);
@@ -536,10 +608,13 @@ describe("chainStateRepository", () => {
 
     await chainStateRepository.removeWalletChainState("wallet_a");
     expect(await chainStateRepository.listAddresses("wallet_a")).toEqual([]);
+    expect(await chainStateRepository.listCoverage("wallet_a")).toEqual([]);
 
     await chainStateRepository.recordAddresses([address]);
+    await chainStateRepository.recordCoverage([coverage]);
     await chainStateRepository.clear();
     expect(await chainStateRepository.listAddresses("wallet_a")).toEqual([]);
     expect(await chainStateRepository.listUtxos("wallet_a")).toEqual([]);
+    expect(await chainStateRepository.listCoverage("wallet_a")).toEqual([]);
   });
 });

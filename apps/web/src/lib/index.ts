@@ -57,3 +57,8 @@ export {
   type WalletUnlinkedOutputs,
 } from "./unlinked-outputs";
 export { cn } from "./utils";
+export {
+  deriveWalletShortWalks,
+  type WalletChainSummary,
+  type WalletSummary,
+} from "./wallet-summary";

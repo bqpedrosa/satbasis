@@ -3,8 +3,11 @@ import type { Source, WalletScan } from "@zk-sats/core";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
-import type { DeeperAnswer, WalletScanRunResult } from "@/lib/wallet-scan-run";
-import type { WalletSummary } from "@/lib/wallet-summary";
+import type { WalletSummary } from "@/lib";
+import type {
+  ExtensionAnswer,
+  WalletScanRunResult,
+} from "@/lib/wallet-scan-run";
 import messages from "../../../../../messages/en.json";
 import { SourceList } from "./source-list";
 
@@ -17,7 +20,9 @@ const chainSummary = (
   outputs: 0,
   sats: 0,
   walkedTo: 19,
+  boundaryState: "complete",
   gapProven: true,
+  coveredAt: null,
   ...overrides,
 });
 
@@ -25,7 +30,7 @@ const COMPLETE: WalletSummary = {
   addresses: 40,
   outputs: 2,
   sats: 135_000,
-  offersDeeper: false,
+  offersExtension: false,
   chains: {
     external: chainSummary({ outputs: 2, sats: 135_000 }),
     internal: chainSummary(),
@@ -34,7 +39,7 @@ const COMPLETE: WalletSummary = {
 
 const BOUNDARY: WalletSummary = {
   ...COMPLETE,
-  offersDeeper: true,
+  offersExtension: true,
   chains: {
     external: chainSummary({
       outputs: 2,
@@ -49,7 +54,7 @@ const EMPTY: WalletSummary = {
   addresses: 0,
   outputs: 0,
   sats: 0,
-  offersDeeper: false,
+  offersExtension: false,
   chains: { external: chainSummary(), internal: chainSummary() },
 };
 
@@ -72,23 +77,27 @@ const COMPLETE_SCAN: WalletScan = {
   },
 };
 
-const DEEPER: DeeperAnswer = {
+const EXTENSION: ExtensionAnswer = {
   chains: {
     external: {
       chain: 0,
       boundaryState: "complete",
-      scannedAddresses: 40,
-      usedAddresses: 2,
+      scannedAddresses: 20,
+      usedAddresses: 0,
+      walkedTo: 40,
       previousHighestIndex: 19,
-      usedBeyondPrevious: false,
+      usedBeyondPrevious: true,
+      observedBeyond: false,
     },
     internal: {
       chain: 1,
       boundaryState: "complete",
       scannedAddresses: 20,
       usedAddresses: 0,
+      walkedTo: 40,
       previousHighestIndex: 19,
       usedBeyondPrevious: false,
+      observedBeyond: false,
     },
   },
   addresses: 60,
@@ -165,6 +174,20 @@ const renderList = (options: RenderOptions = {}) => {
   return { sources, onScan, onStatements, onRemove };
 };
 
+const renderExtensionAnswer = (extension: ExtensionAnswer = EXTENSION) =>
+  renderList({
+    scanResult: (sourceId) =>
+      sourceId === "src_boundary"
+        ? {
+            ok: true,
+            scan: COMPLETE_SCAN,
+            receipts: 0,
+            source: makeSources()[2],
+            extension,
+          }
+        : null,
+  });
+
 const rowFor = (label: string): HTMLElement => {
   const row = screen
     .getAllByTestId("source-row")
@@ -215,6 +238,41 @@ describe("SourceList", () => {
     expect(
       within(rowFor("Cold storage")).getByText("5 minutes ago"),
     ).toBeInTheDocument();
+  });
+
+  it("states the depth, the boundary and the coverage instant per chain", () => {
+    renderList({
+      summaries: {
+        ...SUMMARIES,
+        src_boundary: {
+          ...BOUNDARY,
+          chains: {
+            external: chainSummary({
+              gapProven: false,
+              boundaryState: "limitReachedBoundaryUnused",
+              coveredAt: syncedAgo(3 * MINUTE_MS),
+            }),
+            internal: chainSummary(),
+          },
+        },
+      },
+    });
+
+    const row = rowFor("Boundary wallet");
+
+    expect(
+      within(row).getByTestId("wallet-coverage-external"),
+    ).toHaveTextContent(
+      "External chain: 20 addresses walked · the 20-address gap was not proven, so funds may still sit beyond it · range covered 3 minutes ago",
+    );
+    expect(
+      within(row).getByTestId("wallet-coverage-internal"),
+    ).toHaveTextContent(
+      "Change chain: 20 addresses walked · the 20-address gap is proven",
+    );
+    expect(
+      within(row).getByTestId("wallet-coverage-internal"),
+    ).not.toHaveTextContent("range covered");
   });
 
   it("shows a wallet that never synced and its last error", () => {
@@ -297,17 +355,17 @@ describe("SourceList", () => {
     ).toBeNull();
   });
 
-  it("renders a deeper-scan control only for a summary that offers one", () => {
+  it("renders an extension control only for a summary that offers one", () => {
     renderList();
 
     expect(
-      within(rowFor("Cold storage")).queryByTestId("wallet-scan-deeper"),
+      within(rowFor("Cold storage")).queryByTestId("wallet-scan-extend"),
     ).toBeNull();
     expect(
-      within(rowFor("Passport")).queryByTestId("wallet-scan-deeper"),
+      within(rowFor("Passport")).queryByTestId("wallet-scan-extend"),
     ).toBeNull();
     expect(
-      within(rowFor("Boundary wallet")).getByTestId("wallet-scan-deeper"),
+      within(rowFor("Boundary wallet")).getByTestId("wallet-scan-extend"),
     ).toBeInTheDocument();
   });
 
@@ -344,7 +402,7 @@ describe("SourceList", () => {
     const { onScan, sources } = renderList();
 
     within(rowFor("Cold storage")).getByTestId("wallet-scan-now").click();
-    within(rowFor("Boundary wallet")).getByTestId("wallet-scan-deeper").click();
+    within(rowFor("Boundary wallet")).getByTestId("wallet-scan-extend").click();
 
     expect(onScan).toHaveBeenNthCalledWith(1, sources[1], false);
     expect(onScan).toHaveBeenNthCalledWith(2, sources[2], true);
@@ -384,65 +442,66 @@ describe("SourceList", () => {
     expect(within(row).getByTestId("wallet-scan-now")).toBeDisabled();
   });
 
-  it("reports the deeper scan's answer as statements and counts", () => {
-    renderList({
-      scanResult: (sourceId) =>
-        sourceId === "src_boundary"
-          ? {
-              ok: true,
-              scan: COMPLETE_SCAN,
-              receipts: 0,
-              source: makeSources()[2],
-              deeper: DEEPER,
-            }
-          : null,
-    });
+  it("reports the extension answer as statements and counts", () => {
+    renderExtensionAnswer();
 
-    expect(screen.getByTestId("wallet-deeper-answer")).toBeInTheDocument();
-    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-answer")).toBeInTheDocument();
+    expect(screen.getByTestId("wallet-extension-external")).toHaveTextContent(
       "External chain: no further address was in use.",
     );
-    expect(screen.getByTestId("wallet-deeper-internal")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-internal")).toHaveTextContent(
       "Change chain: no further address was in use.",
     );
-    expect(screen.getByTestId("wallet-deeper-counts")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-counts")).toHaveTextContent(
       "60 addresses scanned · 2 outputs · 0 receipts written",
     );
   });
 
-  it("C14 — names the stopped walk in the deeper answer", () => {
-    renderList({
-      scanResult: (sourceId) =>
-        sourceId === "src_boundary"
-          ? {
-              ok: true,
-              scan: COMPLETE_SCAN,
-              receipts: 0,
-              source: makeSources()[2],
-              deeper: {
-                ...DEEPER,
-                chains: {
-                  ...DEEPER.chains,
-                  external: {
-                    ...DEEPER.chains.external,
-                    boundaryState: "inconclusive",
-                  },
-                },
-              },
-            }
-          : null,
+  it("states a payment seen past the walk in place of the boundary statement", () => {
+    renderExtensionAnswer({
+      ...EXTENSION,
+      chains: {
+        ...EXTENSION.chains,
+        external: {
+          ...EXTENSION.chains.external,
+          observedBeyond: true,
+        },
+      },
     });
 
-    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-external")).toHaveTextContent(
+      "External chain: a transaction we saw pays an address beyond the range this walk covered.",
+    );
+    expect(
+      screen.getByTestId("wallet-extension-external"),
+    ).not.toHaveTextContent("no further address was in use");
+    expect(screen.getByTestId("wallet-extension-internal")).toHaveTextContent(
+      "Change chain: no further address was in use.",
+    );
+  });
+
+  it("C14 — names the stopped walk in the extension answer", () => {
+    renderExtensionAnswer({
+      ...EXTENSION,
+      chains: {
+        ...EXTENSION.chains,
+        external: {
+          ...EXTENSION.chains.external,
+          boundaryState: "inconclusive",
+        },
+      },
+    });
+
+    expect(screen.getByTestId("wallet-extension-external")).toHaveTextContent(
       "External chain: an address could not be read",
     );
-    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-external")).toHaveTextContent(
       "so the addresses past that point were not walked",
     );
-    expect(screen.getByTestId("wallet-deeper-external")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-external")).toHaveTextContent(
       "the rows it recorded are kept",
     );
-    expect(screen.getByTestId("wallet-deeper-counts")).toHaveTextContent(
+    expect(screen.getByTestId("wallet-extension-counts")).toHaveTextContent(
       "60 addresses scanned",
     );
   });
@@ -515,7 +574,7 @@ describe("SourceList", () => {
     const row = rowFor("Strike account");
 
     expect(within(row).queryByTestId("wallet-scan-now")).toBeNull();
-    expect(within(row).queryByTestId("wallet-scan-deeper")).toBeNull();
+    expect(within(row).queryByTestId("wallet-scan-extend")).toBeNull();
     expect(within(row).queryByTestId("wallet-found")).toBeNull();
     expect(within(row).getByText("—")).toBeInTheDocument();
   });

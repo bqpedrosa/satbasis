@@ -224,6 +224,15 @@ export const addressSchema = z.object({
 
 export type Address = z.infer<typeof addressSchema>;
 
+export const walletCoverageSchema = z.object({
+  id: z.string().min(1),
+  walletId: z.string().min(1),
+  chain: z.union([z.literal(0), z.literal(1)]),
+  coveredAt: z.number().int(),
+});
+
+export type WalletCoverage = z.infer<typeof walletCoverageSchema>;
+
 export const utxoSchema = z.object({
   id: z.string().min(1),
   addressId: z.string().min(1),
@@ -438,6 +447,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "syncError",
   "underivedSpend",
   "walletUnlinkedOutput",
+  "walletShortWalk",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

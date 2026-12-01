@@ -6,7 +6,7 @@ import { runWalletScan, type WalletScanRunResult } from "@/lib/wallet-scan-run";
 
 type WalletScanVariables = {
   sourceId: string;
-  deeper: boolean;
+  extend: boolean;
 };
 
 export const useWalletScan = () => {
@@ -17,10 +17,10 @@ export const useWalletScan = () => {
   );
 
   const mutation = useMutation({
-    mutationFn: ({ sourceId, deeper }: WalletScanVariables) =>
+    mutationFn: ({ sourceId, extend }: WalletScanVariables) =>
       runWalletScan({
         walletId: sourceId,
-        deeper,
+        extend,
         onProgress: (scan) => {
           setProgress((current) => ({ ...current, [sourceId]: scan }));
         },

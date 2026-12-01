@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  DEEPER_ADDRESS_LIMIT,
   type Source,
   scanFailureCodeSchema,
   type WalletScan,
@@ -19,9 +18,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
+import type { WalletChainSummary, WalletSummary } from "@/lib";
 import { formatDate, formatSats } from "@/lib";
-import type { DeeperAnswer, WalletScanRunResult } from "@/lib/wallet-scan-run";
-import type { WalletSummary } from "@/lib/wallet-summary";
+import type {
+  ExtensionAnswer,
+  WalletScanRunResult,
+} from "@/lib/wallet-scan-run";
 import { ageParts, getScanProgress, STATUS_VARIANTS } from "../_lib/sources";
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
@@ -40,7 +42,7 @@ type SourceListProps = {
   scanProgress: (sourceId: string) => WalletScan | null;
   scanResult: (sourceId: string) => WalletScanRunResult | null;
   isScanning: (sourceId: string) => boolean;
-  onScan: (source: Source, deeper: boolean) => void;
+  onScan: (source: Source, extend: boolean) => void;
   onStatements: (source: Source) => void;
   onRemove: (source: Source) => void;
 };
@@ -70,18 +72,45 @@ export const SourceList = ({
     return t(`wallet.row.age.${unit}`, { count });
   };
 
-  const describeDeeperChain = (
+  const describeCoverage = (
     chain: (typeof CHAINS)[number],
-    answer: DeeperAnswer,
+    summary: WalletChainSummary,
+  ): string => {
+    const base = t("wallet.coverage.chain", {
+      chain: t(`wallet.chains.${chain}`),
+      depth: summary.walkedTo === null ? 0 : summary.walkedTo + 1,
+      boundary: t(`wallet.coverage.${summary.boundaryState}`),
+    });
+
+    return summary.coveredAt === null
+      ? base
+      : `${base} · ${t("wallet.coverage.asOf", {
+          age: describeAge(summary.coveredAt),
+        })}`;
+  };
+
+  const describeExtensionChain = (
+    chain: (typeof CHAINS)[number],
+    answer: ExtensionAnswer,
   ): string[] => {
     const entry = answer.chains[chain];
-    const statements: string[] = [];
+    const statements: string[] = [
+      t("wallet.extension.walkedTo", {
+        chain: t(`wallet.chains.${chain}`),
+        depth: entry.walkedTo,
+      }),
+    ];
 
-    if (entry.boundaryState !== null) {
+    if (entry.observedBeyond) {
       statements.push(
-        t(`wallet.deeper.${entry.boundaryState}`, {
+        t("wallet.extension.observedBeyond", {
           chain: t(`wallet.chains.${chain}`),
-          limit: DEEPER_ADDRESS_LIMIT,
+        }),
+      );
+    } else if (entry.boundaryState !== null) {
+      statements.push(
+        t(`wallet.extension.${entry.boundaryState}`, {
+          chain: t(`wallet.chains.${chain}`),
         }),
       );
     }
@@ -90,8 +119,8 @@ export const SourceList = ({
       statements.push(
         t(
           entry.usedBeyondPrevious
-            ? "wallet.deeper.beyondPreviousUsed"
-            : "wallet.deeper.beyondPreviousUnused",
+            ? "wallet.extension.beyondPreviousUsed"
+            : "wallet.extension.beyondPreviousUnused",
           { chain: t(`wallet.chains.${chain}`) },
         ),
       );
@@ -123,7 +152,7 @@ export const SourceList = ({
           const progressView =
             progress === null ? null : getScanProgress(progress);
           const result = isWallet ? scanResult(source.id) : null;
-          const answer = result?.ok === true ? result.deeper : null;
+          const answer = result?.ok === true ? result.extension : null;
           const refusal =
             result?.ok === false && result.reason !== "scan" ? result : null;
 
@@ -175,6 +204,23 @@ export const SourceList = ({
                           })
                         )}
                       </span>
+                      {summary === undefined ||
+                      summary.addresses === 0 ? null : (
+                        <span
+                          data-testid="wallet-coverage"
+                          className="text-xs text-muted-foreground"
+                        >
+                          {CHAINS.map((chain, position) => (
+                            <span
+                              key={chain}
+                              data-testid={`wallet-coverage-${chain}`}
+                            >
+                              {position > 0 ? " · " : null}
+                              {describeCoverage(chain, summary.chains[chain])}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       {undecidedEntry === undefined ||
                       undecidedEntry.count === 0 ? null : (
                         <span
@@ -216,19 +262,19 @@ export const SourceList = ({
                         >
                           {t("wallet.row.syncNow")}
                         </Button>
-                        {summary?.offersDeeper === true ? (
+                        {summary?.offersExtension === true ? (
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            data-testid="wallet-scan-deeper"
-                            aria-label={t("wallet.row.deeperLabel", {
+                            data-testid="wallet-scan-extend"
+                            aria-label={t("wallet.row.extendLabel", {
                               label: source.label,
                             })}
                             disabled={inFlight}
                             onClick={() => onScan(source, true)}
                           >
-                            {t("wallet.row.deeper")}
+                            {t("wallet.row.extend")}
                           </Button>
                         ) : null}
                       </>
@@ -259,24 +305,26 @@ export const SourceList = ({
                 </TableCell>
               </TableRow>
               {answer === null ? null : (
-                <TableRow data-testid="wallet-deeper-answer">
+                <TableRow data-testid="wallet-extension-answer">
                   <TableCell colSpan={6}>
                     <div className="flex flex-col gap-1 text-sm">
-                      <p className="font-medium">{t("wallet.deeper.title")}</p>
+                      <p className="font-medium">
+                        {t("wallet.extension.title")}
+                      </p>
                       {CHAINS.map((chain) => (
                         <p
                           key={chain}
-                          data-testid={`wallet-deeper-${chain}`}
+                          data-testid={`wallet-extension-${chain}`}
                           className="text-muted-foreground"
                         >
-                          {describeDeeperChain(chain, answer).join(" ")}
+                          {describeExtensionChain(chain, answer).join(" ")}
                         </p>
                       ))}
                       <p
-                        data-testid="wallet-deeper-counts"
+                        data-testid="wallet-extension-counts"
                         className="text-muted-foreground"
                       >
-                        {t("wallet.deeper.counts", {
+                        {t("wallet.extension.counts", {
                           addresses: answer.addresses,
                           outputs: answer.outputs,
                           receipts: answer.receipts,

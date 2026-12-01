@@ -10,6 +10,7 @@ import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
 import {
   ADDRESSES_STORE,
+  COVERAGE_STORE,
   DATABASE_NAME,
   DELETED_EVENTS_STORE,
   DEPOSITS_STORE,
@@ -133,6 +134,19 @@ const STORE_LADDER: readonly Record<string, string>[] = [
     statements: STATEMENTS_STORE,
     prices: PRICES_STORE,
   },
+  {
+    events: EVENTS_STORE,
+    deposits: DEPOSITS_STORE,
+    sources: SOURCES_STORE,
+    "strike-keys": STRIKE_KEYS_STORE,
+    addresses: ADDRESSES_STORE,
+    utxos: UTXOS_STORE,
+    "transfer-groups": TRANSFER_GROUPS_STORE,
+    "deleted-events": DELETED_EVENTS_STORE,
+    statements: STATEMENTS_STORE,
+    prices: PRICES_STORE,
+    coverage: COVERAGE_STORE,
+  },
 ];
 
 const openAtVersion = async (throughVersion: number): Promise<Dexie> => {
@@ -159,6 +173,10 @@ const storeKey = (
 ): string | string[] => {
   if (store === "statements") {
     return [row.sourceId as string, row.fileName as string];
+  }
+
+  if (store === "prices") {
+    return row.currency as string;
   }
 
   return (row.id ?? row.transactionId ?? row.sourceId) as string;
@@ -217,6 +235,12 @@ const STORE_ROWS: Record<string, (suffix: string) => Record<string, unknown>> =
       period: { from: 1_757_000_000_000, to: 1_759_000_000_000 },
       unrecognisedRows: [],
     }),
+    prices: () => ({
+      currency: "USD",
+      points: [{ timestamp: 100, price: 90_000 }],
+      fetchedAt: 100,
+      spotTimestamp: 100,
+    }),
   };
 
 const seedEveryStore = async (
@@ -249,8 +273,8 @@ const expectEveryStoreSurvived = async (
 };
 
 describe("ledger database schema", () => {
-  it("declares version 9 with the events, deposits, sources, strike-keys, addresses, utxos, transfer-groups, deleted-events, statements and prices stores", () => {
-    expect(db.verno).toBe(9);
+  it("declares version 10 with the events, deposits, sources, strike-keys, addresses, utxos, transfer-groups, deleted-events, statements, prices and coverage stores", () => {
+    expect(db.verno).toBe(10);
     expect(db.events.schema.primKey.name).toBe("id");
     expect(db.deposits.schema.primKey.name).toBe("transactionId");
     expect(db.sources.schema.primKey.name).toBe("id");
@@ -266,6 +290,7 @@ describe("ledger database schema", () => {
       "fileName",
     ]);
     expect(db.prices.schema.primKey.name).toBe(PRICES_STORE);
+    expect(db.coverage.schema.primKey.name).toBe("id");
   });
 
   it("indexes events by occurredAt then id, by type then occurredAt then id, and by txid", () => {
@@ -290,11 +315,12 @@ describe("ledger database schema", () => {
     expect(indexes).toEqual(["addressId", "linkedEventId", "walletId"].sort());
   });
 
-  it("repeats every store version 8 declared beside the new one", () => {
+  it("repeats every store the earlier versions declared beside the new one", () => {
     const declared = db.tables.map((table) => table.name).sort();
 
     expect(declared).toEqual([
       "addresses",
+      "coverage",
       "deleted-events",
       "deposits",
       "events",
@@ -318,6 +344,7 @@ describe("ledger database schema", () => {
     expect(DELETED_EVENTS_STORE).toBe("id");
     expect(STATEMENTS_STORE).toBe("[sourceId+fileName]");
     expect(PRICES_STORE).toBe("currency");
+    expect(COVERAGE_STORE).toBe("id, walletId");
   });
 
   it("keeps the database name that holds the stored ledger", () => {
@@ -339,7 +366,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.toArray()).toEqual([]);
@@ -373,7 +400,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -400,7 +427,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -429,7 +456,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -457,7 +484,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     await expectEveryStoreSurvived(seeded);
     expect(db.table("transfer-groups")).toBeDefined();
     expect(await db["transfer-groups"].toArray()).toEqual([]);
@@ -542,7 +569,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     await expectEveryStoreSurvived(seeded);
     expect(await db.events.get(outflow.id)).toEqual({
       ...outflow,
@@ -580,12 +607,12 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     await expectEveryStoreSurvived(seeded);
     expect(await db["deleted-events"].toArray()).toEqual([]);
   });
 
-  it("opens a version-7 database at version 9 with every stored row preserved and empty statements and prices stores", async () => {
+  it("opens a version-7 database at version 10 with every stored row preserved and empty statements, prices and coverage stores", async () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
@@ -607,13 +634,14 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     await expectEveryStoreSurvived(seeded);
     expect(await db.statements.toArray()).toEqual([]);
     expect(await db.prices.toArray()).toEqual([]);
+    expect(await db.coverage.toArray()).toEqual([]);
   });
 
-  it("C17 — upgrades a version-8 database, keeping every store and declaring an empty prices store", async () => {
+  it("C17 — upgrades a version-8 database, keeping every store and declaring empty prices and coverage stores", async () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
@@ -636,8 +664,38 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(9);
+    expect(db.verno).toBe(10);
     await expectEveryStoreSurvived(seeded);
     expect(await db.prices.toArray()).toEqual([]);
+    expect(await db.coverage.toArray()).toEqual([]);
+  });
+
+  it("upgrades a version-9 database, keeping every store and declaring an empty coverage store", async () => {
+    db.close();
+    await Dexie.delete(DATABASE_NAME);
+
+    const versionNine = await openAtVersion(9);
+    const seeded = await seedEveryStore(versionNine, "version_nine", [
+      "events",
+      "deposits",
+      "sources",
+      "strike-keys",
+      "addresses",
+      "utxos",
+      "transfer-groups",
+      "deleted-events",
+      "statements",
+      "prices",
+    ]);
+
+    expect(versionNine.verno).toBe(9);
+
+    versionNine.close();
+
+    await db.open();
+
+    expect(db.verno).toBe(10);
+    await expectEveryStoreSurvived(seeded);
+    expect(await db.coverage.toArray()).toEqual([]);
   });
 });

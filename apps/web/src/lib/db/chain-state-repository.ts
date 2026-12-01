@@ -3,9 +3,11 @@ import {
   type ChainStateRepository,
   type ChainStateUtxo,
   makeAddressId,
+  makeCoverageId,
   makeUtxoId,
   observeAddress,
   observeUtxo,
+  type WalletCoverage,
 } from "@zk-sats/core";
 import { db } from "./client";
 
@@ -15,6 +17,8 @@ const UTXO_ID_MISMATCH =
   "A stored utxo must be keyed by its wallet, transaction id and vout";
 const UNKNOWN_ADDRESS =
   "A stored utxo must name an address row of the same wallet";
+const COVERAGE_ID_MISMATCH =
+  "A stored coverage row must be keyed by its wallet and chain";
 
 const assertAddressId = (address: Address): void => {
   if (address.id !== makeAddressId(address)) {
@@ -25,6 +29,12 @@ const assertAddressId = (address: Address): void => {
 const assertUtxoId = (utxo: ChainStateUtxo): void => {
   if (utxo.id !== makeUtxoId(utxo)) {
     throw new Error(UTXO_ID_MISMATCH);
+  }
+};
+
+const assertCoverageId = (coverage: WalletCoverage): void => {
+  if (coverage.id !== makeCoverageId(coverage)) {
+    throw new Error(COVERAGE_ID_MISMATCH);
   }
 };
 
@@ -84,6 +94,25 @@ export const recordUtxos = async (
   });
 };
 
+export const recordCoverage = async (
+  coverage: readonly WalletCoverage[],
+): Promise<void> => {
+  if (coverage.length === 0) {
+    return;
+  }
+
+  for (const row of coverage) {
+    assertCoverageId(row);
+  }
+
+  await db.coverage.bulkPut([...coverage]);
+};
+
+export const listCoverage = async (
+  walletId: string,
+): Promise<readonly WalletCoverage[]> =>
+  db.coverage.where("walletId").equals(walletId).toArray();
+
 export const listAddresses = async (
   walletId: string,
 ): Promise<readonly Address[]> => {
@@ -110,24 +139,28 @@ export const findUtxosByLinkedEvent = async (
 export const removeWalletChainState = async (
   walletId: string,
 ): Promise<void> => {
-  await db.transaction("rw", db.addresses, db.utxos, async () => {
+  await db.transaction("rw", db.addresses, db.utxos, db.coverage, async () => {
     await db.addresses.where("walletId").equals(walletId).delete();
     await db.utxos.where("walletId").equals(walletId).delete();
+    await db.coverage.where("walletId").equals(walletId).delete();
   });
 };
 
 export const clearChainState = async (): Promise<void> => {
-  await db.transaction("rw", db.addresses, db.utxos, async () => {
+  await db.transaction("rw", db.addresses, db.utxos, db.coverage, async () => {
     await db.addresses.clear();
     await db.utxos.clear();
+    await db.coverage.clear();
   });
 };
 
 export const chainStateRepository: ChainStateRepository = {
   recordAddresses,
   recordUtxos,
+  recordCoverage,
   listAddresses,
   listUtxos,
+  listCoverage,
   findAddressesByAddress,
   findUtxosByLinkedEvent,
   removeWalletChainState,

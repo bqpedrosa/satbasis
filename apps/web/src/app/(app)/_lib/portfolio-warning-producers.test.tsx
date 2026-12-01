@@ -103,6 +103,13 @@ describe("portfolio warning producers", () => {
           prices: makePriceSeries(),
           groups: [],
           sources: [makeDemoSource({ status: "error" })],
+          shortWalks: [
+            {
+              sourceId: "wallet_a",
+              label: "Cold storage",
+              unprovenChains: 1,
+            },
+          ],
           chainState: underivedRows(),
           unlinkedOutputs: [
             {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEEPER_ADDRESS_LIMIT, deriveWalletChains } from "../wallet";
+import { deriveWalletChains, EXTENSION_BATCH_SIZE } from "../wallet";
 import {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
@@ -132,7 +132,7 @@ describe("the demo chain answers", () => {
   it("answers the late receive at external index 21, past the default walk", () => {
     const beyond = deriveWalletChains(
       { descriptor: DEMO_WALLET_DESCRIPTOR, accountType: "nativeSegwit" },
-      { usedIndices: { external: [19] }, limit: DEEPER_ADDRESS_LIMIT },
+      { usedIndices: { external: [19] }, limit: EXTENSION_BATCH_SIZE },
     );
 
     expect(beyond.external.addresses).toHaveLength(40);
