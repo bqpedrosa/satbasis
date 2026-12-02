@@ -519,6 +519,26 @@ Oracle: `pnpm lint`.
 
 Oracle: `pnpm typecheck` (zero TypeScript errors across all workspace packages).
 
+### 9.3 What the Implement Stage Runs
+
+Oracle: review — a person reads the round's reply, and each check it claims is decided as the table below says.
+
+The engine's implement stage is the one that writes a change, and it is handed no oracle of its own ([dark-factory's implement skill](https://github.com/bqpedrosa/dark-factory/blob/main/skills/implement/SKILL.md)). The verify that runs after the stage — `factory.toml`'s `[commands] verify`, `bash scripts/factory-verify.sh {id}` — runs the whole-tree form of each check below, and a failure it finds returns as the next attempt. A check the round runs itself costs one attempt and leaves the tree under the cursor that broke it; a check it leaves to that verify costs an attempt that arrives with a signature and no tree, so the next round re-reads the source to find what the log already named. So the boundary sits at the checks its slice can break, and a check that reads the whole tree is run on every slice rather than matched against a list of paths: a round replies only after running the checks its slice can break, and names in its reply what it ran and what it left to the verify.
+
+| Check the round runs | What decides whether it ran |
+| --- | --- |
+| `pnpm lint` (§9.1), on every slice: it walks the whole tree, so no path list names what its checks read | the gate runs the same command, and its line — `PASS lint` or `FAIL lint` — is what reads it. |
+| `pnpm typecheck` (§9.2) | the gate runs the same command, and its line — `PASS typecheck` or `FAIL typecheck` — is what reads it. |
+| the unit specs that cover the files the slice changed (§8.1) | a person reading the round's reply: `PASS unit` records the whole suite running after the stage, so no gate line says a subset ran inside it. |
+| the Playwright spec of any slice the round changed under `apps/web` (§8.2) | a person reading the round's reply: `PASS integration` records the whole suite running after the stage, so no gate line says the touched spec ran inside it. |
+| the reply naming the checks it ran | a person reading the round's reply — `held by: —`, because no check reads it. |
+
+Run the unit subset as `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false`: the three configs enable coverage with 80% thresholds, which a subset cannot meet, and the full unit run the verify makes is what writes the report §8.5's gate reads. Run the browser case as `PLAYWRIGHT_PORT=<port> pnpm --filter @zk-sats/web exec playwright test playwright/<spec>`: the spec is written relative to `apps/web/playwright.config.ts`'s `testDir`, and the port is the round's own and never 3000, because a dev server there may already answer and the config reuses a server it finds.
+
+The gates left to the verify are the ones that need the whole tree or the whole report: `pnpm build` (§3.2) and the full unit suite are `pnpm verify`'s, and the full Playwright suite (§8.2) and the coverage artifact §8.5 reads are `scripts/factory-verify.sh`'s, which `pnpm verify` does not run. The browser command builds `apps/web` before it starts its server, so a web slice's build is answered there; none of these is run twice.
+
+One case makes running the touched check the wrong answer: a gate red for a reason the change cannot fix — a broken base, a missing tool, a design that does not decide. Repairing it spends the round's attempts on a tree it did not break, so the work stops for a person at the stage's blocker rather than taking another round.
+
 ---
 
 ## 10. Versioning
