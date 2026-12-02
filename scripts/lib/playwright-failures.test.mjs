@@ -45,6 +45,46 @@ const ONE_CAUSE_TRANSCRIPT = [
   ].map((line) => `  cause: ${line}`),
 ].join("\n");
 
+const GATE_MESSAGE = "Error: boom-at-load-484";
+
+const LOAD_ERROR = {
+  message: GATE_MESSAGE,
+  stack: [GATE_MESSAGE, "    at apps/web/playwright/broken.spec.mjs:1:7"].join(
+    "\n",
+  ),
+  location: {
+    file: "apps/web/playwright/broken.spec.mjs",
+    column: 7,
+    line: 1,
+  },
+  snippet: [
+    "\u001b[90m   at \u001b[39mbroken.spec.mjs:1",
+    "",
+    '> 1 | throw new Error("boom-at-load-484");',
+    "    |       ^",
+    "  2 |",
+  ].join("\n"),
+};
+
+const NO_TESTS_MESSAGE = [
+  "Error: No tests found.",
+  "Make sure that arguments are regular expressions matching test files.",
+  'You may need to escape symbols like "$" or "*" and quote the arguments.',
+].join("\n");
+
+const NO_TESTS_ERROR = {
+  message: NO_TESTS_MESSAGE,
+  stack: NO_TESTS_MESSAGE,
+};
+
+const GATE_REPORT = JSON.stringify({ suites: [], errors: [LOAD_ERROR] });
+
+const GATE_TRANSCRIPT = [
+  "FAIL integration",
+  `  cause: ${GATE_MESSAGE}`,
+  "  cause:     at apps/web/playwright/broken.spec.mjs:1:7",
+].join("\n");
+
 describe("renderTranscript", () => {
   it("prints the signature and then the error's message and the bounded first lines of its stack", () => {
     assert.equal(renderTranscript(ONE_CAUSE, ""), ONE_CAUSE_TRANSCRIPT);
@@ -373,5 +413,165 @@ describe("renderTranscript", () => {
       ),
       "",
     );
+  });
+
+  it("renders FAIL integration and the report's top-level error for a report that names no failing spec", () => {
+    assert.equal(renderTranscript(GATE_REPORT, ""), GATE_TRANSCRIPT);
+  });
+
+  it("counts the load-error transcript as one integration failure and no pass", () => {
+    const verdict = verifyVerdict(renderTranscript(GATE_REPORT, ""));
+
+    assert.deepEqual(verdict.failures, ["integration"]);
+    assert.deepEqual(verdict.passes, []);
+  });
+
+  it("bounds the gate-level block to CAUSE_LINE_BOUND lines across every top-level error", () => {
+    const stack = [
+      "Error: long",
+      "",
+      "    at \u001b[31mframe0.ts:1:1\u001b[39m",
+      ...FRAMES.slice(1),
+    ].join("\n");
+    const long = JSON.stringify({
+      suites: [],
+      errors: [{ message: "Error: long", stack }, NO_TESTS_ERROR],
+    });
+    const transcript = renderTranscript(long, "");
+    const causes = transcript
+      .split("\n")
+      .filter((line) => line.startsWith("  cause: "));
+
+    assert.equal(causes.length, CAUSE_LINE_BOUND);
+    assert.equal(causes.at(-1), "  cause:     at frame10.ts:11:1");
+    assert.equal(transcript.includes("\u001b"), false);
+  });
+
+  it("prints every top-level error in report order, each message before its stack", () => {
+    const both = JSON.stringify({
+      suites: [],
+      errors: [LOAD_ERROR, NO_TESTS_ERROR],
+    });
+
+    assert.equal(
+      renderTranscript(both, ""),
+      [
+        "FAIL integration",
+        `  cause: ${GATE_MESSAGE}`,
+        "  cause:     at apps/web/playwright/broken.spec.mjs:1:7",
+        ...NO_TESTS_MESSAGE.split("\n").map((line) => `  cause: ${line}`),
+      ].join("\n"),
+    );
+  });
+
+  it("copies no top-level error's location or snippet", () => {
+    const extras = JSON.stringify({
+      suites: [],
+      errors: [
+        {
+          message: "Error: with extras",
+          stack: "Error: with extras\n    at c.ts:1:1",
+          location: { file: "CANARY-LOCATION", line: 1, column: 1 },
+          snippet: "CANARY-SNIPPET",
+        },
+      ],
+    });
+    const transcript = renderTranscript(extras, "");
+
+    assert.equal(
+      transcript,
+      [
+        "FAIL integration",
+        "  cause: Error: with extras",
+        "  cause:     at c.ts:1:1",
+      ].join("\n"),
+    );
+    assert.equal(transcript.includes("CANARY"), false);
+    assert.equal(transcript.includes("undefined"), false);
+  });
+
+  it("prints nothing for a top-level entry that carries neither message nor stack", () => {
+    const bare = JSON.stringify({ suites: [], errors: [{}] });
+    const transcript = renderTranscript(bare, "");
+
+    assert.equal(transcript, "FAIL integration");
+    assert.equal(transcript.includes("undefined"), false);
+  });
+
+  it("renders nothing for a report with no failing spec and no top-level error", () => {
+    assert.equal(renderTranscript(JSON.stringify({ suites: [] }), "boom"), "");
+    assert.equal(
+      renderTranscript(JSON.stringify({ suites: [], errors: null }), ""),
+      "",
+    );
+    assert.equal(
+      renderTranscript(JSON.stringify({ suites: [], errors: [] }), ""),
+      "",
+    );
+    assert.equal(renderTranscript("not a report", "boom"), "");
+  });
+
+  it("renders the load-error block when the report carries no suites member", () => {
+    assert.equal(
+      renderTranscript(JSON.stringify({ errors: [LOAD_ERROR] }), ""),
+      GATE_TRANSCRIPT,
+    );
+  });
+
+  it("does not append the stderr stream when the report's own error named the cause", () => {
+    assert.equal(
+      renderTranscript(GATE_REPORT, "stderr-canary"),
+      GATE_TRANSCRIPT,
+    );
+  });
+
+  it("leaves the case-level shape unchanged when top-level errors are present", () => {
+    const caused = JSON.stringify({
+      suites: [
+        {
+          specs: [
+            spec({
+              title: "still",
+              tests: [
+                failing([
+                  attempt({
+                    error: {
+                      message: "Error: case",
+                      stack: "Error: case\n    at s.ts:1:1",
+                    },
+                  }),
+                ]),
+              ],
+            }),
+          ],
+        },
+      ],
+      errors: [LOAD_ERROR],
+    });
+    const causeLess = JSON.stringify({
+      suites: [
+        {
+          specs: [spec({ title: "bare", tests: [failing([attempt()])] })],
+        },
+      ],
+      errors: [LOAD_ERROR],
+    });
+
+    assert.equal(
+      renderTranscript(caused, "stderr-canary"),
+      [
+        signature("alpha.spec.ts", "still"),
+        "  cause: Error: case",
+        "  cause:     at s.ts:1:1",
+      ].join("\n"),
+    );
+
+    const transcript = renderTranscript(causeLess, "stderr-canary");
+
+    assert.equal(
+      transcript,
+      [signature("alpha.spec.ts", "bare"), "  cause: stderr-canary"].join("\n"),
+    );
+    assert.equal(transcript.includes("FAIL integration"), false);
   });
 });

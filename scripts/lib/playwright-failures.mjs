@@ -13,6 +13,14 @@
  * before it tests `PASS`/`FAIL`, which is why indentation alone would not keep a
  * stack frame out of the count.
  *
+ * A suite can also fail before a spec exists: a spec file that throws at load
+ * leaves `suites` empty and the cause in the report's own top-level `errors[]`.
+ * For that shape the module prints one `FAIL integration` line — the single line
+ * the engine counts, printed here because the shell's fallback would otherwise
+ * print it alone — and beneath it one bounded block composed of every entry's
+ * `message` then `stack`. Playwright's stderr is not appended when the report
+ * itself supplied the cause.
+ *
  * Only the report's own error text is read. A result's `stdout`, `stderr`,
  * `attachments`, `error.value` and `error.snippet` hold page content — a typed
  * passphrase among it — and never reach the transcript (CONTRIBUTING.md §5.4,
@@ -25,6 +33,7 @@ const CAUSE_PREFIX = "  cause: ";
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the ESC byte is the start of the SGR sequence this strips, not a typo
 const ANSI_SGR = /\u001b\[[0-9;]*m/g;
 const SIGNATURE_PREFIX = "FAIL apps/web/playwright/";
+const INTEGRATION_FAILURE = "FAIL integration";
 
 const isFailure = (test) =>
   test.status !== "expected" && test.status !== "skipped";
@@ -69,6 +78,13 @@ const errorsLines = (errors) =>
       : [...linesOf(entry.message), location];
   });
 
+/** The cause a report's own top-level errors carry when it names no spec. */
+const alertLines = (errors) =>
+  errors.flatMap((entry) => [
+    ...linesOf(entry.message),
+    ...linesOf(entry.stack),
+  ]);
+
 /** The attempt whose failure is the cause, and its own error text. */
 const causeOf = (test) => {
   const result = (test.results ?? []).find(isFailedAttempt);
@@ -107,12 +123,14 @@ const blockOf = (cause) => {
 };
 
 /**
- * The transcript for a report and the gate's stderr. An unreadable report or one
- * that names no failing spec renders nothing, so the shell's `[ -z ]` branch can
- * keep `cat "$err"` and its own `FAIL integration`; otherwise each failing spec
- * prints its signature and, when the report carries one, its cause. Playwright's
- * stderr is the gate-level fallback and is printed once, only when no case named
- * a cause.
+ * The transcript for a report and the gate's stderr. Each failing spec prints
+ * its signature and, when the report carries one, its cause; Playwright's stderr
+ * is the gate-level fallback and is printed once, only when no case named a
+ * cause. A report that names no failing spec prints nothing unless its own
+ * top-level `errors` is a non-empty array, and then prints the gate's one
+ * `FAIL integration` line over that error's bounded block; an unreadable report
+ * or one with no failing spec and no top-level error renders nothing, so the
+ * shell's `[ -z ]` branch keeps `cat "$err"` and its own `FAIL integration`.
  */
 export const renderTranscript = (reportText, stderrText) => {
   let report;
@@ -145,7 +163,13 @@ export const renderTranscript = (reportText, stderrText) => {
     lines.push(...block);
   }
 
-  if (lines.length === 0) return "";
+  if (lines.length === 0) {
+    const errors = Array.isArray(report.errors) ? report.errors : [];
+
+    if (errors.length === 0) return "";
+
+    return [INTEGRATION_FAILURE, ...blockOf(alertLines(errors))].join("\n");
+  }
 
   if (!anyCause) lines.push(...blockOf(linesOf(stderrText)));
 
