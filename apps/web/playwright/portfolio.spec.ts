@@ -114,17 +114,33 @@ const seedLedger = (
 
 const trackPortfolio = (page: Page) => {
   const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
   const portfolioRequests: string[] = [];
+  const priceRequests: string[] = [];
 
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
   page.on("request", (request) => {
     if (request.url().includes("/api/v1/portfolio")) {
       portfolioRequests.push(request.url());
     }
+
+    if (request.url().includes("/api/v1/price/series")) {
+      priceRequests.push(request.url());
+    }
   });
 
-  return { pageErrors, portfolioRequests };
+  return { pageErrors, consoleErrors, portfolioRequests, priceRequests };
 };
+
+const priceCurrencies = (requests: readonly string[]): string[] =>
+  requests
+    .map((url) => new URL(url).searchParams.get("currency"))
+    .filter((currency): currency is string => currency !== null);
 
 test.describe("portfolio card", () => {
   test("renders the figures derived from the local ledger and drives the range", async ({
@@ -226,12 +242,82 @@ test.describe("portfolio card", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("names the recorded currency instead of a gain", async ({ page }) => {
+  test("values a EUR log in EUR under a USD preference and captions the divergence", async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors, portfolioRequests, priceRequests } =
+      trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_eur", JANUARY_10, 1_000_000, 20_000, "EUR"),
+    ]);
+
+    await expect(page.getByTestId("portfolio-value")).toHaveText("€553.50");
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "€200.00",
+    );
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+€353.50");
+    await expect(page.getByTestId("portfolio-breakdown")).toContainText(
+      "€553.50",
+    );
+
+    const caption = page.getByTestId("portfolio-currency-caption");
+
+    await expect(caption).toBeVisible();
+    await expect(caption).toContainText("EUR");
+    await expect(caption.getByRole("link")).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    await expect(page.getByTestId("price-spot")).toContainText("$");
+
+    expect(priceCurrencies(priceRequests)).toContain("EUR");
+    expect(portfolioRequests).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("keeps the EUR gain when the preference switches to USD", async ({
+    page,
+  }) => {
+    await seedLedger(page, [
+      acquisition("evt_eur", JANUARY_10, 1_000_000, 20_000, "EUR"),
+    ]);
+
+    await page.evaluate(() => {
+      window.localStorage.setItem(
+        "zk-sats.preferences",
+        JSON.stringify({ currency: "EUR", lastBackupAt: null }),
+      );
+    });
+    await reloadSettled(page);
+
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+€353.50");
+    await expect(page.getByTestId("portfolio-currency-caption")).toHaveCount(0);
+
+    await gotoSettled(page, "/settings");
+    await page.getByTestId("settings-currency").click();
+    await page.getByRole("option", { name: "US dollar (USD)" }).click();
+    await gotoSettled(page, "/");
+
+    await expect(page.getByTestId("portfolio-gain")).toContainText("+€353.50");
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "€200.00",
+    );
+    await expect(page.getByTestId("portfolio-currency-caption")).toBeVisible();
+    await expect(page.getByTestId("price-spot")).toContainText("$");
+  });
+
+  test("withholds the gain of a log recorded in two currencies", async ({
+    page,
+  }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
     await seedPreferences(page, { currency: "USD", lastBackupAt: null });
     await seedLedger(page, [
       acquisition("evt_eur", JANUARY_10, 1_000_000, 20_000, "EUR"),
+      acquisition("evt_usd", FEBRUARY_20, 500_000, 15_000),
     ]);
 
     const currency = page.getByTestId("portfolio-currency");
@@ -239,13 +325,15 @@ test.describe("portfolio card", () => {
 
     await expect(currency).toBeVisible();
     await expect(currency).toContainText("EUR");
+    await expect(currency).toContainText("USD");
     await expect(page.getByTestId("portfolio-gain")).toHaveText("Unavailable");
     await expect(gainBox).not.toContainText("%");
     await expect(gainBox.locator("svg")).toHaveCount(0);
     await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
       "Unavailable",
     );
-    await expect(page.getByTestId("portfolio-value")).toHaveText("$615.00");
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+    await expect(page.getByTestId("portfolio-currency-caption")).toHaveCount(0);
 
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);

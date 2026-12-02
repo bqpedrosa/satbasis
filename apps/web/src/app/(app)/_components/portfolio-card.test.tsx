@@ -3,7 +3,6 @@ import type { LedgerEvent, PriceSeries, RangeValue } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {
-  type Currency,
   derivePortfolioSnapshot,
   formatDate,
   formatFiat,
@@ -56,7 +55,6 @@ const unknownBasis = (occurredAt: number, sats: number): LedgerEvent => ({
 });
 
 type RenderOptions = {
-  currency?: Currency;
   range?: RangeValue;
   prices?: PriceSeries;
   now?: number;
@@ -66,7 +64,6 @@ type RenderOptions = {
 const renderCard = (
   events: readonly LedgerEvent[],
   {
-    currency = "USD",
     range = "ALL",
     prices = makePriceSeries(),
     now = NOW,
@@ -87,11 +84,7 @@ const renderCard = (
 
   const tree = (nextRange: RangeValue) => (
     <NextIntlClientProvider locale="en" messages={catalogue}>
-      <PortfolioCard
-        snapshot={snapshot}
-        currency={currency}
-        range={nextRange}
-      />
+      <PortfolioCard snapshot={snapshot} range={nextRange} />
     </NextIntlClientProvider>
   );
 
@@ -104,6 +97,24 @@ const renderCard = (
 };
 
 describe("PortfolioCard", () => {
+  it("renders every fiat figure in the snapshot's currency", () => {
+    const { snapshot } = renderCard(
+      [recorded(JANUARY_10, 1_000_000, 20_000, "EUR")],
+      {
+        prices: makePriceSeries({
+          currency: "EUR",
+          points: [makePricePoint(FEBRUARY_29, 61_500)],
+        }),
+      },
+    );
+
+    expect(snapshot.currency).toBe("EUR");
+    expect(screen.getByTestId("portfolio-value")).toHaveTextContent("€615.00");
+    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
+      "€200.00",
+    );
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("€415.00");
+  });
   it("captions the estimated basis and the sats it covers", () => {
     const { snapshot } = renderCard([
       recorded(),

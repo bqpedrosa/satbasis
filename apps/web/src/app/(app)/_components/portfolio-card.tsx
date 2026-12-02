@@ -11,7 +11,6 @@ import {
   Skeleton,
 } from "@/components/ui";
 import {
-  type Currency,
   cn,
   type DerivedPortfolioSnapshot,
   formatBtc,
@@ -25,7 +24,6 @@ import { PortfolioValueChart } from "./portfolio-value-chart";
 
 type PortfolioCardProps = {
   snapshot: DerivedPortfolioSnapshot;
-  currency: Currency;
   range: RangeValue;
 };
 
@@ -57,11 +55,11 @@ export const PortfolioCardSkeleton = () => {
 
 export const PortfolioCard = ({
   snapshot,
-  currency,
   range,
 }: Readonly<PortfolioCardProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
+  const currency = snapshot.currency;
   const reference = snapshot.reference;
   const head = snapshot.points.at(-1);
   const valueMinor = head?.valueMinor ?? null;

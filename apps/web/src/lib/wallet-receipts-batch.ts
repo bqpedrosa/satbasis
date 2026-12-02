@@ -6,7 +6,7 @@ import {
   sourceRepository,
   type WalletReceiptsOptions,
 } from "./db";
-import { getPreferences } from "./preferences-store";
+import { readValuationCurrency } from "./valuation-currency";
 
 export type WalletReceiptFailure = { sourceId: string; label: string };
 
@@ -21,7 +21,7 @@ type WalletReceiptsBatchOptions = {
   wallets: readonly WalletSource[];
   now: number;
   receipts?: (options: WalletReceiptsOptions) => Promise<number>;
-  currency?: () => Currency;
+  currency?: () => Currency | Promise<Currency>;
   descriptors?: () => Promise<readonly WalletDescriptorRecord[]>;
 };
 
@@ -29,10 +29,10 @@ export const runWalletReceiptsBatch = async ({
   wallets,
   now,
   receipts = recordWalletReceipts,
-  currency = () => getPreferences().currency,
+  currency = readValuationCurrency,
   descriptors = () => sourceRepository.listWalletDescriptors(),
 }: WalletReceiptsBatchOptions): Promise<WalletReceiptFailure[]> => {
-  const settlementCurrency = currency();
+  const settlementCurrency = await currency();
   const failures: WalletReceiptFailure[] = [];
   let walletSources: readonly WalletDescriptorRecord[];
 

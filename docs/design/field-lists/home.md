@@ -17,7 +17,10 @@ stored sources and that series with the accounting engine in `packages/core`
 the sources store, plus the range and currency inputs.
 
 `range` is a URL parameter shared with the rest of the app; `currency` is a user
-preference read from local storage.
+preference read from local storage. It is the display currency, and the
+portfolio's own currency is the ledger's valuation currency
+(ADR-0087): the log's one supported `settlementCurrency` when it has one, the
+preference otherwise.
 
 ## Screen
 
@@ -39,6 +42,7 @@ preference read from local storage.
 | Empty title | `Portfolio.emptyTitle` | static copy |
 | Empty description | `Portfolio.emptyDescription` | static copy |
 | Empty "add source" link | `Portfolio.addSource`, target `/sources` | static copy |
+| Currency caption | `Portfolio.currencyCaption` with the ledger's valuation currency as `{currency}` and its `<settings>` link targeting `/settings`; renders only while the ledger's valuation currency differs from the display preference (ADR-0087) | static copy + derived (`valuationCurrency`) |
 
 ### Portfolio card
 
@@ -52,7 +56,7 @@ preference read from local storage.
 | Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
 | Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
-| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the portfolio's currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
 | "Not computed" caption | `Portfolio.notComputed`; reserved for the realised-P&L element, which is out of scope, so this card renders it nowhere | static copy |
@@ -206,8 +210,8 @@ readings that make the ticket's requirements agree, and the code obeys them:
 - **The not-comparable message names the recorded currency codes.** It renders
   every string in `comparability.currenciesPresent` — the `settlementCurrency`
   values the ledger records — joined through `formatList` in `@/lib`. It names
-  no localised currency and not the display currency, which every fiat figure on
-  the card already uses.
+  no localised currency and not the portfolio's currency, which every fiat
+  figure on the card already uses.
 
 ## Former unknowns, and where each is decided
 
@@ -231,17 +235,18 @@ none is left asking its question.
   reports the same head as `referenceTimestamp`, the value series is read at it,
   and `composePortfolio` composes the breakdown at it, so the card, its rows and
   the warning populations name one time.
-- **The snapshot's `currency` and `PriceSeries.currency` are not rendered.** The
-  components use the `currency` prop from preferences instead. The derived
-  snapshot is struck in the price series' currency, and the series is requested
-  for the preference currency, so the two agree by construction. What the screen
-  does not decide is a stack recorded in another currency: ADR-0034's
-  comparability verdict reads every event's `settlementCurrency`, returns
-  `{ kind: "notComparable", currenciesPresent }` when they are not all the
-  display currency, withholds the gain and the estimated-basis total, and renders
-  `Portfolio.notComparable` naming the currencies present; nothing converts.
-  **#223** owns the open decision on a display currency that differs from the
-  recorded basis currency.
+- **The snapshot's `currency` and `PriceSeries.currency` are rendered.** Closed
+  by [ADR-0087](../adr/0087-a-single-currency-log-is-valued-in-its-own-currency.md):
+  the card and the breakdown read `snapshot.currency`, which is the series'
+  currency, and the series is requested for the ledger's valuation currency
+  rather than for the preference. A log whose events all record one supported
+  currency is therefore valued in that currency, and only a log that leaves the
+  currency undecided — empty, mixed, or naming a currency no price series holds —
+  is valued in the preference. The comparability verdict is unchanged:
+  `{ kind: "notComparable", currenciesPresent }` withholds the gain and the
+  estimated-basis total and renders `Portfolio.notComparable`, and one
+  `Portfolio.currencyCaption` renders only when the ledger's currency differs
+  from the preference, naming it and linking to `/settings`.
 - **No "last updated" time — closed by #285.** ADR-0034 reports the reference
   time's age (`referenceTime(prices, now).ageMs`), and `valueSeries` reports the
   same head as `referenceTimestamp`. `DerivedPortfolioSnapshot` now carries that
@@ -262,8 +267,6 @@ none is left asking its question.
 
 ## Removal candidates — fields no element renders
 
-- `PortfolioSnapshot.currency` — not rendered (the preference prop is used).
-- `PriceSeries.currency` — not rendered.
 - `PortfolioValuePoint` and `PricePoint` are consumed only through their
   `points` arrays; no element reads a point other than the head and the chart.
 

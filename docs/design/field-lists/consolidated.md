@@ -179,8 +179,8 @@ Not in the contract yet, listed for #30 when it defines them:
 
 The listing does not mean delete on sight. `createdAt`/`updatedAt` and the
 conflict metadata are entangled with #30's multi-device decision, and
-`PortfolioSnapshot.currency` and `PriceSeries.currency` become load-bearing the
-moment the response is declared the source of truth for the display currency.
+`PortfolioSnapshot.currency` and `PriceSeries.currency` are load-bearing: they
+are what the card renders, in the ledger's valuation currency (ADR-0087).
 
 ## Unknowns handed to #30
 
@@ -208,8 +208,10 @@ moment the response is declared the source of truth for the display currency.
    edge to an integer minor-unit rate, and `PortfolioValuePoint.valueMinor` is
    floored in `BigInt`. A price is read in major units and a value in minor
    units, so the two scales are the rule and not a standing ambiguity.
-   **#223** owns the display currency a log recorded in another currency does
-   not decide.
+   [ADR-0087](adr/0087-a-single-currency-log-is-valued-in-its-own-currency.md)
+   decides the currency: a single-currency log is valued in its own currency, and
+   only an empty, mixed or unsupported-currency log falls back to the
+   preference.
 8. **`points.at(-1)` is treated as "now".** Resolved by ADR-0034's reference
    time: the right edge of every window is the head — the last usable price
    point — and never the caller's clock, and `referenceTime` reports the head's
@@ -249,7 +251,9 @@ and 13 (`Address` and `Utxo`).
 [ADR-0034](adr/0034-a-stack-is-valued-from-the-log-in-minor-units.md) closes the
 portfolio and price unknowns — 7 (one money rule) and 8 (the reference time) —
 with **#285** rendering the freshness line the snapshot's `reference` carries,
-and **#223** the display currency a mixed-currency log leaves open. `txid` vs
+and [ADR-0087](adr/0087-a-single-currency-log-is-valued-in-its-own-currency.md)
+the currency: a single-currency log is valued in its own currency and only an
+undecided one falls back to the preference. `txid` vs
 `vout` (3) stays with transfer pairing, the only consumer the `txid` row is
 retained for; the `note`/`counterparty` producers (4) ship with the detail
 sheet's edit affordance (**#329**); and the envelope unknowns (11, 12) are

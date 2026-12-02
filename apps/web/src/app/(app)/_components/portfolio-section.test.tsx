@@ -56,9 +56,15 @@ const eurLog = () => [
 
 const servePrices = (points = makePriceSeries().points) =>
   server.use(
-    http.get("*/api/v1/price/series", () =>
-      HttpResponse.json({ success: true, data: { currency: "USD", points } }),
-    ),
+    http.get("*/api/v1/price/series", ({ request }) => {
+      const currency =
+        new URL(request.url).searchParams.get("currency") ?? "USD";
+
+      return HttpResponse.json({
+        success: true,
+        data: { currency, points },
+      });
+    }),
   );
 
 const failPrices = () =>
@@ -351,19 +357,28 @@ describe("PortfolioSection", () => {
   });
 
   it("withholds only the cost basis and the gain when currencies differ", async () => {
-    await ledgerRepository.upsertEvents(eurLog());
+    await ledgerRepository.upsertEvents([
+      ...eurLog(),
+      makeLedgerEvent({
+        id: "evt_usd",
+        occurredAt: FEBRUARY_20,
+        settlementCurrency: "USD",
+        sats: 500_000,
+        amountMinor: 15_000,
+      }),
+    ]);
     servePrices();
 
     renderSection();
 
     await waitFor(() => {
       expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "$615.00",
+        "$922.50",
       );
     });
 
     expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
-      "0.01000000 BTC",
+      "0.01500000 BTC",
     );
     expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
       "Unavailable",
@@ -375,6 +390,53 @@ describe("PortfolioSection", () => {
       screen.getByTestId("portfolio-gain").querySelector("svg"),
     ).toBeNull();
     expect(screen.getByTestId("portfolio-gain")).not.toHaveTextContent("%");
+    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
+      "EUR and USD",
+    );
+  });
+
+  it("values a log recorded in another currency in that currency and captions it", async () => {
+    await ledgerRepository.upsertEvents(eurLog());
+
+    renderSection();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
+        "€553.50",
+      );
+    });
+
+    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
+      "€200.00",
+    );
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("€353.50");
+    expect(screen.getByTestId("portfolio-breakdown")).toHaveTextContent(
+      "€553.50",
+    );
+
+    const caption = screen.getByTestId("portfolio-currency-caption");
+
+    expect(caption).toHaveTextContent("EUR");
+    expect(within(caption).getByRole("link")).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+  });
+
+  it("renders no currency caption when the log's currency is the preference", async () => {
+    await ledgerRepository.upsertEvents(usdLog());
+
+    renderSection();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
+        "$922.50",
+      );
+    });
+
+    expect(
+      screen.queryByTestId("portfolio-currency-caption"),
+    ).not.toBeInTheDocument();
   });
 
   it("omits the warnings card when there are none", async () => {

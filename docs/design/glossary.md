@@ -110,8 +110,19 @@ is estimated, it names the currency the estimate is denominated in, because no
 fiat was paid at receipt; the value is chosen once, at creation, and a later
 preference change rewrites no past receipt (ADR-0027).
 
-**Display currency** — the currency the UI values the stack in. It affects
-valuation only, through a different price pair, and never rewrites basis.
+**Display currency** — the currency the price card and its chart use, read from
+the saved preference. It selects their price pair and never rewrites basis. Every
+other fiat figure is struck in the currency its own record names: the portfolio in
+the ledger's valuation currency (ADR-0087), a recorded event in its
+`settlementCurrency` (ADR-0043).
+
+**Ledger valuation currency** — the currency the portfolio, its cost basis and
+its gain are struck in. It is the log's one `settlementCurrency` when every event
+names that value and `SUPPORTED_CURRENCIES` holds it, and the display currency
+otherwise: for an empty log, for a log carrying two currencies, and for one
+naming a currency no price series can hold. A log whose valuation currency
+differs from the display currency is captioned on Home, and the currency is read
+from the events at render and stored nowhere (ADR-0087).
 
 **Reference time** — the head usable price point: the last point whose price is
 finite and greater than zero. It is the right edge of every window and never the

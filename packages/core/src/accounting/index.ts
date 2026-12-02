@@ -26,5 +26,7 @@ export {
   rangeChange,
   type UnrealisedGain,
   unrealisedGain,
+  type ValuationCurrency,
+  valuationCurrency,
   valueSeries,
 } from "./valuation";

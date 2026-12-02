@@ -37,7 +37,7 @@ import {
   type WalletReceiptsOptions,
   type WalletScanOutcome,
 } from "./db";
-import { getPreferences } from "./preferences-store";
+import { readValuationCurrency } from "./valuation-currency";
 
 type WalletScanChainState = ChainStateWriter &
   Pick<ChainStateRepository, "listAddresses" | "recordCoverage">;
@@ -99,7 +99,7 @@ export type WalletScanRunOptions = {
   chainState?: WalletScanChainState;
   sources?: WalletScanSourceStore;
   receipts?: (options: WalletReceiptsOptions) => Promise<number>;
-  currency?: () => Currency;
+  currency?: () => Currency | Promise<Currency>;
 };
 
 const CHAINS = ["external", "internal"] as const;
@@ -229,7 +229,7 @@ export const runWalletScan = async ({
     listWalletDescriptors,
   },
   receipts = recordWalletReceipts,
-  currency = () => getPreferences().currency,
+  currency = readValuationCurrency,
 }: WalletScanRunOptions): Promise<WalletScanRunResult> => {
   let descriptor: string | null;
 
@@ -343,7 +343,7 @@ export const runWalletScan = async ({
     written = await receipts({
       sourceId: stamped.id,
       sourceLabel: stamped.label,
-      settlementCurrency: currency(),
+      settlementCurrency: await currency(),
       now: at,
       walletSources,
     });

@@ -19,7 +19,7 @@ const row = (
 const renderBreakdown = (breakdown: PortfolioSourceBreakdown[]) =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PortfolioBreakdown snapshot={{ breakdown }} currency="USD" />
+      <PortfolioBreakdown snapshot={{ breakdown, currency: "USD" }} />
     </NextIntlClientProvider>,
   );
 

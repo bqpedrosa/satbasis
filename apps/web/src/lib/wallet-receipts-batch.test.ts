@@ -3,10 +3,12 @@ import {
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   type Source,
+  unrealisedGain,
 } from "@zk-sats/core";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPreferences, setCurrency } from "@/lib";
+import { makeLedgerEvent, makePriceSeries } from "@/mocks";
 import {
   BLOCK_TIME,
   makeOutflow,
@@ -22,6 +24,7 @@ import {
   clearSources,
   listAddresses,
   listEvents,
+  listGroups,
   listUtxos,
   recordWalletReceipts,
   upsertEvents,
@@ -293,7 +296,7 @@ describe("runWalletReceiptsBatch", () => {
     ).toBe(true);
   });
 
-  it("C18 — reads the currency preference when none is injected", async () => {
+  it("C18 — reads the valuation currency when none is injected", async () => {
     setCurrency("EUR");
     await seedWallet(COLD.id, [makeUtxo(COLD.id, TXID, 0)]);
 
@@ -305,6 +308,42 @@ describe("runWalletReceiptsBatch", () => {
         settlementCurrency: "EUR",
       }),
     );
+  });
+
+  it("stamps a receipt in the currency the log records under a different preference", async () => {
+    await upsertEvents([
+      makeLedgerEvent({
+        id: "evt_eur",
+        settlementCurrency: "EUR",
+        sats: 1_000_000,
+        amountMinor: 20_000,
+      }),
+    ]);
+    await seedWallet(COLD.id, [makeUtxo(COLD.id, TXID, 0)]);
+    setCurrency("USD");
+
+    const failures = await runWalletReceiptsBatch({
+      wallets: [COLD],
+      now: NOW,
+    });
+    const events = await listEvents();
+
+    expect(failures).toEqual([]);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        id: receiptIdFor(TXID),
+        settlementCurrency: "EUR",
+      }),
+    );
+
+    const gain = unrealisedGain(
+      events,
+      makePriceSeries({ currency: "EUR" }),
+      await listGroups(),
+    );
+
+    expect(gain.comparability).toEqual({ kind: "comparable" });
+    expect(gain.gain?.gainMinor).toEqual(expect.any(Number));
   });
 
   it("C7 — queries no chain and writes no observation beside the link", async () => {

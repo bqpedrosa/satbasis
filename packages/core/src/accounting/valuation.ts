@@ -1,9 +1,10 @@
-import type {
-  Currency,
-  LedgerEvent,
-  PortfolioValuePoint,
-  PortfolioValueSeries,
-  PriceSeries,
+import {
+  type Currency,
+  type LedgerEvent,
+  type PortfolioValuePoint,
+  type PortfolioValueSeries,
+  type PriceSeries,
+  SUPPORTED_CURRENCIES,
 } from "../contract";
 import type { TransferGroup } from "../ledger";
 import { computeValueChange } from "../portfolio";
@@ -21,6 +22,10 @@ import {
   orderLog,
   summariseLots,
 } from "./walk";
+
+export type ValuationCurrency =
+  | { kind: "ledger"; currency: Currency }
+  | { kind: "preference"; currency: Currency };
 
 export type Comparability =
   | { kind: "comparable" }
@@ -70,6 +75,26 @@ const compareCurrencies = (
   return currenciesPresent.every((currency) => currency === displayCurrency)
     ? { kind: "comparable" }
     : { kind: "notComparable", displayCurrency, currenciesPresent };
+};
+
+export const valuationCurrency = (
+  events: readonly LedgerEvent[],
+  preference: Currency,
+): ValuationCurrency => {
+  const currenciesPresent = currenciesIn(events);
+  const [only] = currenciesPresent;
+
+  if (currenciesPresent.length !== 1) {
+    return { kind: "preference", currency: preference };
+  }
+
+  const supported = SUPPORTED_CURRENCIES.find(
+    (candidate): candidate is Currency => candidate === only,
+  );
+
+  return supported === undefined
+    ? { kind: "preference", currency: preference }
+    : { kind: "ledger", currency: supported };
 };
 
 export const rangeChange = (

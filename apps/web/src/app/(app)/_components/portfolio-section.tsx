@@ -30,7 +30,8 @@ export const PortfolioSection = ({
 }: Readonly<PortfolioSectionProps>) => {
   const t = useTranslations("Portfolio");
   const isOnline = useOnlineStatus();
-  const { data, isEmpty, isPending, isError, refetch } = usePortfolio(currency);
+  const { data, valuation, isEmpty, isPending, isError, refetch } =
+    usePortfolio(currency);
   const backupWarnings = useBackupWarnings();
   const sources = useSources();
 
@@ -80,12 +81,29 @@ export const PortfolioSection = ({
   }
 
   const warnings = [...data.warnings, ...backupWarnings];
+  const recordsAnotherCurrency =
+    valuation?.kind === "ledger" && valuation.currency !== currency;
 
   return (
     <div className="flex flex-col gap-6">
-      <PortfolioCard snapshot={data} currency={currency} range={range} />
+      {recordsAnotherCurrency ? (
+        <p
+          data-testid="portfolio-currency-caption"
+          className="text-sm text-muted-foreground"
+        >
+          {t.rich("currencyCaption", {
+            currency: valuation.currency,
+            settings: (chunks) => (
+              <Link href="/settings" className="underline">
+                {chunks}
+              </Link>
+            ),
+          })}
+        </p>
+      ) : null}
+      <PortfolioCard snapshot={data} range={range} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <PortfolioBreakdown snapshot={data} currency={currency} />
+        <PortfolioBreakdown snapshot={data} />
         <PortfolioWarnings warnings={warnings} sources={sources.data ?? []} />
       </div>
     </div>

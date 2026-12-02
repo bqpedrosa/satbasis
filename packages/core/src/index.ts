@@ -23,6 +23,8 @@ export {
   type UnrealisedGain,
   unrealisedGain,
   usablePrices,
+  type ValuationCurrency,
+  valuationCurrency,
   valueSeries,
 } from "./accounting";
 export type {

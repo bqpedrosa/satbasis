@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { type Currency, valuationCurrency } from "@zk-sats/core";
 import { useMemo } from "react";
 import {
-  type Currency,
   derivePortfolioSnapshot,
   deriveWalletShortWalks,
   QUERY_KEYS,
@@ -24,7 +24,11 @@ export const usePortfolio = (currency: Currency) => {
     queryFn: listGroups,
   });
   const sources = useSources();
-  const prices = usePriceSeries(currency);
+  const valuation =
+    events.data === undefined
+      ? undefined
+      : valuationCurrency(events.data, currency);
+  const prices = usePriceSeries(valuation?.currency ?? currency);
   const walletIds = useWalletIds();
   const chainState = useChainState(walletIds);
   const summaries = useWalletSummaries(walletIds ?? []);
@@ -64,6 +68,7 @@ export const usePortfolio = (currency: Currency) => {
 
   return {
     data,
+    valuation,
     isEmpty: events.data !== undefined && events.data.length === 0,
     isPending:
       events.isPending ||

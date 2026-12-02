@@ -27,7 +27,7 @@
       "title": "Preferences",
       "description": "Stored in this browser only.",
       "currency": "Display currency",
-      "currencyHelp": "Prices and portfolio values are shown in this currency.",
+      "currencyHelp": "The price card and its chart use this currency. The portfolio is valued in the currency the ledger records, so a ledger recorded entirely in another currency shows its value, cost basis and gain there.",
       "currencies": {
         "USD": "US dollar (USD)",
         "EUR": "Euro (EUR)"
@@ -596,6 +596,7 @@
     "coverageEstimated": "Estimated basis: {basis} across {sats} sats",
     "coverageUnknown": "{sats} sats with no known basis",
     "notComparable": "Cost basis was recorded in {currencies}, so no gain is shown.",
+    "currencyCaption": "This ledger's prices were recorded in {currency}, so it is valued in {currency}. <settings>Review your display currency</settings>.",
     "chartLabel": "Portfolio value over the selected range",
     "chartSeries": "Portfolio value",
     "breakdownTitle": "Breakdown by source",

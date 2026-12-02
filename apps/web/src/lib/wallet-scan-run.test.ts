@@ -12,7 +12,7 @@ import {
   type WalletScan,
 } from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type ChainHistoryTransaction,
   type ChainObservedUtxo,
@@ -21,6 +21,10 @@ import {
 } from "./chain";
 import type { WalletScanOutcome } from "./db";
 import { runWalletScan } from "./wallet-scan-run";
+
+vi.mock("./valuation-currency", () => ({
+  readValuationCurrency: async () => "EUR",
+}));
 
 const ACCOUNT = {
   descriptor: DEMO_WALLET_DESCRIPTOR,
@@ -349,6 +353,28 @@ const run = (
   });
 
 describe("runWalletScan: one pipeline for a stored wallet", () => {
+  it("stamps the receipts it writes in the log's currency", async () => {
+    const sources = makeSources();
+    const chainState = makeChainState();
+    const seen: unknown[] = [];
+    const { port } = makePort({ used: [EXTERNAL[0].address] });
+
+    await runWalletScan({
+      walletId: WALLET_ID,
+      extend: false,
+      port,
+      chainState: chainState.store,
+      sources: sources.store,
+      receipts: async (input) => {
+        seen.push(input);
+        return 0;
+      },
+      now: makeClock([1_000, 2_000]),
+    });
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ settlementCurrency: "EUR" });
+  });
   it("stamps syncing before the walk and forwards its progress", async () => {
     const sources = makeSources();
     const chainState = makeChainState();

@@ -2,24 +2,18 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
-import {
-  type Currency,
-  type DerivedPortfolioSnapshot,
-  formatFiat,
-  formatSats,
-} from "@/lib";
+import { type DerivedPortfolioSnapshot, formatFiat, formatSats } from "@/lib";
 
 type PortfolioBreakdownProps = {
-  snapshot: Pick<DerivedPortfolioSnapshot, "breakdown">;
-  currency: Currency;
+  snapshot: Pick<DerivedPortfolioSnapshot, "breakdown" | "currency">;
 };
 
 export const PortfolioBreakdown = ({
   snapshot,
-  currency,
 }: Readonly<PortfolioBreakdownProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
+  const { currency } = snapshot;
   const labelOf = (
     entry: DerivedPortfolioSnapshot["breakdown"][number],
   ): string | null => {

@@ -30,6 +30,11 @@ const tombstonesRead = vi.hoisted(() => ({
   failure: null as null | "error",
 }));
 
+const ledgerRead = vi.hoisted(() => ({
+  failure: null as null | "pending",
+  pending: new Promise<never>(() => undefined),
+}));
+
 vi.mock("@/lib/sources-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/sources-store")>();
 
@@ -69,6 +74,10 @@ vi.mock("@/lib/db", async (importOriginal) => {
       tombstonesRead.failure === "error"
         ? Promise.reject(new Error("DELETED_EVENTS_UNAVAILABLE"))
         : actual.listDeletedEvents(),
+    listEvents: () =>
+      ledgerRead.failure === "pending"
+        ? ledgerRead.pending
+        : actual.listEvents(),
   };
 });
 
@@ -113,9 +122,53 @@ afterEach(() => {
   sourcesRead.failure = null;
   chainStateRead.failure = null;
   tombstonesRead.failure = null;
+  ledgerRead.failure = null;
 });
 
 describe("usePortfolio", () => {
+  it("requests the currency the log records and reports its provenance", async () => {
+    await ledgerRepository.upsertEvents([
+      makeLedgerEvent({
+        id: "evt_eur",
+        occurredAt: JANUARY_10,
+        settlementCurrency: "EUR",
+        sats: 1_000_000,
+        amountMinor: 20_000,
+      }),
+    ]);
+
+    const { result, queryClient } = renderPortfolio("USD");
+
+    await waitFor(() => {
+      expect(result.current.valuation).toEqual({
+        kind: "ledger",
+        currency: "EUR",
+      });
+    });
+
+    expect(
+      queryClient.getQueryState(QUERY_KEYS.price.series("EUR"))?.status,
+    ).toBe("success");
+    expect(result.current.data?.currency).toBe("EUR");
+  });
+
+  it("asks for the preference's pair while the log is still pending", async () => {
+    ledgerRead.failure = "pending";
+
+    const { result, queryClient } = renderPortfolio("USD");
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(QUERY_KEYS.price.series("USD"))?.status,
+      ).toBe("success");
+    });
+
+    expect(result.current.valuation).toBeUndefined();
+    expect(
+      queryClient.getQueryState(QUERY_KEYS.price.series("EUR")),
+    ).toBeUndefined();
+  });
+
   it("derives the snapshot from the stored log and the price series", async () => {
     await ledgerRepository.upsertEvents(inWindowLog());
 
