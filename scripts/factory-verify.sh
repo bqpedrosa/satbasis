@@ -12,7 +12,12 @@
 # on three attempts stops the run and calls the approach unsound, so a signature
 # is a stable, specific key: a file and a test name, or the name of a check that
 # has no test name. Never a line number or an error message, which change without
-# the failure changing. The pass lines carry the gate the same signature names, so
+# the failure changing. A failing scenario then names its cause beneath the
+# signature — the report's own error text, one `cause: ` line at a time — which
+# docs/agents/adr/0022 records. The cause is inert text beside the counted lines:
+# every cause line carries the `cause: ` prefix, so no cause line matches `PASS `
+# or `FAIL ` and the signature set is the whole of what the engine counts. The
+# pass lines carry the gate the same signature names, so
 # a green verify leaves a record of what it ran: without them a passed run could
 # not say which checks were green, and the review re-ran them (dark-factory #91).
 #
@@ -109,36 +114,7 @@ port=$((3111 + (${digits:-0} % 40)))
 log="$(mktemp)"
 err="$(mktemp)"
 if ! PLAYWRIGHT_PORT="$port" pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
-  signatures="$(
-    node -e '
-      let input = "";
-      process.stdin.on("data", (chunk) => (input += chunk));
-      process.stdin.on("end", () => {
-        let report;
-        try {
-          report = JSON.parse(input);
-        } catch {
-          return;
-        }
-        const failures = [];
-        const walk = (suite) => {
-          for (const spec of suite.specs ?? []) {
-            const failed = (spec.tests ?? []).some(
-              (test) => test.status !== "expected" && test.status !== "skipped",
-            );
-            if (failed) {
-              failures.push(`apps/web/playwright/${spec.file}::${spec.title}`);
-            }
-          }
-          for (const child of suite.suites ?? []) walk(child);
-        };
-        for (const suite of report.suites ?? []) walk(suite);
-        for (const failure of failures) {
-          process.stdout.write(`FAIL ${failure}\n`);
-        }
-      });
-    ' <"$log"
-  )"
+  signatures="$(node scripts/playwright-failures.mjs "$err" <"$log")"
   if [ -z "$signatures" ]; then
     cat "$err"
     printf 'FAIL integration\n'
