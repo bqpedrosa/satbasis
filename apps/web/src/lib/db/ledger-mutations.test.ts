@@ -150,13 +150,13 @@ describe("unpairStoredLedgerEvents", () => {
       transferAt(events, "evt_transfer_out_paired")?.pairedEventId,
     ).toBeNull();
     expect(transferAt(events, "evt_transfer_out_paired")?.pairingStatus).toBe(
-      "unpaired",
+      "dismissed",
     );
     expect(
       transferAt(events, "evt_transfer_in_paired")?.pairedEventId,
     ).toBeNull();
     expect(transferAt(events, "evt_transfer_in_paired")?.pairingStatus).toBe(
-      "unpaired",
+      "dismissed",
     );
   });
 

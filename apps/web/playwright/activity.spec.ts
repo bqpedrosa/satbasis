@@ -127,12 +127,14 @@ test.describe("activity screen", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(18);
   });
 
-  test("unlinks a paired transfer and the unpaired badge survives a reload", async ({
+  test("unlinks a paired transfer and the dismissed badge survives a reload", async ({
     page,
   }) => {
     await gotoSettled(page, "/activity");
 
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Dismissed", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(2);
 
     await page
       .getByTestId("activity-row")
@@ -142,12 +144,14 @@ test.describe("activity screen", () => {
     await page.getByTestId("activity-unlink").click();
 
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
+    await expect(page.getByText("Dismissed", { exact: true })).toHaveCount(2);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(2);
 
     await reloadSettled(page);
 
     await expect(page.getByText("Paired", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(4);
+    await expect(page.getByText("Dismissed", { exact: true })).toHaveCount(2);
+    await expect(page.getByText("Unpaired", { exact: true })).toHaveCount(2);
   });
 
   test("shows a scanned wallet's outputs in the feed", async ({ page }) => {

@@ -168,6 +168,26 @@ describe("mergeImportedEvent", () => {
     ).toBe("evt_in");
   });
 
+  it("keeps a stored dismissed status and its cleared link through a re-import", () => {
+    const stored = makeTransferOut({
+      pairingStatus: "dismissed",
+      pairedEventId: null,
+    });
+    const incoming = makeTransferOut({ description: "From the statement" });
+
+    const result = mergeImportedEvents([stored], [incoming], 42);
+    const merged = result.events[0];
+
+    expect(result.updated).toBe(1);
+    expect(merged?.description).toBe("From the statement");
+    expect(merged?.type === "selfTransferOut" && merged.pairingStatus).toBe(
+      "dismissed",
+    );
+    expect(
+      merged?.type === "selfTransferOut" && merged.pairedEventId,
+    ).toBeNull();
+  });
+
   it("does not erase a stored description with an incoming null", () => {
     const stored = makeAcquisition({ description: "From Banking Circle" });
     const incoming = makeAcquisition({ description: null });

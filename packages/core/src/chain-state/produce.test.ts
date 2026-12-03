@@ -819,6 +819,12 @@ describe("candidate selection", () => {
         events: [makeOutflow({ pairingStatus: "unpaired" })],
       }),
     );
+    const dismissed = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [makeUtxo()],
+        events: [makeOutflow({ pairingStatus: "dismissed" })],
+      }),
+    );
     const linkedButPending = produceWalletOutputDecisions(
       makeOptions({
         outputs: [makeUtxo()],
@@ -831,12 +837,45 @@ describe("candidate selection", () => {
 
     expect(onlyDecision(paired).receipt.type).toBe("unknownBasisAcquisition");
     expect(onlyDecision(unpaired).receipt.type).toBe("unknownBasisAcquisition");
+    expect(onlyDecision(dismissed).receipt.type).toBe(
+      "unknownBasisAcquisition",
+    );
     expect(onlyDecision(linkedButPending).receipt.type).toBe(
       "unknownBasisAcquisition",
     );
     expect(onlyDecision(pendingInbound).receipt.type).toBe(
       "unknownBasisAcquisition",
     );
+  });
+
+  it("writes nothing over an event that carries the claim", () => {
+    const claimingInflow = makeInbound({
+      id: walletEventId,
+      externalId: "tx1:0",
+      txid: "tx1",
+      pairingStatus: "dismissed",
+      pairedEventId: null,
+    });
+    const claimedOutflow = makeOutflow({
+      pairingStatus: "dismissed",
+      pairedEventId: null,
+    });
+    const decisions = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [makeUtxo()],
+        events: [claimingInflow, claimedOutflow],
+      }),
+    );
+    const control = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [makeUtxo()],
+        events: [makeStoredReceipt(), makeOutflow()],
+      }),
+    );
+
+    expect(onlyDecision(control).receipt.id).toBe(walletEventId);
+    expect(onlyDecision(control).action).toBe("replace");
+    expect(decisions).toEqual([]);
   });
 
   it("does not require the withdrawal to share the wallet's source", () => {

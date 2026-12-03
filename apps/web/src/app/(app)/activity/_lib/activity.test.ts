@@ -59,6 +59,32 @@ describe("getPairCandidates", () => {
     ]);
   });
 
+  it("offers a dismissed transfer of the opposite direction", () => {
+    const events = makeDemoLedgerEvents();
+    const unpairedOut = transferAt(events, "evt_transfer_out_unpaired");
+
+    if (unpairedOut?.type !== "selfTransferOut") {
+      throw new Error("the fixture must carry an unpaired outflow");
+    }
+
+    const dismissedOut = {
+      ...unpairedOut,
+      id: "evt_transfer_out_dismissed",
+      pairingStatus: "dismissed" as const,
+    };
+    const dismissedIn = {
+      ...unpairedOut,
+      id: "evt_transfer_in_dismissed",
+      type: "selfTransferIn" as const,
+      pairingStatus: "dismissed" as const,
+    };
+    const withDismissed = [...events, dismissedOut, dismissedIn];
+
+    expect(
+      getPairCandidates(dismissedOut, withDismissed).map((c) => c.id),
+    ).toEqual(["evt_transfer_in_unpaired", "evt_transfer_in_dismissed"]);
+  });
+
   it("returns nothing for a non-transfer event", () => {
     const events = makeDemoLedgerEvents();
     const acquisition = events.find((event) => event.type === "acquisition");
@@ -331,6 +357,36 @@ describe("a grouped movement", () => {
 
     expect(isOpenTransfer(transfer)).toBe(false);
     expect(getGroupCandidates(transfer, events)).toEqual([]);
+  });
+
+  it("never offers a dismissed row as a group candidate", () => {
+    const events = makeDemoLedgerEvents();
+    const unpairedOut = transferAt(events, "evt_transfer_out_unpaired");
+
+    if (unpairedOut?.type !== "selfTransferOut") {
+      throw new Error("the fixture must carry an unpaired outflow");
+    }
+
+    const dismissedOut = {
+      ...unpairedOut,
+      id: "evt_transfer_out_dismissed",
+      pairingStatus: "dismissed" as const,
+    };
+    const dismissedIn = {
+      ...unpairedOut,
+      id: "evt_transfer_in_dismissed",
+      type: "selfTransferIn" as const,
+      pairingStatus: "dismissed" as const,
+    };
+    const withDismissed = [...events, dismissedOut, dismissedIn];
+
+    expect(isOpenTransfer(dismissedOut)).toBe(false);
+    expect(getGroupCandidates(dismissedOut, withDismissed)).toEqual([]);
+    expect(
+      getGroupCandidates(unpairedOut, withDismissed).some(
+        (candidate) => candidate.id === "evt_transfer_in_dismissed",
+      ),
+    ).toBe(false);
   });
 
   it("says a single counterpart cannot balance an excess pair", () => {

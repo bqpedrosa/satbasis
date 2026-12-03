@@ -237,6 +237,33 @@ describe("LedgerEventDetail amount", () => {
   });
 });
 
+describe("LedgerEventDetail unlink", () => {
+  it("tells the person the sats stay counted when unlinking", () => {
+    renderDetail("evt_transfer_out_paired");
+
+    expect(screen.getByTestId("activity-unlink-consequence")).toHaveTextContent(
+      "The sats stay counted in your holdings; nothing is realised.",
+    );
+    expect(screen.getByTestId("activity-unlink")).toBeInTheDocument();
+  });
+
+  it("offers no unlink on a dismissed row, which has no pair", () => {
+    const events = demoEvents.map((event) =>
+      event.id === "evt_transfer_out_unpaired" &&
+      event.type === "selfTransferOut"
+        ? { ...event, pairingStatus: "dismissed" as const }
+        : event,
+    );
+
+    renderDetail("evt_transfer_out_unpaired", events);
+
+    expect(screen.queryByTestId("activity-unlink")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("activity-unlink-consequence"),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("LedgerEventDetail storage write failures", () => {
   it("surfaces a failed classification at the classify control", () => {
     renderDetail("evt_receipt_unknown");

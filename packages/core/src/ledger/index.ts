@@ -127,7 +127,7 @@ export const unpairLedgerEvent = (
     linkedIds.has(event.id) && isTransfer(event)
       ? {
           ...event,
-          pairingStatus: "unpaired",
+          pairingStatus: "dismissed",
           pairedEventId: null,
           updatedAt: now,
         }

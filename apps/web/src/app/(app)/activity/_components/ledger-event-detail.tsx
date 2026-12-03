@@ -562,6 +562,12 @@ export const LedgerEventDetail = ({
 
           {pairedEventId !== null ? (
             <div className="flex flex-col gap-3">
+              <p
+                className="text-sm text-muted-foreground"
+                data-testid="activity-unlink-consequence"
+              >
+                {t("unlinkConsequence")}
+              </p>
               <Button
                 variant="outline"
                 data-testid="activity-unlink"

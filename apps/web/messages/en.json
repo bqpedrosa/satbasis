@@ -183,6 +183,7 @@
     "pending": "Awaiting pairing",
     "grouped": "Grouped",
     "unpaired": "Unpaired",
+    "dismissed": "Dismissed",
     "notProvided": "Not provided",
     "noAmount": "—",
     "pairedSource": "{from} → {to}",
@@ -237,6 +238,7 @@
       "confirm": "Group movement"
     },
     "unlink": "Unlink",
+    "unlinkConsequence": "The sats stay counted in your holdings; nothing is realised.",
     "ungroup": "Ungroup",
     "classify": {
       "title": "Classify receipt and set basis",

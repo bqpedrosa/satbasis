@@ -51,7 +51,17 @@ const pendingOutflow = (): SelfTransferOutEvent => ({
   pairedEventId: null,
 });
 
-const producerLog = (): LedgerEvent[] => [unpricedReceipt(), pendingOutflow()];
+const dismissedOutflow = (): SelfTransferOutEvent => ({
+  ...pendingOutflow(),
+  id: "evt_dismissed",
+  pairingStatus: "dismissed",
+});
+
+const producerLog = (): LedgerEvent[] => [
+  unpricedReceipt(),
+  pendingOutflow(),
+  dismissedOutflow(),
+];
 
 const FLOOR_TXID = "c3".repeat(32);
 
@@ -141,5 +151,30 @@ describe("portfolio warning producers", () => {
     expect(
       PORTFOLIO_WARNING_KINDS.filter((kind) => !produced.has(kind)),
     ).toEqual([]);
+  });
+
+  it("counts a dismissed outflow once in the pending-outflow warning", () => {
+    const snapshot = derivePortfolioSnapshot(
+      {
+        events: producerLog(),
+        prices: makePriceSeries(),
+        groups: [],
+        sources: [],
+        chainState: [],
+        unlinkedOutputs: [],
+      },
+      Date.now(),
+    );
+
+    expect(
+      snapshot.warnings.find((warning) => warning.kind === "pendingOutflow"),
+    ).toEqual({
+      id: "pending-outflow",
+      kind: "pendingOutflow",
+      sourceId: null,
+      label: null,
+      count: 2,
+      sats: null,
+    });
   });
 });

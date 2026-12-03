@@ -165,7 +165,8 @@ replaces it (ADR-0034, ADR-0027, #232).
 **Lot** — a parcel of sats with a single basis, and the unit the engine computes
 holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the
 latter with `basisMinor: null` when its `amountMinor` is null — and a
-`selfTransferIn` that is unresolved (`pending`, `unpaired`, or a broken pair)
+`selfTransferIn` that is unresolved (`pending`, `unpaired`, `dismissed`, or a
+broken pair)
 opens one with a null basis and `unknown` provenance; a validly paired
 `selfTransferIn` and any `selfTransferOut` open none. A lot carries
 `acquisitionEventId`, `acquiredAt`, `sourceId`/`sourceLabel`, the `sats` it opened
@@ -416,17 +417,26 @@ group**). Persisted, not inferred at read time, so a later import cannot re-pair
 movement the user corrected (#30, ADR-0007, ADR-0037).
 
 **Pairing status** — `pending` (no search completed), `paired` (matched),
-`unpaired` (searched, no match). An imported transfer row is written `pending`,
+`unpaired` (searched, no match), `dismissed` (a person unlinked the pair). An
+imported transfer row is written `pending`,
 because the mapping runs no counterparty search; it may become `paired` in the
 same import when the statement supplies the wallet output's single candidate,
 through ADR-0027's producer. The mapping writes no `unpaired`, while the wallet
 receipt pass an import runs after the merge may, on any stored `selfTransferOut`
 still `pending` with no recorded counterpart (`pairedEventId: null`) — including
 one that import just wrote (ADR-0032, ADR-0042) — exactly as a scan's pass does. `paired` is also written when a person pairs the two; `unpaired` is
-written when a completed search finds no match (#200). A **group member** reads
+written when a completed search finds no match (#200). `dismissed` is written
+when, and only when, a person unlinks a paired transfer: both sides take it and
+both `pairedEventId`s are cleared. No search produces it, so it is a person's
+claim that the pairing was wrong rather than a search's outcome, and no producer
+writes or re-decides it. The accounting reads it as provisional — no lot
+consumed, the sats still counted, the `pendingOutflow` warning naming it — and it
+is reversible where it was made: the pair panel still offers the row, so a manual
+pair writes `paired` again while the group panel refuses it (ADR-0089). A **group
+member** reads
 `paired` with a null `pairedEventId`, and the group carries the membership; that
 row is read as part of its movement, not as a broken pair (ADR-0037). See
-ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037 and ADR-0042.
+ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037, ADR-0042 and ADR-0089.
 
 **Reconciliation** — checking the imported ledger against an independent source
 to confirm flows. A reconciliation record is not a ledger event (ADR-0003). The

@@ -57,7 +57,7 @@ removal is recorded here. No `apps/web` response type is hand-written.
 | `pairedEventId` | Activity movement derivation (fold and counterpart), `Unlink` | rendered |
 | `classification` | Activity detail, classify panel | rendered |
 | `basisProvenance` | Activity detail | rendered |
-| `pairingStatus` | Activity status badge (`Activity.paired`, `Activity.pending`, `Activity.unpaired`) | rendered (ADR-0007) |
+| `pairingStatus` | Activity status badge (`Activity.paired`, `Activity.pending`, `Activity.unpaired`, `Activity.dismissed`) | rendered (ADR-0007, ADR-0089) |
 
 The union (ADR-0005, ADR-0011) means each variant carries a subset of the above.
 ADR-0012 settles which fields each variant carries, and the Activity detail
@@ -188,8 +188,9 @@ are what the card renders, in the ledger's valuation currency (ADR-0087).
    [ADR-0012](adr/0012-ledger-event-variant-fields.md): which fields belong to
    each of the five variants is settled, and the detail sheet branches per
    variant while the base supplies the rows every variant has.
-2. **`pairingStatus`.** Resolved in #165: the Activity status badge reads
-   ADR-0007's three-state field, not the `pairedEventId === null` test. That test
+2. **`pairingStatus`.** Resolved in #165: the Activity status badge reads the
+   event's `pairingStatus` over `PAIRING_STATUSES` — ADR-0007's three states and
+   ADR-0089's `dismissed` — not the `pairedEventId === null` test. That test
    still decides pairing candidacy and the `Unlink` offer, where it asks for a
    *recorded* counterpart — a group member is `paired` and records none.
 3. **`txid` vs `vout`.** A transaction has multiple outputs; pairing by `txid`

@@ -34,7 +34,12 @@ export const RECEIPT_CLASSIFICATIONS = [
 
 export type ReceiptClassification = (typeof RECEIPT_CLASSIFICATIONS)[number];
 
-export const PAIRING_STATUSES = ["pending", "paired", "unpaired"] as const;
+export const PAIRING_STATUSES = [
+  "pending",
+  "paired",
+  "unpaired",
+  "dismissed",
+] as const;
 
 export type PairingStatus = (typeof PAIRING_STATUSES)[number];
 

@@ -484,6 +484,34 @@ describe("groupLedgerEvents", () => {
     ).toBe("invalid");
   });
 
+  it("refuses a dismissed outflow and a dismissed inflow", () => {
+    const dismissedOutflow = {
+      ...out("evt_dismissed_out", T0, 10_000),
+      pairingStatus: "dismissed" as const,
+    };
+    const dismissedInflow = {
+      ...inn("evt_dismissed_in", T0 + 1_000, 10_000),
+      pairingStatus: "dismissed" as const,
+    };
+    const openInflow = inn("evt_open_in", T0 + 1_000, 10_000);
+    const openOutflow = out("evt_open_out", T0, 10_000);
+
+    expect(
+      groupOf(
+        [dismissedOutflow, openInflow],
+        [dismissedOutflow.id],
+        [openInflow.id],
+      ).outcome,
+    ).toBe("invalid");
+    expect(
+      groupOf(
+        [openOutflow, dismissedInflow],
+        [openOutflow.id],
+        [dismissedInflow.id],
+      ).outcome,
+    ).toBe("invalid");
+  });
+
   it("refuses a group with an empty side", () => {
     const { outflows, inflows } = makeConsolidationChain();
     const events = [...outflows, ...inflows];

@@ -49,6 +49,7 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Grouped badge | `movement.group !== null` (the event belongs to a stored group) | derived |
 | Pending badge | `movement.pairingStatus === "pending"`; `Activity.pending` ("Awaiting pairing") | derived |
 | Unpaired badge | `movement.pairingStatus === "unpaired"`; `Activity.unpaired` ("Unpaired") | derived |
+| Dismissed badge | `movement.pairingStatus === "dismissed"`; `Activity.dismissed` ("Dismissed") | derived |
 | Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat, wherever the guard gives a number — a recorded `0` renders as a zero in the settlement currency's minor scale (`€0.00`), never as an absent amount (**#286**, ADR-0043); `Activity.noAmount` ("—") where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
@@ -80,8 +81,8 @@ because an unresolved read is not an absent source.
 | Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
 | Pairing status | the event's own `pairingStatus` (ADR-0007), or null for a row that is not a transfer | derived |
 | Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
-| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance, whose calibration is **#330**'s | derived |
-| Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037) | derived |
+| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, `dismissed`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance, whose calibration is **#330**'s | derived |
+| Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037), and neither is a `dismissed` row, which is a person's claim rather than an open transfer (ADR-0089) | derived |
 
 ### Pagination
 
@@ -223,7 +224,8 @@ limit.
 | Element | Value | Source |
 | --- | --- | --- |
 | Button | `Activity.unlink`, shown when `pairedEventId !== null` | derived |
-| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents`; a group member has no `pairedEventId`, so its affordance is **Ungroup** above | user input |
+| Consequence copy | `Activity.unlinkConsequence`, rendered beside the button wherever the button is shown: the sats stay counted in the holdings and nothing is realised, with no claim about a search | static copy |
+| Effect | clears the reciprocal link in the local ledger through `unpairStoredLedgerEvents`, writing `pairingStatus: "dismissed"` on both sides so the two rows read a person's claim and the lots stay open (ADR-0089); a group member has no `pairedEventId`, so its affordance is **Ungroup** above | user input |
 
 ## Contract additions this screen forced
 
@@ -278,17 +280,20 @@ every event.
   so a source that recorded nothing is not read as a source that said nothing.
   ADR-0012 left that distinction to #32, which closed without it; ADR-0043
   supersedes its sentences on this guard.
-- **A `pending` outflow is still counted as the user's.** Until a completed
-  counterparty search finds no match, a `pending` `selfTransferOut` consumes
-  nothing — the fee included — realises nothing, and its lot stays open against
-  the source it left, so its sats stay in the holdings and the `Pending` badge's
-  "Awaiting pairing" is the status of a provisional movement, not of a loss
-  (ADR-0033 §"The pending reading", ADR-0007). A search that completes with no
-  match writes `unpaired`, which is a disposal and realises; the wallet receipt
+- **A `pending` or `dismissed` outflow is still counted as the user's.** Until a
+  completed counterparty search finds no match, a `pending` `selfTransferOut`
+  consumes nothing — the fee included — realises nothing, and its lot stays open
+  against the source it left, so its sats stay in the holdings and the `Pending`
+  badge's "Awaiting pairing" is the status of a provisional movement, not of a
+  loss (ADR-0033 §"The pending reading", ADR-0007). The manual unlink reads the
+  same way: it writes `dismissed` on both sides of the pair and realises nothing,
+  so the holdings keep the outflow's sats and the `Dismissed` badge names a
+  person's claim rather than a disposal (ADR-0089). A search that completes with
+  no match writes `unpaired`, which is a disposal and realises; the wallet receipt
   pass a statement import runs may write it (ADR-0032, ADR-0042), exactly as a
   scan's pass does. Home's `pendingOutflow` warning says the same in one line —
-  those transfers are "still counted as yours" — and the two screens read one
-  engine state.
+  those transfers are "still counted as yours" — and counts a `dismissed` outflow
+  once; the two screens read one engine state.
 
 ## Unknowns
 
@@ -301,14 +306,14 @@ issue that owns the work still outstanding (**#330** for the calibration).
 - **The manual pair-candidate set stays unfiltered, and the calibration has an
   owner.** `getPairCandidates` offers every opposite transfer that records no
   counterpart (`isTransferWithoutRecordedCounterpart` admits `pending`,
-  `unpaired` and a group member's `paired`, the last already excluded by the
-  group claim), applies no amount or time filter, and the panel refuses the ones
-  `readMovement` rejects (an excess). The automatic producer's window and
-  tolerance are ADR-0027's, hold no core default and stay provisional; their
-  calibration against real statements is **#330**'s, never #33's — that issue
-  closed without measuring them (ADR-0015). ADR-0042's `unpaired` evidence reads
-  the same `windowMs` — `outflow.occurredAt + windowMs` — so a calibrated window
-  moves that bound with it.
+  `unpaired`, `dismissed` and a group member's `paired`, the last already
+  excluded by the group claim), applies no amount or time filter, and the panel
+  refuses the ones `readMovement` rejects (an excess). The automatic producer's
+  window and tolerance are ADR-0027's, hold no core default and stay
+  provisional; their calibration against real statements is **#330**'s, never
+  #33's — that issue closed without measuring them (ADR-0015). ADR-0042's
+  `unpaired` evidence reads the same `windowMs` — `outflow.occurredAt +
+  windowMs` — so a calibrated window moves that bound with it.
 - **`prevCursor` is read.** `useLedgerEvents` derives `hasPreviousPage` from
   `pagination.prevCursor !== null`, and going back re-queries with that cursor and
   `direction: "backward"`. `queryEvents` returns a non-null `prevCursor` for a

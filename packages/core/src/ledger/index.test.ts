@@ -104,6 +104,34 @@ describe("pairLedgerEvents", () => {
     expect(transferAt(paired, "in")?.pairingStatus).toBe("paired");
   });
 
+  it("pairs a dismissed transfer again", () => {
+    const out = makeTransferOut({
+      id: "out",
+      pairingStatus: "dismissed",
+      pairedEventId: null,
+    });
+    const inbound = makeTransferIn({
+      id: "in",
+      pairingStatus: "dismissed",
+      pairedEventId: null,
+    });
+
+    const paired = pairLedgerEvents([out, inbound], "out", "in", 42);
+
+    expect(transferAt(paired, "out")).toEqual({
+      ...out,
+      pairingStatus: "paired",
+      pairedEventId: "in",
+      updatedAt: 42,
+    });
+    expect(transferAt(paired, "in")).toEqual({
+      ...inbound,
+      pairingStatus: "paired",
+      pairedEventId: "out",
+      updatedAt: 42,
+    });
+  });
+
   it("ignores an event paired with itself", () => {
     const events = [makeTransferOut({ id: "out" })];
 
@@ -194,32 +222,54 @@ describe("pairLedgerEvents", () => {
 
 describe("unpairLedgerEvent", () => {
   it("clears both sides of an existing pair", () => {
-    const events = [
-      makeTransferOut({
-        id: "out",
-        pairedEventId: "in",
-        pairingStatus: "paired",
-      }),
-      makeTransferIn({
-        id: "in",
-        pairedEventId: "out",
-        pairingStatus: "paired",
-      }),
-    ];
+    const out = makeTransferOut({
+      id: "out",
+      pairedEventId: "in",
+      pairingStatus: "paired",
+    });
+    const inbound = makeTransferIn({
+      id: "in",
+      pairedEventId: "out",
+      pairingStatus: "paired",
+    });
 
-    const unpaired = unpairLedgerEvent(events, "out", 42);
+    const dismissed = unpairLedgerEvent([out, inbound], "out", 42);
 
-    expect(
-      unpaired.every(
-        (event) => isTransfer(event) && event.pairedEventId === null,
-      ),
-    ).toBe(true);
-    expect(
-      unpaired.every(
-        (event) => isTransfer(event) && event.pairingStatus === "unpaired",
-      ),
-    ).toBe(true);
-    expect(unpaired.every((event) => event.updatedAt === 42)).toBe(true);
+    expect(dismissed).toEqual([
+      {
+        ...out,
+        pairingStatus: "dismissed",
+        pairedEventId: null,
+        updatedAt: 42,
+      },
+      {
+        ...inbound,
+        pairingStatus: "dismissed",
+        pairedEventId: null,
+        updatedAt: 42,
+      },
+    ]);
+  });
+
+  it("refuses an unpaired, a dismissed, or a group-member target", () => {
+    const unpairedRow = makeTransferOut({
+      id: "unpaired",
+      pairingStatus: "unpaired",
+    });
+    const dismissedRow = makeTransferOut({
+      id: "dismissed",
+      pairingStatus: "dismissed",
+    });
+    const groupMember = makeTransferOut({
+      id: "grouped",
+      pairingStatus: "paired",
+      pairedEventId: null,
+    });
+    const events = [unpairedRow, dismissedRow, groupMember];
+
+    expect(unpairLedgerEvent(events, "unpaired", 42)).toEqual(events);
+    expect(unpairLedgerEvent(events, "dismissed", 42)).toEqual(events);
+    expect(unpairLedgerEvent(events, "grouped", 42)).toEqual(events);
   });
 
   it("leaves an already unpaired event untouched", () => {

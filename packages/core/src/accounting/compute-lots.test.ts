@@ -1068,6 +1068,53 @@ describe("computeLots transfers", () => {
     expect(result.totalBasisMinor).toBe(0);
   });
 
+  it("reads a dismissed outflow as provisional and opens a lot for a dismissed inflow", () => {
+    const outflowOnly = computeLots(
+      [
+        makeAcquisition({ id: "evt_buy", occurredAt: 1_000 }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 400,
+          pairingStatus: "dismissed",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+    const inflowOnly = computeLots(
+      [
+        makeInflow({
+          id: "evt_in",
+          occurredAt: 1_000,
+          sats: 2_900,
+          pairingStatus: "dismissed",
+          sourceId: "src_cold",
+          sourceLabel: "Cold",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(outflowOnly.lots).toEqual([lot()]);
+    expect(outflowOnly.pendingOutflowSats).toBe(400);
+    expect(outflowOnly.pendingOutflowEventIds).toEqual(["evt_out"]);
+    expect(outflowOnly.brokenPairEventIds).toEqual([]);
+    expect(inflowOnly.lots).toEqual([
+      lot({
+        acquisitionEventId: "evt_in",
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        sats: 2_900,
+        satsRemaining: 2_900,
+        basisMinor: null,
+        basisProvenance: "unknown",
+      }),
+    ]);
+    expect(inflowOnly.unknownBasisSats).toBe(2_900);
+  });
+
   it("ignores an acquisition's fee", () => {
     const result = computeLots(
       [

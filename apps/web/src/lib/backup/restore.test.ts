@@ -1031,18 +1031,32 @@ describe("restoreBackup side effects", () => {
 
 describe("restoreBackup payload fields", () => {
   it("restores every field of every event variant", async () => {
-    const payload = makeBackupPayload();
+    const payload = makeBackupPayload({
+      events: [
+        ...makeLedgerEvents(),
+        makeSelfTransferOutEvent({
+          id: "evt_self_transfer_out_dismissed",
+          pairingStatus: "dismissed",
+          pairedEventId: null,
+        }),
+      ],
+    });
+    const bytes = await encryptPayload(payload);
 
-    await restoreFile(await encryptPayload(payload));
+    await restoreFile(bytes);
 
     const events = sortEvents(await ledgerRepository.listEvents());
 
     expect(events).toEqual(sortEvents(payload.events));
+    expect(readBackupHeader(bytes).version).toBe(4);
 
     const acquisition = events.find((event) => event.id === "evt_acquisition");
     const disposal = events.find((event) => event.id === "evt_disposal");
     const transferIn = events.find(
       (event) => event.id === "evt_self_transfer_in",
+    );
+    const dismissed = events.find(
+      (event) => event.id === "evt_self_transfer_out_dismissed",
     );
     const unknown = events.find((event) => event.id === "evt_unknown");
 
@@ -1066,6 +1080,11 @@ describe("restoreBackup payload fields", () => {
       pairingStatus: "paired",
       pairedEventId: "evt_self_transfer_out",
       txid: "f".repeat(64),
+    });
+    expect(dismissed).toMatchObject({
+      type: "selfTransferOut",
+      pairingStatus: "dismissed",
+      pairedEventId: null,
     });
     expect(unknown).toMatchObject({
       type: "unknownBasisAcquisition",

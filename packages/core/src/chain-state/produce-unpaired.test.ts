@@ -287,6 +287,10 @@ describe("produceUnpairedOutflowDecisions", () => {
       id: "outflow_unpaired",
       pairingStatus: "unpaired",
     });
+    const dismissed = makeOutflow({
+      id: "outflow_dismissed",
+      pairingStatus: "dismissed",
+    });
 
     expect(
       decide({
@@ -294,11 +298,16 @@ describe("produceUnpairedOutflowDecisions", () => {
           paired,
           pairedGroupMember,
           unpaired,
+          dismissed,
           makeAcquisition("evt_purchase", BLOCK_TIME, OWN_SOURCE),
           makeInbound({ sats: 900_000 }),
         ],
       }),
     ).toHaveLength(0);
+    expect(decide({ events: [dismissed] })).toHaveLength(0);
+    expect(
+      decide({ events: [makeOutflow({ id: "outflow_pending" })] }),
+    ).toHaveLength(1);
   });
 
   it("C3 — accounts a wallet only by a stored walk that proves the gap on both chains", () => {

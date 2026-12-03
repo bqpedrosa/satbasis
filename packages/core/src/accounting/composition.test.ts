@@ -522,6 +522,13 @@ describe("composePortfolio", () => {
         pairingStatus: "unpaired",
       }),
       makeOutflow({
+        id: "evt_out_dismissed",
+        occurredAt: 2_250,
+        sats: 250,
+        sourceId: "src_strike",
+        pairingStatus: "dismissed",
+      }),
+      makeOutflow({
         id: "evt_group_out",
         occurredAt: 2_500,
         sats: 300,
@@ -562,7 +569,41 @@ describe("composePortfolio", () => {
         kind: "pendingOutflow",
         sourceId: null,
         label: null,
-        count: 2,
+        count: 3,
+        sats: null,
+      },
+    ]);
+  });
+
+  it("counts a dismissed outflow once in the pending-outflow warning", () => {
+    const { warnings } = composePortfolio({
+      events: [
+        makeAcquisition({
+          id: "evt_buy",
+          occurredAt: 500,
+          sats: 300_000,
+          sourceId: "src_strike",
+        }),
+        makeOutflow({
+          id: "evt_out_dismissed",
+          occurredAt: 1_000,
+          sats: 400,
+          sourceId: "src_strike",
+          pairingStatus: "dismissed",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(warnings).toEqual([
+      {
+        id: "pending-outflow",
+        kind: "pendingOutflow",
+        sourceId: null,
+        label: null,
+        count: 1,
         sats: null,
       },
     ]);

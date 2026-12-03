@@ -94,6 +94,30 @@ describe("LedgerTable", () => {
     );
   });
 
+  it("renders a dismissed transfer's own badge", () => {
+    const events = makeDemoLedgerEvents();
+    const unpairedOut = events.find(
+      (event) => event.id === "evt_transfer_out_unpaired",
+    );
+
+    if (unpairedOut?.type !== "selfTransferOut") {
+      throw new Error("the fixture must carry an unpaired outflow");
+    }
+
+    const { movements } = renderTable([
+      ...events,
+      {
+        ...unpairedOut,
+        id: "evt_transfer_out_dismissed",
+        pairingStatus: "dismissed",
+      },
+    ]);
+    const row = rowOf(movements, "evt_transfer_out_dismissed");
+
+    expect(row).toHaveTextContent("Dismissed");
+    expect(within(row).queryByText("Unpaired")).toBeNull();
+  });
+
   it("claims no pairing state for a row that is not a transfer", () => {
     const { movements } = renderTable();
     const acquisition = movements.find(

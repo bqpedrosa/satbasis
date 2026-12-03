@@ -116,6 +116,40 @@ describe("backupPayloadSchema", () => {
     expect(parsed.success).toBe(false);
   });
 
+  it("refuses a pairing status the contract does not name", () => {
+    const parsed = backupPayloadSchema.safeParse({
+      events: [
+        {
+          id: "evt_out",
+          type: "selfTransferOut",
+          occurredAt: 1,
+          updatedAt: 1,
+          settlementCurrency: "USD",
+          sats: 1_000,
+          feeSats: null,
+          description: null,
+          note: null,
+          sourceId: null,
+          sourceLabel: null,
+          counterparty: null,
+          externalId: null,
+          txid: null,
+          pairingStatus: "searched",
+          pairedEventId: null,
+        },
+      ],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      groups: [],
+      deletedEvents: [],
+      statements: [],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+
   it("rejects a group with no members", () => {
     const parsed = backupPayloadSchema.safeParse({
       events: [],
