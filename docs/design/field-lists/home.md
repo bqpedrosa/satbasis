@@ -59,7 +59,9 @@ preference otherwise.
 | Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the portfolio's currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
-| "Not computed" caption | `Portfolio.notComputed`; reserved for the realised-P&L element, which is out of scope, so this card renders it nowhere | static copy |
+| Realised P&L: figure | the sum of `DerivedPortfolioSnapshot.realised`'s `gainMinor` over the rows whose `proceedsMinor` is non-null and whose `currency` is the portfolio's currency, formatted as a signed fiat delta in that currency at minor scale; renders only while every such row strikes a gain | derived (`realisedPnl`) |
+| Realised P&L: no-disposal caption | `Portfolio.notComputed`; renders when no row in the portfolio's currency records proceeds | static copy |
+| Realised P&L: withheld caption | `Portfolio.realisedWithheld` with the union of those rows' `currenciesPresent`, rendered when a row that records proceeds reports a null `gainMinor` because its drawn lots are denominated in another currency | derived (`realisedPnl` → `Realisation.currenciesPresent`) |
 | Range change: absolute | `buildPortfolioRangeView(snapshot, range, snapshot.reference.timestamp).change.absolute`: the right edge is the snapshot's reference timestamp, and with `reference` null the view is empty with no clock-derived edge | derived (`referenceTime`) |
 | Range change: percent | the same view's `change.percent` | derived (`referenceTime`) |
 | Range change: direction icon | sign of `change.absolute` | derived |
@@ -176,24 +178,30 @@ the screen reads and the decision that fixed the shape.
 
 | Shape | What the screen reads from it | Settled by |
 | --- | --- | --- |
-| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning) and ADR-0052 (the `underivedSpend` warning) |
+| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `realised`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning), ADR-0052 (the `underivedSpend` warning) and ADR-0088 (the realised rows) |
 | `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
 | `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
 | `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`, `sats`) | Seven warnings rendered as links, each to the screen that owns the failure it names. `sats` is the figure at stake for `walletUnlinkedOutput` and `null` for every other kind. | ADR-0041, ADR-0044, ADR-0052, ADR-0077, ADR-0084, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
 | `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus a bucket for lots with no recorded basis and a bucket for lots no stored source claims. | ADR-0041 |
 | `buildPortfolioRangeView`, `buildRangeView`, `downsampleValuePointsLttb`, `downsamplePricePointsLttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | The range selectors in `packages/core`, with the right edge at ADR-0034's head |
 
-## Two figures that must not be confused
+## The figures that must not be confused
 
-The card renders **unrealised gain** (value minus basis) and **range change**
-(`value(T) - value(T - window)`) in separate boxes with separate labels. #32
-requires this and the screen satisfies it. `notComputed` is not shown under
-either: it describes realised P&L, which no element on this screen computes, and
-it is reserved for the element that will own it.
+The card renders **unrealised gain** (value minus basis), **range change**
+(`value(T) - value(T - window)`) and **realised P&L** (a disposal's recorded
+proceeds minus the basis its drawn lots carried) in separate boxes with separate
+labels. #32 requires the first two and the screen satisfies it. The realised
+element is the figure ADR-0088 defines: it sums only the disposals whose proceeds
+are recorded and whose currency is the card's, shows `Portfolio.notComputed` when
+the log holds no such disposal, and withholds the figure whole with
+`Portfolio.realisedWithheld` when one of them draws lots in another currency. It
+is never a zero standing in for an absent figure, and a fee or an unpaired outflow
+— whose proceeds the log does not record — realises a row that the element does
+not aggregate.
 
 ## Readings this screen records
 
-The design left three questions implicit for the portfolio card. These are the
+The design left four questions implicit for the portfolio card. These are the
 readings that make the ticket's requirements agree, and the code obeys them:
 
 - **The coverage block spans the unknown population, not only the estimate.**
@@ -212,6 +220,13 @@ readings that make the ticket's requirements agree, and the code obeys them:
   values the ledger records — joined through `formatList` in `@/lib`. It names
   no localised currency and not the portfolio's currency, which every fiat
   figure on the card already uses.
+- **The realised element aggregates recorded-proceeds disposals.** It sums the
+  `gainMinor` of `DerivedPortfolioSnapshot.realised`'s rows whose
+  `proceedsMinor` is non-null and whose `currency` is the portfolio's, so a fee
+  or an unpaired outflow — whose proceeds the log does not record — is a row the
+  element does not aggregate, and a row whose drawn lots are denominated in
+  another currency withholds the whole figure rather than contributing a
+  converted one (ADR-0088).
 
 ## Former unknowns, and where each is decided
 

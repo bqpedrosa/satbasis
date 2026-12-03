@@ -54,6 +54,22 @@ const unknownBasis = (occurredAt: number, sats: number): LedgerEvent => ({
   basisProvenance: "unknown" as const,
 });
 
+const disposal = (
+  occurredAt: number,
+  sats: number,
+  amountMinor: number,
+  settlementCurrency = "USD",
+): LedgerEvent => ({
+  ...makeLedgerEvent({
+    id: `evt_sale_${occurredAt}`,
+    occurredAt,
+    settlementCurrency,
+    sats,
+    amountMinor,
+  }),
+  type: "disposal" as const,
+});
+
 type RenderOptions = {
   range?: RangeValue;
   prices?: PriceSeries;
@@ -307,19 +323,60 @@ describe("PortfolioCard", () => {
     expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
   });
 
-  it("renders no not-computed caption on a comparable log", () => {
+  it("renders the realised figure of a disposal", () => {
+    renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000),
+      disposal(FEBRUARY_20, 400_000, 30_000),
+    ]);
+
+    const figure = screen.getByTestId("portfolio-realised");
+
+    expect(figure).toHaveTextContent("+$220.00");
+    expect(figure.parentElement).toHaveTextContent("Realised P&L");
+  });
+
+  it("sums the recorded-proceeds rows of the card's currency", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 200_000, 4_000),
+      recorded(JANUARY_20, 500_000, 10_000, "EUR"),
+      disposal(FEBRUARY_20, 100_000, 6_000),
+      disposal(FEBRUARY_29, 100_000, 6_000),
+      disposal(MARCH_5, 100_000, 4_000, "EUR"),
+    ]);
+
+    expect(
+      snapshot.realised.map((row) => ({
+        currency: row.currency,
+        gainMinor: row.gainMinor,
+      })),
+    ).toEqual([
+      { currency: "USD", gainMinor: 4_000 },
+      { currency: "USD", gainMinor: 4_000 },
+      { currency: "EUR", gainMinor: 2_000 },
+    ]);
+    expect(screen.getByTestId("portfolio-realised")).toHaveTextContent(
+      "+$80.00",
+    );
+  });
+
+  it("renders the no-disposal state on a comparable log", () => {
     renderCard([recorded()]);
 
-    expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "Not yet computed",
+    );
+    expect(screen.queryByTestId("portfolio-realised")).not.toBeInTheDocument();
   });
 
-  it("renders no not-computed caption when the gain is withheld", () => {
+  it("renders the no-disposal state when the gain is withheld", () => {
     renderCard([recorded(JANUARY_10, 1_000_000, 20_000, "EUR")]);
 
-    expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "Not yet computed",
+    );
   });
 
-  it("renders no not-computed caption when the change is insufficient", () => {
+  it("renders the no-disposal state when the change is insufficient", () => {
     renderCard([recorded(FEBRUARY_29)], {
       range: "1D",
       prices: makePriceSeries({
@@ -327,7 +384,47 @@ describe("PortfolioCard", () => {
       }),
     });
 
-    expect(screen.queryByText("Not yet computed")).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "Not yet computed",
+    );
+  });
+
+  it("withholds the realised figure when the disposal draws another currency", () => {
+    renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+      disposal(FEBRUARY_20, 400_000, 30_000, "USD"),
+    ]);
+
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "EUR and USD",
+    );
+    expect(screen.queryByTestId("portfolio-realised")).not.toBeInTheDocument();
+  });
+
+  it("reads the realised captions from the message catalogue", () => {
+    const catalogue = {
+      ...messages,
+      Portfolio: {
+        ...messages.Portfolio,
+        realisedTitle: "realised-title",
+        realisedWithheld: "realised-held {currencies}",
+      },
+    };
+
+    renderCard(
+      [
+        recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+        disposal(FEBRUARY_20, 400_000, 30_000),
+      ],
+      { catalogue },
+    );
+
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "realised-held EUR and USD",
+    );
+    expect(
+      screen.getByTestId("portfolio-realised-absent").parentElement,
+    ).toHaveTextContent("realised-title");
   });
 
   it("shows how old the head price is beside the value it strikes", () => {

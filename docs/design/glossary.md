@@ -27,10 +27,13 @@ paid and a basis provenance. A `Purchase` row becomes an acquisition.
 loss and consumes lots. A source-reported sale is a disposal; an unpaired
 `selfTransferOut` is interpreted as one (ADR-0007).
 
-**Self-transfer** — bitcoin moving between locations the same user controls. It
-never realises and never consumes a lot; basis moves with the sats. Split into
-`selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A Strike
-`Receive` or `Credit` row and a Coinbase `Receive` row become a
+**Self-transfer** — bitcoin moving between locations the same user controls. The
+sats it places realise nothing and carry their basis; what a movement consumes is
+its elected fee — the tail of the outflow's gross draw, realised at no recorded
+proceeds — and a group's `unplacedSats`, which realises nothing (ADR-0050,
+ADR-0088). An outflow the log leaves `unpaired` is a disposal (ADR-0007). Split
+into `selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A
+Strike `Receive` or `Credit` row and a Coinbase `Receive` row become a
 `selfTransferIn` left `pending`, because the statement proves sats arrived but
 not where from (ADR-0022, ADR-0035). A spend that returns change to an address of
 the same wallet is neither a receipt nor a second movement: the spend is the
@@ -180,11 +183,13 @@ replaces the selection and nothing else. Every consumer of sats draws through th
 same helper: a disposal, an `unpaired` outflow, a paired movement and its fee
 (ADR-0033 §"Consuming by a strategy", ADR-0010).
 
-**Cost-basis coverage** — `BasisCoverage`, the qualification the gain carries.
-`knownSats`, `estimatedSats` and `unknownSats` partition the holdings, and
-`knownBasisMinor` plus `estimatedBasisMinor` is exactly the cost basis the gain
-subtracts. A lot is **known** when its non-null basis comes from `recorded`,
-`user` or `paired`; **estimated** when its non-null basis has the `estimated`
+**Cost-basis coverage** — `BasisCoverage`, the qualification a gain or a
+realisation carries. `knownSats`, `estimatedSats` and `unknownSats` partition the
+sats it qualifies — the holdings for the unrealised gain, and the sats a
+realisation drew for its own `coverage` — and `knownBasisMinor` plus
+`estimatedBasisMinor` is exactly the cost basis the figure subtracts. A lot is
+**known** when its non-null basis comes from `recorded`, `user` or `paired`;
+**estimated** when its non-null basis has the `estimated`
 provenance, or when a null basis has a usable price point at or before its
 `acquiredAt` (the **derived estimate**); and **unknown** when its basis is null and
 no such point exists. Coverage is resolved at read time by
@@ -199,6 +204,27 @@ carried by `GainFigure`: `valueMinor`, `costBasisMinor` (known plus estimated),
 `gain: null` — never `−basis` and never a zero — when the log is not comparable or
 no usable price point exists, and it is a different figure from the range change
 (ADR-0034 §"Comparability is one log-wide verdict").
+
+**Realised P&L** — what a realising event's proceeds exceed, or fall short of, the
+basis its drawn lots carried, carried by `Realisation`: `eventId`, `occurredAt`,
+`sats`, `unbackedSats`, `proceedsMinor`, `currency`, `basisMinor`, `coverage`,
+`currenciesPresent` and `gainMinor`. A `disposal` realises its gross `sats` at its
+recorded `amountMinor`; an `unpaired` `selfTransferOut` realises its gross `sats`
+with no recorded proceeds; a validly paired outflow realises only its elected fee,
+which is the tail of its gross draw; an acquisition, a pending outflow, an
+unresolved inflow and a broken pair realise nothing. The basis is drawn through
+`FIFO_LOT_STRATEGY` and ADR-0033's partial-consumption arithmetic — never a second
+division — and a drawn lot with no recorded basis is estimated at ADR-0034's
+derived estimate for the sats it gave up, in the price series' currency. Coverage
+partitions the sats drawn, not the event's `sats`, so `knownSats +
+estimatedSats + unknownSats` is the drawn figure and `knownBasisMinor +
+estimatedBasisMinor` is the basis the gain subtracts; sats no lot explains are
+carried as `unbackedSats` and no lot or basis is invented for them. `gainMinor`
+is `null` — never a zero — when the event records no proceeds, and when its
+proceeds and its drawn lots are denominated in more than one currency:
+`currenciesPresent` names them and no conversion exists. A `0` basis keeps its
+provenance and stays known, and a recorded `0` proceeds stays a figure (ADR-0088,
+ADR-0033, ADR-0034, ADR-0043).
 
 ## Sources and custody
 

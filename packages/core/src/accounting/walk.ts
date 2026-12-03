@@ -1,4 +1,5 @@
 import type {
+  BasisProvenance,
   LedgerEvent,
   SelfTransferInEvent,
   SelfTransferOutEvent,
@@ -23,6 +24,21 @@ export type MovementAccumulator = MovementSummary & {
   residualUnknownBasisSats: number;
 };
 
+export type LotConsumptionSlice = {
+  acquisitionEventId: string;
+  acquiredAt: number;
+  sats: number;
+  basis: number | null;
+  basisProvenance: BasisProvenance;
+};
+
+export type LotConsumption = {
+  eventId: string;
+  sats: number;
+  unbackedSats: number;
+  slices: LotConsumptionSlice[];
+};
+
 export type LotState = {
   lots: Lot[];
   pendingOutflowSats: number;
@@ -30,6 +46,7 @@ export type LotState = {
   brokenPairEventIds: string[];
   unbackedSats: number;
   movements: MovementAccumulator[];
+  consumptions: LotConsumption[];
 };
 
 export type LogWalk = {
@@ -85,14 +102,33 @@ const counterpartOf = (
   return counterpart;
 };
 
+const sliceOf = (
+  draw: LotDraw,
+  sats: number,
+  basis: number | null,
+): LotConsumptionSlice => ({
+  acquisitionEventId: draw.lot.acquisitionEventId,
+  acquiredAt: draw.lot.acquiredAt,
+  sats,
+  basis,
+  basisProvenance: draw.lot.basisProvenance,
+});
+
 const consume = (
   state: LotState,
+  event: LedgerEvent,
   sats: number,
   strategy: LotStrategy,
 ): void => {
-  const { unbackedSats } = drawLots(state.lots, sats, strategy);
+  const { draws, unbackedSats } = drawLots(state.lots, sats, strategy);
 
   state.unbackedSats += unbackedSats;
+  state.consumptions.push({
+    eventId: event.id,
+    sats,
+    unbackedSats,
+    slices: draws.map((draw) => sliceOf(draw, draw.sats, draw.basis)),
+  });
   state.lots = openLotsOnly(state.lots);
 };
 
@@ -189,6 +225,8 @@ const moveOutflow = (
   );
   const { draws, unbackedSats } = drawLots(atSource, outflow.sats, strategy);
   const parts = new Map<Lot, MovePart>();
+  const tailSlices: LotConsumptionSlice[] = [];
+  let tailSats = 0;
   let toMove = movedSatsTotal;
 
   state.unbackedSats += unbackedSats;
@@ -203,12 +241,36 @@ const moveOutflow = (
       }
     }
 
+    const restSats = draw.sats - movedSats;
+
+    if (restSats > 0) {
+      const movedBasis = allocateBasis(draw.basis, draw.sats, movedSats);
+
+      tailSlices.push(
+        sliceOf(
+          draw,
+          restSats,
+          draw.basis === null ? null : draw.basis - (movedBasis ?? 0),
+        ),
+      );
+      tailSats += restSats;
+    }
+
     parts.set(draw.lot, {
       satsBefore: draw.satsBefore,
       basisBefore: draw.basisBefore,
       placements,
     });
     toMove -= movedSats;
+  }
+
+  if (tailSats > 0) {
+    state.consumptions.push({
+      eventId: outflow.id,
+      sats: tailSats,
+      unbackedSats: 0,
+      slices: tailSlices,
+    });
   }
 
   applyPlacements(state, parts);
@@ -333,7 +395,7 @@ const applyOutflow = (
   }
 
   if (event.pairingStatus === "unpaired") {
-    consume(state, event.sats, walk.strategy);
+    consume(state, event, event.sats, walk.strategy);
     return;
   }
 
@@ -370,6 +432,7 @@ export const createLotState = (
   brokenPairEventIds: [],
   unbackedSats: 0,
   movements: movements.map((movement) => ({ ...movement })),
+  consumptions: [],
 });
 
 export const orderLog = (
@@ -448,7 +511,7 @@ const applyEvent = (
       break;
     }
     case "disposal": {
-      consume(state, event.sats, walk.strategy);
+      consume(state, event, event.sats, walk.strategy);
       break;
     }
     case "selfTransferOut": {

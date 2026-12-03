@@ -591,6 +591,8 @@
     "gainTitle": "Gain vs cost basis",
     "changeTitle": "Change over range",
     "notComputed": "Not yet computed",
+    "realisedTitle": "Realised P&L",
+    "realisedWithheld": "Cost basis was recorded in {currencies}, so no realised figure is shown.",
     "unavailable": "Unavailable",
     "insufficientData": "Not enough data for this range.",
     "coverageEstimated": "Estimated basis: {basis} across {sats} sats",

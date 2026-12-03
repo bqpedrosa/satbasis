@@ -18,6 +18,7 @@ export {
   referenceTime,
   usablePrices,
 } from "./prices";
+export { type Realisation, realisedPnl } from "./realised-pnl";
 export { FIFO_LOT_STRATEGY, type LotStrategy } from "./strategy";
 export {
   type Comparability,

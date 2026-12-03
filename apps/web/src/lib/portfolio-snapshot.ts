@@ -11,6 +11,8 @@ import {
   type PortfolioValuePoint,
   type PortfolioWarning,
   type PriceReference,
+  type Realisation,
+  realisedPnl,
   referenceTime,
   type Source,
   unrealisedGain,
@@ -32,6 +34,7 @@ export type DerivedPortfolioSnapshot = {
   points: PortfolioValuePoint[];
   reference: PriceReference | null;
   gain: GainFigure | null;
+  realised: readonly Realisation[];
   coverage: BasisCoverage;
   comparability: Comparability;
   breakdown: PortfolioSourceBreakdown[];
@@ -113,6 +116,7 @@ export const derivePortfolioSnapshot = (
 ): DerivedPortfolioSnapshot => {
   const valuation = valueSeries(events, prices, "ALL", groups);
   const result = unrealisedGain(events, prices, groups);
+  const realised = realisedPnl(events, prices, groups);
   const composition = composePortfolio({ events, prices, groups, sources });
   const reference =
     valuation.referenceTimestamp === null ? null : referenceTime(prices, now);
@@ -124,6 +128,7 @@ export const derivePortfolioSnapshot = (
     points: valuation.series.points,
     reference,
     gain: result.gain,
+    realised,
     coverage: result.coverage,
     comparability: result.comparability,
     breakdown: composition.breakdown,

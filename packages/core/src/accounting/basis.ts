@@ -28,7 +28,7 @@ export type ResolvedBasis = {
   coverage: BasisCoverage;
 };
 
-const emptyCoverage = (): BasisCoverage => ({
+export const emptyCoverage = (): BasisCoverage => ({
   knownSats: 0,
   estimatedSats: 0,
   unknownSats: 0,

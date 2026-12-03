@@ -199,6 +199,20 @@ test.describe("portfolio card", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("renders the realised figure of a log that holds a disposal", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await gotoSettled(page, "/");
+
+    const realised = page.getByTestId("portfolio-realised");
+
+    await expect(realised).toBeVisible();
+    await expect(realised).toContainText("-€11.33");
+    await expect(realised.locator("..")).toContainText("Realised P&L");
+    await expect(page.getByTestId("portfolio-realised-absent")).toHaveCount(0);
+  });
+
   test("names the time the price behind the value was struck at", async ({
     page,
   }) => {

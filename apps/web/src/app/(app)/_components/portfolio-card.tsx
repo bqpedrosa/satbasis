@@ -1,6 +1,10 @@
 "use client";
 
-import { buildPortfolioRangeView, type RangeValue } from "@zk-sats/core";
+import {
+  buildPortfolioRangeView,
+  type RangeValue,
+  type Realisation,
+} from "@zk-sats/core";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -34,6 +38,21 @@ const hasEstimatedBasis = (snapshot: DerivedPortfolioSnapshot): boolean =>
 const showsCoverage = (snapshot: DerivedPortfolioSnapshot): boolean =>
   hasEstimatedBasis(snapshot) || snapshot.coverage.unknownSats > 0;
 
+const realisedRows = (snapshot: DerivedPortfolioSnapshot): Realisation[] =>
+  snapshot.realised.filter(
+    (row) => row.proceedsMinor !== null && row.currency === snapshot.currency,
+  );
+
+const realisedTotal = (rows: readonly Realisation[]): number | null =>
+  rows.reduce<number | null>(
+    (total, row) =>
+      total === null || row.gainMinor === null ? null : total + row.gainMinor,
+    rows.length === 0 ? null : 0,
+  );
+
+const realisedCurrencies = (rows: readonly Realisation[]): string[] =>
+  [...new Set(rows.flatMap((row) => row.currenciesPresent))].sort();
+
 export const PortfolioCardSkeleton = () => {
   const t = useTranslations("Portfolio");
 
@@ -66,6 +85,8 @@ export const PortfolioCard = ({
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
   const comparability = snapshot.comparability;
+  const realised = realisedRows(snapshot);
+  const realisedGain = realisedTotal(realised);
   const view =
     reference === null
       ? { points: [], change: null }
@@ -161,7 +182,7 @@ export const PortfolioCard = ({
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
             <span className="text-sm text-muted-foreground">
               {t("gainTitle")}
@@ -207,6 +228,52 @@ export const PortfolioCard = ({
                 </span>
                 <span className="text-sm">
                   {formatSignedDelta(gain.percent, locale, { unit: "percent" })}
+                </span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
+            <span className="text-sm text-muted-foreground">
+              {t("realisedTitle")}
+            </span>
+            {realised.length === 0 ? (
+              <span
+                data-testid="portfolio-realised-absent"
+                className="text-sm text-muted-foreground"
+              >
+                {t("notComputed")}
+              </span>
+            ) : realisedGain === null ? (
+              <span
+                data-testid="portfolio-realised-absent"
+                className="text-sm text-muted-foreground"
+              >
+                {t("realisedWithheld", {
+                  currencies: formatList(realisedCurrencies(realised), locale),
+                })}
+              </span>
+            ) : (
+              <span
+                data-testid="portfolio-realised"
+                className={cn(
+                  "flex items-center gap-2 text-lg font-medium tabular-nums",
+                  realisedGain >= 0
+                    ? "text-emerald-600 dark:text-emerald-500"
+                    : "text-destructive",
+                )}
+              >
+                {realisedGain >= 0 ? (
+                  <TrendingUp className="size-4" aria-hidden="true" />
+                ) : (
+                  <TrendingDown className="size-4" aria-hidden="true" />
+                )}
+                <span>
+                  {formatSignedDelta(realisedGain, locale, {
+                    unit: "fiat",
+                    currency,
+                    scale: "minor",
+                  })}
                 </span>
               </span>
             )}

@@ -127,6 +127,26 @@ const inWindowLog = () => [
   }),
 ];
 
+const disposalLog = (): LedgerEvent[] => [
+  makeLedgerEvent({
+    id: "evt_buy",
+    occurredAt: JANUARY_10,
+    settlementCurrency: "USD",
+    sats: 1_000_000,
+    amountMinor: 20_000,
+  }),
+  {
+    ...makeLedgerEvent({
+      id: "evt_sale",
+      occurredAt: FEBRUARY_20,
+      settlementCurrency: "USD",
+      sats: 400_000,
+      amountMinor: 30_000,
+    }),
+    type: "disposal" as const,
+  },
+];
+
 const bucketLog = (): LedgerEvent[] => [
   makeLedgerEvent({
     id: "evt_kept",
@@ -195,6 +215,21 @@ describe("derivePortfolioSnapshot", () => {
         sources: NO_SOURCES,
       }).sats,
     ).toBe(snapshot.sats);
+  });
+
+  it("carries the realised rows the log derives", () => {
+    const snapshot = deriveSnapshot({
+      events: disposalLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: NO_SOURCES,
+    });
+
+    expect(snapshot.realised).toHaveLength(1);
+    expect(snapshot.realised[0]?.eventId).toBe("evt_sale");
+    expect(snapshot.realised[0]?.proceedsMinor).toBe(30_000);
+    expect(snapshot.realised[0]?.basisMinor).toBe(8_000);
+    expect(snapshot.realised[0]?.gainMinor).toBe(22_000);
   });
 
   it("carries the ALL series from the first event to the head", () => {
@@ -756,7 +791,7 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.warnings).toEqual([]);
   });
 
-  it("exposes exactly the ten fields, with four nullable", () => {
+  it("exposes exactly the eleven fields, with four nullable", () => {
     const snapshot: DerivedPortfolioSnapshot = {
       currency: "USD",
       sats: null,
@@ -764,6 +799,7 @@ describe("derivePortfolioSnapshot", () => {
       points: [],
       reference: null,
       gain: null,
+      realised: [],
       coverage: {
         knownSats: 0,
         estimatedSats: 0,
@@ -784,6 +820,7 @@ describe("derivePortfolioSnapshot", () => {
       "currency",
       "gain",
       "points",
+      "realised",
       "reference",
       "sats",
       "warnings",
