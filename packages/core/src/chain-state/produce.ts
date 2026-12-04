@@ -62,6 +62,7 @@ export type ProduceUnpairedOutflowDecisionsOptions = {
   wallets: readonly WalletEvidence[];
   walletSources: readonly WalletDescriptorRecord[];
   windowMs: number;
+  withholdWindowMs: number;
   toleranceSats: number;
   gapLimit: number;
   now: number;
@@ -756,6 +757,26 @@ const isOutputCandidate = (
     feeReadingIds,
   );
 
+const isUnclaimedReceipt = (event: LedgerEvent): boolean =>
+  isReDecidableReceipt(event) ||
+  (event.type === "selfTransferIn" &&
+    event.pairingStatus === "pending" &&
+    event.pairedEventId === null);
+
+const hasWithholdableReceipt = (
+  outflow: SelfTransferOutEvent,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+): boolean => {
+  const bound = outflow.occurredAt + options.withholdWindowMs;
+
+  return options.events.some(
+    (event) =>
+      event.occurredAt >= outflow.occurredAt &&
+      event.occurredAt <= bound &&
+      isUnclaimedReceipt(event),
+  );
+};
+
 const hasCandidate = (
   outflow: SelfTransferOutEvent,
   options: ProduceUnpairedOutflowDecisionsOptions,
@@ -809,6 +830,10 @@ export const produceUnpairedOutflowDecisions = (
     }
 
     if (hasCandidate(event, options, candidacies, feeReadingIds)) {
+      continue;
+    }
+
+    if (hasWithholdableReceipt(event, options)) {
       continue;
     }
 

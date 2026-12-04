@@ -21,7 +21,7 @@ const HISTORY_STATEMENT = [
 
 const SAVINGS_STATEMENT = [
   HEADER,
-  "c4444444-4444-4444-8444-444444444444,Jun 05 2023 12:00:00,Completed,Receive,,,0.00090000,,,,",
+  "c4444444-4444-4444-8444-444444444444,Jun 20 2023 12:00:00,Completed,Receive,,,0.00090000,,,,",
 ].join("\n");
 
 const sendRow = (page: Page) =>
@@ -72,7 +72,7 @@ test.describe("a transfer whose window every other source accounts for", () => {
     await page.getByTestId("activity-link-candidate").click();
 
     await expect(page.getByRole("option")).toHaveText([
-      "Jun 5 · Strike savings · +₿0.00090000",
+      "Jun 20 · Strike savings · +₿0.00090000",
     ]);
   });
 });

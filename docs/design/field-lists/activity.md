@@ -289,11 +289,16 @@ every event.
   same way: it writes `dismissed` on both sides of the pair and realises nothing,
   so the holdings keep the outflow's sats and the `Dismissed` badge names a
   person's claim rather than a disposal (ADR-0089). A search that completes with
-  no match writes `unpaired`, which is a disposal and realises; the wallet receipt
-  pass a statement import runs may write it (ADR-0032, ADR-0042), exactly as a
-  scan's pass does. Home's `pendingOutflow` warning says the same in one line —
-  those transfers are "still counted as yours" — and counts a `dismissed` outflow
-  once; the two screens read one engine state.
+  no match writes `unpaired`, which is a disposal and realises — but only when no
+  unclaimed receipt sits inside its withhold band, `[outflow.occurredAt,
+  outflow.occurredAt + withholdWindowMs]`, a whole multiple of the pair window:
+  a `pending` `selfTransferIn` with a null link or a re-decidable
+  `unknownBasisAcquisition` there is one the group panel could still claim, so
+  the movement stays provisional and the outflow stays `pending` (ADR-0090). The
+  wallet receipt pass a statement import runs may write it (ADR-0032, ADR-0042),
+  exactly as a scan's pass does. Home's `pendingOutflow` warning says the same in
+  one line — those transfers are "still counted as yours" — and counts a
+  `dismissed` outflow once; the two screens read one engine state.
 
 ## Unknowns
 
@@ -312,8 +317,11 @@ issue that owns the work still outstanding (**#330** for the calibration).
   window and tolerance are ADR-0027's, hold no core default and stay
   provisional; their calibration against real statements is **#330**'s, never
   #33's — that issue closed without measuring them (ADR-0015). ADR-0042's
-  `unpaired` evidence reads the same `windowMs` — `outflow.occurredAt +
-  windowMs` — so a calibrated window moves that bound with it.
+  `unpaired` evidence reads two bands: the accounting bound
+  `outflow.occurredAt + windowMs`, and the withhold band
+  `outflow.occurredAt + withholdWindowMs`, which `wallet-receipts.ts` derives as
+  a whole multiple of `WALLET_PAIRING_WINDOW_MS` — 14 times in this change
+  (ADR-0090) — so a calibrated window moves both.
 - **`prevCursor` is read.** `useLedgerEvents` derives `hasPreviousPage` from
   `pagination.prevCursor !== null`, and going back re-queries with that cursor and
   `direction: "backward"`. `queryEvents` returns a non-null `prevCursor` for a

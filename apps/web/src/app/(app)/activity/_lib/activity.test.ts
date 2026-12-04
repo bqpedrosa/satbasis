@@ -301,6 +301,36 @@ describe("a grouped movement", () => {
     ]);
   });
 
+  it("offers all six outflows of a two-receipt consolidation as group candidates", () => {
+    const chain = makeConsolidationChain();
+    const outflows = chain.outflows.slice(0, 6);
+    const template = chain.inflows[0];
+
+    if (template === undefined) {
+      throw new Error("the fixture must carry an inflow");
+    }
+
+    const receipts = [0, 1].map((index) => ({
+      ...template,
+      id: `evt_consolidation_receipt_${index + 1}`,
+      type: "unknownBasisAcquisition" as const,
+      sats: 300_000,
+      amountMinor: null,
+      basisProvenance: "unknown" as const,
+      classification: null,
+    }));
+    const events = [...outflows, ...receipts];
+    const offered = new Set(
+      outflows.flatMap((outflow) =>
+        getGroupCandidates(outflow, events).map((candidate) => candidate.id),
+      ),
+    );
+
+    expect(outflows.every((outflow) => offered.has(outflow.id))).toBe(true);
+    expect(receipts.every((receipt) => offered.has(receipt.id))).toBe(true);
+    expect(offered.size).toBe(outflows.length + receipts.length);
+  });
+
   it("offers both directions, which the pair rule would refuse", () => {
     const { events, outflows } = makeConsolidationChain();
     const outflow = outflows[0];

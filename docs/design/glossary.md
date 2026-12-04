@@ -292,8 +292,11 @@ accounting set — every non-`manual` source other than the outflow's own — is
 empty, and each of its members has reached past the outflow's window, an exchange
 by its newest row and a wallet by stored address rows whose unused tails prove the
 20-address gap on both chains, with its completion stamp at or after the window's
-end; any candidate at all leaves it `pending`. The window and tolerance stay
-provisional until #33 calibrates them.
+end; any candidate at all leaves it `pending`, and so does any unclaimed receipt
+— a `pending` `selfTransferIn` with no recorded counterpart, or a re-decidable
+`unknownBasisAcquisition` — inside the withhold band `[occurredAt, occurredAt +
+withholdWindowMs]`, a whole multiple of the pair window (ADR-0090). The window
+and tolerance stay provisional until #33 calibrates them.
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
@@ -416,7 +419,8 @@ it, or asserting that a set of outflows and inflows is one movement (a **transfe
 group**). Persisted, not inferred at read time, so a later import cannot re-pair a
 movement the user corrected (#30, ADR-0007, ADR-0037).
 
-**Pairing status** — `pending` (no search completed), `paired` (matched),
+**Pairing status** — `pending` (no search completed, or a completed search
+with an unclaimed receipt inside its withhold band), `paired` (matched),
 `unpaired` (searched, no match), `dismissed` (a person unlinked the pair). An
 imported transfer row is written `pending`,
 because the mapping runs no counterparty search; it may become `paired` in the
@@ -425,7 +429,8 @@ through ADR-0027's producer. The mapping writes no `unpaired`, while the wallet
 receipt pass an import runs after the merge may, on any stored `selfTransferOut`
 still `pending` with no recorded counterpart (`pairedEventId: null`) — including
 one that import just wrote (ADR-0032, ADR-0042) — exactly as a scan's pass does. `paired` is also written when a person pairs the two; `unpaired` is
-written when a completed search finds no match (#200). `dismissed` is written
+written when a completed search finds no match and no unclaimed receipt sits
+inside its withhold band (ADR-0042, ADR-0090). `dismissed` is written
 when, and only when, a person unlinks a paired transfer: both sides take it and
 both `pairedEventId`s are cleared. No search produces it, so it is a person's
 claim that the pairing was wrong rather than a search's outcome, and no producer

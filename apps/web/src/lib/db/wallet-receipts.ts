@@ -14,6 +14,9 @@ import { listDeletedEvents, listEvents } from "./ledger-repository";
 import { listSources } from "./source-repository";
 
 const WALLET_PAIRING_WINDOW_MS = 86_400_000;
+const WALLET_UNPAIRED_WITHHOLD_MULTIPLE = 14;
+const walletWithholdWindowMs =
+  WALLET_PAIRING_WINDOW_MS * WALLET_UNPAIRED_WITHHOLD_MULTIPLE;
 const WALLET_PAIRING_TOLERANCE_SATS = 10_000;
 
 export type WalletReceiptsOptions = {
@@ -101,6 +104,7 @@ export const recordWalletReceipts = async ({
     wallets: await readWalletEvidence(sources),
     walletSources,
     windowMs: WALLET_PAIRING_WINDOW_MS,
+    withholdWindowMs: walletWithholdWindowMs,
     toleranceSats: WALLET_PAIRING_TOLERANCE_SATS,
     gapLimit: UNUSED_ADDRESS_GAP,
     now,

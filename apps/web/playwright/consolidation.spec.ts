@@ -41,6 +41,21 @@ test.describe("a consolidation grouped by hand", () => {
     );
     await addWallet(page);
 
+    const walletRow = page
+      .getByTestId("source-row")
+      .filter({ hasText: "Ledger" });
+
+    await walletRow.getByTestId("wallet-scan-extend").click();
+    await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      walletRow.getByTestId("wallet-coverage-external"),
+    ).toContainText("the 20-address gap is proven", { timeout: 15_000 });
+    await expect(
+      walletRow.getByTestId("wallet-coverage-internal"),
+    ).toContainText("the 20-address gap is proven", { timeout: 15_000 });
+
     await gotoSettled(page, "/activity?consolidation=1");
 
     const outflow = page
@@ -50,6 +65,9 @@ test.describe("a consolidation grouped by hand", () => {
 
     await expect(outflow).toHaveCount(1);
     await expect(outflow).toContainText("Awaiting pairing");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Unpaired" }),
+    ).toHaveCount(0);
 
     await outflow.getByTestId("activity-row-open").click();
 
@@ -57,12 +75,14 @@ test.describe("a consolidation grouped by hand", () => {
 
     const candidates = page.getByTestId("activity-group-candidate");
 
+    await expect(candidates).toHaveCount(7);
+
     for (let index = 0; index < (await candidates.count()); index += 1) {
       await candidates.nth(index).click();
     }
 
     await expect(page.getByTestId("activity-group-sums")).toContainText(
-      "600,000",
+      "Outflows 600,000 sats · Inflows 600,000 sats",
     );
     await expect(page.getByTestId("activity-group-excess")).toHaveCount(0);
 
@@ -79,6 +99,9 @@ test.describe("a consolidation grouped by hand", () => {
     await expect(groupedRow).toContainText("Grouped");
     await expect(groupedRow).toContainText("Paired");
     await expect(groupedRow).not.toContainText("Unpaired");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Unpaired" }),
+    ).toHaveCount(0);
 
     await gotoSettled(page, "/?consolidation=1");
 

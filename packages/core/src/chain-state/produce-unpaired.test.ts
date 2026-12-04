@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type {
   AcquisitionEvent,
   Address,
+  LedgerEvent,
   SelfTransferInEvent,
   SelfTransferOutEvent,
   Source,
+  UnknownBasisAcquisitionEvent,
 } from "../contract";
 import { DEMO_WALLET_DESCRIPTOR } from "../fixtures";
 import {
@@ -17,8 +19,10 @@ import {
 import { makeAddressId } from "./identity";
 import { observeAddress } from "./observe";
 import {
+  isReDecidableReceipt,
   type ProduceUnpairedOutflowDecisionsOptions,
   produceUnpairedOutflowDecisions,
+  produceWalletPassDecisions,
   type WalletEvidence,
 } from "./produce";
 import type { ChainStateUtxo } from "./row";
@@ -104,6 +108,29 @@ const makeAcquisition = (
   classification: null,
 });
 
+const makeUnpricedReceipt = (
+  overrides: Partial<UnknownBasisAcquisitionEvent> = {},
+): UnknownBasisAcquisitionEvent => ({
+  id: "receipt_1",
+  type: "unknownBasisAcquisition",
+  occurredAt: BLOCK_TIME + 1_000,
+  updatedAt: 1_600_000_000_000,
+  settlementCurrency: "USD",
+  sats: 50_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: EXCHANGE_ID,
+  sourceLabel: "Coinbase",
+  counterparty: null,
+  externalId: "coinbase-receipt-1",
+  txid: null,
+  amountMinor: null,
+  basisProvenance: "unknown",
+  classification: null,
+  ...overrides,
+});
+
 const makeSource = (overrides: Partial<Source> = {}): Source => ({
   id: WALLET_ID,
   createdAt: 1,
@@ -184,6 +211,7 @@ const makeOptions = (
   wallets: [provenWallet(WALLET_ID)],
   walletSources: [],
   windowMs: WINDOW_MS,
+  withholdWindowMs: WINDOW_MS,
   toleranceSats: TOLERANCE_SATS,
   gapLimit: UNUSED_ADDRESS_GAP,
   now: NOW,
@@ -238,8 +266,45 @@ const evidenceFromWalks = (
   outputs: [],
 });
 
+const CONSOLIDATION_SEND_SATS = 100_000;
+const CONSOLIDATION_OUTPUT_SATS = 300_000;
+
+const consolidationOutflows = (): SelfTransferOutEvent[] =>
+  Array.from({ length: 6 }, (_unused, index) =>
+    makeOutflow({
+      id: `outflow_${index}`,
+      occurredAt: BLOCK_TIME - index * 1_000,
+      sats: CONSOLIDATION_SEND_SATS,
+      externalId: `strike-send-${index}`,
+    }),
+  );
+
+const consolidationOutputs = (): ChainStateUtxo[] => [
+  makeOutput("tx_consolidated", 0, {
+    valueSats: CONSOLIDATION_OUTPUT_SATS,
+    blockTime: BLOCK_TIME + 1_000,
+  }),
+  makeOutput("tx_consolidated", 1, {
+    valueSats: CONSOLIDATION_OUTPUT_SATS,
+    blockTime: BLOCK_TIME + 1_000,
+  }),
+];
+
+const consolidationReceipts = (events: readonly LedgerEvent[]): LedgerEvent[] =>
+  produceWalletPassDecisions({
+    outputs: consolidationOutputs(),
+    events,
+    deletedEventIds: [],
+    wallet: { id: WALLET_ID, label: "Cold wallet" },
+    walletSources: [],
+    settlementCurrency: "USD",
+    windowMs: WINDOW_MS,
+    toleranceSats: TOLERANCE_SATS,
+    now: NOW,
+  }).receipts.map((decision) => decision.receipt);
+
 describe("produceUnpairedOutflowDecisions", () => {
-  it("C1 — is pure, stamps `now` and reads its three parameters", () => {
+  it("C1 — is pure, stamps `now` and reads its four parameters", () => {
     const frozen = deepFreeze(makeOptions());
 
     const decisions = produceUnpairedOutflowDecisions(frozen);
@@ -270,6 +335,237 @@ describe("produceUnpairedOutflowDecisions", () => {
 
     expect(decide({ gapLimit: UNUSED_ADDRESS_GAP + 1 })).toHaveLength(0);
     expect(decide({ gapLimit: UNUSED_ADDRESS_GAP - 1 })).toHaveLength(1);
+
+    const insideWithholdBand = makeInbound({
+      sats: 300_000,
+      occurredAt: BLOCK_TIME + 1_000,
+    });
+
+    expect(
+      decide({ events: [makeOutflow(), insideWithholdBand] }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        events: [makeOutflow(), insideWithholdBand],
+        withholdWindowMs: 0,
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("withholds the verdict while an unclaimed receipt sits inside the withhold band", () => {
+    const receipt = makeInbound({ occurredAt: BLOCK_TIME + 2 * WINDOW_MS });
+
+    expect(
+      decide({
+        events: [makeOutflow(), receipt],
+        withholdWindowMs: 2 * WINDOW_MS,
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({ events: [makeOutflow(), receipt], withholdWindowMs: WINDOW_MS }),
+    ).toHaveLength(1);
+  });
+
+  it("withholds a receipt no amount could pair", () => {
+    const unpayable = makeInbound({
+      sats: 300_000,
+      occurredAt: BLOCK_TIME + 1_000,
+    });
+
+    expect(decide({ events: [makeOutflow(), unpayable] })).toHaveLength(0);
+  });
+
+  it("blocks on a receipt outside the pair window but inside the withhold band, and only there", () => {
+    const at = (offset: number): SelfTransferInEvent =>
+      makeInbound({ occurredAt: BLOCK_TIME + offset });
+    const band = 2 * WINDOW_MS;
+
+    expect(
+      decide({
+        events: [makeOutflow(), at(WINDOW_MS + 1)],
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        events: [makeOutflow(), at(band)],
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        events: [makeOutflow(), at(band + 1)],
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("emits nothing while a source has not reached the window, whatever sits in the withhold band", () => {
+    const band = 2 * WINDOW_MS;
+    const insideBand = makeInbound({
+      sats: 300_000,
+      occurredAt: BLOCK_TIME + band - 1,
+    });
+    const shortOfWindow = (): Source[] => [
+      ownSource(),
+      walletSource({ lastSyncedAt: BOUND - 1 }),
+    ];
+
+    expect(
+      decide({
+        events: [makeOutflow(), insideBand],
+        sources: shortOfWindow(),
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        events: [makeOutflow()],
+        sources: shortOfWindow(),
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        events: [makeOutflow(), insideBand],
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({ events: [makeOutflow()], withholdWindowMs: band }),
+    ).toHaveLength(1);
+  });
+
+  it("withholds only for a receipt the group panel could claim", () => {
+    const band = 2 * WINDOW_MS;
+    const outsidePairWindow = BLOCK_TIME + WINDOW_MS + 1_000;
+    const notReceipts = [
+      makeAcquisition("evt_acquisition", outsidePairWindow, EXCHANGE_ID),
+      makeInbound({
+        id: "inbound_unpaired",
+        pairingStatus: "unpaired",
+        occurredAt: outsidePairWindow,
+      }),
+      makeInbound({
+        id: "inbound_dismissed",
+        pairingStatus: "dismissed",
+        occurredAt: outsidePairWindow,
+      }),
+      makeInbound({
+        id: "inbound_paired",
+        pairingStatus: "paired",
+        pairedEventId: "outflow_1",
+        occurredAt: outsidePairWindow,
+      }),
+      makeInbound({
+        id: "inbound_grouped",
+        pairingStatus: "paired",
+        pairedEventId: null,
+        occurredAt: outsidePairWindow,
+      }),
+      makeUnpricedReceipt({
+        id: "receipt_priced",
+        amountMinor: 1_000,
+        occurredAt: outsidePairWindow,
+      }),
+    ];
+
+    for (const event of notReceipts) {
+      expect(
+        decide({ events: [makeOutflow(), event], withholdWindowMs: band }),
+      ).toHaveLength(1);
+    }
+
+    expect(
+      decide({
+        events: [makeOutflow(), makeOutflow({ id: "outflow_2" })],
+        withholdWindowMs: band,
+      }),
+    ).toHaveLength(2);
+  });
+
+  it("withholds an arrival at the outflow's own source", () => {
+    expect(
+      decide({
+        events: [
+          makeOutflow(),
+          makeInbound({
+            sourceId: OWN_SOURCE,
+            externalId: "strike-receive-1",
+            occurredAt: BLOCK_TIME + 1_000,
+          }),
+        ],
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("reads an unclaimed receipt from its own pairing fields", () => {
+    const groupedMember = makeInbound({
+      id: "inbound_grouped",
+      pairingStatus: "paired",
+      pairedEventId: null,
+      sats: 300_000,
+      occurredAt: BLOCK_TIME + 1_000,
+    });
+    const ungrouped = makeInbound({
+      id: "inbound_pending",
+      pairingStatus: "pending",
+      pairedEventId: null,
+      sats: 300_000,
+      occurredAt: BLOCK_TIME + 1_000,
+    });
+
+    expect(decide({ events: [makeOutflow(), groupedMember] })).toHaveLength(1);
+    expect(decide({ events: [makeOutflow(), ungrouped] })).toHaveLength(0);
+  });
+
+  it("writes nothing for a withheld outflow and answers the same twice", () => {
+    const options = deepFreeze(
+      makeOptions({
+        events: [
+          makeOutflow(),
+          makeInbound({ occurredAt: BLOCK_TIME + 1_000 }),
+        ],
+      }),
+    );
+
+    const first = produceUnpairedOutflowDecisions(options);
+    const second = produceUnpairedOutflowDecisions(options);
+
+    expect(first).toEqual([]);
+    expect(second).toEqual(first);
+    expect(options.events).toEqual([
+      makeOutflow(),
+      makeInbound({ occurredAt: BLOCK_TIME + 1_000 }),
+    ]);
+  });
+
+  it("leaves six pending outflows pending beside a two-output consolidation", () => {
+    const outflows = consolidationOutflows();
+    const receipts = consolidationReceipts(outflows);
+
+    expect(receipts).toHaveLength(2);
+    expect(receipts.every((receipt) => isReDecidableReceipt(receipt))).toBe(
+      true,
+    );
+    expect(decide({ events: [...outflows, ...receipts] })).toHaveLength(0);
+  });
+
+  it("decides the same six outflows once no receipt is stored", () => {
+    const outflows = consolidationOutflows();
+    const decisions = decide({ events: outflows });
+
+    expect(decisions).toHaveLength(6);
+    expect(decisions.map((decision) => decision.id)).toEqual(
+      outflows.map((outflow) => outflow.id),
+    );
+    expect(decisions).toEqual(
+      outflows.map((outflow) => ({
+        ...outflow,
+        pairingStatus: "unpaired",
+        updatedAt: NOW,
+      })),
+    );
   });
 
   it("C2 — never revisits a paired or unpaired outflow, nor another event type", () => {
@@ -553,7 +849,11 @@ describe("produceUnpairedOutflowDecisions", () => {
       decide({
         events: [
           makeOutflow(),
-          makeInbound({ sourceId: OWN_SOURCE, externalId: "strike-receive-1" }),
+          makeInbound({
+            sourceId: OWN_SOURCE,
+            externalId: "strike-receive-1",
+            occurredAt: BLOCK_TIME - 1,
+          }),
         ],
       }),
     ).toHaveLength(1);
@@ -622,7 +922,12 @@ describe("produceUnpairedOutflowDecisions", () => {
       decide({
         events: [
           ...coSpend,
-          makeInbound({ txid, sats: 60_000, externalId: "coinbase-receive-1" }),
+          makeInbound({
+            txid,
+            sats: 60_000,
+            externalId: "coinbase-receive-1",
+            occurredAt: BLOCK_TIME - 1,
+          }),
         ],
       }).map((event) => event.id),
     ).toEqual(["outflow_a"]);
@@ -630,7 +935,12 @@ describe("produceUnpairedOutflowDecisions", () => {
       decide({
         events: [
           ...coSpend,
-          makeInbound({ txid, sats: 49_000, externalId: "coinbase-receive-1" }),
+          makeInbound({
+            txid,
+            sats: 49_000,
+            externalId: "coinbase-receive-1",
+            occurredAt: BLOCK_TIME - 1,
+          }),
         ],
       }).map((event) => event.id),
     ).toEqual(["outflow_a", "outflow_b"]);

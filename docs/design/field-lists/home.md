@@ -126,7 +126,11 @@ counted exactly as a `pending` one is: a person unlinked the pair, which is a
 claim about the pairing and not a disposal, so its lot stays open too (ADR-0089).
 An `unpaired` outflow is a
 disposal that realises (ADR-0007), and a completed search that finds no match is
-what writes that status (ADR-0032, ADR-0042). `docs/design/field-lists/activity.md`
+what writes that status — but only when no unclaimed receipt sits inside its
+withhold band, `[outflow.occurredAt, outflow.occurredAt + withholdWindowMs]`, a
+whole multiple of the pair window, so a `pending` `selfTransferIn` with a null
+link or a re-decidable `unknownBasisAcquisition` there leaves the outflow
+`pending` (ADR-0032, ADR-0042, ADR-0090). `docs/design/field-lists/activity.md`
 records the same reading from the row that shows the badge.
 
 An `underivedSpend` row counts transactions whose `sats` is ADR-0040's floor
