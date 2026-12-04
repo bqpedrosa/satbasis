@@ -40,6 +40,7 @@ vi.mock("@/hooks", () => {
 
   return {
     useClassifyLedgerEvent: mutation,
+    useDeclareDisposal: mutation,
     useDeleteLedgerEvent: () => ({
       ...mutation(),
       mutate: state.deleteEvent,
@@ -173,6 +174,47 @@ describe("LedgerEventDetail offer on a pending transfer", () => {
 
     expect(screen.getByTestId("activity-link-candidate")).toBeInTheDocument();
     expect(screen.queryByTestId("activity-unlink")).not.toBeInTheDocument();
+  });
+
+  it("offers the declaration on a pending outflow and on nothing else", () => {
+    const events = [
+      ...demoEvents,
+      pendingOutflowEvent(demoEvents),
+      pendingInflowEvent(demoEvents),
+    ];
+
+    const pending = renderDetail("evt_transfer_out_pending", events);
+
+    expect(screen.getByTestId("activity-declare-disposal")).toBeInTheDocument();
+    pending.unmount();
+
+    for (const id of [
+      "evt_transfer_in_pending",
+      "evt_transfer_out_paired",
+      "evt_transfer_out_unpaired",
+    ]) {
+      const view = renderDetail(id, events);
+
+      expect(
+        screen.queryByTestId("activity-declare-disposal"),
+      ).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it("never offers the declaration again on a declared row, whose link panel stays", () => {
+    const declared: LedgerEvent = {
+      ...pendingOutflowEvent(demoEvents),
+      pairingStatus: "disposed",
+    } as LedgerEvent;
+    const events = [...demoEvents, declared];
+
+    renderDetail(declared.id, events);
+
+    expect(
+      screen.queryByTestId("activity-declare-disposal"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("activity-link-confirm")).toBeInTheDocument();
   });
 });
 

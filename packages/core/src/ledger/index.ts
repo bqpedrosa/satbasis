@@ -135,6 +135,34 @@ export const unpairLedgerEvent = (
   );
 };
 
+export const declareLedgerDisposal = (
+  events: readonly LedgerEvent[],
+  eventId: string,
+  now: number,
+): LedgerEvent[] => {
+  const target = events.find((event) => event.id === eventId);
+
+  if (
+    target === undefined ||
+    target.type !== "selfTransferOut" ||
+    target.pairingStatus !== "pending" ||
+    target.pairedEventId !== null
+  ) {
+    return [...events];
+  }
+
+  return events.map((event) =>
+    event.id === eventId
+      ? {
+          ...target,
+          pairingStatus: "disposed",
+          pairedEventId: null,
+          updatedAt: now,
+        }
+      : event,
+  );
+};
+
 export const classifyLedgerReceipt = (
   event: LedgerEvent,
   classification: ReceiptClassification,

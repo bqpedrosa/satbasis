@@ -85,6 +85,26 @@ describe("getPairCandidates", () => {
     ).toEqual(["evt_transfer_in_unpaired", "evt_transfer_in_dismissed"]);
   });
 
+  it("offers a declared outflow as a pair candidate of the opposite direction", () => {
+    const events = makeDemoLedgerEvents();
+    const unpairedOut = events.find(
+      (event) => event.id === "evt_transfer_out_unpaired",
+    );
+
+    if (unpairedOut?.type !== "selfTransferOut") {
+      throw new Error("the fixture must carry an unpaired outflow");
+    }
+
+    const declared = {
+      ...unpairedOut,
+      pairingStatus: "disposed" as const,
+    };
+
+    expect(getPairCandidates(declared, events).map((c) => c.id)).toEqual([
+      "evt_transfer_in_unpaired",
+    ]);
+  });
+
   it("returns nothing for a non-transfer event", () => {
     const events = makeDemoLedgerEvents();
     const acquisition = events.find((event) => event.type === "acquisition");

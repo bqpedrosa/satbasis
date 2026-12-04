@@ -512,6 +512,19 @@ describe("groupLedgerEvents", () => {
     ).toBe("invalid");
   });
 
+  it("refuses a declared outflow as a group member", () => {
+    const declaredOutflow = {
+      ...out("evt_declared", T0, 10_000),
+      pairingStatus: "disposed" as const,
+    };
+    const target = inn("evt_in", T0 + 1_000, 10_000);
+
+    expect(
+      groupOf([declaredOutflow, target], [declaredOutflow.id], [target.id])
+        .outcome,
+    ).toBe("invalid");
+  });
+
   it("refuses a group with an empty side", () => {
     const { outflows, inflows } = makeConsolidationChain();
     const events = [...outflows, ...inflows];

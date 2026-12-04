@@ -15,7 +15,11 @@ import {
 } from "@zk-sats/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup, decryptBackup, restoreBackup } from "@/lib/backup";
-import { groupMovement, transferAt } from "../../test/ledger-helpers";
+import {
+  groupMovement,
+  pendingOutflowEvent,
+  transferAt,
+} from "../../test/ledger-helpers";
 import {
   BLOCK_HEIGHT,
   BLOCK_TIME,
@@ -31,6 +35,7 @@ import {
   clearChainState,
   clearSources,
   countEvents,
+  declareDisposalStoredLedgerEvent,
   deleteStoredLedgerEvent,
   ledgerRepository,
   listDeletedEvents,
@@ -186,6 +191,31 @@ describe("unpairStoredLedgerEvents", () => {
     const result = await unpairStoredLedgerEvents("evt_receipt_unknown");
 
     expect(idsOf(result)).toEqual(["evt_receipt_unknown"]);
+  });
+});
+
+describe("declareDisposalStoredLedgerEvent", () => {
+  it("writes a declaration to Dexie and a later read returns it", async () => {
+    await upsertEvents([pendingOutflowEvent(await listEvents())]);
+
+    const result = await declareDisposalStoredLedgerEvent(
+      "evt_transfer_out_pending",
+    );
+
+    expect(idsOf(result)).toEqual(["evt_transfer_out_pending"]);
+
+    const events = await listEvents();
+
+    expect(transferAt(events, "evt_transfer_out_pending")?.pairingStatus).toBe(
+      "disposed",
+    );
+    expect(
+      transferAt(events, "evt_transfer_out_pending")?.pairedEventId,
+    ).toBeNull();
+  });
+
+  it("returns null when the event is missing", async () => {
+    expect(await declareDisposalStoredLedgerEvent("evt_missing")).toBeNull();
   });
 });
 

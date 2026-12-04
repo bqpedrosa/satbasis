@@ -1,6 +1,7 @@
 import {
   claimedEventIds,
   classifyLedgerReceipt,
+  declareLedgerDisposal,
   groupLedgerEvents,
   type LedgerEvent,
   pairLedgerEvents,
@@ -91,6 +92,21 @@ export const unpairStoredLedgerEvents = async (
     updated,
     counterpartId === null ? [id] : [id, counterpartId],
   );
+};
+
+export const declareDisposalStoredLedgerEvent = async (
+  id: string,
+): Promise<LedgerEvent[] | null> => {
+  const events = await readEvents();
+
+  if (!events.some((event) => event.id === id)) {
+    return null;
+  }
+
+  const updated = declareLedgerDisposal(events, id, Date.now());
+  await ledgerRepository.upsertEvents(updated);
+
+  return selectByIds(updated, [id]);
 };
 
 type GroupRefusal = {

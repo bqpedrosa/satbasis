@@ -1,3 +1,4 @@
+import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { backupPayloadSchema } from "./payload";
 
@@ -92,6 +93,24 @@ describe("backupPayloadSchema", () => {
     });
 
     expect(parsed.statements).toEqual([]);
+  });
+
+  it("rejects a pairing status the enum does not name", () => {
+    const events = makeDemoLedgerEvents().map((event) =>
+      event.id === "evt_transfer_out_unpaired"
+        ? { ...event, pairingStatus: "lost" }
+        : event,
+    );
+
+    const parsed = backupPayloadSchema.safeParse({
+      events,
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.success).toBe(false);
   });
 
   it("rejects a statement record whose format is not one the record admits", () => {

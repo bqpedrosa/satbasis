@@ -188,6 +188,46 @@ describe("mergeImportedEvent", () => {
     ).toBeNull();
   });
 
+  it("keeps a declaration when the source re-sends the pending row", () => {
+    const stored = makeTransferOut({ pairingStatus: "disposed" });
+    const incoming = makeTransferOut({
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(false);
+    expect(
+      outcome.event.type === "selfTransferOut" && outcome.event.pairingStatus,
+    ).toBe("disposed");
+    expect(
+      outcome.event.type === "selfTransferOut" && outcome.event.pairedEventId,
+    ).toBeNull();
+  });
+
+  it("keeps a declaration while a source-owned field updates", () => {
+    const stored = makeTransferOut({
+      pairingStatus: "disposed",
+      description: null,
+    });
+    const incoming = makeTransferOut({
+      pairingStatus: "pending",
+      description: "Sent to Alice",
+    });
+
+    const outcome = mergeImportedEvent(stored, incoming, 42);
+
+    expect(outcome.changed).toBe(true);
+    expect(outcome.event.description).toBe("Sent to Alice");
+    expect(
+      outcome.event.type === "selfTransferOut" && outcome.event.pairingStatus,
+    ).toBe("disposed");
+    expect(
+      outcome.event.type === "selfTransferOut" && outcome.event.pairedEventId,
+    ).toBeNull();
+  });
+
   it("does not erase a stored description with an incoming null", () => {
     const stored = makeAcquisition({ description: "From Banking Circle" });
     const incoming = makeAcquisition({ description: null });

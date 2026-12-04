@@ -1036,6 +1036,51 @@ describe("computeLots transfers", () => {
     expect(unpaired.pendingOutflowEventIds).toEqual([]);
   });
 
+  it("consumes a declared outflow exactly as an unpaired outflow of the same sats", () => {
+    const declared = computeLots(
+      [
+        makeAcquisition({ id: "evt_buy", occurredAt: 1_000 }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 400,
+          feeSats: 50,
+          pairingStatus: "disposed",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+    const unpaired = computeLots(
+      [
+        makeAcquisition({ id: "evt_buy", occurredAt: 1_000 }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 400,
+          feeSats: 50,
+          pairingStatus: "unpaired",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+    const sold = computeLots(
+      [
+        makeAcquisition({ id: "evt_buy", occurredAt: 1_000 }),
+        makeDisposal({ id: "evt_sale", occurredAt: 2_000, sats: 400 }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(declared.lots).toEqual(unpaired.lots);
+    expect(declared.lots).toEqual(sold.lots);
+    expect(declared.totalBasisMinor).toBe(unpaired.totalBasisMinor);
+    expect(declared.pendingOutflowSats).toBe(0);
+    expect(declared.pendingOutflowEventIds).toEqual([]);
+  });
+
   it("opens a no-basis lot for an unresolved inbound and consumes nothing", () => {
     const result = computeLots(
       [

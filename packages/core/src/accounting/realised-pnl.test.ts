@@ -122,6 +122,43 @@ describe("the realised reading", () => {
     expect(rows[0]?.gainMinor).toBeNull();
   });
 
+  it("realises a declared outflow with no proceeds and no gain", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy",
+        occurredAt: T0,
+        sats: 200_000,
+        amountMinor: 10_000,
+        settlementCurrency: "EUR",
+      }),
+      makeOutflow({
+        id: "evt_declared",
+        occurredAt: T0 + DAY_MS,
+        sats: 100_000,
+        feeSats: 500,
+        settlementCurrency: "EUR",
+        pairingStatus: "disposed",
+      }),
+      makeOutflow({
+        id: "evt_pending",
+        occurredAt: T0 + 2 * DAY_MS,
+        sats: 20_000,
+        settlementCurrency: "EUR",
+        pairingStatus: "pending",
+      }),
+    ];
+
+    const rows = realisedPnl(events, eurPrices(), []);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.eventId).toBe("evt_declared");
+    expect(rows[0]?.sats).toBe(100_000);
+    expect(rows[0]?.proceedsMinor).toBeNull();
+    expect(rows[0]?.basisMinor).toBe(5_000);
+    expect(rows[0]?.coverage.knownSats).toBe(100_000);
+    expect(rows[0]?.gainMinor).toBeNull();
+  });
+
   it("reports nothing for a log with no disposal", () => {
     const [outflow, inflow] = pair(
       makeOutflow({ id: "evt_out", occurredAt: T0 + DAY_MS }),

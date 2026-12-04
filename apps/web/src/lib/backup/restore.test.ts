@@ -579,6 +579,30 @@ describe("restoreBackup away from the UI", () => {
     );
   });
 
+  it("round-trips a declared disposal at format version 4", async () => {
+    await seedStores();
+    const declared = makeSelfTransferOutEvent({
+      id: "evt_declared_out",
+      pairingStatus: "disposed",
+      pairedEventId: null,
+    });
+
+    await ledgerRepository.upsertEvents([declared]);
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.events).toEqual(expect.arrayContaining([declared]));
+    expect(readBackupHeader(bytes).version).toBe(4);
+
+    await wipe();
+    await restoreFile(bytes);
+
+    expect(await ledgerRepository.listEvents()).toEqual(
+      expect.arrayContaining([declared]),
+    );
+  });
+
   it("drops a group whose members the file does not carry", async () => {
     await seedStores();
 
@@ -741,6 +765,14 @@ describe("restoreBackup file validation", () => {
       }),
       makeBackupPayload({
         sources: [{ ...makeSource(), kind: "exchange" } as unknown as Source],
+      }),
+      makeBackupPayload({
+        events: [
+          {
+            ...makeSelfTransferOutEvent(),
+            pairingStatus: "lost",
+          } as unknown as LedgerEvent,
+        ],
       }),
       {
         ...makeBackupPayload(),

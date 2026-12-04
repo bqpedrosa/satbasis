@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isOpenOutflow,
   isTransfer,
   type LedgerEvent,
   RECEIPT_CLASSIFICATIONS,
@@ -32,6 +33,7 @@ import {
 } from "@/components/ui/sheet";
 import {
   useClassifyLedgerEvent,
+  useDeclareDisposal,
   useDeleteLedgerEvent,
   useEditLedgerEventText,
   useGroupLedgerEvents,
@@ -105,6 +107,7 @@ export const LedgerEventDetail = ({
   const locale = useLocale();
   const pairMutation = usePairLedgerEvents();
   const unpairMutation = useUnpairLedgerEvent();
+  const declareDisposalMutation = useDeclareDisposal();
   const classifyMutation = useClassifyLedgerEvent();
   const groupMutation = useGroupLedgerEvents();
   const ungroupMutation = useUngroupLedgerEvent();
@@ -430,6 +433,29 @@ export const LedgerEventDetail = ({
               </Button>
               {pairMutation.isError ? (
                 <StorageWriteError testId="activity-link-error" />
+              ) : null}
+            </div>
+          ) : null}
+
+          {isOpenOutflow(event) ? (
+            <div className="flex flex-col gap-3 rounded-lg border p-3">
+              <p className="text-sm font-medium">
+                {t("declareDisposal.title")}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {t("declareDisposal.description")}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="activity-declare-disposal"
+                disabled={declareDisposalMutation.isPending}
+                onClick={() => declareDisposalMutation.mutate({ id: event.id })}
+              >
+                {t("declareDisposal.action")}
+              </Button>
+              {declareDisposalMutation.isError ? (
+                <StorageWriteError testId="activity-declare-disposal-error" />
               ) : null}
             </div>
           ) : null}

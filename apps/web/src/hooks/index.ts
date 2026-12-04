@@ -1,5 +1,6 @@
 export { useBackupExport } from "./use-backup-export";
 export { useBackupRestore } from "./use-backup-restore";
+export { useDeclareDisposal } from "./use-declare-disposal";
 export { useDeleteLedgerEvent } from "./use-delete-ledger-event";
 export { useEditLedgerEventText } from "./use-edit-ledger-event-text";
 export { useGroupLedgerEvents } from "./use-group-ledger-events";

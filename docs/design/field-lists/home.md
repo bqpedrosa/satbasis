@@ -99,7 +99,7 @@ row with a fabricated or zeroed value, and the warnings are still produced.
 | --- | --- | --- |
 | Title | `Portfolio.warningsTitle` | static copy |
 | `unknownBasis` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the open lots whose `basisMinor` is `null`; absent when that number is zero | derived (`composePortfolio`) |
-| `pendingOutflow` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the events the lot walk reads as pending — a `pending` `selfTransferOut`, a `dismissed` one (a person's unlink, ADR-0089), plus a `paired` one whose counterpart is missing, excluding group members and `unpaired` outflows; absent when that number is zero | derived (`composePortfolio`) |
+| `pendingOutflow` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the events the lot walk reads as pending — a `pending` `selfTransferOut`, a `dismissed` one (a person's unlink, ADR-0089), plus a `paired` one whose counterpart is missing, excluding group members, `unpaired` outflows and `disposed` outflows (ADR-0091); absent when that number is zero | derived (`composePortfolio`) |
 | `backupAge` warning | produced from `getPreferences().lastBackupAt` and the local `events` store; described below | derived |
 | `syncError` warning | one row per stored source whose `status` is `"error"`: `sourceId` the source's `id`, `label` its current `Source.label`, `count` null, `id` `sync-error-${source.id}`; absent for `active`, `syncing` and `disconnected`, for a source the store no longer holds, and for a store with no failing source | derived (`derivePortfolioSnapshot`) |
 | `underivedSpend` warning | one aggregated row with `sourceId` and `label` null and `count` equal to the distinct spending transactions whose `deriveWalletSpendFigure` reading over stored chain-state rows is the `floor` shape (ADR-0040 rule order 3); a transaction whose rows two wallet copies hold counts once; absent when that number is zero, and absent when no chain-state row is stored, which is what a restore leaves | derived (`derivePortfolioSnapshot` over `deriveUnderivedSpends`) |
@@ -130,7 +130,11 @@ what writes that status — but only when no unclaimed receipt sits inside its
 withhold band, `[outflow.occurredAt, outflow.occurredAt + withholdWindowMs]`, a
 whole multiple of the pair window, so a `pending` `selfTransferIn` with a null
 link or a re-decidable `unknownBasisAcquisition` there leaves the outflow
-`pending` (ADR-0032, ADR-0042, ADR-0090). `docs/design/field-lists/activity.md`
+`pending` (ADR-0032, ADR-0042, ADR-0090). A `disposed` outflow is the case
+where the person says the sats are not theirs: the walk consumes it exactly as it
+consumes an `unpaired` one, so it leaves the holdings and this warning's
+population, while the realisation carries no recorded proceeds and no gain
+(ADR-0091). `docs/design/field-lists/activity.md`
 records the same reading from the row that shows the badge.
 
 An `underivedSpend` row counts transactions whose `sats` is ADR-0040's floor

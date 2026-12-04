@@ -606,6 +606,18 @@ describe("produceUnpairedOutflowDecisions", () => {
     ).toHaveLength(1);
   });
 
+  it("emits no unpaired decision for a declared outflow", () => {
+    const declared = makeOutflow({
+      id: "outflow_declared",
+      pairingStatus: "disposed",
+    });
+    const pending = makeOutflow({ id: "outflow_pending" });
+
+    expect(
+      decide({ events: [declared, pending] }).map((event) => event.id),
+    ).toEqual(["outflow_pending"]);
+  });
+
   it("C3 — accounts a wallet only by a stored walk that proves the gap on both chains", () => {
     expect(decide()).toHaveLength(1);
 

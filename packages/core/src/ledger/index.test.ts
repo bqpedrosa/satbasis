@@ -11,6 +11,7 @@ import type {
 } from "../contract";
 import {
   classifyLedgerReceipt,
+  declareLedgerDisposal,
   isTransfer,
   pairLedgerEvents,
   reassignLedgerEventSource,
@@ -130,6 +131,19 @@ describe("pairLedgerEvents", () => {
       pairedEventId: "out",
       updatedAt: 42,
     });
+  });
+
+  it("reverses a declared disposal by pairing the row", () => {
+    const events = [
+      makeTransferOut({ id: "out", pairingStatus: "disposed" }),
+      makeTransferIn({ id: "in" }),
+    ];
+
+    const paired = pairLedgerEvents(events, "out", "in", 42);
+
+    expect(transferAt(paired, "out")?.pairingStatus).toBe("paired");
+    expect(transferAt(paired, "out")?.pairedEventId).toBe("in");
+    expect(transferAt(paired, "in")?.pairingStatus).toBe("paired");
   });
 
   it("ignores an event paired with itself", () => {
@@ -316,6 +330,45 @@ describe("unpairLedgerEvent", () => {
     ];
 
     expect(unpairLedgerEvent(events, "missing", 42)).toEqual(events);
+  });
+});
+
+describe("declareLedgerDisposal", () => {
+  it("declares a disposal on a pending outflow and refuses every other subject", () => {
+    const events = [
+      makeTransferOut({ id: "out" }),
+      makeTransferOut({
+        id: "paired_out",
+        pairedEventId: "peer",
+        pairingStatus: "paired",
+      }),
+      makeTransferOut({ id: "group_member", pairingStatus: "paired" }),
+      makeTransferOut({ id: "unpaired_out", pairingStatus: "unpaired" }),
+      makeTransferIn({ id: "pending_in" }),
+      makeReceipt({ id: "receipt" }),
+    ];
+    const before = structuredClone(events);
+
+    const declared = declareLedgerDisposal(events, "out", 42);
+
+    expect(transferAt(declared, "out")?.pairingStatus).toBe("disposed");
+    expect(transferAt(declared, "out")?.pairedEventId).toBeNull();
+    expect(transferAt(declared, "out")?.updatedAt).toBe(42);
+    expect(declared.filter((event) => event.id !== "out")).toEqual(
+      events.filter((event) => event.id !== "out"),
+    );
+    expect(events).toEqual(before);
+
+    for (const id of [
+      "paired_out",
+      "group_member",
+      "unpaired_out",
+      "pending_in",
+      "receipt",
+      "missing",
+    ]) {
+      expect(declareLedgerDisposal(events, id, 42)).toEqual(events);
+    }
   });
 });
 

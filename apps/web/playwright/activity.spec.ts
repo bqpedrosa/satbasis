@@ -18,6 +18,31 @@ import {
 } from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 
+const SEED_AT = Date.UTC(2024, 7, 1);
+const HOUR_MS = 3_600_000;
+
+const seededSource = (id: string, label: string): Source => ({
+  id,
+  createdAt: SEED_AT,
+  updatedAt: SEED_AT,
+  kind: "strike",
+  label,
+  status: "active",
+  lastSyncedAt: null,
+  lastError: null,
+});
+
+const eventBase = {
+  settlementCurrency: "EUR",
+  feeSats: null,
+  note: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  basisProvenance: "recorded" as const,
+  classification: null,
+};
+
 test.describe("activity screen", () => {
   test("filters the ledger by type", async ({ page }) => {
     await gotoSettled(page, "/activity");
@@ -127,6 +152,90 @@ test.describe("activity screen", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(18);
   });
 
+  test("declares a pending outflow and reverses the claim by re-pairing", async ({
+    page,
+  }) => {
+    const outflow: SelfTransferOutEvent = {
+      ...eventBase,
+      id: "evt_declare_out",
+      type: "selfTransferOut",
+      occurredAt: SEED_AT,
+      updatedAt: SEED_AT,
+      sats: 250_000,
+      description: "Declared send",
+      sourceId: "src_live",
+      sourceLabel: "Strike",
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+    const inflow: SelfTransferInEvent = {
+      ...eventBase,
+      id: "evt_declare_in",
+      type: "selfTransferIn",
+      occurredAt: SEED_AT + HOUR_MS,
+      updatedAt: SEED_AT + HOUR_MS,
+      sats: 250_000,
+      description: null,
+      sourceId: "src_live",
+      sourceLabel: "Strike",
+      pairingStatus: "unpaired",
+      pairedEventId: null,
+    };
+
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_live", "Strike")],
+      events: [outflow, inflow],
+      reloadPath: "/activity",
+    });
+
+    await expect(
+      page.getByText("Awaiting pairing", { exact: true }),
+    ).toHaveCount(1);
+
+    await gotoSettled(page, "/");
+    await expect(page.getByTestId("portfolio-value")).toBeVisible();
+
+    await gotoSettled(page, "/activity");
+    await page
+      .getByTestId("activity-row")
+      .filter({ hasText: "Awaiting pairing" })
+      .getByTestId("activity-row-open")
+      .click();
+    await page.getByTestId("activity-declare-disposal").click();
+
+    await expect(page.getByText("Disposed", { exact: true })).toHaveCount(1);
+    await expect(
+      page.getByText("Awaiting pairing", { exact: true }),
+    ).toHaveCount(0);
+
+    await gotoSettled(page, "/");
+    await expect(page.getByTestId("portfolio-value")).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: "1 outgoing transfer is still counted as yours",
+      }),
+    ).toHaveCount(0);
+
+    await gotoSettled(page, "/activity");
+    await page
+      .getByTestId("activity-row")
+      .filter({ hasText: "Disposed" })
+      .getByTestId("activity-row-open")
+      .click();
+    await expect(page.getByTestId("activity-declare-disposal")).toHaveCount(0);
+    await page.getByTestId("activity-link-candidate").click();
+    await page.getByRole("option").first().click();
+    await page.getByTestId("activity-link-confirm").click();
+
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Disposed", { exact: true })).toHaveCount(0);
+
+    await reloadSettled(page);
+
+    await expect(page.getByText("Paired", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Disposed", { exact: true })).toHaveCount(0);
+  });
+
   test("unlinks a paired transfer and the dismissed badge survives a reload", async ({
     page,
   }) => {
@@ -225,31 +334,6 @@ test.describe("activity screen", () => {
     await expect(page.getByRole("dialog")).toContainText("123.45");
   });
 });
-
-const SEED_AT = Date.UTC(2024, 7, 1);
-const HOUR_MS = 3_600_000;
-
-const seededSource = (id: string, label: string): Source => ({
-  id,
-  createdAt: SEED_AT,
-  updatedAt: SEED_AT,
-  kind: "strike",
-  label,
-  status: "active",
-  lastSyncedAt: null,
-  lastError: null,
-});
-
-const eventBase = {
-  settlementCurrency: "EUR",
-  feeSats: null,
-  note: null,
-  counterparty: null,
-  externalId: null,
-  txid: null,
-  basisProvenance: "recorded" as const,
-  classification: null,
-};
 
 const seededEvents = (): LedgerEvent[] => [
   {

@@ -394,7 +394,10 @@ const applyOutflow = (
     state.brokenPairEventIds.push(event.id);
   }
 
-  if (event.pairingStatus === "unpaired") {
+  if (
+    event.pairingStatus === "unpaired" ||
+    event.pairingStatus === "disposed"
+  ) {
     consume(state, event, event.sats, walk.strategy);
     return;
   }

@@ -25,13 +25,15 @@ paid and a basis provenance. A `Purchase` row becomes an acquisition.
 
 **Disposal** — bitcoin leaving the user's control for value. Realises a gain or
 loss and consumes lots. A source-reported sale is a disposal; an unpaired
-`selfTransferOut` is interpreted as one (ADR-0007).
+`selfTransferOut` is interpreted as one (ADR-0007), and so is one a person
+declares `disposed` (ADR-0091).
 
 **Self-transfer** — bitcoin moving between locations the same user controls. The
 sats it places realise nothing and carry their basis; what a movement consumes is
 its elected fee — the tail of the outflow's gross draw, realised at no recorded
 proceeds — and a group's `unplacedSats`, which realises nothing (ADR-0050,
-ADR-0088). An outflow the log leaves `unpaired` is a disposal (ADR-0007). Split
+ADR-0088). An outflow the log leaves `unpaired` is a disposal (ADR-0007), and so
+is one a person declares `disposed` (ADR-0091). Split
 into `selfTransferOut` (leaving a location) and `selfTransferIn` (arriving). A
 Strike `Receive` or `Credit` row and a Coinbase `Receive` row become a
 `selfTransferIn` left `pending`, because the statement proves sats arrived but
@@ -181,8 +183,9 @@ then id in UTF-16 code-unit order. A `LotStrategy` answers only *in what order*
 lots are drawn, never *how much basis* a draw takes, which is the arithmetic
 ADR-0033 §"Partial consumption" fixes, so a jurisdiction mandating another method
 replaces the selection and nothing else. Every consumer of sats draws through the
-same helper: a disposal, an `unpaired` outflow, a paired movement and its fee
-(ADR-0033 §"Consuming by a strategy", ADR-0010).
+same helper: a disposal, an `unpaired` outflow, a `disposed` outflow, a paired
+movement and its fee
+(ADR-0033 §"Consuming by a strategy", ADR-0010, ADR-0091).
 
 **Cost-basis coverage** — `BasisCoverage`, the qualification a gain or a
 realisation carries. `knownSats`, `estimatedSats` and `unknownSats` partition the
@@ -211,7 +214,9 @@ basis its drawn lots carried, carried by `Realisation`: `eventId`, `occurredAt`,
 `sats`, `unbackedSats`, `proceedsMinor`, `currency`, `basisMinor`, `coverage`,
 `currenciesPresent` and `gainMinor`. A `disposal` realises its gross `sats` at its
 recorded `amountMinor`; an `unpaired` `selfTransferOut` realises its gross `sats`
-with no recorded proceeds; a validly paired outflow realises only its elected fee,
+with no recorded proceeds; a `disposed` `selfTransferOut` realises the same,
+because a person's declaration reads it as a disposal (ADR-0091); a validly
+paired outflow realises only its elected fee,
 which is the tail of its gross draw; an acquisition, a pending outflow, an
 unresolved inflow and a broken pair realise nothing. The basis is drawn through
 `FIFO_LOT_STRATEGY` and ADR-0033's partial-consumption arithmetic — never a second
@@ -366,7 +371,9 @@ the preferences, and never the price cache. The format version travels in the
 authenticated header, so a v1 file (no groups) and a v2 file (no tombstones)
 still restore, while a reader that predates the tombstones refuses a v3 file,
 and one that predates the statement records refuses a v4 file, rather than strip
-a member (ADR-0020, ADR-0037, ADR-0062, ADR-0075). The format version, KDF parameters
+a member (ADR-0020, ADR-0037, ADR-0062, ADR-0075); a build that predates a
+`pairingStatus` value refuses an event carrying it at `ledgerEventSchema` rather
+than stripping the claim (ADR-0062, ADR-0089, ADR-0091). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is
 self-describing and the KDF cannot be downgraded (ADR-0020).
 
@@ -421,8 +428,9 @@ movement the user corrected (#30, ADR-0007, ADR-0037).
 
 **Pairing status** — `pending` (no search completed, or a completed search
 with an unclaimed receipt inside its withhold band), `paired` (matched),
-`unpaired` (searched, no match), `dismissed` (a person unlinked the pair). An
-imported transfer row is written `pending`,
+`unpaired` (searched, no match), `dismissed` (a person unlinked the pair), and
+`disposed` (a person's claim that the outflow left their control, which no search
+decided; ADR-0091). An imported transfer row is written `pending`,
 because the mapping runs no counterparty search; it may become `paired` in the
 same import when the statement supplies the wallet output's single candidate,
 through ADR-0027's producer. The mapping writes no `unpaired`, while the wallet
@@ -437,11 +445,14 @@ claim that the pairing was wrong rather than a search's outcome, and no producer
 writes or re-decides it. The accounting reads it as provisional — no lot
 consumed, the sats still counted, the `pendingOutflow` warning naming it — and it
 is reversible where it was made: the pair panel still offers the row, so a manual
-pair writes `paired` again while the group panel refuses it (ADR-0089). A **group
-member** reads
+pair writes `paired` again while the group panel refuses it (ADR-0089). `disposed`
+is written only by a person's declaration on a `pending` outflow with no link, and
+a manual pair reverses it (`paired`), while no producer and no re-import writes or
+re-decides it (ADR-0014, ADR-0091). A **group member** reads
 `paired` with a null `pairedEventId`, and the group carries the membership; that
 row is read as part of its movement, not as a broken pair (ADR-0037). See
-ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037, ADR-0042 and ADR-0089.
+ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037, ADR-0042, ADR-0089 and
+ADR-0091.
 
 **Reconciliation** — checking the imported ledger against an independent source
 to confirm flows. A reconciliation record is not a ledger event (ADR-0003). The

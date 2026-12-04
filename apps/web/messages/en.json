@@ -184,6 +184,7 @@
     "grouped": "Grouped",
     "unpaired": "Unpaired",
     "dismissed": "Dismissed",
+    "disposed": "Disposed",
     "notProvided": "Not provided",
     "noAmount": "—",
     "pairedSource": "{from} → {to}",
@@ -239,6 +240,11 @@
     },
     "unlink": "Unlink",
     "unlinkConsequence": "The sats stay counted in your holdings; nothing is realised.",
+    "declareDisposal": {
+      "title": "Record a disposal",
+      "description": "These sats stop being counted as yours and nothing is recorded as a sale. Linking the transfer to a counterpart undoes this.",
+      "action": "Record as disposed"
+    },
     "ungroup": "Ungroup",
     "classify": {
       "title": "Classify receipt and set basis",

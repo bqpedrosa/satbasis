@@ -26,6 +26,7 @@ export {
 } from "./deposit-repository";
 export {
   classifyStoredLedgerEvent,
+  declareDisposalStoredLedgerEvent,
   deleteStoredLedgerEvent,
   type GroupStoredOutcome,
   type GroupWritten,

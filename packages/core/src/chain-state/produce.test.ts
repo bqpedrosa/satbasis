@@ -878,6 +878,23 @@ describe("candidate selection", () => {
     expect(decisions).toEqual([]);
   });
 
+  it("pairs no output to a declared outflow while the same window pairs a pending one", () => {
+    const output = makeUtxo();
+
+    const pending = produceWalletOutputDecisions(
+      makeOptions({ outputs: [output], events: [makeOutflow()] }),
+    );
+    const declared = produceWalletOutputDecisions(
+      makeOptions({
+        outputs: [output],
+        events: [makeOutflow({ pairingStatus: "disposed" })],
+      }),
+    );
+
+    expect(onlyDecision(pending).receipt.type).toBe("selfTransferIn");
+    expect(onlyDecision(declared).receipt.type).toBe("unknownBasisAcquisition");
+  });
+
   it("does not require the withdrawal to share the wallet's source", () => {
     const decision = onlyDecision(
       produceWalletOutputDecisions(

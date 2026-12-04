@@ -184,6 +184,7 @@ export {
   claimedEventIds,
   classifyLedgerReceipt,
   compareLedgerEvents,
+  declareLedgerDisposal,
   decodeLedgerEventCursor,
   deletedEventSchema,
   effectiveFeeSats,

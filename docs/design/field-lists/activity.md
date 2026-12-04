@@ -50,6 +50,7 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Pending badge | `movement.pairingStatus === "pending"`; `Activity.pending` ("Awaiting pairing") | derived |
 | Unpaired badge | `movement.pairingStatus === "unpaired"`; `Activity.unpaired` ("Unpaired") | derived |
 | Dismissed badge | `movement.pairingStatus === "dismissed"`; `Activity.dismissed` ("Dismissed") | derived |
+| Disposed badge | `movement.pairingStatus === "disposed"`; `Activity.disposed` ("Disposed") — a person's declaration, never a search's verdict (ADR-0091) | derived |
 | Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat, wherever the guard gives a number — a recorded `0` renders as a zero in the settlement currency's minor scale (`€0.00`), never as an absent amount (**#286**, ADR-0043); `Activity.noAmount` ("—") where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
 | Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
@@ -79,10 +80,10 @@ because an unresolved read is not an absent source.
 | Rows | events filtered so a paired `selfTransferIn` and a group-member `selfTransferIn` are hidden, then mapped to a movement | derived (`_lib/activity.ts`) |
 | Row key | event `id` | derived |
 | Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
-| Pairing status | the event's own `pairingStatus` (ADR-0007), or null for a row that is not a transfer | derived |
+| Pairing status | the event's own `pairingStatus` (ADR-0007, ADR-0089, ADR-0091), or null for a row that is not a transfer | derived |
 | Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
-| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, `dismissed`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance, whose calibration is **#330**'s | derived |
-| Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037), and neither is a `dismissed` row, which is a person's claim rather than an open transfer (ADR-0089) | derived |
+| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, `dismissed`, `disposed`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance, whose calibration is **#330**'s | derived |
+| Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037), and neither is a `dismissed` row, which is a person's claim rather than an open transfer (ADR-0089), nor a `disposed` row (ADR-0091) | derived |
 
 ### Pagination
 
@@ -172,6 +173,17 @@ also spent the moved outflow's transaction
 does write its own outflow beside it, so that movement then shows two pending
 outflows and no receipt is written for its own output; ADR-0057 states the same
 limit.
+
+### Declaration panel (shown for a `pending` outflow with no recorded counterpart)
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Shown for | an event `isOpenOutflow` admits — a `selfTransferOut` whose `pairingStatus` is `pending` and whose `pairedEventId` is `null`; never a `pending` inflow, a `paired` row, an `unpaired` row or a row already `disposed` (ADR-0091) | derived |
+| Title | `Activity.declareDisposal.title` | static copy |
+| Description | `Activity.declareDisposal.description` — the sats stop being counted as the person's and nothing is recorded as a sale; linking the transfer to a counterpart undoes it | static copy |
+| Confirm button | `Activity.declareDisposal.action`; disabled while the write is pending | static copy |
+| Effect | writes `pairingStatus: "disposed"` with `pairedEventId` left `null` through `declareDisposalStoredLedgerEvent`, so the walk consumes the outflow's sats exactly as `unpaired` does; a refused write leaves the row as it was and is reported with `StorageWriteError` at the control | user input |
+| Reversal | none on this panel: the row stays a pair candidate of the opposite direction, and a manual pair writes `paired` over the declaration (ADR-0091) | derived |
 
 ### Pairing panel (shown for a transfer without a counterpart that has candidates)
 
@@ -280,25 +292,29 @@ every event.
   so a source that recorded nothing is not read as a source that said nothing.
   ADR-0012 left that distinction to #32, which closed without it; ADR-0043
   supersedes its sentences on this guard.
-- **A `pending` or `dismissed` outflow is still counted as the user's.** Until a
-  completed counterparty search finds no match, a `pending` `selfTransferOut`
-  consumes nothing — the fee included — realises nothing, and its lot stays open
-  against the source it left, so its sats stay in the holdings and the `Pending`
-  badge's "Awaiting pairing" is the status of a provisional movement, not of a
-  loss (ADR-0033 §"The pending reading", ADR-0007). The manual unlink reads the
-  same way: it writes `dismissed` on both sides of the pair and realises nothing,
-  so the holdings keep the outflow's sats and the `Dismissed` badge names a
-  person's claim rather than a disposal (ADR-0089). A search that completes with
-  no match writes `unpaired`, which is a disposal and realises — but only when no
-  unclaimed receipt sits inside its withhold band, `[outflow.occurredAt,
-  outflow.occurredAt + withholdWindowMs]`, a whole multiple of the pair window:
-  a `pending` `selfTransferIn` with a null link or a re-decidable
-  `unknownBasisAcquisition` there is one the group panel could still claim, so
-  the movement stays provisional and the outflow stays `pending` (ADR-0090). The
-  wallet receipt pass a statement import runs may write it (ADR-0032, ADR-0042),
-  exactly as a scan's pass does. Home's `pendingOutflow` warning says the same in
-  one line — those transfers are "still counted as yours" — and counts a
-  `dismissed` outflow once; the two screens read one engine state.
+- **A `pending` or `dismissed` outflow is still counted as the user's; a
+  `disposed` one is not.** Until a completed counterparty search finds no match,
+  a `pending` `selfTransferOut` consumes nothing — the fee included — realises
+  nothing, and its lot stays open against the source it left, so its sats stay in
+  the holdings and the `Pending` badge's "Awaiting pairing" is the status of a
+  provisional movement, not of a loss (ADR-0033 §"The pending reading",
+  ADR-0007). The manual unlink reads the same way: it writes `dismissed` on both
+  sides of the pair and realises nothing, so the holdings keep the outflow's sats
+  and the `Dismissed` badge names a person's claim rather than a disposal
+  (ADR-0089). A search that completes with no match writes `unpaired`, which is a
+  disposal and realises — but only when no unclaimed receipt sits inside its
+  withhold band, `[outflow.occurredAt, outflow.occurredAt + withholdWindowMs]`, a
+  whole multiple of the pair window: a `pending` `selfTransferIn` with a null link
+  or a re-decidable `unknownBasisAcquisition` there is one the group panel could
+  still claim, so the movement stays provisional and the outflow stays `pending`
+  (ADR-0090). The wallet receipt pass a statement import runs may write it
+  (ADR-0032, ADR-0042), exactly as a scan's pass does. A person who says the sats
+  are not theirs writes `disposed` instead: the walk consumes the outflow's sats
+  as it does for `unpaired`, so the row leaves the holdings and the
+  `pendingOutflow` warning, and the realisation carries no proceeds and no gain
+  (ADR-0091). Home's `pendingOutflow` warning says the same in one line — those
+  transfers are "still counted as yours" — and counts a `dismissed` outflow once;
+  the two screens read one engine state.
 
 ## Unknowns
 

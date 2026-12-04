@@ -39,6 +39,7 @@ export const PAIRING_STATUSES = [
   "paired",
   "unpaired",
   "dismissed",
+  "disposed",
 ] as const;
 
 export type PairingStatus = (typeof PAIRING_STATUSES)[number];

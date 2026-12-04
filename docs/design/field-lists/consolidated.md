@@ -57,7 +57,7 @@ removal is recorded here. No `apps/web` response type is hand-written.
 | `pairedEventId` | Activity movement derivation (fold and counterpart), `Unlink` | rendered |
 | `classification` | Activity detail, classify panel | rendered |
 | `basisProvenance` | Activity detail | rendered |
-| `pairingStatus` | Activity status badge (`Activity.paired`, `Activity.pending`, `Activity.unpaired`, `Activity.dismissed`) | rendered (ADR-0007, ADR-0089) |
+| `pairingStatus` | Activity status badge (`Activity.paired`, `Activity.pending`, `Activity.unpaired`, `Activity.dismissed`, `Activity.disposed`) | rendered (ADR-0007, ADR-0089, ADR-0091) |
 
 The union (ADR-0005, ADR-0011) means each variant carries a subset of the above.
 ADR-0012 settles which fields each variant carries, and the Activity detail
@@ -189,10 +189,11 @@ are what the card renders, in the ledger's valuation currency (ADR-0087).
    each of the five variants is settled, and the detail sheet branches per
    variant while the base supplies the rows every variant has.
 2. **`pairingStatus`.** Resolved in #165: the Activity status badge reads the
-   event's `pairingStatus` over `PAIRING_STATUSES` — ADR-0007's three states and
-   ADR-0089's `dismissed` — not the `pairedEventId === null` test. That test
-   still decides pairing candidacy and the `Unlink` offer, where it asks for a
-   *recorded* counterpart — a group member is `paired` and records none.
+   event's `pairingStatus` over `PAIRING_STATUSES` — ADR-0007's three states,
+   ADR-0089's `dismissed` and ADR-0091's `disposed` — not the
+   `pairedEventId === null` test. That test still decides pairing candidacy and
+   the `Unlink` offer, where it asks for a *recorded* counterpart — a group
+   member is `paired` and records none.
 3. **`txid` vs `vout`.** A transaction has multiple outputs; pairing by `txid`
    alone may not identify a counterparty. #33 must confirm.
 4. **`note` and `counterparty` are kept, and their producer is the Activity

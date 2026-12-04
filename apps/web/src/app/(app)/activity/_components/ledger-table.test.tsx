@@ -118,6 +118,20 @@ describe("LedgerTable", () => {
     expect(within(row).queryByText("Unpaired")).toBeNull();
   });
 
+  it("reads a declared outflow as its own badge", () => {
+    const declared: LedgerEvent = {
+      ...pendingOutflowEvent(makeDemoLedgerEvents()),
+      pairingStatus: "disposed",
+    } as LedgerEvent;
+    const { movements } = renderTable([...makeDemoLedgerEvents(), declared]);
+    const row = rowOf(movements, declared.id);
+
+    expect(row).toHaveTextContent("Disposed");
+    expect(row).not.toHaveTextContent("Paired");
+    expect(row).not.toHaveTextContent("Awaiting pairing");
+    expect(row).not.toHaveTextContent("Unpaired");
+  });
+
   it("claims no pairing state for a row that is not a transfer", () => {
     const { movements } = renderTable();
     const acquisition = movements.find(
