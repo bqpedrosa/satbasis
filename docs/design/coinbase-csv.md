@@ -164,3 +164,39 @@ number of body rows, with the `unrecognisedRows` split between the two classes.
 - Whether one export can span more than one settlement currency. The dialect
   prints a currency per row, so the reader refuses a mixed file rather than
   restating it.
+- Which `Transaction Type` values the mapping table's "anything else" row covers,
+  and what they cost. Eight row types fall outside the table and none is mapped:
+  `Convert`, `Staking Income`, `Rewards Income`, `Coinbase Earn`,
+  `Learning Rewards`, `Asset Migration`, `Pro Withdrawal` and `Pro Deposit`.
+  They are instances of a rule rather than a vocabulary the dialect knows: five
+  keys (`buy`, `advanced trade buy`, `send`, `receive`, `advanced trade sell`)
+  are mapped and `mapType` answers `null` for every other type
+  (`COINBASE_EVENT_TYPES` at
+  `packages/core/src/coinbase-csv/parse-coinbase-csv.ts:55-61`, `mapType` at
+  `:208-216`), which `mapRow` returns as `unrecognisedType` with no event
+  (`:248`). No event means no basis in the log: where the same sats arrive by
+  another route — a `Receive` row or a wallet output — the log holds a lot with
+  no recorded basis, valued at read as the derived estimate and never written
+  (ADR-0034), and where they arrive by no other route the holdings are short by
+  them; the types that can be a disposal (`Convert`, `Pro Withdrawal`) lose
+  their proceeds as well, so both sides of that movement are absent. The gap is
+  standing, not pending: a mapping is stated from an observed export rather than
+  inferred from a fixture (ADR-0035), the export this dialect was built from
+  (#241) carries none of the eight, the account behind it will produce no
+  further statement, and #270, which asked to read them, was closed
+  `NOT_PLANNED` on 2026-12-04. An unmapped type on a `BTC` row is
+  `unrecognisedType`, classed `notRead`, and is never the `unrecognisedAsset`
+  row: that one holds no bitcoin, is `outOfScope`, and is reported as skipped
+  (`CSV_IMPORT_ROW_REASONS` and `CSV_IMPORT_ROW_CLASS_BY_REASON` at
+  `packages/core/src/contract/index.ts:303-334`), so an unmapped type is not
+  called skipped or out of scope today. The answer a change that maps one takes
+  is decided: a type mapped as ignored joins `outOfScope` rather than a third
+  `CsvImportRowClass`, and that change owes a reason code in
+  `CSV_IMPORT_ROW_REASONS`, its class in `CSV_IMPORT_ROW_CLASS_BY_REASON`, a
+  `Sources.report.reasons.<code>` message beside the existing per-reason copy
+  (`apps/web/messages/en.json:513-522`), a widened `Sources.report.outOfScope`
+  summary — an `Asset Migration` row does hold bitcoin, so "no bitcoin in it" is
+  false for it (`:506`) — and the widening of ADR-0045's meaning sentence that
+  `unrecognisedAsset` alone is `outOfScope`; `CsvImportReport` gains no field for
+  it, because the class is derived from the rows and not stored
+  (`packages/core/src/contract/index.ts:348-355`; ADR-0046).
