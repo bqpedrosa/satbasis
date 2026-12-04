@@ -300,8 +300,9 @@ by its newest row and a wallet by stored address rows whose unused tails prove t
 end; any candidate at all leaves it `pending`, and so does any unclaimed receipt
 — a `pending` `selfTransferIn` with no recorded counterpart, or a re-decidable
 `unknownBasisAcquisition` — inside the withhold band `[occurredAt, occurredAt +
-withholdWindowMs]`, a whole multiple of the pair window (ADR-0090). The window
-and tolerance stay provisional until #33 calibrates them.
+withholdWindowMs]`, a whole multiple of the pair window (ADR-0090). The pair
+window and tolerance are 24 hours and 10 000 sats, the withhold band is fourteen
+days, and all three are chosen rather than measured (ADR-0092).
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
