@@ -101,8 +101,12 @@ extensions = [
   "builtin:codemode",
   "git:github.com/mcowger/pi-rtk",
   "~/.pi/agent/extensions/guard.ts",
-  "scripts/mwg-extension.mjs",
 ]
+
+[skills]                        # a job's procedure, or its procedure and the
+# references handed beside it (ADR-0275, ADR-0285). `@default` is the engine's
+# own procedure for the job, so no copy of it lives in this repository.
+plan = ["@default", "node_modules/modern-web-guidance/skills/modern-web-guidance"]
 
 # Where a stage's process runs. `orca` spawns the same argv as a terminal Orca
 # creates in the run's worktree, so a person can watch a stage and read it

@@ -338,6 +338,8 @@ Folder structures inside `apps/web/src/app/` map directly to URLs. Colocate priv
 
 Oracle: review.
 
+Consult the guidance corpus with `pnpm mwg search "<2–5 word query>"` or `pnpm mwg retrieve "<comma-separated guide ids>"`; a guide too large to print is saved to a file whose path it names, and that path is read with `bash` because the file-reading tool refuses it on macOS.
+
 - **Component Installation:** Add primitives using the shadcn CLI inside `apps/web`:
 
 ```bash
