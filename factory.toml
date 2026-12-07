@@ -153,6 +153,13 @@ model = "deepseek-v4.1-flash"
 # Handed to every stage, so a rule the agent never opens is not a rule.
 # CONTRIBUTING is the standard; the ADR index names the decisions to open.
 documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
+# CONTRIBUTING.md is 554 lines, and the default 500 withheld 54 of them -
+# including the table the implement stage is judged by. Seven of its sections
+# cannot be spared a line by a marker, because a person decides part of each,
+# so the window is the number that moves. `pnpm check:standards-window` fails
+# when a document outgrows it, so this is a decision a red check revisits
+# rather than a truncation nobody sees.
+lines = 600
 
 [policy]
 # A planned pause is approved by the policy instead of by a person, and the

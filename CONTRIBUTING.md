@@ -62,7 +62,7 @@ A change reaches `master` by one of two paths.
 - **A run's delivery.** The factory's engine pushes the certified tree onto `master` as one commit, and the trunk guard reads that commit: `ci.yml`'s `guard` job, which checks out the tree, installs from the lockfile and runs `pnpm build`, and answers nothing else ([docs/design/adr/0064](docs/design/adr/0064-the-trunk-guard-answers-the-clean-environment-question.md)). Everything the delivery machine already answered — lint, typecheck, the unit suite, the scenario suite — ran in the run's own `pnpm verify`, so a push repeats none of it. A landing has no pull request, and a red guard is the landing run's to repair.
 - **A pull request.** A change no run certified — a bot's, a person's, or a branch a delivery published — is opened as a pull request, which carries the full gate: `pnpm verify` and the integration tests in CI. §3.2's draft rules and §3.3's review rules are the pull request's; §3.1 is both paths'.
 
-### 3.1 Title and Criteria
+### 3.1 Title and Criteria — held by: `node scripts/check-pull-request.mjs`
 
 Oracle: `node scripts/check-pull-request.mjs`, run as `pnpm check:pr` — in a run, by the engine as `commands.validate`, handed the run's id.
 
@@ -517,7 +517,7 @@ Oracle: `pnpm lint`.
 
 `knip`, run as `pnpm check:dead-exports`, mechanically enforces the dead-export half of §4.8's surface rule: an exported symbol or type no other module imports fails it. `include` is `exports` and `types` alone, so an unused file, an unused or unlisted dependency, an unresolved import, a duplicate export and an unused class or enum member never fail this gate. It reads the workspace graph pnpm and Turbo lay out — the Next.js route, layout, route-handler, `proxy` and `instrumentation` files, each package's `exports`/`main` map, `scripts/*.mjs`, the `playwright/` and `src/test/` files, and each workspace's `tsconfig.json` path aliases — and `knip.jsonc` is where the entry points it does not supply itself and its one exclusion live. What it cannot see: an export an entry re-exports that nothing outside the entry imports, because `includeEntryExports` is off (§4.8 makes the barrel a module's surface, and ADR-0006 a package's `exports` map a declared one); a type a used export's signature names, which knip treats as used; a vendored `apps/web/src/components/ui` primitive, excluded because §5.3 and §8.1 make that directory shadcn CLI output; and a file no import reaches at all, which is a whole-file finding outside this gate's classes.
 
-### 9.2 Type Checking
+### 9.2 Type Checking — held by: `pnpm typecheck`
 
 Oracle: `pnpm typecheck` (zero TypeScript errors across all workspace packages).
 
