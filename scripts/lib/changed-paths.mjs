@@ -2,7 +2,7 @@
  * The paths a tree has changed, and the base they are read against.
  *
  * `verify` judges the files on disk, so its selection is the tracked diff
- * against the merge base plus the untracked files (CONTRIBUTING §3.2). CI's
+ * against the merge base plus the untracked files. CI's
  * selection reads a committed diff instead, because a fresh checkout has no
  * working tree worth reading. Both callers of this module are local, so there
  * is one copy of the local rule rather than one per caller.

@@ -24,16 +24,21 @@
 
 The only third party contacted before you configure anything is a price provider, because valuing the stack needs a bitcoin price.
 
-## Development
+## Setup
 
 Requires Node.js and `pnpm` (see `packageManager` in `package.json`).
 
 ```bash
 pnpm install
+pnpm hooks:install
 pnpm dev
 pnpm test:unit
 pnpm test:integration
 ```
+
+`pnpm hooks:install` points `core.hooksPath` at `.githooks`, and the pre-push hook it enables is the local half of the gate: it runs `pnpm verify` — lint, typecheck, the unit suite and the build — against `HEAD`, and `pnpm check:commits` against the commits actually being pushed, so a tree or a message that breaches [CONTRIBUTING.md](CONTRIBUTING.md) §2.2 is refused before it leaves the machine. `pnpm verify` reads the files on disk rather than a git object, so it is evidence about the commit only when the tree is clean and `HEAD` is the ref being pushed: the hook says so and skips rather than reporting a run that would mean nothing, and `git push --no-verify` bypasses both steps deliberately.
+
+A change is worked on in a draft pull request, and marked ready for review once `pnpm verify` passes on the commit it delivers — that is when CI runs `pnpm verify` and the integration tests on it. Nothing runs them per push, and a review judges the commits the branch delivers, so an uncommitted change is part of what nobody judges. [CONTRIBUTING.md](CONTRIBUTING.md) §3.3 states when a change is ready to merge.
 
 ## Philosophy
 
