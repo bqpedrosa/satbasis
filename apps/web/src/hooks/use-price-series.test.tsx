@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasAskedForPersistence } from "@/lib";
 import {

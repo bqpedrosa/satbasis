@@ -6,7 +6,7 @@ import { server } from "./server";
 import { resetSourceStore } from "./source-store";
 
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledFrame: "error" });
 });
 
 beforeEach(async () => {

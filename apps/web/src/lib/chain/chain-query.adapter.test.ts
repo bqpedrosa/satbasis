@@ -1,4 +1,4 @@
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
 import { ChainQueryFailure, type ChainQueryPort } from "@/lib/chain";
 import { server } from "@/mocks";

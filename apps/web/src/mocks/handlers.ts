@@ -16,7 +16,7 @@ import {
   type DemoChainTransaction,
   type DemoChainUtxo,
 } from "@zk-sats/core/fixtures";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
 import {
   makePriceSeries,

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import type { RangeValue } from "@zk-sats/core";
 import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it } from "vitest";
 import { QUERY_KEYS, resetPreferences, setLastBackupAt } from "@/lib";

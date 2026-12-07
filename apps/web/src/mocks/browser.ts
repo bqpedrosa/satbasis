@@ -10,11 +10,11 @@ let startPromise: Promise<unknown> | null = null;
 export const startMockWorker = (): Promise<unknown> => {
   if (!startPromise) {
     startPromise = worker
-      .start({ onUnhandledRequest: "bypass" })
+      .start({ onUnhandledFrame: "bypass" })
       .catch((error: unknown) => {
         if (
           error instanceof Error &&
-          error.message.includes("already enabled")
+          error.message.includes("already started")
         ) {
           return undefined;
         }

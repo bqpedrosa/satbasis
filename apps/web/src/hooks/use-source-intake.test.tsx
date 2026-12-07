@@ -10,7 +10,7 @@ import {
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import type { ReactNode } from "react";
 import {
   afterEach,

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Currency, QUERY_KEYS } from "@/lib";
 import {
@@ -146,10 +146,15 @@ describe("usePortfolio", () => {
       });
     });
 
-    expect(
-      queryClient.getQueryState(QUERY_KEYS.price.series("EUR"))?.status,
-    ).toBe("success");
-    expect(result.current.data?.currency).toBe("EUR");
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(QUERY_KEYS.price.series("EUR"))?.status,
+      ).toBe("success");
+    });
+
+    await waitFor(() => {
+      expect(result.current.data?.currency).toBe("EUR");
+    });
   });
 
   it("asks for the preference's pair while the log is still pending", async () => {
