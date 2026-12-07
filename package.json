@@ -30,9 +30,9 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
-    "knip": "6.47.0",
-    "modern-web-guidance": "1.0.0",
-    "turbo": "^2.11.7"
+    "knip": "6.51.1",
+    "modern-web-guidance": "1.0.3",
+    "turbo": "^2.11.13"
   },
   "packageManager": "pnpm@12.4.2"
 }
