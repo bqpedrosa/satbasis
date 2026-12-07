@@ -23,8 +23,8 @@
     "format": "biome format --write"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
-    "@types/node": "^26",
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^26.6.11",
     "@types/papaparse": "^5.5.2",
     "@vitest/coverage-v8": "4.1.12",
     "typescript": "^7",

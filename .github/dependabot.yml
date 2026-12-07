@@ -7,6 +7,10 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    groups:
+      npm-dependencies:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 10
 
   - package-ecosystem: "github-actions"
@@ -16,4 +20,8 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 10

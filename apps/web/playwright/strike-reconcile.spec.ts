@@ -30,7 +30,7 @@ test("checks an account against Strike and states the stored record on the next 
 
   await expect(page.getByTestId("reconcile-never-checked")).toBeVisible();
   expect(
-    await page.getByTestId("source-reconciliation-dialog").innerText(),
+    await page.getByTestId("source-reconciliation-dialog").textContent(),
   ).not.toContain(API_KEY);
 
   await page.getByTestId("reconcile-run").click();
