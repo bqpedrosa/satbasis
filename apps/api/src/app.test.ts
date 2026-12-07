@@ -104,4 +104,23 @@ describe("request completed log line", () => {
     expect(entry).not.toHaveProperty("path");
     expect(entry?.clientId).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("keeps the middleware, the client identifier and the completion line on a path with an encoded line terminator", async () => {
+    const captured = createCapturedLogger();
+    const application = createApp({ config: env, appLogger: captured.logger });
+
+    const res = await application.request(
+      "/api/v1/chain/utxos%0A",
+      { method: "GET" },
+      { incoming: { socket: { remoteAddress: "203.0.113.9" } } },
+    );
+
+    expect(res.status).toBe(404);
+    expect((await expectError(res)).code).toBe("NOT_FOUND");
+
+    const entries = completedEntries(captured);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.status).toBe(404);
+    expect(entries[0]?.clientId).toMatch(/^[0-9a-f]{64}$/);
+  });
 });
