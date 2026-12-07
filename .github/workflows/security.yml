@@ -3,7 +3,7 @@ name: Security
 # Weekly, on the default branch, plus dispatch. Every job here is
 # sub-minute, so a pull request paid a whole orchestration round trip to
 # catch the same finding one merge earlier. A gitleaks run before the push
-# is the local equivalent; see CONTRIBUTING.md §5.5.
+# is the local equivalent; see CONTRIBUTING.md §9.4.
 on:
   workflow_dispatch:
   schedule:
