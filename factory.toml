@@ -77,6 +77,12 @@ wordlessTurns = 36
 [commands]
 # {ticket} is the ticket's number; {id} is the run's id (dark-factory ADR-0141).
 change = "gh issue view {ticket} --json number,title,body,url"
+# Run in a tree the engine cuts or places, before any stage is dispatched in it:
+# a stage reads the tree's own dependencies, and a reference this file hands a job
+# under `node_modules/` is unreadable in a tree nothing installed (dark-factory
+# ADR-0292). A project that names none gets no install rather than one guessed
+# from its lockfile.
+install = "pnpm install --frozen-lockfile"
 # One `FAIL <signature>` line per failure and one `PASS <gate>` line per gate that
 # passed: the engine counts the signatures and hands the gates to the review
 # (dark-factory ADR-0065), so a green verify records what it ran.
