@@ -7,6 +7,8 @@
 // §8.3.2 production code must not import from @/mocks
 // §8.4  a test must take a barrel-exposed symbol from the barrel, and production
 //       code must not import a test helper
+// §5.2  an apps/web module takes only types from @zk-sats/api, and no walked
+//       file reaches across an app boundary with a relative apps/ path
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import {
@@ -45,6 +47,7 @@ const FROM_CLAUSE =
   /(?:^|\n)\s*(import|export)\b([\s\S]*?)\bfrom\s*["']([^"']+)["']/g;
 const SIDE_EFFECT_IMPORT = /(?:^|\n)\s*import\s*["']([^"']+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
+const CROSS_APP = /(\.\.\/)+apps\//;
 
 // The one place allowed to know about the mock worker: the composition root.
 const MOCK_ALLOWLIST = new Set(["apps/web/src/components/mock-provider.tsx"]);
@@ -262,6 +265,46 @@ const reportTestHelperImports = (file, source) => {
   }
 };
 
+// A clause is type-only when it opens with `type`, which is the syntax fact and
+// not a reading of the types: `import type { … }` and
+// `export type { … } from "@zk-sats/api"` pass, and a clause that instead
+// spells its specifiers `{ type X }` does not.
+const isTypeOnly = (clause) => /^\s*type\b/.test(clause);
+
+// §5.2's two halves. The api rule binds apps/web, where the semgrep rule it
+// replaces bound it; the traversal rule binds every root this walk reads.
+//
+// The roots it does not read are the gap, written rather than implied: a
+// relative `apps/` import under `apps/web/playwright`, under `apps/*` outside
+// `src` and `scripts`, under any package other than `packages/core/src`
+// (§5.1's own pass, which refuses the same traversal), or at the repository
+// root is not seen. A path that reaches `apps/` without spelling it — a `..`
+// chain that wanders through another directory, a symlink — is not seen
+// anywhere, because the specifier is read as written.
+const reportWorkspaceImports = (file, source, inWeb) => {
+  for (const { keyword, clause, specifier } of clausesOf(source)) {
+    if (CROSS_APP.test(specifier)) {
+      report(
+        "§5.2",
+        file,
+        `imports ${specifier}; reach another app through its workspace package name`,
+      );
+
+      continue;
+    }
+
+    if (!inWeb || specifier !== "@zk-sats/api" || isTypeOnly(clause)) {
+      continue;
+    }
+
+    report(
+      "§5.2",
+      file,
+      `${keyword === "export" ? "re-exports" : "imports"} a runtime value from ${specifier}; cross-app imports are type-only, so write \`import type\``,
+    );
+  }
+};
+
 const files = roots.flatMap((root) => walk(root));
 
 for (const file of files) {
@@ -296,6 +339,8 @@ for (const file of files) {
       }
     }
   }
+
+  reportWorkspaceImports(file, source, relativeFile.startsWith("apps/web/"));
 
   if (!isTest(file) && !inTestDirectory(file)) {
     reportTestHelperImports(file, source);

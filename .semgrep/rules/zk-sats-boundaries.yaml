@@ -55,46 +55,6 @@ rules:
       references:
         - CONTRIBUTING.md §5.4
 
-  - id: zk-sats.type-only-api-import-in-web
-    languages: [typescript, javascript]
-    severity: ERROR
-    message: >-
-      apps/web imports a runtime value from `@zk-sats/api`. CONTRIBUTING §5.2
-      restricts cross-app imports to type definitions only, because a value
-      import pulls backend code across the app boundary. Use `import type`.
-    patterns:
-      - pattern-either:
-          - pattern: "import { $...SPECIFIERS } from \"@zk-sats/api\""
-          - pattern: "import { $SPECIFIER } from \"@zk-sats/api\""
-          - pattern: "import $DEFAULT from \"@zk-sats/api\""
-          - pattern: "import * as $NS from \"@zk-sats/api\""
-      - pattern-not: "import type { $...SPECIFIERS } from \"@zk-sats/api\""
-      - pattern-not: "import type { $SPECIFIER } from \"@zk-sats/api\""
-      - pattern-not: "import type $DEFAULT from \"@zk-sats/api\""
-      - pattern-not: "import type * as $NS from \"@zk-sats/api\""
-    paths:
-      include:
-        - "apps/web/**"
-    metadata:
-      category: security
-      confidence: HIGH
-      references:
-        - CONTRIBUTING.md §5.2
-
-  - id: zk-sats.no-cross-app-relative-import
-    languages: [typescript, javascript]
-    severity: ERROR
-    message: >-
-      Relative path traversal outside an app boundary. CONTRIBUTING §5.2
-      forbids `../../apps/*` style imports; use the workspace package name.
-    patterns:
-      - pattern-regex: from\s+["'](\.\./)+apps/
-    metadata:
-      category: security
-      confidence: HIGH
-      references:
-        - CONTRIBUTING.md §5.2
-
   - id: zk-sats.dexie-only-in-storage-adapter
     languages: [typescript, javascript]
     severity: ERROR

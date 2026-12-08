@@ -43,7 +43,7 @@ const PACKAGE_PATH = "package.json";
 // Each entry names the gate that runs the tool. Biome is `pnpm lint`, whose
 // first step is `biome check --error-on-warnings .`; Semgrep is
 // `scripts/security.mjs` and `.github/workflows/security.yml`, which is weekly
-// and late, so a breach of §5.2 or §5.5 lands green; Vitest is `pnpm test:unit`
+// and late, so a breach of §5.5 lands green; Vitest is `pnpm test:unit`
 // and Playwright `pnpm test:integration`, which is `playwright test` in
 // `apps/web`; knip is `pnpm check:dead-exports`.
 const TOOLS = new Map([

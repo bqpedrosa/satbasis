@@ -250,4 +250,86 @@ describe("check-boundaries", () => {
     assert.match(result.output, /2 violation\(s\)/);
     assert.match(result.output, /imports this module from/);
   });
+
+  it("passes a type-only api import in apps/web, named, namespace or re-exported", () => {
+    const root = writeTree({
+      "apps/web/src/lib/app-type.ts":
+        'import type { ApiResponse, AppType } from "@zk-sats/api";\n\nexport const read = (value: ApiResponse<AppType>) => value;\n',
+      "apps/web/src/lib/app-type-namespace.ts":
+        'import type * as api from "@zk-sats/api";\n\nexport const envelope = api;\n',
+      "apps/web/src/lib/app-type-barrel.ts":
+        'export type { AppType } from "@zk-sats/api";\n',
+    });
+
+    assert.equal(run(root).status, 0);
+  });
+
+  it("refuses every value form of an api import in apps/web", () => {
+    const root = writeTree({
+      "apps/web/src/named.ts":
+        'import { apiResponseSuccess } from "@zk-sats/api";\n',
+      "apps/web/src/default.ts": 'import appType from "@zk-sats/api";\n',
+      "apps/web/src/namespace.ts": 'import * as api from "@zk-sats/api";\n',
+      "apps/web/src/side-effect.ts": 'import "@zk-sats/api";\n',
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 1);
+    assert.match(result.output, /4 violation\(s\)/);
+    assert.match(result.output, /§5\.2 apps\/web\/src\/named\.ts/);
+    assert.match(result.output, /§5\.2 apps\/web\/src\/default\.ts/);
+    assert.match(result.output, /§5\.2 apps\/web\/src\/namespace\.ts/);
+    assert.match(result.output, /§5\.2 apps\/web\/src\/side-effect\.ts/);
+    assert.match(result.output, /cross-app imports are type-only/);
+  });
+
+  it("refuses a value re-export of the api package in apps/web", () => {
+    const root = writeTree({
+      "apps/web/src/lib/envelope.ts":
+        'export { apiResponseSuccess } from "@zk-sats/api";\n',
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 1);
+    assert.match(result.output, /§5\.2 apps\/web\/src\/lib\/envelope\.ts/);
+    assert.match(result.output, /re-exports a runtime value from/);
+  });
+
+  it("refuses a relative traversal into apps from the roots it walks", () => {
+    const root = writeTree({
+      "apps/web/src/lib/probe.ts":
+        'import { apiResponseSuccess } from "../../apps/api/src/lib/api-response";\n',
+      "apps/api/src/lib/probe.ts":
+        'import { apiClient } from "../../../apps/web/src/lib/api-client";\n',
+    });
+
+    const result = run(root, ["apps/web/src", "apps/api/src"]);
+
+    assert.equal(result.status, 1);
+    assert.match(result.output, /2 violation\(s\)/);
+    assert.match(result.output, /§5\.2 apps\/web\/src\/lib\/probe\.ts/);
+    assert.match(result.output, /§5\.2 apps\/api\/src\/lib\/probe\.ts/);
+    assert.match(result.output, /through its workspace package name/);
+  });
+
+  it("passes the workspace package name, the api rule binding apps/web alone", () => {
+    const root = writeTree({
+      "apps/api/src/lib/probe.ts":
+        'import { apiResponseError } from "@zk-sats/api";\nimport { createLedger } from "@zk-sats/core";\n',
+    });
+
+    assert.equal(run(root, ["apps/api/src"]).status, 0);
+  });
+
+  it("does not walk apps/web/playwright, the gap its comment declares", () => {
+    const root = writeTree({
+      "apps/web/src/keep.ts": "export const keep = 1;\n",
+      "apps/web/playwright/probe.spec.ts":
+        'import { apiResponseSuccess } from "../../apps/api/src/lib/api-response";\n',
+    });
+
+    assert.equal(run(root).status, 0);
+  });
 });

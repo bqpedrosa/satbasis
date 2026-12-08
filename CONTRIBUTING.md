@@ -183,9 +183,9 @@ Oracle: `scripts/check-boundaries.mjs` enforces `packages/core` purity; review f
 - `apps/web/src/lib/db`: The only module permitted to import `dexie`. Browser-only, guarded with `import "client-only"` so it throws if it reaches a Server Component, and never imported by a domain module.
 - UI component primitives reside directly inside `apps/web/src/components/ui`.
 
-### 5.2 Workspace Imports
+### 5.2 Workspace Imports — held by: node scripts/check-boundaries.mjs
 
-Oracle: Semgrep (`.semgrep/rules/zk-sats-boundaries.yaml`), and it is late (§9.4).
+Oracle: `node scripts/check-boundaries.mjs`, run by `pnpm lint` as `pnpm check:boundaries`.
 
 - Cross-app imports between `apps/web` and `apps/api` are restricted to TypeScript type definitions only (`import type { AppType } from "@zk-sats/api"`).
 - Keep the `@zk-sats/api` entry types-only (§4.8) so this stays true even if a value import is introduced by mistake.
@@ -438,7 +438,7 @@ Oracle: `pnpm lint`.
 - production code must not import `@/mocks` (§8.3.2);
 - a test must take a barrel-exposed symbol from the barrel (§8.4).
 
-`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, and `.semgrep/rules/` enforces §5.4 and §5.5. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
+`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, `.semgrep/rules/` enforces §5.4 and §5.5, and `check-boundaries.mjs` enforces §5.2: a value import of `@zk-sats/api` in `apps/web`, and a relative traversal into `apps/`. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
 
 `check-hooks.mjs` mechanically enforces the colocated test §7.3.3 requires: a `use-*.ts(x)` module that imports TanStack Query must sit beside a `.test.ts(x)`. It judges nothing else in that section. `pnpm test:scripts` pins it too, and `pnpm check:hooks` runs it alone.
 
