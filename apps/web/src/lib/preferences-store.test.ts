@@ -90,6 +90,26 @@ describe("preferences store", () => {
     });
   });
 
+  it("reads the Storage installed by the setup, and a key never written reads null", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ currency: "EUR", lastBackupAt: 42 }),
+    );
+    vi.resetModules();
+
+    const store = await import("./preferences-store");
+
+    expect(store.getPreferences()).toEqual({
+      currency: "EUR",
+      lastBackupAt: 42,
+    });
+    expect(
+      window.localStorage.getItem("zk-sats.preferences.never-written"),
+    ).toBeNull();
+    expect(globalThis.localStorage).toBe(window.localStorage);
+    expect(window.Storage.name).toBe("MemoryStorage");
+  });
+
   it("falls back to the default currency when the stored currency is unknown", async () => {
     window.localStorage.setItem(
       STORAGE_KEY,

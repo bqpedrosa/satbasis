@@ -1,12 +1,6 @@
 name: Setup workspace
 description: Install pnpm, Node.js and workspace dependencies
 
-inputs:
-  node-version:
-    description: Node.js version to install
-    required: false
-    default: "24"
-
 runs:
   using: composite
   steps:
@@ -16,8 +10,20 @@ runs:
     - name: Setup Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: ${{ inputs.node-version }}
+        node-version-file: .nvmrc
         cache: pnpm
+
+    # The pin is recorded once in `.nvmrc` and mirrored by `engines.node`; this
+    # step is what stops the two drifting apart.
+    - name: Check the Node pin matches engines.node
+      shell: bash
+      run: |
+        pin="$(tr -d '[:space:]' < .nvmrc)"
+        engines="$(node -p "require('./package.json').engines.node")"
+        if [ "$pin" != "$engines" ]; then
+          echo "::error::.nvmrc reads '$pin' and package.json engines.node reads '$engines'"
+          exit 1
+        fi
 
     - name: Restore Turbo cache
       uses: actions/cache@v6
