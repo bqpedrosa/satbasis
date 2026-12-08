@@ -21,6 +21,21 @@
 # a green verify leaves a record of what it ran: without them a passed run could
 # not say which checks were green, and the review re-ran them (dark-factory #91).
 #
+# A cause line answers only the question its own error text answers, so a red
+# integration run keeps the bytes behind it: the JSON report and the gate's
+# stderr are written to `.factory/verify/<run-id>/<attempt>/` — `report.json` and
+# `stderr.log` — where `<attempt>` is one more than the highest integer that run's
+# directory already holds, so the newest attempt is always the highest and the
+# oldest removed on write can never be the one just written, and that directory is
+# printed as one `  retained: ` line after the FAIL lines. Retention is bounded:
+# the last five attempts per run id, the oldest removed on write, so repeated red
+# rounds cannot grow the tree without limit. A green run creates no directory and
+# leaves nothing behind. `.factory/` is
+# gitignored, so a red run cannot dirty the tree it judged, and nothing is written
+# under `.factory/runs/<id>/`, which is the engine's own record and must not have
+# a second one to disagree with. The report itself is never printed: it is large,
+# and a stage's context is what pays for it.
+#
 # A gate that passes prints one PASS line and a gate that fails prints its FAIL
 # lines, never both.
 #
@@ -104,6 +119,42 @@ else
 fi
 rm -f "$log"
 
+# The attempts a run id has already kept, lowest first: the integers its own
+# directory holds, because an interrupted attempt leaves a name that is not one.
+attempts_of() {
+  ls -1 "$1" 2>/dev/null | grep -E '^[0-9]+$' | sort -n
+}
+
+# Keep one red attempt's report and stderr, print the directory, and prune the
+# run id's older attempts so at most five remain. Prints nothing when the
+# directory cannot be written: the FAIL lines are the verdict and stay as they are.
+retain_artifacts() {
+  local id="${1:-no-run-id}" report="$2" gate_err="$3"
+  local base=".factory/verify/$id"
+  local attempt dir oldest highest
+
+  # One more than the highest attempt this run id holds: the prune below takes the
+  # lowest, so a monotonic attempt is the one number it can never reach.
+  highest="$(attempts_of "$base" | tail -n 1)"
+  attempt=$((${highest:-0} + 1))
+  dir="$base/$attempt"
+
+  if ! mkdir -p "$dir" ||
+    ! cp "$report" "$dir/report.json" ||
+    ! cp "$gate_err" "$dir/stderr.log"; then
+    rm -rf -- "$dir"
+    return 0
+  fi
+
+  while [ "$(attempts_of "$base" | wc -l)" -gt 5 ]; do
+    oldest="$(attempts_of "$base" | head -n 1)"
+    [ -n "$oldest" ] || break
+    rm -rf -- "$base/$oldest"
+  done
+
+  printf '%s\n' "$dir"
+}
+
 # Scenario tests name each failure. The JSON reporter gives the spec file and
 # title, so a signature carries no line number. The port comes from the run id,
 # as the header says: it keeps the run off any dev server already on 3000 and off
@@ -114,12 +165,16 @@ port=$((3111 + (${digits:-0} % 40)))
 log="$(mktemp)"
 err="$(mktemp)"
 if ! PLAYWRIGHT_PORT="$port" pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
+  retained="$(retain_artifacts "$run_id" "$log" "$err")"
   signatures="$(node scripts/playwright-failures.mjs "$err" <"$log")"
   if [ -z "$signatures" ]; then
     cat "$err"
     printf 'FAIL integration\n'
   else
     printf '%s\n' "$signatures"
+  fi
+  if [ -n "$retained" ]; then
+    printf '  retained: %s\n' "$retained"
   fi
   failed=1
 else
