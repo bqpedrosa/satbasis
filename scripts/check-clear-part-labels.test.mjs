@@ -172,7 +172,7 @@ describe("check-clear-part-labels", () => {
     assert.match(result.output, /1 violation\(s\)/);
   });
 
-  it("rejects a label no part names, naming the label", () => {
+  it("rejects a label no part names, naming the label and the catalogue", () => {
     const parts = PARTS.filter((part) => part !== "chainState");
     const root = rootFor({
       union: declaration(quoted(parts)),
@@ -187,7 +187,7 @@ describe("check-clear-part-labels", () => {
     assert.equal(result.status, 1);
     assert.match(
       result.output,
-      /Settings\.danger\.removed\.chainState names no part of LocalDataClearPart/,
+      /Settings\.danger\.removed\.chainState in apps\/web\/messages\/en\.json names no part of LocalDataClearPart/,
     );
     assert.match(result.output, /1 violation\(s\)/);
   });

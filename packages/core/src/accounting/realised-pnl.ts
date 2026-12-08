@@ -1,8 +1,12 @@
 import type { LedgerEvent, PricePoint, PriceSeries } from "../contract";
 import type { TransferGroup } from "../ledger";
-import { type BasisCoverage, emptyCoverage } from "./basis";
-import { rateMinorOf, valueMinorOf } from "./money";
-import { priceAtOrBefore, usablePrices } from "./prices";
+import {
+  type BasisCoverage,
+  emptyCoverage,
+  estimateBasisAt,
+  type ResolvedLotBasis,
+} from "./basis";
+import { usablePrices } from "./prices";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
   advanceTo,
@@ -26,13 +30,8 @@ export type Realisation = {
   gainMinor: number | null;
 };
 
-type DrawnBasis =
-  | { kind: "known"; basisMinor: number }
-  | { kind: "estimated"; basisMinor: number }
-  | { kind: "unknown" };
-
 type ResolvedSlice = {
-  basis: DrawnBasis;
+  basis: ResolvedLotBasis;
   currency: string | null;
 };
 
@@ -55,21 +54,16 @@ const resolveSlice = (
     };
   }
 
-  const point = priceAtOrBefore(points, slice.acquiredAt);
-
-  if (point === null) {
-    return { basis: { kind: "unknown" }, currency: null };
-  }
+  const basis = estimateBasisAt(
+    slice.sats,
+    slice.acquiredAt,
+    points,
+    prices.currency,
+  );
 
   return {
-    basis: {
-      kind: "estimated",
-      basisMinor: valueMinorOf(
-        slice.sats,
-        rateMinorOf(point.price, prices.currency),
-      ),
-    },
-    currency: prices.currency,
+    basis,
+    currency: basis.kind === "estimated" ? prices.currency : null,
   };
 };
 

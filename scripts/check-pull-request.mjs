@@ -10,11 +10,9 @@
 //   A run's delivery is read from the run's own record. `.factory/runs/<id>/`
 //   holds the description the landing publishes (`pr-body.md`), the subject its
 //   commit carries (`pr-title.txt`), the diff the review judged (`diff.patch`)
-//   and the ticket's number (`change.md`, written from `commands.change`). The
-//   criteria come from that ticket, `gh issue view <number>`, because the
-//   ticket is what the review's Spec axis is handed: `factory.toml`'s
-//   `commands.change` is `gh issue view {ticket}`, so the ticket is where the
-//   criteria must be for the review to read them.
+//   and the ticket's number (`change.md`). The criteria come from that ticket,
+//   `gh issue view <number>`: its "Acceptance criteria" `- [ ]` items are what
+//   this check reads, and where they must be for a change to carry any.
 //
 // The description the delivery publishes is on disk before `validate` runs —
 // the engine writes `pr-body.md` in the artifacts step and the pr stage's
@@ -137,12 +135,12 @@ const rule = (wrong, where) =>
 const missingCriteria = {
   ticket: (number) =>
     rule(
-      `Add them to the ticket's "Acceptance criteria" section as "- [ ]" task-list items: the review's Spec axis is judged against the ticket (factory.toml's commands.change), so criteria the description carries and the ticket does not are not what it reads.`,
+      `Add them to the ticket's "Acceptance criteria" section as "- [ ]" task-list items: this check reads the ticket's items, so criteria the description carries and the ticket does not are not counted.`,
       `ticket #${number}`,
     ),
   description: () =>
     rule(
-      'Fill in the "Acceptance criteria" section of the description as "- [ ]" task-list items, the shape `.github/pull_request_template.md` shows. The review\'s Spec axis is judged against them, so a change that states none is judged against nothing.',
+      'Fill in the "Acceptance criteria" section of the description as "- [ ]" task-list items, the shape `.github/pull_request_template.md` shows: this check counts the items it finds there, so a description that states none is counted as none.',
       "description",
     ),
 };

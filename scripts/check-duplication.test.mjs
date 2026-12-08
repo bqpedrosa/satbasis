@@ -136,7 +136,7 @@ describe("check-duplication", () => {
     assert.equal(run(root, "--max=0").status, 0);
   });
 
-  it("cannot see the four-line guard §8.4 sends to review", () => {
+  it("leaves a test's repetition to check-arrange-blocks, below this floor", () => {
     const guard = BLOCK.slice(0, 4);
     const spec = [
       'it("a", () => {',

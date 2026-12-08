@@ -137,7 +137,9 @@ describe("check-pull-request, a run's delivery", () => {
 
     assert.equal(result.status, 1);
     assert.match(result.output, /the ticket #424 states no acceptance/);
-    assert.match(result.output, /judged against the ticket/);
+    assert.match(result.output, /reads the ticket's items/);
+    assert.doesNotMatch(result.output, /Spec axis/);
+    assert.doesNotMatch(result.output, /commands\.change|factory\.toml/);
   });
 
   it("passes the same change once the ticket states the criteria", () => {

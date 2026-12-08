@@ -36,8 +36,8 @@ export const emptyCoverage = (): BasisCoverage => ({
   estimatedBasisMinor: 0,
 });
 
-const estimateFor = (
-  satsRemaining: number,
+export const estimateBasisAt = (
+  sats: number,
   acquiredAt: number,
   prices: readonly PricePoint[],
   currency: Currency,
@@ -50,7 +50,7 @@ const estimateFor = (
 
   return {
     kind: "estimated",
-    basisMinor: valueMinorOf(satsRemaining, rateMinorOf(point.price, currency)),
+    basisMinor: valueMinorOf(sats, rateMinorOf(point.price, currency)),
   };
 };
 
@@ -65,7 +65,7 @@ export const resolveEstimatedBasis = (
   for (const lot of lots.lots) {
     const basis =
       lot.basisMinor === null
-        ? estimateFor(
+        ? estimateBasisAt(
             lot.satsRemaining,
             lot.acquiredAt,
             points,

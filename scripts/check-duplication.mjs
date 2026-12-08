@@ -166,10 +166,11 @@ const duplicatedBlocks = (lines) => {
 };
 
 /**
- * A test's arrange block is repeated on purpose, and §8.4 names the review as the
- * oracle for one: this check's eight-line floor sits above the three- and
- * four-line guards that rule is about, and reading test paths would surface
- * roughly a hundred existing blocks the tree's budget has no room for.
+ * A test's arrange block is repeated on purpose, and §4.11 sends the repetition a
+ * helper performs to `check-arrange-blocks`: this check's eight-line floor sits
+ * above that check's four-line threshold, and reading test paths would surface
+ * roughly a hundred existing blocks the tree's budget has no room for. Only the
+ * repetition no helper performs stays with the review, and it is not this check's.
  */
 const PRODUCTION_ONLY =
   /(\.test\.|\.spec\.|\/playwright\/|\/mocks\/|\/fixtures\/|vitest\.)/;

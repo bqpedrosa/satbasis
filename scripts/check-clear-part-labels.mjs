@@ -163,7 +163,7 @@ for (const part of parts) {
 for (const label of Object.keys(removed)) {
   if (!parts.includes(label)) {
     violations.push(
-      `Settings.danger.removed.${label} names no part of LocalDataClearPart`,
+      `Settings.danger.removed.${label} in ${CATALOGUE_PATH} names no part of LocalDataClearPart`,
     );
   }
 }

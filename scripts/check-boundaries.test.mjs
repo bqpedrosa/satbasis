@@ -37,6 +37,13 @@ const writeTree = (files) => {
   return root;
 };
 
+const chainBarrel = () => ({
+  "apps/api/src/features/chain/index.ts":
+    'export { createChainConfig } from "./chain.config";\n',
+  "apps/api/src/features/chain/chain.config.ts":
+    "export const createChainConfig = () => null;\n",
+});
+
 const invoke = (root, args) => {
   try {
     const stdout = execFileSync(process.execPath, [SCRIPT, ...args], {
@@ -144,13 +151,10 @@ describe("check-boundaries", () => {
 
   it("walks every root on the invocation pnpm lint uses", () => {
     const root = writeTree({
+      ...chainBarrel(),
       "apps/web/src/lib/index.ts": 'export { env } from "./env";\n',
       "apps/web/src/lib/env.ts": "export const env = {};\n",
       "apps/web/src/features/probe.ts": 'import { env } from "@/lib/env";\n',
-      "apps/api/src/features/chain/index.ts":
-        'export { createChainConfig } from "./chain.config";\n',
-      "apps/api/src/features/chain/chain.config.ts":
-        "export const createChainConfig = () => null;\n",
       "apps/api/src/routes/probe.ts":
         'import { createChainConfig } from "../features/chain/chain.config";\n',
       "apps/api/scripts/probe.ts":
@@ -168,10 +172,7 @@ describe("check-boundaries", () => {
 
   it("refuses an internal path in apps/api under the relative form", () => {
     const root = writeTree({
-      "apps/api/src/features/chain/index.ts":
-        'export { createChainConfig } from "./chain.config";\n',
-      "apps/api/src/features/chain/chain.config.ts":
-        "export const createChainConfig = () => null;\n",
+      ...chainBarrel(),
       "apps/api/src/lib/index.ts": 'export { env } from "./env";\n',
       "apps/api/src/lib/env.ts": "export const env = {};\n",
       "apps/api/scripts/probe-chain.ts":
@@ -204,10 +205,7 @@ describe("check-boundaries", () => {
 
   it("allows an internal path the barrel withholds and a directory with no barrel", () => {
     const root = writeTree({
-      "apps/api/src/features/chain/index.ts":
-        'export { createChainConfig } from "./chain.config";\n',
-      "apps/api/src/features/chain/chain.config.ts":
-        "export const createChainConfig = () => null;\n",
+      ...chainBarrel(),
       "apps/api/src/features/chain/chain.port.ts":
         "export const createChainPort = () => null;\n",
       "apps/api/src/limits/limit.ts":
@@ -221,10 +219,7 @@ describe("check-boundaries", () => {
 
   it("leaves a same-directory specifier alone in apps/api", () => {
     const root = writeTree({
-      "apps/api/src/features/chain/index.ts":
-        'export { createChainConfig } from "./chain.config";\n',
-      "apps/api/src/features/chain/chain.config.ts":
-        "export const createChainConfig = () => null;\n",
+      ...chainBarrel(),
       "apps/api/src/features/chain/runner.ts":
         'import { createChainConfig } from "./chain.config";\n',
     });
@@ -234,10 +229,7 @@ describe("check-boundaries", () => {
 
   it("refuses a nameless internal path as this module", () => {
     const root = writeTree({
-      "apps/api/src/features/chain/index.ts":
-        'export { createChainConfig } from "./chain.config";\n',
-      "apps/api/src/features/chain/chain.config.ts":
-        "export const createChainConfig = () => null;\n",
+      ...chainBarrel(),
       "apps/api/scripts/side-effect.ts":
         'import "../src/features/chain/chain.config";\n',
       "apps/api/scripts/namespace.ts":
