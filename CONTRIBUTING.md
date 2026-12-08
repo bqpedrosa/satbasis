@@ -60,14 +60,14 @@ Use `type` for object shapes, unions, primitives, intersections and React compon
 
 ## 4.2 Event Handler Naming
 
-Oracle: review.
+Oracle: review. The rule is not mechanised: whether a prop reads `onOrderSubmit` and its handler `handleOrderSubmit` is only checkable where the declaration and the use share a file, so a check would hold a subset while the marker claimed the whole rule.
 
 - **Props / Definitions:** Prefix with `on` (e.g., `onOrderSubmit`, `onWalletConnect`).
 - **Implementations / Handlers:** Prefix with `handle` (e.g., `handleOrderSubmit`, `handleWalletConnect`).
 
 ## 4.3 Pagination Standards
 
-Oracle: review.
+Oracle: review. The pagination defaults — `page` 1, `pageSize` 20/100, `limit` 20/100, `direction` — are review-decided, because there is no shared parser to assert them against.
 
 ### Offset Pagination
 
@@ -125,9 +125,9 @@ Use named exports for components, functions, hooks, helpers and schemas. Declare
 
 A default export is allowed only where a framework requires one: the Next.js special files under `apps/web/src/app/` (`page`, `layout`, `route`, `error`, `global-error`, `loading`, `not-found`, `template`, `default`), `apps/web/src/i18n/request.ts`, and `*.config.*` files. `biome.json` allowlists exactly these; a component or helper colocated under `app/**/_components` or `app/**/_lib` keeps named exports. A pi extension's factory under `scripts/` is the one case `biome.json` does not list: pi's loader imports a module's default export and cannot take a named one, so the file carries §9.1's inline `// biome-ignore lint/style/noDefaultExport: <reason>` instead.
 
-## 4.7 Standard API Response Envelope
+## 4.7 Standard API Response Envelope — held by: node scripts/check-response-envelope.mjs
 
-Oracle: review. The types live in `apps/api/src/index.ts` and are exported from `@zk-sats/api`.
+Oracle: `node scripts/check-response-envelope.mjs`, run by `pnpm lint` as `pnpm check:response-envelope`. The types live in `apps/api/src/index.ts` and are exported from `@zk-sats/api`.
 
 All non-paginated backend responses use `ApiResponse<T>` — `apiResponseSuccess(data)` or `apiResponseError(code, message, details)`. Do not declare a second envelope; import the type and the helpers.
 
@@ -141,11 +141,11 @@ Oracle: `scripts/check-boundaries.mjs`, run by `pnpm lint`.
 - Inside a module, import siblings relatively (`./button`) to keep the barrel acyclic.
 - Package entry points must not run bootstrap work or acquire long-lived resources on import; that belongs in a runtime entry such as `apps/api/src/server.ts`. One-shot fail-fast config parsing (`envSchema.parse(process.env)`, §5.5) is fine at startup, but a types-only contract package such as `@zk-sats/api` should export types only, so `import type` stays erased.
 
-## 4.9 Optional Chaining
+## 4.9 Optional Chaining — held by: Biome complexity/useOptionalChain
 
-Oracle: review. SonarQube reports this as `typescript:S6582`; Biome does not cover it.
+Oracle: Biome `complexity/useOptionalChain`, in the `recommended` preset `biome.json` enables; SonarQube's `typescript:S6582` names the same family of defect and is not the gate.
 
-Prefer an optional chain over a null check that only guards a dereference of the same value. Write `value?.length !== expected`, not `value === null || value.length !== expected`.
+Prefer an optional chain to a chained `&&` that guards a dereference of the same value: write `value?.length`, not `value && value.length`.
 
 ## 4.10 Comments
 
