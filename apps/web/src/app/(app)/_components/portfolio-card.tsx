@@ -38,11 +38,6 @@ const hasEstimatedBasis = (snapshot: DerivedPortfolioSnapshot): boolean =>
 const showsCoverage = (snapshot: DerivedPortfolioSnapshot): boolean =>
   hasEstimatedBasis(snapshot) || snapshot.coverage.unknownSats > 0;
 
-const realisedRows = (snapshot: DerivedPortfolioSnapshot): Realisation[] =>
-  snapshot.realised.filter(
-    (row) => row.proceedsMinor !== null && row.currency === snapshot.currency,
-  );
-
 const realisedTotal = (rows: readonly Realisation[]): number | null =>
   rows.reduce<number | null>(
     (total, row) =>
@@ -52,6 +47,47 @@ const realisedTotal = (rows: readonly Realisation[]): number | null =>
 
 const realisedCurrencies = (rows: readonly Realisation[]): string[] =>
   [...new Set(rows.flatMap((row) => row.currenciesPresent))].sort();
+
+type RealisedReading =
+  | { kind: "absent" }
+  | { kind: "withheld"; currencies: string[] }
+  | { kind: "gain"; gainMinor: number }
+  | { kind: "cost"; basisMinor: number; unbackedSats: number };
+
+const realisedReading = (
+  snapshot: DerivedPortfolioSnapshot,
+): RealisedReading => {
+  const rows = snapshot.realised.filter(
+    (row) => row.currency === snapshot.currency,
+  );
+  const withProceeds = rows.filter((row) => row.proceedsMinor !== null);
+
+  if (withProceeds.length > 0) {
+    const gainMinor = realisedTotal(withProceeds);
+
+    return gainMinor === null
+      ? { kind: "withheld", currencies: realisedCurrencies(withProceeds) }
+      : { kind: "gain", gainMinor };
+  }
+
+  const costRows = rows.filter((row) => row.currenciesPresent.length > 0);
+
+  if (costRows.length === 0) {
+    return { kind: "absent" };
+  }
+
+  const currencies = realisedCurrencies(costRows);
+
+  if (currencies.some((currency) => currency !== snapshot.currency)) {
+    return { kind: "withheld", currencies };
+  }
+
+  return {
+    kind: "cost",
+    basisMinor: costRows.reduce((total, row) => total + row.basisMinor, 0),
+    unbackedSats: costRows.reduce((total, row) => total + row.unbackedSats, 0),
+  };
+};
 
 export const PortfolioCardSkeleton = () => {
   const t = useTranslations("Portfolio");
@@ -85,8 +121,7 @@ export const PortfolioCard = ({
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
   const comparability = snapshot.comparability;
-  const realised = realisedRows(snapshot);
-  const realisedGain = realisedTotal(realised);
+  const realised = realisedReading(snapshot);
   const view =
     reference === null
       ? { points: [], change: null }
@@ -237,39 +272,62 @@ export const PortfolioCard = ({
             <span className="text-sm text-muted-foreground">
               {t("realisedTitle")}
             </span>
-            {realised.length === 0 ? (
+            {realised.kind === "absent" ? (
               <span
                 data-testid="portfolio-realised-absent"
                 className="text-sm text-muted-foreground"
               >
                 {t("notComputed")}
               </span>
-            ) : realisedGain === null ? (
+            ) : realised.kind === "withheld" ? (
               <span
                 data-testid="portfolio-realised-absent"
                 className="text-sm text-muted-foreground"
               >
                 {t("realisedWithheld", {
-                  currencies: formatList(realisedCurrencies(realised), locale),
+                  currencies: formatList(realised.currencies, locale),
                 })}
               </span>
+            ) : realised.kind === "cost" ? (
+              <div className="flex flex-col gap-1">
+                <span
+                  data-testid="portfolio-realised-cost"
+                  className="text-sm text-muted-foreground tabular-nums"
+                >
+                  {t("realisedCost", {
+                    basis: formatFiat(realised.basisMinor, currency, locale, {
+                      scale: "minor",
+                    }),
+                  })}
+                </span>
+                {realised.unbackedSats > 0 ? (
+                  <span
+                    data-testid="portfolio-realised-unbacked"
+                    className="text-xs text-muted-foreground tabular-nums"
+                  >
+                    {t("realisedUnbacked", {
+                      sats: formatSats(realised.unbackedSats, locale),
+                    })}
+                  </span>
+                ) : null}
+              </div>
             ) : (
               <span
                 data-testid="portfolio-realised"
                 className={cn(
                   "flex items-center gap-2 text-lg font-medium tabular-nums",
-                  realisedGain >= 0
+                  realised.gainMinor >= 0
                     ? "text-emerald-600 dark:text-emerald-500"
                     : "text-destructive",
                 )}
               >
-                {realisedGain >= 0 ? (
+                {realised.gainMinor >= 0 ? (
                   <TrendingUp className="size-4" aria-hidden="true" />
                 ) : (
                   <TrendingDown className="size-4" aria-hidden="true" />
                 )}
                 <span>
-                  {formatSignedDelta(realisedGain, locale, {
+                  {formatSignedDelta(realised.gainMinor, locale, {
                     unit: "fiat",
                     currency,
                     scale: "minor",

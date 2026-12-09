@@ -28,6 +28,18 @@ const FRESHNESS_TIME_FORMAT: Intl.DateTimeFormatOptions = {
 };
 const HEAD_TIME = formatDate(FEBRUARY_29, "en", FRESHNESS_TIME_FORMAT);
 
+const realisedCatalogue = {
+  ...messages,
+  Portfolio: {
+    ...messages.Portfolio,
+    realisedTitle: "realised-title",
+    realisedWithheld: "realised-held {currencies}",
+    notComputed: "nothing-computed",
+    realisedCost: "realised-cost {basis}",
+    realisedUnbacked: "realised-unbacked {sats}",
+  },
+};
+
 const recorded = (
   occurredAt = JANUARY_10,
   sats = 1_000_000,
@@ -68,6 +80,22 @@ const disposal = (
     amountMinor,
   }),
   type: "disposal" as const,
+});
+
+const unpairedOutflow = (
+  occurredAt: number,
+  sats: number,
+  settlementCurrency = "USD",
+): LedgerEvent => ({
+  ...makeLedgerEvent({
+    id: `evt_outflow_${occurredAt}`,
+    occurredAt,
+    settlementCurrency,
+    sats,
+  }),
+  type: "selfTransferOut" as const,
+  pairingStatus: "unpaired" as const,
+  pairedEventId: null,
 });
 
 type RenderOptions = {
@@ -402,21 +430,12 @@ describe("PortfolioCard", () => {
   });
 
   it("reads the realised captions from the message catalogue", () => {
-    const catalogue = {
-      ...messages,
-      Portfolio: {
-        ...messages.Portfolio,
-        realisedTitle: "realised-title",
-        realisedWithheld: "realised-held {currencies}",
-      },
-    };
-
     renderCard(
       [
         recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
         disposal(FEBRUARY_20, 400_000, 30_000),
       ],
-      { catalogue },
+      { catalogue: realisedCatalogue },
     );
 
     expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
@@ -425,6 +444,141 @@ describe("PortfolioCard", () => {
     expect(
       screen.getByTestId("portfolio-realised-absent").parentElement,
     ).toHaveTextContent("realised-title");
+  });
+
+  it("renders the cost basis of a log whose only realisation is an unpaired outflow", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000),
+      unpairedOutflow(FEBRUARY_20, 400_000),
+    ]);
+
+    expect(snapshot.currency).toBe("USD");
+    expect(snapshot.realised).toHaveLength(1);
+    expect(snapshot.realised[0]?.proceedsMinor).toBeNull();
+
+    const figure = screen.getByTestId("portfolio-realised-cost");
+
+    expect(figure).toHaveTextContent("$80.00");
+    expect(figure).not.toHaveTextContent("+");
+    expect(figure).not.toHaveTextContent("-");
+    expect(figure.querySelector("svg")).toBeNull();
+    expect(figure.parentElement?.parentElement).toHaveTextContent(
+      "Realised P&L",
+    );
+    expect(
+      screen.queryByTestId("portfolio-realised-absent"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("portfolio-realised")).not.toBeInTheDocument();
+  });
+
+  it("names the sats no lot explains beside the cost reading", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 200_000, 4_000),
+      unpairedOutflow(FEBRUARY_20, 400_000),
+    ]);
+
+    expect(snapshot.realised[0]?.unbackedSats).toBe(200_000);
+    expect(screen.getByTestId("portfolio-realised-unbacked")).toHaveTextContent(
+      formatSats(200_000, "en"),
+    );
+  });
+
+  it("omits the unbacked line when the drawn basis explains every sat", () => {
+    renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000),
+      unpairedOutflow(FEBRUARY_20, 400_000),
+    ]);
+
+    expect(
+      screen.queryByTestId("portfolio-realised-unbacked"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("withholds the cost reading when a no-proceeds row draws another currency", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_1, 500_000, 10_000, "EUR"),
+      recorded(JANUARY_10, 500_000, 10_000),
+      unpairedOutflow(FEBRUARY_20, 600_000),
+    ]);
+
+    expect(snapshot.currency).toBe("USD");
+    expect(snapshot.realised[0]?.proceedsMinor).toBeNull();
+    expect(snapshot.realised[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "EUR and USD",
+    );
+    expect(
+      screen.queryByTestId("portfolio-realised-cost"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the recorded-proceeds gain when a no-proceeds row sits beside it", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_1, 1_000_000, 20_000),
+      recorded(JANUARY_10, 500_000, 10_000, "EUR"),
+      disposal(FEBRUARY_20, 400_000, 30_000),
+      unpairedOutflow(FEBRUARY_29, 700_000),
+    ]);
+
+    expect(snapshot.currency).toBe("USD");
+    expect(snapshot.realised.map((row) => row.proceedsMinor !== null)).toEqual([
+      true,
+      false,
+    ]);
+
+    expect(screen.getByTestId("portfolio-realised")).toHaveTextContent(
+      "+$220.00",
+    );
+    expect(
+      screen.queryByTestId("portfolio-realised-absent"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("portfolio-realised-cost"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders the no-disposal state when no no-proceeds row carries a basis currency", () => {
+    renderCard([
+      unknownBasis(BEFORE_PRICE_START, 1_000_000),
+      unpairedOutflow(FEBRUARY_20, 400_000),
+    ]);
+
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "Not yet computed",
+    );
+    expect(
+      screen.queryByTestId("portfolio-realised-cost"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the cost captions from the message catalogue", () => {
+    renderCard(
+      [
+        recorded(JANUARY_10, 200_000, 4_000),
+        unpairedOutflow(FEBRUARY_20, 400_000),
+      ],
+      { catalogue: realisedCatalogue },
+    );
+
+    expect(screen.getByTestId("portfolio-realised-cost")).toHaveTextContent(
+      "realised-cost $40.00",
+    );
+    expect(screen.getByTestId("portfolio-realised-unbacked")).toHaveTextContent(
+      "realised-unbacked 200,000",
+    );
+    expect(
+      screen.getByTestId("portfolio-realised-cost").parentElement
+        ?.parentElement,
+    ).toHaveTextContent("realised-title");
+  });
+
+  it("reads the no-disposal caption from the message catalogue", () => {
+    renderCard([recorded()], { catalogue: realisedCatalogue });
+
+    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
+      "nothing-computed",
+    );
   });
 
   it("shows how old the head price is beside the value it strikes", () => {

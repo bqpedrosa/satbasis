@@ -601,6 +601,8 @@
     "notComputed": "Not yet computed",
     "realisedTitle": "Realised P&L",
     "realisedWithheld": "Cost basis was recorded in {currencies}, so no realised figure is shown.",
+    "realisedCost": "Cost basis of entries without recorded proceeds: {basis}",
+    "realisedUnbacked": "{sats} sats had no recorded cost basis",
     "unavailable": "Unavailable",
     "insufficientData": "Not enough data for this range.",
     "coverageEstimated": "Estimated basis: {basis} across {sats} sats",

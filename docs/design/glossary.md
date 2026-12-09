@@ -300,9 +300,15 @@ by its newest row and a wallet by stored address rows whose unused tails prove t
 end; any candidate at all leaves it `pending`, and so does any unclaimed receipt
 — a `pending` `selfTransferIn` with no recorded counterpart, or a re-decidable
 `unknownBasisAcquisition` — inside the withhold band `[occurredAt, occurredAt +
-withholdWindowMs]`, a whole multiple of the pair window (ADR-0090). The pair
-window and tolerance are 24 hours and 10 000 sats, the withhold band is fourteen
-days, and all three are chosen rather than measured (ADR-0092).
+withholdWindowMs]`, a whole multiple of the pair window (ADR-0090). A stored
+`unknownBasisAcquisition` whose `basisProvenance` is `"estimated"` withholds the
+verdict wherever its own confirmed output is still stored and structurally
+candidate — not spent by the outflow's own transaction (`outflow.txid === null
+|| output.spentByTxid !== outflow.txid`) and not the outflow's own net-shape
+change output (`!isOwnOutputOfTheNetShape`) — past the pair window and outside
+the tolerance, because the receipt still holds the same coins (ADR-0097). The pair window and tolerance are 24 hours and 10 000 sats, the
+withhold band is fourteen days, and all three are chosen rather than measured
+(ADR-0092).
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
@@ -427,9 +433,12 @@ it, or asserting that a set of outflows and inflows is one movement (a **transfe
 group**). Persisted, not inferred at read time, so a later import cannot re-pair a
 movement the user corrected (#30, ADR-0007, ADR-0037).
 
-**Pairing status** — `pending` (no search completed, or a completed search
-with an unclaimed receipt inside its withhold band), `paired` (matched),
-`unpaired` (searched, no match), `dismissed` (a person unlinked the pair), and
+**Pairing status** — `pending` (no search completed, a completed search with an
+unclaimed receipt inside its withhold band, or a stored `estimated` receipt that
+still holds the coins — its own confirmed output still stored and structurally
+candidate, not spent by the outflow's own transaction and not the outflow's own
+net-shape change output), `paired` (matched), `unpaired` (searched, no match),
+`dismissed` (a person unlinked the pair), and
 `disposed` (a person's claim that the outflow left their control, which no search
 decided; ADR-0091). An imported transfer row is written `pending`,
 because the mapping runs no counterparty search; it may become `paired` in the
@@ -438,9 +447,11 @@ through ADR-0027's producer. The mapping writes no `unpaired`, while the wallet
 receipt pass an import runs after the merge may, on any stored `selfTransferOut`
 still `pending` with no recorded counterpart (`pairedEventId: null`) — including
 one that import just wrote (ADR-0032, ADR-0042) — exactly as a scan's pass does. `paired` is also written when a person pairs the two; `unpaired` is
-written when a completed search finds no match and no unclaimed receipt sits
-inside its withhold band (ADR-0042, ADR-0090). `dismissed` is written
-when, and only when, a person unlinks a paired transfer: both sides take it and
+written when a completed search finds no match, no unclaimed receipt sits inside
+its withhold band, and no stored `estimated` receipt whose own confirmed output
+is still stored and structurally candidate holds the coins (ADR-0042, ADR-0090,
+ADR-0097). `dismissed` is
+written when, and only when, a person unlinks a paired transfer: both sides take it and
 both `pairedEventId`s are cleared. No search produces it, so it is a person's
 claim that the pairing was wrong rather than a search's outcome, and no producer
 writes or re-decides it. The accounting reads it as provisional — no lot

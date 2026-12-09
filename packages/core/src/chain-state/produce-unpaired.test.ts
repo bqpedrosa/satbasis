@@ -9,6 +9,7 @@ import type {
   UnknownBasisAcquisitionEvent,
 } from "../contract";
 import { DEMO_WALLET_DESCRIPTOR } from "../fixtures";
+import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "../ledger";
 import {
   type ChainWalk,
   completedChainWalk,
@@ -130,6 +131,24 @@ const makeUnpricedReceipt = (
   classification: null,
   ...overrides,
 });
+
+const makeEstimatedReceipt = (
+  output: ChainStateUtxo,
+  overrides: Partial<UnknownBasisAcquisitionEvent> = {},
+): UnknownBasisAcquisitionEvent => {
+  const externalId = `${output.txid}:${output.vout}`;
+
+  return makeUnpricedReceipt({
+    id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, externalId),
+    occurredAt: output.blockTime ?? 0,
+    sats: output.valueSats,
+    externalId,
+    txid: output.txid,
+    amountMinor: 1_000,
+    basisProvenance: "estimated",
+    ...overrides,
+  });
+};
 
 const makeSource = (overrides: Partial<Source> = {}): Source => ({
   id: WALLET_ID,
@@ -538,6 +557,123 @@ describe("produceUnpairedOutflowDecisions", () => {
       makeOutflow(),
       makeInbound({ occurredAt: BLOCK_TIME + 1_000 }),
     ]);
+  });
+
+  it("withholds the unpaired verdict while a stored estimated receipt still holds the coins", () => {
+    const output = makeOutput("tx_asserted", 0, {
+      valueSats: 400_000,
+      blockTime: BLOCK_TIME + 5 * WINDOW_MS,
+    });
+    const outflow = makeOutflow();
+    const receipt = makeEstimatedReceipt(output);
+
+    expect(receipt.occurredAt - outflow.occurredAt).toBeGreaterThan(WINDOW_MS);
+    expect(Math.abs(receipt.sats - outflow.sats)).toBeGreaterThan(
+      TOLERANCE_SATS,
+    );
+
+    expect(
+      decide({
+        ...withOutputs([output]),
+        events: [outflow, receipt],
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("writes the outflow unpaired once the estimated receipt is no longer stored", () => {
+    const output = makeOutput("tx_asserted", 0, {
+      valueSats: 400_000,
+      blockTime: BLOCK_TIME + 5 * WINDOW_MS,
+    });
+    const options = deepFreeze(
+      makeOptions({
+        ...withOutputs([output]),
+        events: [makeOutflow()],
+      }),
+    );
+
+    const first = produceUnpairedOutflowDecisions(options);
+    const second = produceUnpairedOutflowDecisions(options);
+
+    expect(first).toHaveLength(1);
+    expect(first[0]?.pairingStatus).toBe("unpaired");
+    expect(first[0]?.updatedAt).toBe(NOW);
+    expect(second).toEqual(first);
+  });
+
+  it("does not withhold for a receipt that is not asserted, or for an output this outflow spent or itself produced", () => {
+    const output = makeOutput("tx_asserted", 0, {
+      valueSats: 400_000,
+      blockTime: BLOCK_TIME + 5 * WINDOW_MS,
+    });
+
+    expect(
+      decide({
+        ...withOutputs([output]),
+        events: [
+          makeOutflow(),
+          makeEstimatedReceipt(output, {
+            amountMinor: null,
+            basisProvenance: "unknown",
+          }),
+        ],
+        withholdWindowMs: 0,
+      }),
+    ).toHaveLength(1);
+
+    const spentByTheOutflow = makeOutput("tx_spent", 1, {
+      valueSats: 400_000,
+      blockTime: BLOCK_TIME + 5 * WINDOW_MS,
+      spentByTxid: "tx_spent",
+    });
+
+    expect(
+      decide({
+        ...withOutputs([spentByTheOutflow]),
+        events: [
+          makeOutflow({ txid: "tx_spent" }),
+          makeEstimatedReceipt(spentByTheOutflow),
+        ],
+        withholdWindowMs: 0,
+      }),
+    ).toHaveLength(1);
+
+    const ownChange = makeOutput("tx_net", 0, {
+      valueSats: 40_000,
+      blockTime: BLOCK_TIME + 5 * WINDOW_MS,
+    });
+    const spentRow = makeOutput("tx_spent", 0, {
+      valueSats: 100_000,
+      spentByTxid: "tx_net",
+      spentFeeSats: 1_000,
+    });
+
+    expect(
+      decide({
+        ...withOutputs([spentRow, ownChange]),
+        events: [
+          makeOutflow({ sourceId: WALLET_ID, txid: "tx_net" }),
+          makeAcquisition("evt_strike_newest", BOUND, OWN_SOURCE),
+          makeEstimatedReceipt(ownChange),
+        ],
+        withholdWindowMs: 0,
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("withholds for a receipt no withhold band reaches", () => {
+    const output = makeOutput("tx_asserted", 0, {
+      valueSats: 400_000,
+      blockTime: BLOCK_TIME + 5 * WINDOW_MS,
+    });
+
+    expect(
+      decide({
+        ...withOutputs([output]),
+        events: [makeOutflow(), makeEstimatedReceipt(output)],
+        withholdWindowMs: 0,
+      }),
+    ).toHaveLength(0);
   });
 
   it("leaves six pending outflows pending beside a two-output consolidation", () => {

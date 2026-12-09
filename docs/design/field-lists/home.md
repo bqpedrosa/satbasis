@@ -60,8 +60,10 @@ preference otherwise.
 | Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
 | Realised P&L: figure | the sum of `DerivedPortfolioSnapshot.realised`'s `gainMinor` over the rows whose `proceedsMinor` is non-null and whose `currency` is the portfolio's currency, formatted as a signed fiat delta in that currency at minor scale; renders only while every such row strikes a gain | derived (`realisedPnl`) |
-| Realised P&L: no-disposal caption | `Portfolio.notComputed`; renders when no row in the portfolio's currency records proceeds | static copy |
-| Realised P&L: withheld caption | `Portfolio.realisedWithheld` with the union of those rows' `currenciesPresent`, rendered when a row that records proceeds reports a null `gainMinor` because its drawn lots are denominated in another currency | derived (`realisedPnl` → `Realisation.currenciesPresent`) |
+| Realised P&L: cost caption | `Portfolio.realisedCost` with the summed `basisMinor` of the rows that record no proceeds and whose `currency` is the portfolio's, formatted as an unsigned fiat figure in that currency at minor scale; renders only while no row in that currency records proceeds and none of those rows draws lots in another (ADR-0097) | derived (`realisedPnl` → `Realisation.basisMinor`) |
+| Realised P&L: unbacked sats | `Portfolio.realisedUnbacked` with the same rows' summed `unbackedSats`, formatted sats; renders beside the cost caption and only while that sum is greater than zero (ADR-0097) | derived (`realisedPnl` → `Realisation.unbackedSats`) |
+| Realised P&L: no-disposal caption | `Portfolio.notComputed`; renders when no row in the portfolio's currency records proceeds and no such row draws its lots in that currency | static copy |
+| Realised P&L: withheld caption | `Portfolio.realisedWithheld` with the union of those rows' `currenciesPresent`, rendered when the deciding rows report a null `gainMinor` or span another currency — a recorded-proceeds row whose drawn lots are denominated in another currency, or a no-proceeds row whose drawn lots are (ADR-0088, ADR-0097) | derived (`realisedPnl` → `Realisation.currenciesPresent`) |
 | Range change: absolute | `buildPortfolioRangeView(snapshot, range, snapshot.reference.timestamp).change.absolute`: the right edge is the snapshot's reference timestamp, and with `reference` null the view is empty with no clock-derived edge | derived (`referenceTime`) |
 | Range change: percent | the same view's `change.percent` | derived (`referenceTime`) |
 | Range change: direction icon | sign of `change.absolute` | derived |
@@ -130,9 +132,14 @@ what writes that status — but only when no unclaimed receipt sits inside its
 withhold band, `[outflow.occurredAt, outflow.occurredAt + withholdWindowMs]`, a
 whole multiple of the pair window, so a `pending` `selfTransferIn` with a null
 link or a re-decidable `unknownBasisAcquisition` there leaves the outflow
-`pending` (ADR-0032, ADR-0042, ADR-0090). A `disposed` outflow is the case
-where the person says the sats are not theirs: the walk consumes it exactly as it
-consumes an `unpaired` one, so it leaves the holdings and this warning's
+`pending` (ADR-0032, ADR-0042, ADR-0090). A stored `unknownBasisAcquisition`
+whose `basisProvenance` is `"estimated"` holds it open anywhere its own confirmed
+output is still stored and structurally candidate — not spent by the outflow's
+own transaction and not the outflow's own net-shape change output — past the
+pair band and outside the tolerance, because the receipt still holds the same
+coins (ADR-0097). A `disposed` outflow is the
+case where the person says the sats are not theirs: the walk consumes it exactly
+as it consumes an `unpaired` one, so it leaves the holdings and this warning's
 population, while the realisation carries no recorded proceeds and no gain
 (ADR-0091). `docs/design/field-lists/activity.md`
 records the same reading from the row that shows the badge.
@@ -189,7 +196,7 @@ the screen reads and the decision that fixed the shape.
 
 | Shape | What the screen reads from it | Settled by |
 | --- | --- | --- |
-| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `realised`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning), ADR-0052 (the `underivedSpend` warning) and ADR-0088 (the realised rows) |
+| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `realised`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning), ADR-0052 (the `underivedSpend` warning), ADR-0088 (the realised rows) and ADR-0097 (the cost reading and the no-proceeds rows) |
 | `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
 | `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
 | `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`, `sats`) | Seven warnings rendered as links, each to the screen that owns the failure it names. `sats` is the figure at stake for `walletUnlinkedOutput` and `null` for every other kind. | ADR-0041, ADR-0044, ADR-0052, ADR-0077, ADR-0084, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
@@ -203,12 +210,14 @@ The card renders **unrealised gain** (value minus basis), **range change**
 proceeds minus the basis its drawn lots carried) in separate boxes with separate
 labels. #32 requires the first two and the screen satisfies it. The realised
 element is the figure ADR-0088 defines: it sums only the disposals whose proceeds
-are recorded and whose currency is the card's, shows `Portfolio.notComputed` when
-the log holds no such disposal, and withholds the figure whole with
-`Portfolio.realisedWithheld` when one of them draws lots in another currency. It
-is never a zero standing in for an absent figure, and a fee or an unpaired outflow
-— whose proceeds the log does not record — realises a row that the element does
-not aggregate.
+are recorded and whose currency is the card's, withholds that figure whole with
+`Portfolio.realisedWithheld` when one of them draws lots in another currency, and
+falls back to the cost reading ADR-0097 states — the summed `basisMinor` of the
+rows that record no proceeds and draw their lots in the card's currency, with
+their summed `unbackedSats` beside it — when no row in that currency records
+proceeds. `Portfolio.notComputed` remains only while the log holds neither class
+in the card's currency. It is never a zero standing in for an absent figure, and a
+fee or an unpaired outflow realises a row that carries a cost, never a gain.
 
 ## Readings this screen records
 
@@ -231,13 +240,19 @@ readings that make the ticket's requirements agree, and the code obeys them:
   values the ledger records — joined through `formatList` in `@/lib`. It names
   no localised currency and not the portfolio's currency, which every fiat
   figure on the card already uses.
-- **The realised element aggregates recorded-proceeds disposals.** It sums the
-  `gainMinor` of `DerivedPortfolioSnapshot.realised`'s rows whose
-  `proceedsMinor` is non-null and whose `currency` is the portfolio's, so a fee
-  or an unpaired outflow — whose proceeds the log does not record — is a row the
-  element does not aggregate, and a row whose drawn lots are denominated in
-  another currency withholds the whole figure rather than contributing a
-  converted one (ADR-0088).
+- **The realised element reads recorded proceeds first and cost second.** It
+  sums the `gainMinor` of `DerivedPortfolioSnapshot.realised`'s rows whose
+  `proceedsMinor` is non-null and whose `currency` is the portfolio's, and a row
+  whose drawn lots are denominated in another currency withholds that figure
+  rather than contributing a converted one (ADR-0088). A no-proceeds row — a
+  fee, an unpaired outflow or a `disposed` outflow — neither adds to that figure
+  nor withholds it; when no row in the portfolio's currency records proceeds,
+  the element reads the cost those rows carry instead: their summed
+  `basisMinor` under `Portfolio.realisedCost`, and their summed `unbackedSats`
+  under `Portfolio.realisedUnbacked` while it is greater than zero, withheld
+  whole with `Portfolio.realisedWithheld` when one of them draws lots in another
+  currency. A no-proceeds row whose every lot is unknown carries no basis
+  currency and stays the coverage block's (ADR-0097).
 
 ## Former unknowns, and where each is decided
 

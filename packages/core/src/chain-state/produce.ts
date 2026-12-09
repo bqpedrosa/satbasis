@@ -740,6 +740,14 @@ const isInboundCandidate = (
   isInsideWindow(event.occurredAt, outflow, options.windowMs) &&
   isInsideTolerance(outflow, event.sats, options.toleranceSats, feeReadingIds);
 
+const isStructurallyCandidate = (
+  outflow: SelfTransferOutEvent,
+  output: ConfirmedOutput,
+  candidacy: WalletSpendCandidacy,
+): boolean =>
+  (outflow.txid === null || output.spentByTxid !== outflow.txid) &&
+  !isOwnOutputOfTheNetShape(outflow, output, candidacy);
+
 const isOutputCandidate = (
   outflow: SelfTransferOutEvent,
   output: ConfirmedOutput,
@@ -747,8 +755,7 @@ const isOutputCandidate = (
   options: ProduceUnpairedOutflowDecisionsOptions,
   feeReadingIds: ReadonlySet<string>,
 ): boolean =>
-  (outflow.txid === null || output.spentByTxid !== outflow.txid) &&
-  !isOwnOutputOfTheNetShape(outflow, output, candidacy) &&
+  isStructurallyCandidate(outflow, output, candidacy) &&
   isInsideWindow(output.blockTime, outflow, options.windowMs) &&
   isInsideTolerance(
     outflow,
@@ -777,6 +784,70 @@ const hasWithholdableReceipt = (
   );
 };
 
+const isAssertedReceipt = (event: LedgerEvent): boolean =>
+  event.type === "unknownBasisAcquisition" &&
+  event.basisProvenance === "estimated";
+
+const assertedReceiptIdentities = (
+  events: readonly LedgerEvent[],
+): ReadonlySet<string> => {
+  const identities = new Set<string>();
+
+  for (const event of events) {
+    if (!isAssertedReceipt(event)) {
+      continue;
+    }
+
+    identities.add(event.id);
+
+    if (event.externalId !== null) {
+      identities.add(event.externalId);
+    }
+  }
+
+  return identities;
+};
+
+const someWalletOutput = (
+  options: ProduceUnpairedOutflowDecisionsOptions,
+  candidacies: ReadonlyMap<string, WalletSpendCandidacy>,
+  matches: (
+    output: ConfirmedOutput,
+    candidacy: WalletSpendCandidacy,
+  ) => boolean,
+): boolean =>
+  options.wallets.some((wallet) => {
+    const candidacy = candidacies.get(wallet.walletId);
+
+    return (
+      candidacy !== undefined &&
+      wallet.outputs.some(
+        (output) => isConfirmed(output) && matches(output, candidacy),
+      )
+    );
+  });
+
+const holdsAssertedReceipt = (
+  outflow: SelfTransferOutEvent,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+  candidacies: ReadonlyMap<string, WalletSpendCandidacy>,
+): boolean => {
+  const identities = assertedReceiptIdentities(options.events);
+
+  if (identities.size === 0) {
+    return false;
+  }
+
+  return someWalletOutput(
+    options,
+    candidacies,
+    (output, candidacy) =>
+      isStructurallyCandidate(outflow, output, candidacy) &&
+      (identities.has(makeEventId(output)) ||
+        identities.has(makeExternalId(output))),
+  );
+};
+
 const hasCandidate = (
   outflow: SelfTransferOutEvent,
   options: ProduceUnpairedOutflowDecisionsOptions,
@@ -791,18 +862,9 @@ const hasCandidate = (
     return true;
   }
 
-  return options.wallets.some((wallet) => {
-    const candidacy = candidacies.get(wallet.walletId);
-
-    return (
-      candidacy !== undefined &&
-      wallet.outputs.some(
-        (output) =>
-          isConfirmed(output) &&
-          isOutputCandidate(outflow, output, candidacy, options, feeReadingIds),
-      )
-    );
-  });
+  return someWalletOutput(options, candidacies, (output, candidacy) =>
+    isOutputCandidate(outflow, output, candidacy, options, feeReadingIds),
+  );
 };
 
 export const produceUnpairedOutflowDecisions = (
@@ -834,6 +896,10 @@ export const produceUnpairedOutflowDecisions = (
     }
 
     if (hasWithholdableReceipt(event, options)) {
+      continue;
+    }
+
+    if (holdsAssertedReceipt(event, options, candidacies)) {
       continue;
     }
 
