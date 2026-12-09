@@ -1,0 +1,2 @@
+// semgrep-fixture: apps/web/src/lib/env.ts
+export const apiUrl = () => process.env.NEXT_PUBLIC_API_URL;

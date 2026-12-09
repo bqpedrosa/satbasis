@@ -1,0 +1,2 @@
+// semgrep-fixture: apps/web/src/lib/probe.ts
+export const exchangeApiKey = () => process.env.EXCHANGE_API_KEY;

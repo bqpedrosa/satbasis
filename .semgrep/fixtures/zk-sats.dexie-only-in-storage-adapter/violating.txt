@@ -1,0 +1,4 @@
+// semgrep-fixture: apps/web/src/lib/probe.ts
+import Dexie from "dexie";
+
+export const database = new Dexie("probe");

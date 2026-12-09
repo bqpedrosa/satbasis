@@ -1,0 +1,2 @@
+// semgrep-fixture: apps/web/src/lib/probe.ts
+export const stripeSecret = () => process.env.NEXT_PUBLIC_STRIPE_SECRET;

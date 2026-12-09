@@ -1,0 +1,2 @@
+// semgrep-fixture: apps/api/src/features/health/health.route.ts
+export const health = () => apiResponseSuccess({ ok: true });
