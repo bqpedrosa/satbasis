@@ -218,7 +218,7 @@ describe("check-arrange-blocks", () => {
     assert.match(run(root).output, /0 helper-backed block/);
   });
 
-  it("does not judge production source, mocks, fixtures or the vendored primitives", () => {
+  it("does not judge production source, mocks, fixtures, src/test or the vendored primitives", () => {
     const root = writeTree({
       "apps/web/playwright/setup-helpers.ts": HELPER("arrangeAll", STEPS),
       "apps/web/src/lib/thing.ts": SITES(STEPS, 3),

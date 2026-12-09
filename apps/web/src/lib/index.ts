@@ -1,4 +1,4 @@
-export { apiClient, unwrapApi } from "./api-client";
+export { ApiError, apiClient, unwrapApi } from "./api-client";
 export {
   buildContentSecurityPolicy,
   CSP_NONCE_HEADER,

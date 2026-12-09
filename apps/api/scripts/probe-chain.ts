@@ -1,5 +1,4 @@
-import { createChainConfig } from "../src/features/chain";
-import { createChainPort } from "../src/features/chain/chain.port";
+import { createChainConfig, createChainPort } from "../src/features/chain";
 import { env } from "../src/lib";
 
 const ADDRESS_FLAG = "--address";

@@ -203,18 +203,46 @@ describe("check-boundaries", () => {
     assert.match(result.output, /barrel @\/lib/);
   });
 
-  it("allows an internal path the barrel withholds and a directory with no barrel", () => {
+  it("refuses an internal path whose barrel withholds the symbol", () => {
     const root = writeTree({
       ...chainBarrel(),
       "apps/api/src/features/chain/chain.port.ts":
         "export const createChainPort = () => null;\n",
+      "apps/api/scripts/probe.ts":
+        'import { createChainPort } from "../src/features/chain/chain.port";\n',
+    });
+
+    const result = run(root, ["apps/api/src", "apps/api/scripts"]);
+
+    assert.equal(result.status, 1);
+    assert.match(result.output, /§4\.8 apps\/api\/scripts\/probe\.ts/);
+    assert.match(result.output, /imports createChainPort from/);
+    assert.match(result.output, /barrel \.\.\/src\/features\/chain/);
+  });
+
+  it("keeps a directory with no barrel legal", () => {
+    const root = writeTree({
+      ...chainBarrel(),
       "apps/api/src/limits/limit.ts":
         "export const createLimit = () => null;\n",
       "apps/api/scripts/probe.ts":
-        'import { createChainPort } from "../src/features/chain/chain.port";\nimport { createLimit } from "../src/limits/limit";\n',
+        'import { createLimit } from "../src/limits/limit";\n',
     });
 
     assert.equal(run(root, ["apps/api/src", "apps/api/scripts"]).status, 0);
+  });
+
+  it("keeps a use client module's own path legal", () => {
+    const root = writeTree({
+      "apps/web/src/lib/index.ts": 'export { env } from "./env";\n',
+      "apps/web/src/lib/env.ts": "export const env = {};\n",
+      "apps/web/src/lib/chart.tsx":
+        '"use client";\n\nexport const Chart = () => null;\n',
+      "apps/web/src/features/thing.ts":
+        'import { Chart } from "@/lib/chart";\n\nexport const read = () => Chart;\n',
+    });
+
+    assert.equal(run(root).status, 0);
   });
 
   it("leaves a same-directory specifier alone in apps/api", () => {

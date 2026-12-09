@@ -4,8 +4,7 @@ import type {
   ChainUtxoResponse,
 } from "@zk-sats/api";
 import { isChainRelayFailureCode } from "@zk-sats/core";
-import { apiClient, unwrapApi } from "@/lib";
-import { ApiError } from "../api-client";
+import { ApiError, apiClient, unwrapApi } from "@/lib";
 import {
   type ChainHistoryOutpoint,
   type ChainHistoryPage,

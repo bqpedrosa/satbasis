@@ -416,11 +416,6 @@ for (const file of files) {
       }
 
       const names = namesFromClause(clause);
-      const exported = barrelNames(barrel);
-
-      if (names.length > 0 && !names.some((name) => exported.has(name))) {
-        continue;
-      }
 
       const subject = names.length > 0 ? names.join(", ") : "this module";
 

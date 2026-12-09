@@ -2,6 +2,7 @@ export {
   type ChainConfig,
   createChainConfig,
 } from "./chain.config";
+export { createChainPort } from "./chain.port";
 export { createChainRoutes } from "./chain.route";
 export type {
   ChainAddress,

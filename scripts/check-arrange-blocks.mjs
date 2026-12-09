@@ -16,12 +16,14 @@
  * leave one step unmatched, because a helper may do more than the block and the
  * block may assert something the helper does not.
  *
- * Scope: test files under `apps/` and `packages/`. Production source, mocks,
- * fixtures and the vendored primitives stay `check-duplication`'s carve-out
- * (§4.11), and the helper modules are read for their bodies, never judged. A
- * repetition no helper performs writes no finding and is not counted — creating
- * that helper is the review's, because "Prefer clarity over DRY" is a reading of
- * the test and not a line.
+ * Scope: test files under `apps/` and `packages/`, outside the four path classes
+ * `NOT_JUDGED` skips — `mocks/`, `fixtures/`, `components/ui/` and `src/test/` —
+ * where the repetition stays the review's. Production source, mocks, fixtures
+ * and the vendored primitives stay `check-duplication`'s carve-out (§4.11), and
+ * the helper modules are read for their bodies, never judged. A repetition no
+ * helper performs writes no finding and is not counted — creating that helper is
+ * the review's, because "Prefer clarity over DRY" is a reading of the test and
+ * not a line.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
