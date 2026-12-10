@@ -9,13 +9,18 @@ rule that decides what may be written here.
 | --- | --- |
 | [`issue-tracker.md`](issue-tracker.md) | where this repository's issues live, and how a change is fetched |
 | [`triage-labels.md`](triage-labels.md) | this repository's label strings for the five canonical triage roles |
+| [`decompose-epic.md`](decompose-epic.md) | this repository's sizing and irreversible-move guardrails for epic decomposition |
 | [`test-strategy.md`](test-strategy.md) | which oracle decides what, and how tests are written here |
 | [`adr/`](adr/) | this repository's decisions about how work is produced and judged |
 
-`issue-tracker.md` and `triage-labels.md` are read by the vendored engineering
-skills (`mattpocock/skills`, recorded in `skills-lock.json`), so their paths are
-that convention's, not ours. A procedure authored in this repository — such as
-`.agents/skills/decompose-epic/` — is a skill, and lives with its skill.
+`issue-tracker.md` and `triage-labels.md` are read by the factory's
+decomposition procedures (`factory decompose`, ADR-0307 in
+[bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory)), so
+their paths are that convention's, not ours. The decomposition procedures
+themselves are the factory's, not skills vendored here; this repository
+keeps the guardrails record ([`decompose-epic.md`](decompose-epic.md))
+plus those tracker and label facts. `setup-matt-pocock-skills` remains
+vendored in this repository by decision, recorded as such below.
 
 ## What does not live here
 
@@ -37,7 +42,11 @@ One fact, one home. The test that decides the home:
 
 Restating the engine is a review finding, not a description to keep in sync.
 
-- **Never edit a vendored skill.** `.agents/skills/*` is synced from
-  `mattpocock/skills` (`skills-lock.json` records each hash). Edit a skill
-  authored in this repository, or remove a vendored one and write its
-  replacement.
+- **Never edit a vendored skill.** The skills remaining under
+  `.agents/skills/*` are synced from `mattpocock/skills`
+  (`skills-lock.json` records each hash); `setup-matt-pocock-skills`
+  remains vendored by decision. Edit a skill authored in this repository,
+  or remove a vendored one and write its replacement. Decomposition
+  procedures are not vendored here at all: they are the factory's
+  (`factory decompose`, ADR-0307 in dark-factory), and this repository
+  keeps only its guardrails record and its tracker/label facts.
