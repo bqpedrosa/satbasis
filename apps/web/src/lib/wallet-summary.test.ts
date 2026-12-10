@@ -6,7 +6,7 @@ import {
   makeUtxoId,
 } from "@zk-sats/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { clearChainState, recordAddresses, recordUtxos } from "./db";
+import { clearChainState, listUtxos, recordAddresses, recordUtxos } from "./db";
 import {
   deriveWalletShortWalks,
   summariseWalletChainState,
@@ -46,6 +46,7 @@ const utxoRow = (
   valueSats: number,
   vout = 0,
   chain: 0 | 1 = 0,
+  overrides: Partial<ChainStateUtxo> = {},
 ): ChainStateUtxo => ({
   id: makeUtxoId({ walletId, txid: TXID, vout }),
   walletId,
@@ -60,6 +61,7 @@ const utxoRow = (
   spentBlockHeight: null,
   spentBlockTime: null,
   spentFeeSats: null,
+  ...overrides,
 });
 
 afterEach(async () => {
@@ -120,6 +122,128 @@ describe("summariseWalletChainState", () => {
 
     expect(summary.outputs).toBe(2);
     expect(summary.sats).toBe(135_000);
+  });
+
+  it("counts only unspent stored outputs in the found totals", () => {
+    const addresses = [
+      ...rows("wallet_a", 0, 20, [0]),
+      ...rows("wallet_a", 1, 20),
+    ];
+    const utxos = [
+      utxoRow("wallet_a", 0, 100_000, 0, 0, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+      }),
+      utxoRow("wallet_a", 0, 20_000, 1, 0, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        spentByTxid: "b".repeat(64),
+      }),
+      utxoRow("wallet_a", 0, 30_000, 2, 0, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        spentByTxid: "c".repeat(64),
+        spentBlockHeight: 800_001,
+        spentBlockTime: 1_700_000_100_000,
+        spentFeeSats: 1_000,
+      }),
+      utxoRow("wallet_a", 0, 5_000, 3, 0, {
+        linkedEventId: "deleted-event-id",
+      }),
+      utxoRow("wallet_a", 0, 7_000, 0, 1, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+      }),
+      utxoRow("wallet_a", 0, 9_000, 1, 1, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        spentByTxid: "d".repeat(64),
+        spentBlockHeight: 800_001,
+        spentBlockTime: 1_700_000_100_000,
+      }),
+    ];
+
+    const summary = summariseWalletChainState(addresses, utxos, [
+      {
+        id: "wallet_a:0",
+        walletId: "wallet_a",
+        chain: 0,
+        coveredAt: 1_700_000_000_000,
+      },
+    ]);
+
+    expect(summary).toEqual({
+      addresses: 40,
+      outputs: 3,
+      sats: 112_000,
+      offersExtension: true,
+      chains: {
+        external: {
+          addresses: 20,
+          outputs: 2,
+          sats: 105_000,
+          walkedTo: 19,
+          boundaryState: "limitReachedBoundaryUnused",
+          gapProven: false,
+          coveredAt: 1_700_000_000_000,
+        },
+        internal: {
+          addresses: 20,
+          outputs: 1,
+          sats: 7_000,
+          walkedTo: 19,
+          boundaryState: "complete",
+          gapProven: true,
+          coveredAt: null,
+        },
+      },
+    });
+  });
+
+  it("reports zero outputs and sats when every stored output is spent", () => {
+    const addresses = rows("wallet_a", 0, 20, [0]);
+    const utxos = [
+      utxoRow("wallet_a", 0, 120_000, 0, 0, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        spentByTxid: "b".repeat(64),
+        spentBlockHeight: 800_001,
+        spentBlockTime: 1_700_000_100_000,
+        spentFeeSats: 1_000,
+      }),
+      utxoRow("wallet_a", 0, 15_000, 1, 0, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        spentByTxid: "c".repeat(64),
+      }),
+    ];
+
+    expect(summariseWalletChainState(addresses, utxos)).toEqual({
+      addresses: 20,
+      outputs: 0,
+      sats: 0,
+      offersExtension: true,
+      chains: {
+        external: {
+          addresses: 20,
+          outputs: 0,
+          sats: 0,
+          walkedTo: 19,
+          boundaryState: "limitReachedBoundaryUnused",
+          gapProven: false,
+          coveredAt: null,
+        },
+        internal: {
+          addresses: 0,
+          outputs: 0,
+          sats: 0,
+          walkedTo: null,
+          boundaryState: "limitReachedBoundaryUnused",
+          gapProven: false,
+          coveredAt: null,
+        },
+      },
+    });
   });
 
   it("describes the whole record, including rows an earlier wider walk stored", () => {
@@ -338,5 +462,29 @@ describe("readWalletSummaries", () => {
 
     expect(summaries.wallet_a).toMatchObject({ outputs: 1, sats: 10_000 });
     expect(summaries.wallet_b).toMatchObject({ outputs: 2, sats: 25_000 });
+  });
+
+  it("excludes a spent row written through recordUtxos and keeps it stored", async () => {
+    await recordAddresses(rows("wallet_a", 0, 20, [0]));
+    await recordUtxos([
+      utxoRow("wallet_a", 0, 10_000, 0),
+      utxoRow("wallet_a", 0, 20_000, 1, 0, {
+        blockHeight: 800_000,
+        blockTime: 1_700_000_000_000,
+        spentByTxid: "b".repeat(64),
+        spentBlockHeight: 800_001,
+        spentBlockTime: 1_700_000_100_000,
+        spentFeeSats: 1_000,
+      }),
+    ]);
+
+    const summaries = await readWalletSummaries(["wallet_a"]);
+
+    expect(summaries.wallet_a).toMatchObject({ outputs: 1, sats: 10_000 });
+    const stored = await listUtxos("wallet_a");
+    expect(stored).toHaveLength(2);
+    expect(stored.map((utxo) => utxo.valueSats).sort()).toEqual([
+      10_000, 20_000,
+    ]);
   });
 });

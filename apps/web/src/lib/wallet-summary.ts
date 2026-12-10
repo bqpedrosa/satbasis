@@ -79,7 +79,9 @@ export const summariseWalletChainState = (
       (address) => address.chain === chain,
     );
     const chainUtxos = utxos.filter(
-      (utxo) => chainOfAddress.get(utxo.addressId) === chain,
+      (utxo) =>
+        chainOfAddress.get(utxo.addressId) === chain &&
+        utxo.spentByTxid === null,
     );
     const gap = storedGapState(chainAddresses);
     const last = lastAddress(chainAddresses);

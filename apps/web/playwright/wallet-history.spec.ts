@@ -107,8 +107,8 @@ test.describe("a wallet synced after a deeper scan", () => {
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
     await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
 
     await row.getByTestId("wallet-scan-extend").click();
 
@@ -128,8 +128,8 @@ test.describe("a wallet synced after a deeper scan", () => {
     });
 
     await expect(row.getByTestId("wallet-found")).toContainText("60 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("5 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("280,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("3 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("160,000 sats");
     await expect(row).toContainText("Active");
 
     await gotoSettled(page, "/activity?walletLateReceive=1");

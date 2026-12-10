@@ -292,8 +292,8 @@ test.describe("sources screen", () => {
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
     await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
     await expect(row.getByTestId("wallet-scan-extend")).toBeVisible();
 
     await row.getByTestId("wallet-scan-now").click();
@@ -305,8 +305,8 @@ test.describe("sources screen", () => {
       "60 addresses",
       { timeout: 15_000 },
     );
-    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
     await expect(row.getByTestId("wallet-coverage-external")).toContainText(
       "40 addresses walked",
     );
@@ -468,8 +468,8 @@ test.describe("sources screen", () => {
     ).toHaveLength(1);
     expect(requests.some((url) => url.includes("afterTxid"))).toBe(false);
 
-    await expect(row.getByTestId("wallet-found")).toContainText("4 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("255,000 sats");
+    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
+    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
   });
   test("keeps a long account key inside the dialog", async ({ page }) => {
     await gotoSettled(page, "/sources");

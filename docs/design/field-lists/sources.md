@@ -38,7 +38,7 @@ consequences worth carrying into #43:
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
 | Row: type | `Source.kind` (`strike`, `coinbase`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
-| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its `utxos` rows, and the sum of their `valueSats` — confirmed and unconfirmed alike. The figure is the stored chain state and not the ledger, so it keeps counting an output whose receipt a person deleted; `apps/web/src/lib/wallet-summary.ts` sums it and `source-list.tsx` renders it, and the deletion moves neither | derived from chain state (ADR-0026, ADR-0062) |
+| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its unspent `utxos` rows (`spentByTxid` null, so a mempool spend as well as a confirmed spend is excluded), and the sum of their `valueSats` — confirmed and unconfirmed alike. The figure is the stored chain state and not the ledger, so it keeps counting an unspent output whose receipt a person deleted, and excludes an output because it is spent, never because its receipt was deleted; `apps/web/src/lib/wallet-summary.ts` sums it and `source-list.tsx` renders it, and the deletion moves neither | derived from chain state (ADR-0026, ADR-0062, ADR-0101) |
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |
@@ -257,8 +257,13 @@ the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 ## Wallet row
 
 **Found totals are what the scan observed.** The row reports the number of
-stored `addresses` rows, the number of stored `utxos` rows and their `valueSats`
-sum. These are read from the wallet's chain state, which ADR-0026 makes the
+stored `addresses` rows, the number of stored unspent `utxos` rows
+(`spentByTxid` null; a string `spentByTxid` excludes the row whether the
+spend is confirmed or still a mempool spend) and their `valueSats`
+sum, confirmed and unconfirmed alike. It reads no tombstone set and no
+`linkedEventId`: an unspent output whose receipt a person deleted still
+counts, and a spent output is excluded because it is spent (ADR-0101).
+These are read from the wallet's chain state, which ADR-0026 makes the
 record of how far the wallet was walked, and a later narrower scan merges into
 that record rather than clearing it. They are never a holdings or portfolio
 figure: holdings are recomputed from the ledger. A chain that reads
@@ -377,7 +382,9 @@ spending `txid`, the block height and time it was spent in (epoch milliseconds;
 `0` is a real value, never a sentinel) and the spending transaction's fee in sats
 (`spentFeeSats`). An absent or `null` value is *unobserved*, never "unspent": a
 row written before this existed and a row the upstream said nothing about are the
-same state, and neither reads as a claim. An unconfirmed spend sets the txid with
+same state, and neither reads as a claim. The found totals rely on that
+reading: they count the rows the chain has not marked spent (`spentByTxid`
+null), not rows verified unspent. An unconfirmed spend sets the txid with
 both block fields `null` and writes no ledger event until a later scan sees it
 confirmed. A recorded spend is monotone — a later write carrying `null` never
 erases it — because `observeUtxo` writes no clear for a recorded spend. Deleting
