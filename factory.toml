@@ -107,8 +107,9 @@ provider = "meta"
 # A stage runs with extension discovery off, so a resource reaches it only
 # when it is named here. `builtin:mcp` connects the codebase-memory server and
 # `builtin:codemode` exposes its graph tools; pi-rtk filters tool output before
-# it reaches the model. The token cost is one codemode tool and one server
-# summary, not a schema per graph tool.
+# it reaches the model. The project `.pi/mcp.json` declares the core four
+# graph tools directly (`toolExposure`); the remaining server tools stay
+# behind the one codemode tool and one server summary.
 extensions = [
   "builtin:mcp",
   "builtin:codemode",
