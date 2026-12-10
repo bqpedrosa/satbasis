@@ -62,6 +62,7 @@ describe("portfolio contract kinds", () => {
       "underivedSpend",
       "walletUnlinkedOutput",
       "walletShortWalk",
+      "estimatedBasisOutflow",
     ]);
   });
 

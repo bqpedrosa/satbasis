@@ -529,6 +529,13 @@ describe("composePortfolio", () => {
         pairingStatus: "dismissed",
       }),
       makeOutflow({
+        id: "evt_out_disposed",
+        occurredAt: 2_400,
+        sats: 240,
+        sourceId: "src_strike",
+        pairingStatus: "disposed",
+      }),
+      makeOutflow({
         id: "evt_group_out",
         occurredAt: 2_500,
         sats: 300,
@@ -556,7 +563,7 @@ describe("composePortfolio", () => {
     }
 
     const groups: TransferGroup[] = [grouped.group];
-    const { warnings } = composePortfolio({
+    const { warnings, pendingOutflowEventIds } = composePortfolio({
       events: grouped.events,
       prices: prices(),
       groups,
@@ -572,6 +579,11 @@ describe("composePortfolio", () => {
         count: 3,
         sats: null,
       },
+    ]);
+    expect(pendingOutflowEventIds).toEqual([
+      "evt_out_pending",
+      "evt_out_broken",
+      "evt_out_dismissed",
     ]);
   });
 

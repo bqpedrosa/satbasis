@@ -57,10 +57,33 @@ const dismissedOutflow = (): SelfTransferOutEvent => ({
   pairingStatus: "dismissed",
 });
 
+const walletPendingOutflow = (): SelfTransferOutEvent => ({
+  ...pendingOutflow(),
+  id: "evt_wallet_pending",
+  sourceId: "src_cold",
+  sourceLabel: "Cold storage",
+});
+
+const estimatedReceipt = (): LedgerEvent => ({
+  ...makeLedgerEvent({
+    id: "evt_estimated_receipt",
+    occurredAt: JANUARY_10,
+    settlementCurrency: "USD",
+    sourceId: "src_cold",
+    sourceLabel: "Cold storage",
+  }),
+  type: "unknownBasisAcquisition" as const,
+  amountMinor: 9_000,
+  basisProvenance: "estimated" as const,
+  classification: null,
+});
+
 const producerLog = (): LedgerEvent[] => [
   unpricedReceipt(),
   pendingOutflow(),
   dismissedOutflow(),
+  estimatedReceipt(),
+  walletPendingOutflow(),
 ];
 
 const FLOOR_TXID = "c3".repeat(32);
@@ -112,7 +135,15 @@ describe("portfolio warning producers", () => {
           events: producerLog(),
           prices: makePriceSeries(),
           groups: [],
-          sources: [makeDemoSource({ status: "error" })],
+          sources: [
+            makeDemoSource({ status: "error" }),
+            makeDemoSource({
+              id: "src_cold",
+              kind: "wallet",
+              label: "Cold storage",
+              status: "active",
+            }),
+          ],
           shortWalks: [
             {
               sourceId: "wallet_a",
@@ -173,7 +204,7 @@ describe("portfolio warning producers", () => {
       kind: "pendingOutflow",
       sourceId: null,
       label: null,
-      count: 2,
+      count: 3,
       sats: null,
     });
   });

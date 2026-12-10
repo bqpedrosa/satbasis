@@ -6,6 +6,8 @@ import {
   composePortfolio,
   deriveUnderivedSpends,
   type GainFigure,
+  isAssertedReceipt,
+  type LedgerEvent,
   type PortfolioInputs,
   type PortfolioSourceBreakdown,
   type PortfolioValuePoint,
@@ -83,6 +85,54 @@ const shortWalkWarnings = (
         },
       ];
 
+const estimatedBasisOutflowWarnings = (
+  sources: readonly Source[],
+  events: readonly LedgerEvent[],
+  pendingOutflowEventIds: readonly string[],
+): PortfolioWarning[] => {
+  const byId = new Map(events.map((event) => [event.id, event] as const));
+  const counts = new Map<string, number>();
+
+  for (const id of pendingOutflowEventIds) {
+    const sourceId = byId.get(id)?.sourceId ?? null;
+
+    if (sourceId === null) {
+      continue;
+    }
+
+    counts.set(sourceId, (counts.get(sourceId) ?? 0) + 1);
+  }
+
+  const assertedSources = new Set(
+    events.filter(isAssertedReceipt).map((event) => event.sourceId),
+  );
+  const pendingSources = new Set(
+    events
+      .filter(
+        (event) =>
+          event.type === "selfTransferOut" && event.pairingStatus === "pending",
+      )
+      .map((event) => event.sourceId),
+  );
+
+  return sources
+    .filter(
+      (source) =>
+        source.kind === "wallet" &&
+        source.status === "active" &&
+        assertedSources.has(source.id) &&
+        pendingSources.has(source.id),
+    )
+    .map((source) => ({
+      id: `estimatedBasisOutflow-${source.id}`,
+      kind: "estimatedBasisOutflow",
+      sourceId: source.id,
+      label: source.label,
+      count: counts.get(source.id) ?? 0,
+      sats: null,
+    }));
+};
+
 const underivedSpendWarnings = (
   chainState: readonly ChainStateUtxo[],
 ): PortfolioWarning[] => {
@@ -138,6 +188,11 @@ export const derivePortfolioSnapshot = (
       ...underivedSpendWarnings(chainState),
       ...walletUnlinkedOutputWarnings(unlinkedOutputs),
       ...shortWalkWarnings(shortWalks ?? []),
+      ...estimatedBasisOutflowWarnings(
+        sources,
+        events,
+        composition.pendingOutflowEventIds,
+      ),
     ],
   };
 };

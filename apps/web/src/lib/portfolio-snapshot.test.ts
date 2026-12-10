@@ -1,10 +1,14 @@
 import {
   type ChainStateUtxo,
+  groupLedgerEvents,
   type LedgerEvent,
   type PriceSeries,
   portfolioSnapshotSchema,
   referenceTime,
+  type SelfTransferOutEvent,
   type Source,
+  type TransferGroup,
+  type UnknownBasisAcquisitionEvent,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
@@ -182,6 +186,54 @@ const bucketLog = (): LedgerEvent[] => [
 ];
 
 const noUsablePrices = (): PriceSeries => ({ currency: "USD", points: [] });
+
+const coldWallet = (overrides: Partial<Source> = {}): Source =>
+  source({
+    id: "src_cold",
+    kind: "wallet",
+    label: "Cold storage",
+    ...overrides,
+  });
+
+const estimatedReceipt = (
+  overrides: Partial<UnknownBasisAcquisitionEvent> = {},
+): UnknownBasisAcquisitionEvent => ({
+  ...makeLedgerEvent({
+    id: "evt_estimated_receipt",
+    occurredAt: FEBRUARY_20,
+    settlementCurrency: "USD",
+    sats: 300_000,
+    sourceId: "src_cold",
+    sourceLabel: "Cold storage",
+  }),
+  type: "unknownBasisAcquisition",
+  amountMinor: 9_000,
+  basisProvenance: "estimated",
+  classification: null,
+  ...overrides,
+});
+
+const walletOutflow = (
+  overrides: Partial<SelfTransferOutEvent> = {},
+): SelfTransferOutEvent => ({
+  id: "evt_wallet_out",
+  type: "selfTransferOut",
+  occurredAt: FEBRUARY_20,
+  updatedAt: FEBRUARY_20,
+  settlementCurrency: "USD",
+  sats: 300_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: "src_cold",
+  sourceLabel: "Cold storage",
+  counterparty: null,
+  externalId: null,
+  txid: "a1".repeat(32),
+  pairingStatus: "pending",
+  pairedEventId: null,
+  ...overrides,
+});
 
 describe("derivePortfolioSnapshot", () => {
   it("mirrors the engine for the same log and series", () => {
@@ -573,6 +625,153 @@ describe("derivePortfolioSnapshot", () => {
         label: "Cold storage",
         count: 2,
         sats: 45_000,
+      },
+    ]);
+  });
+
+  it("warns for an active wallet source whose pending outflow a stored estimated receipt strands", () => {
+    const snapshot = deriveSnapshot({
+      events: [
+        estimatedReceipt(),
+        walletOutflow({ id: "evt_wallet_out_one" }),
+        walletOutflow({ id: "evt_wallet_out_two" }),
+        estimatedReceipt({
+          id: "evt_estimated_receipt_vault",
+          sourceId: "src_vault",
+        }),
+        walletOutflow({ id: "evt_vault_out", sourceId: "src_vault" }),
+      ],
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [coldWallet(), coldWallet({ id: "src_vault", label: "Vault" })],
+    });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "estimatedBasisOutflow",
+      ),
+    ).toEqual([
+      {
+        id: "estimatedBasisOutflow-src_cold",
+        kind: "estimatedBasisOutflow",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        count: 2,
+        sats: null,
+      },
+      {
+        id: "estimatedBasisOutflow-src_vault",
+        kind: "estimatedBasisOutflow",
+        sourceId: "src_vault",
+        label: "Vault",
+        count: 1,
+        sats: null,
+      },
+    ]);
+  });
+
+  it("keeps the estimated-basis warning off a source that does not hold both facts", () => {
+    const kindsFor = (
+      events: LedgerEvent[],
+      sources: Source[] = [coldWallet()],
+    ) =>
+      deriveSnapshot({
+        events,
+        prices: makePriceSeries(),
+        groups: [],
+        sources,
+      }).warnings.map((warning) => warning.kind);
+
+    expect(
+      kindsFor([estimatedReceipt({ sourceId: "src_other" }), walletOutflow()]),
+    ).not.toContain("estimatedBasisOutflow");
+
+    expect(kindsFor([walletOutflow()])).not.toContain("estimatedBasisOutflow");
+
+    expect(
+      kindsFor([
+        makeLedgerEvent({
+          occurredAt: FEBRUARY_20,
+          settlementCurrency: "USD",
+          sourceId: "src_cold",
+          basisProvenance: "estimated",
+        }),
+        walletOutflow(),
+      ]),
+    ).not.toContain("estimatedBasisOutflow");
+
+    expect(
+      kindsFor(
+        [estimatedReceipt(), walletOutflow()],
+        [coldWallet({ status: "syncing" })],
+      ),
+    ).not.toContain("estimatedBasisOutflow");
+
+    expect(
+      kindsFor(
+        [estimatedReceipt(), walletOutflow()],
+        [coldWallet({ kind: "strike" })],
+      ),
+    ).not.toContain("estimatedBasisOutflow");
+
+    for (const status of ["dismissed", "unpaired", "disposed"] as const) {
+      expect(
+        kindsFor([
+          estimatedReceipt(),
+          walletOutflow({ pairingStatus: status }),
+        ]),
+      ).not.toContain("estimatedBasisOutflow");
+    }
+  });
+
+  it("counts the source's whole pending-outflow slice in the estimated-basis row", () => {
+    const groupOutflow = walletOutflow({
+      id: "evt_group_out",
+      txid: "b2".repeat(32),
+    });
+    const groupInflow = {
+      ...walletOutflow({ id: "evt_group_in", txid: "b2".repeat(32) }),
+      type: "selfTransferIn" as const,
+    };
+    const grouped = groupLedgerEvents({
+      events: [groupOutflow, groupInflow],
+      groups: [],
+      outflowIds: ["evt_group_out"],
+      inflowIds: ["evt_group_in"],
+      now: NOW,
+    });
+
+    if (grouped.outcome !== "written") {
+      throw new Error("the group fixture must be accepted");
+    }
+
+    const groups: TransferGroup[] = [grouped.group];
+    const snapshot = deriveSnapshot({
+      events: [
+        estimatedReceipt(),
+        walletOutflow({ id: "evt_out_pending" }),
+        walletOutflow({ id: "evt_out_dismissed", pairingStatus: "dismissed" }),
+        walletOutflow({ id: "evt_out_unpaired", pairingStatus: "unpaired" }),
+        walletOutflow({ id: "evt_out_disposed", pairingStatus: "disposed" }),
+        ...grouped.events,
+      ],
+      prices: makePriceSeries(),
+      groups,
+      sources: [coldWallet()],
+    });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "estimatedBasisOutflow",
+      ),
+    ).toEqual([
+      {
+        id: "estimatedBasisOutflow-src_cold",
+        kind: "estimatedBasisOutflow",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        count: 2,
+        sats: null,
       },
     ]);
   });

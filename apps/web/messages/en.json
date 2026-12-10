@@ -634,7 +634,8 @@
       "underivedSpend": "{count, plural, one {# transaction's net figure could not be derived} other {# transactions' net figures could not be derived}}",
       "walletUnlinkedOutput": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, last scanned {lastSyncedAt}",
       "walletUnlinkedOutputNeverSynced": "{label}: {count, plural, one {# output worth {sats} sats has no ledger entry} other {# outputs worth {sats} sats have no ledger entry}}, never scanned",
-      "walletShortWalk": "{count, plural, one {# wallet walked short of its gap} other {# wallets walked short of their gaps}} — search further in Sources"
+      "walletShortWalk": "{count, plural, one {# wallet walked short of its gap} other {# wallets walked short of their gaps}} — search further in Sources",
+      "estimatedBasisOutflow": "{label}: {count, plural, one {# outgoing transfer cannot be paired while an estimated basis is stored — you can record it as disposed in Activity} other {# outgoing transfers cannot be paired while an estimated basis is stored — you can record them as disposed in Activity}}"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",
