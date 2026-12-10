@@ -147,9 +147,9 @@ review = 2
 preflight = true
 
 [models]
-gather-context = "muse-ember-1.1"
-plan = "muse-ember-1.1"
-implement = "muse-ember-1.1"
+gather-context = "muse-ember-1.1:high"
+plan = "muse-ember-1.1:high"
+implement = "muse-ember-1.1:high"
 review = "muse-ember-1.1:high"
 
 [retro]
@@ -160,7 +160,7 @@ review = "muse-ember-1.1:high"
 # caused is filed there as an issue, instead of by hand from here.
 auto = true
 owner = "bqpedrosa/dark-factory"
-model = "muse-ember-1.1"
+model = "muse-ember-1.1:high"
 
 [standards]
 # Handed to every stage, so a rule the agent never opens is not a rule.
