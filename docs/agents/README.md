@@ -19,8 +19,13 @@ decomposition procedures (`factory decompose`, ADR-0307 in
 their paths are that convention's, not ours. The decomposition procedures
 themselves are the factory's, not skills vendored here; this repository
 keeps the guardrails record ([`decompose-epic.md`](decompose-epic.md))
-plus those tracker and label facts. `setup-matt-pocock-skills` remains
-vendored in this repository by decision, recorded as such below.
+plus those tracker and label facts. This repository vendors no skills now:
+the decomposition procedures are the factory's (`factory decompose`,
+ADR-0307/0308 in
+[bqpedrosa/dark-factory](https://github.com/bqpedrosa/dark-factory)),
+general procedures are the maintainer's global skill library, not pinned
+here, and `setup-matt-pocock-skills` is likewise global-only — this
+repository keeps only its outputs, this directory.
 
 ## What does not live here
 
@@ -42,11 +47,11 @@ One fact, one home. The test that decides the home:
 
 Restating the engine is a review finding, not a description to keep in sync.
 
-- **Never edit a vendored skill.** The skills remaining under
-  `.agents/skills/*` are synced from `mattpocock/skills`
-  (`skills-lock.json` records each hash); `setup-matt-pocock-skills`
-  remains vendored by decision. Edit a skill authored in this repository,
-  or remove a vendored one and write its replacement. Decomposition
-  procedures are not vendored here at all: they are the factory's
-  (`factory decompose`, ADR-0307 in dark-factory), and this repository
-  keeps only its guardrails record and its tracker/label facts.
+- **Never edit a vendored skill.** This repository vendors no skills now,
+  so the rule binds any skill it ever re-adds: a vendored skill is synced
+  from its upstream (`skills-lock.json` records each hash, should one
+  return); edit a skill authored in this repository, or remove a vendored
+  one and write its replacement. Decomposition procedures are not vendored
+  here at all: they are the factory's (`factory decompose`, ADR-0307/0308
+  in dark-factory), and this repository keeps only its guardrails record
+  and its tracker/label facts.
