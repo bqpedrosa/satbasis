@@ -276,6 +276,9 @@ describe("SourceList", () => {
     expect(
       within(row).getByTestId("wallet-coverage-internal"),
     ).not.toHaveTextContent("range covered");
+    const coverage = within(row).getByTestId("wallet-coverage");
+    expect(coverage).toHaveClass("block", "max-w-72", "truncate");
+    expect(coverage.tabIndex).toBe(0);
   });
 
   it("shows a wallet that never synced and its last error", () => {

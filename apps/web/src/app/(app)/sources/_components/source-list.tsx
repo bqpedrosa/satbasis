@@ -18,6 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { WalletChainSummary, WalletSummary } from "@/lib";
 import { formatDate, formatSats } from "@/lib";
 import type {
@@ -184,9 +189,9 @@ export const SourceList = ({
                     </p>
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-w-72">
                   {isWallet ? (
-                    <span className="flex flex-col">
+                    <span className="flex min-w-0 flex-col">
                       <span data-testid="wallet-found">
                         {syncing ? (
                           <>
@@ -208,20 +213,28 @@ export const SourceList = ({
                       </span>
                       {summary === undefined ||
                       summary.addresses === 0 ? null : (
-                        <span
-                          data-testid="wallet-coverage"
-                          className="text-xs text-muted-foreground"
-                        >
-                          {CHAINS.map((chain, position) => (
-                            <span
-                              key={chain}
-                              data-testid={`wallet-coverage-${chain}`}
-                            >
-                              {position > 0 ? " · " : null}
-                              {describeCoverage(chain, summary.chains[chain])}
-                            </span>
-                          ))}
-                        </span>
+                        <Tooltip>
+                          <TooltipTrigger
+                            type="button"
+                            data-testid="wallet-coverage"
+                            className="block max-w-72 min-w-0 truncate bg-transparent p-0 text-left text-xs text-muted-foreground"
+                          >
+                            {CHAINS.map((chain, position) => (
+                              <span
+                                key={chain}
+                                data-testid={`wallet-coverage-${chain}`}
+                              >
+                                {position > 0 ? " · " : null}
+                                {describeCoverage(chain, summary.chains[chain])}
+                              </span>
+                            ))}
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {CHAINS.map((chain) =>
+                              describeCoverage(chain, summary.chains[chain]),
+                            ).join(" · ")}
+                          </TooltipContent>
+                        </Tooltip>
                       )}
                       {undecidedEntry === undefined ||
                       undecidedEntry.count === 0 ? null : (

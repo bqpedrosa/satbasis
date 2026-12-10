@@ -42,7 +42,7 @@ consequences worth carrying into #43:
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |
-| Row: coverage | per chain: the depth walked and the boundary (`Sources.wallet.coverage.chain`), and the instant the last walk that covered the range ran (`Sources.wallet.coverage.asOf`, "range covered {age}") | derived from chain state and the stored `coverage` row (ADR-0084) |
+| Row: coverage | per chain: the depth walked and the boundary (`Sources.wallet.coverage.chain`), and the instant the last walk that covered the range ran (`Sources.wallet.coverage.asOf`, "range covered {age}"). Beside the found totals the coverage line is bounded and truncates with an ellipsis rather than stretching the column, and the full per-chain statements are reachable through a tooltip on the truncated, keyboard-focusable line | derived from chain state and the stored `coverage` row (ADR-0084) |
 | Row: extend | `Sources.wallet.row.extend` — "Search the next 100" — offered whenever either chain has not proven its 20-address gap, at any depth, with no address count read — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078, ADR-0084) | derived from chain state |
 | Row: extension answer | per chain: the boundary branch or the `observedBeyond` fact that replaces it, the depth walked, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: statements button label | `Sources.statements.openLabel` with `Source.label`, offered on every row; it opens the account's statement records (ADR-0075) | derived |
@@ -359,7 +359,12 @@ row states, per chain, the depth walked and the boundary
 `Sources.wallet.coverage.complete`/`.limitReachedBoundaryUsed`/`.limitReachedBoundaryUnused`
 statement) and the instant the last walk that covered that range ran
 (`Sources.wallet.coverage.asOf` — "range covered {age}", `{age}` in the row's
-minute/hour/day form). The walk is a press, the intake scan that first covers
+minute/hour/day form). The coverage line beside the found totals is bounded:
+it truncates with an ellipsis instead of stretching the Found column, the
+found totals beside it stay fully visible, and the complete per-chain
+statements — depth and boundary for both chains, with the `range covered`
+suffix where that chain carries one — are reachable through a tooltip on the
+truncated line, on hover and on keyboard focus alike. The walk is a press, the intake scan that first covers
 `[0, 20)`, or the first sync after a restore: any walk that grows a chain past
 its stored depth dates the claim, and nothing claims a press that did not happen.
 The claim is a stored `coverage` row per wallet and chain,

@@ -366,6 +366,127 @@ test.describe("sources screen", () => {
     await expect(reloaded.getByTestId("wallet-scan-extend")).toHaveCount(0);
   });
 
+  test("a wallet row with long coverage text does not force horizontal scroll and shows the full coverage in a tooltip on hover and focus", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1720, height: 720 });
+    await gotoSettled(page, "/sources");
+    await addWallet(page);
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+    const coverage = row.getByTestId("wallet-coverage");
+
+    await expect(coverage).toContainText("External chain: 20 addresses walked");
+    await expect(coverage).toContainText("Change chain: 20 addresses walked");
+
+    const layout = await page.evaluate(() => {
+      const rows = Array.from(
+        document.querySelectorAll("[data-testid='source-row']"),
+      );
+      const walletRow = rows.find((candidate) =>
+        candidate.textContent?.includes("Ledger"),
+      );
+      const container = document.querySelector("[data-slot='table-container']");
+      const coverageElement = walletRow?.querySelector(
+        "[data-testid='wallet-coverage']",
+      );
+      const foundElement = walletRow?.querySelector(
+        "[data-testid='wallet-found']",
+      );
+      const actionElement = walletRow?.querySelector(
+        "[data-testid='wallet-scan-now']",
+      );
+      const containerRect = container?.getBoundingClientRect();
+      const actionRect = actionElement?.getBoundingClientRect();
+
+      return {
+        scrollWidth: container?.scrollWidth ?? 0,
+        clientWidth: container?.clientWidth ?? 0,
+        textOverflow: coverageElement
+          ? getComputedStyle(coverageElement).textOverflow
+          : "",
+        coverageScrollWidth: coverageElement?.scrollWidth ?? 0,
+        coverageClientWidth: coverageElement?.clientWidth ?? 0,
+        foundScrollWidth: foundElement?.scrollWidth ?? 0,
+        foundClientWidth: foundElement?.clientWidth ?? 0,
+        foundText: foundElement?.textContent ?? "",
+        actionRight: actionRect?.right ?? 0,
+        containerRight: containerRect?.right ?? 0,
+      };
+    });
+
+    expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+    expect(layout.actionRight).toBeLessThanOrEqual(layout.containerRight);
+    expect(layout.textOverflow).toBe("ellipsis");
+    expect(layout.coverageScrollWidth).toBeGreaterThan(
+      layout.coverageClientWidth,
+    );
+    expect(layout.foundScrollWidth).toBeLessThanOrEqual(
+      layout.foundClientWidth,
+    );
+    expect(layout.foundText).toContain("40 addresses");
+    expect(layout.foundText).toContain("255,000 sats");
+    await expect(row.getByTestId("wallet-scan-now")).toBeVisible();
+
+    const tooltipText = () =>
+      page.evaluate(
+        () =>
+          document.querySelector("[data-slot='tooltip-content']")
+            ?.textContent ?? "",
+      );
+    const awaitTooltipText = async (): Promise<string> => {
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector("[data-slot='tooltip-content']")
+            ?.textContent?.includes("External chain: 20 addresses walked") ??
+          false,
+        undefined,
+        { polling: 100, timeout: 5_000 },
+      );
+
+      return tooltipText();
+    };
+
+    await coverage.hover();
+    const hoverText = await awaitTooltipText();
+    expect(hoverText).toContain(
+      "External chain: 20 addresses walked · the last address was in use, so further addresses may hold funds",
+    );
+    expect(hoverText).toContain(
+      "Change chain: 20 addresses walked · the 20-address gap is proven",
+    );
+    await page.mouse.move(0, 0);
+    await coverage.blur();
+    await page.waitForFunction(
+      () => document.querySelector("[data-slot='tooltip-content']") === null,
+      undefined,
+      { polling: 100, timeout: 5_000 },
+    );
+    expect(await tooltipText()).toBe("");
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      await page.keyboard.press("Tab");
+      const focusedTestId = await page.evaluate(() =>
+        document.activeElement?.getAttribute("data-testid"),
+      );
+      if (focusedTestId === "wallet-coverage") {
+        break;
+      }
+    }
+    expect(
+      await page.evaluate(() =>
+        document.activeElement?.getAttribute("data-testid"),
+      ),
+    ).toBe("wallet-coverage");
+    const focusText = await awaitTooltipText();
+    expect(focusText).toContain(
+      "External chain: 20 addresses walked · the last address was in use, so further addresses may hold funds",
+    );
+    expect(focusText).toContain(
+      "Change chain: 20 addresses walked · the 20-address gap is proven",
+    );
+  });
+
   test("C9, C10 — shows a refused address and the coverage it reached on one row", async ({
     page,
   }) => {
