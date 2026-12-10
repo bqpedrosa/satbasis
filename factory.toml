@@ -103,7 +103,7 @@ validate = "pnpm check:commits && pnpm check:pr --run {id}"
 
 [agent]
 command = "pi"
-provider = "opencode-go"
+provider = "meta"
 # A stage runs with extension discovery off, so a resource reaches it only
 # when it is named here. `builtin:mcp` connects the codebase-memory server and
 # `builtin:codemode` exposes its graph tools; pi-rtk filters tool output before
@@ -147,10 +147,10 @@ review = 2
 preflight = true
 
 [models]
-gather-context = "deepseek-v4.1-flash"
-plan = "deepseek-v4.1-flash"
-implement = "deepseek-v4.1-flash"
-review = "deepseek-v4.1-flash:high"
+gather-context = "muse-ember-1.1"
+plan = "muse-ember-1.1"
+implement = "muse-ember-1.1"
+review = "muse-ember-1.1:high"
 
 [retro]
 # A finished run records its lessons in the ledger, and the runs that repeat one
@@ -160,7 +160,7 @@ review = "deepseek-v4.1-flash:high"
 # caused is filed there as an issue, instead of by hand from here.
 auto = true
 owner = "bqpedrosa/dark-factory"
-model = "deepseek-v4.1-flash"
+model = "muse-ember-1.1"
 
 [standards]
 # Handed to every stage, so a rule the agent never opens is not a rule.
