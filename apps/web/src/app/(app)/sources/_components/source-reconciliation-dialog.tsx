@@ -11,6 +11,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui";
+import { DialogBody } from "@/components/ui/dialog";
 import { useRunStrikeReconciliation, useSourceReconciliation } from "@/hooks";
 import { formatDate, formatFiat, formatSats } from "@/lib";
 import { SourceDialog } from "./source-dialog";
@@ -290,8 +291,8 @@ export const SourceReconciliationDialog = ({
       description={t("reconcile.description")}
       onOpenChange={onOpenChange}
     >
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-col items-start gap-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <div className="flex shrink-0 flex-col items-start gap-2">
           <Button
             type="button"
             size="sm"
@@ -305,7 +306,7 @@ export const SourceReconciliationDialog = ({
           </Button>
           {runState()}
         </div>
-        {recordView()}
+        <DialogBody>{recordView()}</DialogBody>
       </div>
     </SourceDialog>
   );

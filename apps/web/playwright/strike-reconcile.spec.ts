@@ -77,6 +77,102 @@ test("names the trading figure, the Stack total and the four figures beside a di
   );
 });
 
+test("scrolls an overflowing record until its last deposit line is inside the dialog", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await gotoSettled(page, "/sources?strike=depositOverflow");
+  await addAccount(page);
+
+  await openReconcile(page, "Strike live");
+  await page.getByTestId("reconcile-run").click();
+
+  const deposits = page.getByTestId("reconcile-deposit-notImported");
+  await expect(deposits).toHaveCount(40);
+  await expect(page.getByTestId("reconcile-checked-at")).toBeVisible();
+  await expect(page.getByTestId("reconcile-trading")).toContainText("0 sats");
+  await expect(page.getByTestId("reconcile-stack-total")).toContainText(
+    "50,000 sats",
+  );
+  await expect(page.getByTestId("reconcile-stack")).toContainText(
+    "Vacation: 50,000 sats",
+  );
+  await expect(page.getByTestId("reconcile-ledger")).toBeVisible();
+  await expect(page.getByTestId("reconcile-exchange")).toContainText(
+    "50,000 sats",
+  );
+  await expect(page.getByTestId("reconcile-difference")).toBeVisible();
+  await expect(page.getByTestId("reconcile-explain-pending")).toContainText(
+    "10,000 sats",
+  );
+  await expect(page.getByTestId("reconcile-explain-reserved")).toContainText(
+    "20,000 sats",
+  );
+  await expect(page.getByTestId("reconcile-explain-outgoing")).toContainText(
+    "30,000 sats",
+  );
+  await expect(page.getByTestId("reconcile-explain-available")).toContainText(
+    "70,000 sats",
+  );
+  await expect(page.locator('[data-slot="dialog-title"]')).toBeVisible();
+  await expect(page.locator('[data-slot="dialog-description"]')).toBeVisible();
+  await expect(page.getByTestId("reconcile-run")).toBeVisible();
+
+  const dialogBody = page.locator('[data-slot="dialog-body"]');
+  const lastDeposit = deposits.last();
+  const beforeOverflow = await dialogBody.evaluate((element) => ({
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(beforeOverflow.scrollHeight).toBeGreaterThan(
+    beforeOverflow.clientHeight,
+  );
+
+  const bodyBefore = await dialogBody.boundingBox();
+  const lastBefore = await lastDeposit.boundingBox();
+  expect(bodyBefore).not.toBeNull();
+  expect(lastBefore).not.toBeNull();
+  if (bodyBefore === null || lastBefore === null) {
+    throw new Error("dialog body or last deposit line has no box");
+  }
+  expect(lastBefore.y + lastBefore.height).toBeGreaterThan(
+    bodyBefore.y + bodyBefore.height,
+  );
+
+  await dialogBody.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+
+  const bodyAfter = await dialogBody.boundingBox();
+  const lastAfter = await lastDeposit.boundingBox();
+  expect(bodyAfter).not.toBeNull();
+  expect(lastAfter).not.toBeNull();
+  if (bodyAfter === null || lastAfter === null) {
+    throw new Error("dialog body or last deposit line has no box");
+  }
+  expect(lastAfter.y).toBeGreaterThanOrEqual(bodyAfter.y);
+  expect(lastAfter.y + lastAfter.height).toBeLessThanOrEqual(
+    bodyAfter.y + bodyAfter.height + 1,
+  );
+
+  await expect(page.locator('[data-slot="dialog-title"]')).toBeVisible();
+  await expect(page.locator('[data-slot="dialog-description"]')).toBeVisible();
+  await expect(page.getByTestId("reconcile-run")).toBeVisible();
+  const dialog = page.getByTestId("source-reconciliation-dialog");
+  const dialogBox = await dialog.boundingBox();
+  const buttonBox = await page.getByTestId("reconcile-run").boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(buttonBox).not.toBeNull();
+  if (dialogBox === null || buttonBox === null) {
+    throw new Error("dialog or check button has no box");
+  }
+  expect(dialogBox.height).toBeLessThanOrEqual(568);
+  expect(buttonBox.y).toBeGreaterThanOrEqual(dialogBox.y);
+  expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(
+    dialogBox.y + dialogBox.height,
+  );
+});
+
 for (const [scenario, testId] of [
   ["refused", "reconcile-refused"],
   ["rateLimited", "reconcile-rateLimited"],

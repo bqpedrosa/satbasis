@@ -41,3 +41,14 @@ export const STRIKE_COMPLETED_DEPOSIT = {
   totalAmount: { amount: "100.00", currency: "USD" },
   state: "COMPLETED",
 };
+
+export const STRIKE_OVERFLOW_DEPOSITS = Array.from(
+  { length: 40 },
+  (_, index) => ({
+    id: `overflow-deposit-${index + 1}`,
+    amount: { amount: "100.00", currency: "USD" },
+    fee: MONEY_ZERO,
+    totalAmount: { amount: "100.00", currency: "USD" },
+    state: "COMPLETED",
+  }),
+);

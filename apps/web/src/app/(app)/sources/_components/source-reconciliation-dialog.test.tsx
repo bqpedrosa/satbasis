@@ -319,6 +319,48 @@ describe("SourceReconciliationDialog", () => {
     );
   });
 
+  it("keeps the record lines inside the dialog body while the check button stays outside it", () => {
+    reconciliationState.record = record({
+      exchangeDeposits: [{ id: "matched", amount: "10.00", currency: "USD" }],
+    });
+    reconciliationState.deposits = [
+      {
+        transactionId: "matched",
+        occurredAt: 1_700_000_000_000,
+        settlementCurrency: "USD",
+        amountMinor: 1_000,
+      },
+    ];
+
+    renderDialog();
+
+    expect(
+      screen
+        .getByTestId("reconcile-checked-at")
+        .closest('[data-slot="dialog-body"]'),
+    ).not.toBeNull();
+    expect(screen.getByTestId("reconcile-checked-at")).toHaveTextContent(
+      "2025",
+    );
+    expect(
+      screen
+        .getByTestId("reconcile-deposits")
+        .closest('[data-slot="dialog-body"]'),
+    ).not.toBeNull();
+    expect(
+      screen
+        .getByTestId("reconcile-deposit-matched")
+        .closest('[data-slot="dialog-body"]'),
+    ).not.toBeNull();
+    expect(screen.getByTestId("reconcile-deposit-matched")).toHaveTextContent(
+      "imported",
+    );
+    expect(
+      screen.getByTestId("reconcile-run").closest('[data-slot="dialog-body"]'),
+    ).toBeNull();
+    expect(screen.getByTestId("reconcile-run")).toHaveTextContent(copy.run);
+  });
+
   it("states a record it could not read without claiming a check", () => {
     reconciliationState.status = "checking";
 

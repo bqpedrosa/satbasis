@@ -22,6 +22,7 @@ import {
   makePriceSeries,
   STRIKE_BTC_BALANCE_ROW,
   STRIKE_COMPLETED_DEPOSIT,
+  STRIKE_OVERFLOW_DEPOSITS,
   STRIKE_STACK_BALANCE_ROW,
   STRIKE_UNUSABLE_BALANCE_ROW,
   STRIKE_USD_BALANCE_ROW,
@@ -89,6 +90,7 @@ const strikeBalances = () => {
     case "unusable":
       return [STRIKE_UNUSABLE_BALANCE_ROW, STRIKE_USD_BALANCE_ROW];
     case "stack":
+    case "depositOverflow":
       return [STRIKE_STACK_BALANCE_ROW, STRIKE_USD_BALANCE_ROW];
     case "noBtcRow":
       return [STRIKE_USD_BALANCE_ROW];
@@ -354,6 +356,16 @@ export const HANDLERS = [
 
     const skip = Number(new URL(request.url).searchParams.get("$skip") ?? "0");
     const withDeposit = strikeScenario() === "deposit" && skip === 0;
+    const withOverflowDeposits =
+      strikeScenario() === "depositOverflow" && skip === 0;
+
+    if (withOverflowDeposits) {
+      return HttpResponse.json({
+        items: STRIKE_OVERFLOW_DEPOSITS,
+        count: STRIKE_OVERFLOW_DEPOSITS.length,
+        isCountUnknown: false,
+      });
+    }
 
     return HttpResponse.json(
       withDeposit
