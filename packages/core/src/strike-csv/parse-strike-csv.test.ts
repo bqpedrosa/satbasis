@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LEDGER_EVENT_TYPES, ledgerEventSchema } from "../contract";
 import {
+  STRIKE_CSV_CURRENT_DIALECT,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
@@ -17,6 +18,10 @@ const OPTIONS = {
   now: NOW,
 } as const;
 
+const CURRENT_PURCHASE_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const CURRENT_DEPOSIT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const CURRENT_SEND_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const CURRENT_RECEIVE_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const JANUARY_RECEIVE_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 const FEBRUARY_CREDIT_ID = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 const MAY_RECEIVE_ID = "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f";
@@ -461,6 +466,106 @@ describe("parseStrikeCsv", () => {
 
     expect(receive.events[0]?.type).toBe("selfTransferIn");
     expect(credit.events[0]?.type).toBe("selfTransferIn");
+  });
+
+  it("treats every row as completed when the statement carries no Status column", () => {
+    const { deposits, events, report, settlementCurrency } = parseStrikeCsv(
+      STRIKE_CSV_CURRENT_DIALECT,
+      OPTIONS,
+    );
+
+    expect(settlementCurrency).toBe("EUR");
+    expect(report).toMatchObject({ imported: 4, skipped: 0 });
+    expect(report.unrecognisedRows).toEqual([]);
+    expect(events).toHaveLength(3);
+    expect(deposits).toHaveLength(1);
+    expect(events.map((event) => event.externalId)).toEqual([
+      CURRENT_PURCHASE_ID,
+      CURRENT_SEND_ID,
+      CURRENT_RECEIVE_ID,
+    ]);
+  });
+
+  it("resolves Reference as the dedup key and Date & Time (UTC) as the row time", () => {
+    const { deposits, events } = parseStrikeCsv(
+      STRIKE_CSV_CURRENT_DIALECT,
+      OPTIONS,
+    );
+    const purchase = events.find(
+      (event) => event.externalId === CURRENT_PURCHASE_ID,
+    );
+    const send = events.find((event) => event.externalId === CURRENT_SEND_ID);
+    const receive = events.find(
+      (event) => event.externalId === CURRENT_RECEIVE_ID,
+    );
+
+    expect(purchase).toMatchObject({
+      type: "acquisition",
+      amountMinor: 4_250,
+      sats: 63_331,
+      basisProvenance: "recorded",
+      occurredAt: Date.UTC(2026, 8, 1, 9, 15, 20),
+      txid: null,
+    });
+    expect(purchase?.id).toBe(
+      makeLedgerEventId(
+        LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+        CURRENT_PURCHASE_ID,
+      ),
+    );
+    expect(send).toMatchObject({
+      type: "selfTransferOut",
+      sats: 1_487_199,
+      pairingStatus: "pending",
+      txid: "ab".repeat(32),
+      occurredAt: Date.UTC(2026, 8, 3, 9, 15, 20),
+    });
+    expect(receive).toMatchObject({
+      type: "selfTransferIn",
+      sats: 54_321,
+      pairingStatus: "pending",
+      txid: "cd".repeat(32),
+      occurredAt: Date.UTC(2026, 8, 4, 9, 15, 20),
+    });
+    expect(deposits).toEqual([
+      {
+        transactionId: CURRENT_DEPOSIT_ID,
+        occurredAt: Date.UTC(2026, 8, 2, 9, 15, 20),
+        settlementCurrency: "EUR",
+        amountMinor: 21_250,
+      },
+    ]);
+  });
+
+  it("skips a pending row when a Status column is present in the current dialect", () => {
+    const header =
+      "Reference,Date & Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,BTC Price,Destination,Description,Transaction Hash,Note";
+    const completed = `${CURRENT_PURCHASE_ID},Sep 01 2026 09:15:20,Completed,Purchase,-42.50,,0.00063331,,67107.74,,,,`;
+    const pending = `99999999-9999-4999-8999-999999999999,Sep 02 2026 09:15:20,Pending,Purchase,-42.50,,0.00063331,,67107.74,,,,`;
+    const { events, report } = parseStrikeCsv(
+      [header, completed, pending].join("\n"),
+      OPTIONS,
+    );
+
+    expect(events.map((event) => event.externalId)).toEqual([
+      CURRENT_PURCHASE_ID,
+    ]);
+    expect(report).toMatchObject({ imported: 1, skipped: 1 });
+    expect(report.unrecognisedRows).toEqual([]);
+  });
+
+  it("keeps a type outside the mapping table unrecognised in the current dialect", () => {
+    const header = STRIKE_CSV_CURRENT_DIALECT.split("\n")[0];
+    const row = `${CURRENT_PURCHASE_ID},Sep 01 2026 09:15:20,Transfer,-42.50,,0.00063331,,67107.74,,,,`;
+    const { events, report } = parseStrikeCsv(
+      [header, row].join("\n"),
+      OPTIONS,
+    );
+
+    expect(events).toHaveLength(0);
+    expect(report.unrecognisedRows).toEqual([
+      expect.objectContaining({ line: 2, reason: "unrecognisedType" }),
+    ]);
   });
 
   it("keeps the five-variant union and accepts a parsed inflow", () => {

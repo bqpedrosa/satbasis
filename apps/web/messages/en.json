@@ -343,6 +343,14 @@
     "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
     "removeConfirm": "Remove source",
     "removeCancel": "Keep source",
+    "removePartial": "Removed {removed}, but this source could not be removed. Try again to finish removing it.",
+    "removeForgotten": {
+      "strikeKey": "the stored Strike key",
+      "sessionStrikeKey": "the Strike key kept for this session",
+      "statements": "the statement records",
+      "reconciliation": "the reconciliation record",
+      "chainState": "the derived chain state"
+    },
     "strikeKey": {
       "description": "Paste a read-only Strike API key.",
       "field": "API key",

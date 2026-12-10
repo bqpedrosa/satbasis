@@ -21,6 +21,18 @@ owns it has had every decision it defers settled — a ticket written before tha
 is written, not ready. `factory:ready` was the older name for the same meaning
 and is retired; one label says a run may start, and it is this one.
 
+A `ready-for-human` ticket is neither left for a person to implement unaided
+nor started by the factory. The coordinator dispatches a local worker in its
+own worktree; the worker implements, tests, and opens a pull request naming
+the ticket it closes, and a maintainer merges. That is the route for either
+reason a ticket is not `agent:ready`: the certifier rule below, or a criterion
+a factory run cannot legitimately satisfy — it needs the maintainer's own
+data or device (kept on the machine, with only the outputs the criteria name
+leaving it), or a design judgement the ticket deliberately reserves to the
+person merging. `ready-for-human` therefore still requires criteria that
+name their tests: dispatching a worker settles who runs the work, not a
+specification gap.
+
 A ticket whose acceptance criteria require editing `scripts/factory-verify.sh`
 — the file `factory.toml`'s `[commands] verify` names, which is what makes the
 edit structural rather than incidental — or `factory.toml`, which declares that

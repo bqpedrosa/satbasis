@@ -33,7 +33,7 @@ Sample: `2026-09 Account Statement.csv`.
 ## File contract
 
 Comma separated, UTF-8, optional BOM, `\r\n` or `\n`, quoted fields with `""`
-escaping. Eleven columns, in this order:
+escaping. The documented dialect carries eleven columns, in this order:
 
 | Column | Meaning |
 | --- | --- |
@@ -52,6 +52,32 @@ escaping. Eleven columns, in this order:
 The fiat column is named `Amount <CUR>`; `<CUR>` is read from the header, so a
 `USD` or `GBP` statement parses with no code change.
 
+### Current dialect
+
+Strike's current export carries twelve columns. `Reference` and
+`Date & Time (UTC)` resolve as `Transaction ID` and `Time (UTC)` respectively,
+and there is no `Status` column:
+
+| Column | Meaning |
+| --- | --- |
+| `Reference` | Stable source id. The dedup key, exactly as `Transaction ID`. |
+| `Date & Time (UTC)` | `MMM DD YYYY HH:mm:ss`, UTC — the same shape as `Time (UTC)`. The shape observed in the current sample's first data row, digits masked, is `Mar 99 9999 99:99:99`. |
+| `Transaction Type` | `Purchase`, `Deposit`, `Send`, `Receive` in the sample. |
+| `Amount EUR` | Settlement-currency amount; the currency is detected as in the documented dialect. |
+| `Fee EUR` | Settlement-currency fee. Not read. |
+| `Amount BTC` | Bitcoin amount. Negative for an outflow. |
+| `Fee BTC` | Bitcoin fee. |
+| `BTC Price` | BTC price in the settlement currency at the time. Not read; it replaces `Exchange Rate`. |
+| `Destination` | Not read. |
+| `Description` | Source's own text. May contain a comma and be quoted. |
+| `Transaction Hash` | On-chain transaction id for a `Send` and a `Receive`. |
+| `Note` | Not read. |
+
+The remaining columns map exactly as the documented dialect's do, so both
+header sets produce the same `LedgerEvent` and `StrikeCsvDeposit` shapes.
+Columns are resolved by header name, not position, and the documented name
+wins when both dialects' names for a column are present.
+
 ## Parsing rules
 
 - **Signs.** Purchase: negative fiat, positive BTC. Send: negative BTC, blank
@@ -59,10 +85,13 @@ The fiat column is named `Amount <CUR>`; `<CUR>` is read from the header, so a
   fiat and blank hash. Deposit: positive fiat.
 - **Amounts** are parsed as decimal strings to integer minor units (fiat to 2
   decimals, BTC to 8 sats) — no binary floating point.
-- **Time** is parsed as UTC. `Date.parse` is not used because it would read the
-  stamp in the host's local time.
-- **Status.** Only `Completed` rows become events. `Pending`, `Failed` and any
-  other status is counted as `skipped`.
+- **Time** is parsed as UTC from `Time (UTC)` or `Date & Time (UTC)`; both
+  carry `MMM DD YYYY HH:mm:ss`. `Date.parse` is not used because it would read
+  the stamp in the host's local time.
+- **Status.** When a `Status` column is present, only `Completed` rows become
+  events. `Pending`, `Failed` and any other status is counted as `skipped`.
+  When the column is absent — the current dialect — every row counts as
+  completed, because that export carries settled transactions only.
 - **Unreadable rows** are never dropped silently: each gets a
   `CsvImportUnrecognisedRow` with a line number, the raw text and a reason.
 
@@ -180,7 +209,12 @@ here, and is deferred to #162.
   unverified.
 - The full `Status` vocabulary beyond `Completed`/`Pending`/`Failed`.
 - Whether one statement can span multiple settlement currencies.
-- Whether `Transaction ID` is stable across re-exports. Dedup depends on it.
+- Whether `Transaction ID` is stable across re-exports. Dedup depends on it;
+  the same is unverified for `Reference` in the current dialect.
+- The current-dialect sample carried no `Transaction Type` beyond `Deposit`,
+  `Purchase`, `Receive` and `Send`, all of which the mapping table already
+  covers, so no type was added for it. Any other type keeps the
+  `unrecognisedType` row handling.
 - `Sell` (disposal) is not mapped yet — it needs a real row.
 - Exchange-reported local time and UTC offset are not stored. The Strike
   statement reports `Time (UTC)`, so nothing is lost here; a future source that

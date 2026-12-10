@@ -28,7 +28,9 @@ const COMPLETED_STATUS = "completed";
 
 const COLUMNS = {
   transactionId: "Transaction ID",
+  reference: "Reference",
   time: "Time (UTC)",
+  dateTime: "Date & Time (UTC)",
   status: "Status",
   type: "Transaction Type",
   description: "Description",
@@ -173,6 +175,21 @@ const readSats = (row: CsvRow, columns: ColumnMap): SatsResult => {
   };
 };
 
+const findColumnWithFallback = (
+  header: readonly string[],
+  names: readonly string[],
+): number => {
+  for (const name of names) {
+    const index = findColumn(header, name);
+
+    if (index >= 0) {
+      return index;
+    }
+  }
+
+  return -1;
+};
+
 const resolveColumns = (header: readonly string[]): ResolvedColumns | null => {
   const settlementCurrency = readSettlementCurrency(header);
 
@@ -181,8 +198,11 @@ const resolveColumns = (header: readonly string[]): ResolvedColumns | null => {
   }
 
   const columns: ColumnMap = {
-    transactionId: findColumn(header, COLUMNS.transactionId),
-    time: findColumn(header, COLUMNS.time),
+    transactionId: findColumnWithFallback(header, [
+      COLUMNS.transactionId,
+      COLUMNS.reference,
+    ]),
+    time: findColumnWithFallback(header, [COLUMNS.time, COLUMNS.dateTime]),
     status: findColumn(header, COLUMNS.status),
     type: findColumn(header, COLUMNS.type),
     description: findColumn(header, COLUMNS.description),
@@ -195,7 +215,6 @@ const resolveColumns = (header: readonly string[]): ResolvedColumns | null => {
   const hasRequiredColumns =
     columns.transactionId >= 0 &&
     columns.time >= 0 &&
-    columns.status >= 0 &&
     columns.type >= 0 &&
     columns.amountFiat >= 0 &&
     columns.amountBtc >= 0;
@@ -341,7 +360,12 @@ const mapRow = (row: CsvRow, context: RowContext): RowOutcome => {
     return { kind: "unrecognised", reason: "unrecognisedType" };
   }
 
-  if (readCell(row, columns.status).trim().toLowerCase() !== COMPLETED_STATUS) {
+  const statusPresent = columns.status >= 0;
+
+  if (
+    statusPresent &&
+    readCell(row, columns.status).trim().toLowerCase() !== COMPLETED_STATUS
+  ) {
     return { kind: "skip" };
   }
 

@@ -1,9 +1,11 @@
 name: Security
 
-# Weekly, on the default branch, plus dispatch. Every job here is
-# sub-minute, so a pull request paid a whole orchestration round trip to
-# catch the same finding one merge earlier. A gitleaks run before the push
-# is the local equivalent; see CONTRIBUTING.md §9.4.
+# Weekly, on the default branch, plus dispatch. The scan, secrets and audit
+# jobs are sub-minute, so a pull request paid a whole orchestration round trip
+# to catch the same finding one merge earlier. The rule-fixtures job is the one
+# exception: it pays an engine install and one scan per fixture, and it is here
+# because a rule that stops firing is caught by no other reader. A gitleaks run
+# before the push is the local equivalent; see CONTRIBUTING.md §9.4.
 on:
   workflow_dispatch:
   schedule:
@@ -19,6 +21,9 @@ permissions:
 env:
   TURBO_TELEMETRY_DISABLED: "1"
   NEXT_TELEMETRY_DISABLED: "1"
+  # The one engine pin: the scan job's image tag and the fixture job's install
+  # both read it, so a bump cannot move one and leave the other behind.
+  SEMGREP_VERSION: "1.177.0"
 
 jobs:
   semgrep:
@@ -36,7 +41,7 @@ jobs:
           docker run --rm \
             --volume "$PWD:/src" \
             --workdir /src \
-            semgrep/semgrep:1.177.0 \
+            "semgrep/semgrep:${SEMGREP_VERSION}" \
             semgrep scan \
               --error \
               --metrics=off \
@@ -44,6 +49,41 @@ jobs:
               --config p/react \
               --config p/secrets \
               --config ./.semgrep/rules
+
+  rules:
+    name: Rule fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # No pnpm and no workspace install: the pass is Node stdlib and imports
+      # nothing from the workspace.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install the pinned engine
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet "semgrep==${SEMGREP_VERSION}"
+          echo "$RUNNER_TEMP/semgrep/bin" >> "$GITHUB_PATH"
+
+      - name: Check the engine matches the scan's pin
+        run: |
+          engine="$(semgrep --version | tail -n 1)"
+          echo "semgrep --version: $engine"
+          if [ "$engine" != "$SEMGREP_VERSION" ]; then
+            echo "::error::the fixture job resolved semgrep $engine but the scan pins $SEMGREP_VERSION"
+            exit 1
+          fi
+
+      - name: Prove every rule still fires
+        run: node scripts/semgrep-rule-fixtures.mjs
 
   secrets:
     name: Secret scanning

@@ -25,6 +25,8 @@ import {
   saveReconciliation,
   saveStatements,
   saveStrikeKey,
+  sourceRepository,
+  statementRepository,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
 import { resetSourceStore } from "@/mocks/source-store";
@@ -39,6 +41,7 @@ import {
   DuplicateSourceLabelError,
   listSources as listStoreSources,
   removeSource,
+  SourceRemovalError,
 } from "./sources-store";
 
 beforeEach(async () => {
@@ -496,6 +499,84 @@ describe("sources store", () => {
       source.id,
     );
     removeChainState.mockRestore();
+  });
+
+  it("names the steps already forgotten when a later step fails", async () => {
+    const source = await addSource({ kind: "strike", label: "Partial" });
+
+    await saveStrikeKey(source.id, "fake-strike-key-for-tests");
+    rememberStrikeKey(source.id, "fake-session-key-for-tests");
+    await saveStatements([
+      {
+        sourceId: source.id,
+        fileName: "strike-2025-09.csv",
+        format: "strike",
+        importedAt: 1_700_000_300_000,
+        period: null,
+        unrecognisedRows: [],
+      },
+    ]);
+    const forgetStatements = vi
+      .spyOn(statementRepository, "forgetStatementsForSource")
+      .mockRejectedValueOnce(new Error("quota exceeded"));
+
+    try {
+      const failure = await removeSource(source.id).catch(
+        (error: unknown) => error,
+      );
+
+      expect(failure).toBeInstanceOf(SourceRemovalError);
+      expect(
+        failure instanceof SourceRemovalError ? failure.removed : [],
+      ).toEqual(["strikeKey", "sessionStrikeKey"]);
+    } finally {
+      forgetStatements.mockRestore();
+    }
+
+    expect(await readStrikeKey(source.id)).toBeNull();
+    expect(readSessionStrikeKey(source.id)).toBeNull();
+    expect((await listStatements()).map((row) => row.sourceId)).toContain(
+      source.id,
+    );
+    expect((await listStoreSources()).map((row) => row.id)).toContain(
+      source.id,
+    );
+  });
+
+  it("does not claim the chain state when its removal failed and was swallowed", async () => {
+    const source = await beginWalletSource({
+      label: "Ledger partial",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
+    const removeChainState = vi
+      .spyOn(chainStateRepository, "removeWalletChainState")
+      .mockRejectedValueOnce(new Error("quota exceeded"));
+    const removeRow = vi
+      .spyOn(sourceRepository, "removeSource")
+      .mockRejectedValueOnce(new Error("quota exceeded"));
+
+    try {
+      const failure = await removeSource(source.id).catch(
+        (error: unknown) => error,
+      );
+
+      expect(failure).toBeInstanceOf(SourceRemovalError);
+      expect(
+        failure instanceof SourceRemovalError ? failure.removed : [],
+      ).toEqual([
+        "strikeKey",
+        "sessionStrikeKey",
+        "statements",
+        "reconciliation",
+      ]);
+    } finally {
+      removeChainState.mockRestore();
+      removeRow.mockRestore();
+    }
+
+    expect((await listStoreSources()).map((row) => row.id)).toContain(
+      source.id,
+    );
   });
 });
 

@@ -6,10 +6,12 @@
 // and scans once. A rule without fixtures, a fixture whose rule is gone, and a
 // scan that could not run each fail the pass rather than reading as a green.
 //
-// It is deliberately outside every gate (CONTRIBUTING.md §9.4, ADR-0027):
-// semgrep is not a binary the harness guarantees, so a gate that needs it is a
-// gate people learn to skip. `pnpm security:rules` runs it alone, and
-// `pnpm security` runs it as its fourth step.
+// It is a step of `pnpm security` and of the weekly job in
+// `.github/workflows/security.yml`, both under the same pinned engine
+// (CONTRIBUTING.md §9.4, ADR-0027, ADR-0028), and still outside `pnpm verify`,
+// `pnpm lint` and `pnpm test:scripts`: semgrep is not a binary the harness
+// guarantees, so a gate that needs it is a gate people learn to skip.
+// `pnpm security:rules` runs it alone.
 //
 import { spawnSync } from "node:child_process";
 import {
@@ -232,7 +234,7 @@ const checkFixture = (id, half, directory) => {
   try {
     fixture = readFixture(file);
   } catch (error) {
-    return { ok: false, message: `FAIL ${label} → ${error.message}` };
+    return { half, ok: false, message: `FAIL ${label} → ${error.message}` };
   }
 
   const root = mkdtempSync(join(tmpdir(), "zk-sats-semgrep-"));
@@ -247,6 +249,7 @@ const checkFixture = (id, half, directory) => {
 
     if (scan.error !== undefined) {
       return {
+        half,
         ok: false,
         message: `FAIL ${label} ${fixture.declared} → ${scan.error}`,
       };
@@ -254,6 +257,7 @@ const checkFixture = (id, half, directory) => {
 
     if (!scan.scanned.includes(target)) {
       return {
+        half,
         ok: false,
         message: `FAIL ${label} ${fixture.declared} → semgrep did not scan the declared path`,
       };
@@ -265,6 +269,7 @@ const checkFixture = (id, half, directory) => {
 
     if (findings.length !== expected) {
       return {
+        half,
         ok: false,
         message: `FAIL ${label} ${fixture.declared} → ${findings.length} finding(s), expected ${expected}`,
       };
@@ -273,6 +278,7 @@ const checkFixture = (id, half, directory) => {
     const counted = findings.length === 1 ? "finding" : "findings";
 
     return {
+      half,
       ok: true,
       message: `PASS ${label} ${fixture.declared} → ${findings.length} ${counted}`,
     };
@@ -311,13 +317,17 @@ if (problems.length > 0) {
       HALVES.map((half) => checkFixture(id, half, join(FIXTURES_DIR, id))),
     );
     const failed = results.filter((result) => !result.ok);
+    const violating = results.filter(
+      (result) => result.half === "violating",
+    ).length;
+    const clean = results.filter((result) => result.half === "clean").length;
 
     for (const result of results) {
       process.stdout.write(`${result.message}\n`);
     }
 
     process.stdout.write(
-      `\n${failed.length === 0 ? "PASS" : "FAIL"} semgrep rule fixtures: ${ids.length} rules, ${results.length} fixtures, ${failed.length} failed\n`,
+      `\n${failed.length === 0 ? "PASS" : "FAIL"} semgrep rule fixtures: ${ids.length} rules, ${violating} violating fixtures, ${clean} clean fixtures, ${failed.length} failed\n`,
     );
 
     if (failed.length > 0) {

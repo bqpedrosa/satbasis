@@ -17,7 +17,7 @@ export const readReconciliation = async (
 ): Promise<ReconciliationRecord | null> =>
   (await db.reconciliations.get(sourceId)) ?? null;
 
-export const forgetReconciliation = async (sourceId: string): Promise<void> => {
+const forgetReconciliation = async (sourceId: string): Promise<void> => {
   await db.reconciliations.delete(sourceId);
 };
 
