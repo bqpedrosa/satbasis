@@ -784,7 +784,7 @@ const hasWithholdableReceipt = (
   );
 };
 
-const isAssertedReceipt = (event: LedgerEvent): boolean =>
+export const isAssertedReceipt = (event: LedgerEvent): boolean =>
   event.type === "unknownBasisAcquisition" &&
   event.basisProvenance === "estimated";
 

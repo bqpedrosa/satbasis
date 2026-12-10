@@ -29,6 +29,7 @@ export type PortfolioInputs = {
 export type PortfolioComposition = {
   breakdown: PortfolioSourceBreakdown[];
   warnings: PortfolioWarning[];
+  pendingOutflowEventIds: string[];
 };
 
 type SourceBucket = {
@@ -250,5 +251,6 @@ export const composePortfolio = ({
       buckets.unknownBasisCount,
       lots.pendingOutflowEventIds.length,
     ),
+    pendingOutflowEventIds: lots.pendingOutflowEventIds,
   };
 };

@@ -59,6 +59,17 @@
 # twice, and one fault would print two signatures. A gate that did not run prints
 # nothing.
 #
+# A docs-only delivery runs lint alone: `scripts/docs-only-change.mjs` classifies
+# the changed paths against the merge-base with `origin/master` — the committed
+# diff `base..HEAD` union the uncommitted `git diff --name-only HEAD` — and when
+# every path is markdown, the typecheck, build, unit, integration and coverage
+# gates do not run and print nothing, as the coverage gate above already does
+# when it does not run. Lint stays: it carries the standards-oracle, boundary
+# and catalogue checks a docs diff can fail. A changed set that cannot be
+# determined — no merge-base, a failed diff — is not docs-only, and neither is
+# an empty one, so any failure in the determination runs the full sequence
+# below (docs/agents/adr/0029).
+#
 # Scenario tests are here: a criterion labelled (scenario) is verified by the
 # Playwright suite, so verify runs it. The browsers must be installed once with
 # `pnpm test:integration:setup`.
@@ -95,8 +106,30 @@ check() {
   fi
 }
 
+# Whether this delivery changed only markdown. The changed set is the committed
+# diff against the merge-base with `origin/master` unioned with the uncommitted
+# diff against HEAD; any failure in determining it — no merge-base, a failed
+# diff, the classifier itself failing — reads as not docs-only, so the caller
+# runs the full sequence. The classifier also reads an empty set that way.
+is_docs_only_change() {
+  local base committed uncommitted
+  base="$(git merge-base HEAD origin/master 2>/dev/null)" || return 1
+  [ -n "$base" ] || return 1
+  committed="$(git diff --name-only "$base..HEAD" 2>/dev/null)" || return 1
+  uncommitted="$(git diff --name-only HEAD 2>/dev/null)" || return 1
+  { printf '%s\n' "$committed"; printf '%s\n' "$uncommitted"; } |
+    node scripts/docs-only-change.mjs >/dev/null 2>&1
+}
+
 # Checks without test names carry the check itself as the signature.
 check lint pnpm lint
+
+# A docs-only delivery exits with lint's verdict: the gates below did not run,
+# so they print nothing.
+if is_docs_only_change; then
+  exit "$failed"
+fi
+
 check typecheck pnpm typecheck
 check build pnpm build
 

@@ -454,6 +454,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "underivedSpend",
   "walletUnlinkedOutput",
   "walletShortWalk",
+  "estimatedBasisOutflow",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

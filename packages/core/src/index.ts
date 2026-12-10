@@ -47,6 +47,7 @@ export {
   deriveUnderivedSpends,
   deriveUnlinkedOutputs,
   deriveWalletSpendFigure,
+  isAssertedReceipt,
   isReDecidableReceipt,
   isWalletSpendOutflow,
   makeAddressId,

@@ -82,6 +82,18 @@ const WARNING_CASES: {
     name: "Cold storage: 2 outputs worth 45,000 sats have no ledger entry, never scanned",
     href: "/sources",
   },
+  {
+    kind: "estimatedBasisOutflow",
+    warning: warning(
+      "estimatedBasisOutflow",
+      2,
+      "Cold storage",
+      null,
+      "src_cold",
+    ),
+    name: "Cold storage: 2 outgoing transfers cannot be paired while an estimated basis is stored — you can record them as disposed in Activity",
+    href: "/activity",
+  },
 ];
 
 const renderWarnings = (warnings: PortfolioWarning[], sources: Source[] = []) =>
@@ -153,6 +165,7 @@ describe("PortfolioWarnings", () => {
       "/sources",
       "/activity",
       "/sources",
+      "/activity",
     ]);
   });
 

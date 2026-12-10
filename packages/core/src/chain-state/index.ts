@@ -1,6 +1,7 @@
 export { makeAddressId, makeCoverageId, makeUtxoId } from "./identity";
 export { observeAddress, observeUtxo } from "./observe";
 export {
+  isAssertedReceipt,
   isReDecidableReceipt,
   type ProduceUnpairedOutflowDecisionsOptions,
   type ProduceWalletOutputDecisionsOptions,
