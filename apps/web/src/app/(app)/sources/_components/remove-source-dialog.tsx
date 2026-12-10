@@ -2,7 +2,8 @@
 
 import type { Source } from "@zk-sats/core";
 import { Trash2 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { StateAlert } from "@/components/state-alert";
 import { StorageWriteError } from "@/components/storage-write-error";
 import { Alert, AlertDescription, Button } from "@/components/ui";
 import {
@@ -17,6 +18,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useSourceEventCount, useStrikeKeySourceIds } from "@/hooks";
+import { formatList } from "@/lib";
+import type { SourceRemovalStep } from "@/lib/sources-store";
 
 type RemoveSourceDialogProps = {
   source: Source;
@@ -24,6 +27,7 @@ type RemoveSourceDialogProps = {
   onConfirm: () => void;
   isPending: boolean;
   isError: boolean;
+  forgottenSteps?: readonly SourceRemovalStep[];
 };
 
 export const RemoveSourceDialog = ({
@@ -32,12 +36,22 @@ export const RemoveSourceDialog = ({
   onConfirm,
   isPending,
   isError,
+  forgottenSteps,
 }: Readonly<RemoveSourceDialogProps>) => {
   const t = useTranslations("Sources");
+  const locale = useLocale();
   const eventCount = useSourceEventCount(source.id);
   const keySourceIds = useStrikeKeySourceIds();
   const hasStoredKey = (keySourceIds.data ?? []).includes(source.id);
   const isRemovable = eventCount.status === "settled" && eventCount.count === 0;
+  const partialMessage = !forgottenSteps?.length
+    ? null
+    : t("removePartial", {
+        removed: formatList(
+          forgottenSteps.map((step) => t(`removeForgotten.${step}`)),
+          locale,
+        ),
+      });
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
@@ -66,9 +80,16 @@ export const RemoveSourceDialog = ({
             </AlertDescription>
           </Alert>
         ) : null}
-        {isError ? (
+        {isError && partialMessage === null ? (
           <StorageWriteError testId="remove-source-write-error" />
         ) : null}
+        {partialMessage === null ? null : (
+          <StateAlert
+            testId="remove-source-partial-error"
+            message={partialMessage}
+            className="text-xs text-destructive"
+          />
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>{t("removeCancel")}</AlertDialogCancel>
           {eventCount.status === "failed" ? (

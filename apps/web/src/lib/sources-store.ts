@@ -7,10 +7,10 @@ import {
 } from "@zk-sats/core";
 import {
   chainStateRepository,
-  forgetReconciliation,
-  forgetStatementsForSource,
-  forgetStrikeKey,
+  reconciliationRepository,
   sourceRepository,
+  statementRepository,
+  strikeKeyRepository,
 } from "./db";
 import {
   forgetAllSessionStrikeKeys,
@@ -41,6 +41,27 @@ export class DuplicateSourceDescriptorError extends Error {
     this.label = label;
   }
 }
+
+export type SourceRemovalStep =
+  | "strikeKey"
+  | "sessionStrikeKey"
+  | "statements"
+  | "reconciliation"
+  | "chainState";
+
+export class SourceRemovalError extends Error {
+  readonly removed: readonly SourceRemovalStep[];
+
+  constructor(removed: readonly SourceRemovalStep[], cause?: unknown) {
+    super("Source could not be removed", { cause });
+    this.name = "SourceRemovalError";
+    this.removed = removed;
+  }
+}
+
+export const isSourceRemovalError = (
+  error: unknown,
+): error is SourceRemovalError => error instanceof SourceRemovalError;
 
 const makeId = (): string => {
   const random = globalThis.crypto?.randomUUID?.();
@@ -138,12 +159,30 @@ export const beginWalletSource = async ({
 };
 
 export const removeSource = async (id: string): Promise<void> => {
-  await forgetStrikeKey(id);
-  forgetSessionStrikeKey(id);
-  await forgetStatementsForSource(id);
-  await forgetReconciliation(id);
-  await chainStateRepository.removeWalletChainState(id).catch(() => undefined);
-  await sourceRepository.removeSource(id);
+  const removed: SourceRemovalStep[] = [];
+
+  try {
+    await strikeKeyRepository.forgetStrikeKey(id);
+    removed.push("strikeKey");
+    forgetSessionStrikeKey(id);
+    removed.push("sessionStrikeKey");
+    await statementRepository.forgetStatementsForSource(id);
+    removed.push("statements");
+    await reconciliationRepository.forgetReconciliation(id);
+    removed.push("reconciliation");
+    const chainStateRemoved = await chainStateRepository
+      .removeWalletChainState(id)
+      .then(() => true)
+      .catch(() => false);
+
+    if (chainStateRemoved) {
+      removed.push("chainState");
+    }
+
+    await sourceRepository.removeSource(id);
+  } catch (error) {
+    throw new SourceRemovalError(removed, error);
+  }
 };
 
 export const clearSources = async (): Promise<void> => {

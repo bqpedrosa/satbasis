@@ -13,6 +13,7 @@ import {
   useWalletUnlinkedOutputs,
 } from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
+import { isSourceRemovalError } from "@/lib/sources-store";
 import { AddSourceDialog } from "./add-source-dialog";
 import { RemoveSourceDialog } from "./remove-source-dialog";
 import { SourceList } from "./source-list";
@@ -137,6 +138,11 @@ export const SourcesScreen = () => {
           source={pendingRemoval}
           isPending={removeSource.isPending}
           isError={removeSource.isError}
+          forgottenSteps={
+            isSourceRemovalError(removeSource.error)
+              ? removeSource.error.removed
+              : undefined
+          }
           onOpenChange={(open) => {
             if (!open) {
               setPendingRemoval(null);
