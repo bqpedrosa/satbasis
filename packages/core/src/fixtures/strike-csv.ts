@@ -2,6 +2,7 @@ const HEADER =
   "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
 
 const SEND_TXID = "ab".repeat(32);
+const RECEIVE_TXID = "cd".repeat(32);
 
 export const STRIKE_CSV_STATEMENT = [
   HEADER,
@@ -30,6 +31,14 @@ export const STRIKE_CSV_QUOTED_BOM_CRLF = `\uFEFF${[
   HEADER,
   '11111111-1111-4111-8111-111111111111,Sep 01 2026 09:15:20,Completed,Purchase,-42.50,,0.00063331,,"Bought, via an on-chain transaction",67107.74,',
 ].join("\r\n")}`;
+
+export const STRIKE_CSV_CURRENT_DIALECT = [
+  "Reference,Date & Time (UTC),Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,BTC Price,Destination,Description,Transaction Hash,Note",
+  "dddddddd-dddd-4ddd-8ddd-dddddddddddd,Sep 01 2026 09:15:20,Purchase,-42.50,,0.00063331,,67107.74,,,,",
+  "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee,Sep 02 2026 09:15:20,Deposit,212.50,,,,,,,,",
+  `ffffffff-ffff-4fff-8fff-ffffffffffff,Sep 03 2026 09:15:20,Send,,,-0.01487199,,,,,${SEND_TXID},`,
+  `cccccccc-cccc-4ccc-8ccc-cccccccccccc,Sep 04 2026 09:15:20,Receive,,,0.00054321,,,,,${RECEIVE_TXID},`,
+].join("\n");
 
 export const STRIKE_CSV_MISSING_COLUMNS =
   "id,date,kind,value\n1,2026-09-01,buy,100";
