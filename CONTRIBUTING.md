@@ -10,7 +10,7 @@ The section numbers are identifiers rather than a sequence: a number a record ci
 
 ---
 
-## 2.2 Commit Messages
+## 2.2 Commit Messages — held by: `pnpm check:commits`
 
 Oracle: `node scripts/check-commits.mjs <base>..<head>`, run as `pnpm check:commits` before opening a pull request.
 
@@ -423,7 +423,7 @@ Two rows show the shape:
 
 ---
 
-## 9.1 Linting and Formatting
+## 9.1 Linting and Formatting — held by: `pnpm lint`
 
 Oracle: `pnpm lint`.
 

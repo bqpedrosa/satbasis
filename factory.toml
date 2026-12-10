@@ -165,7 +165,7 @@ model = "muse-ember-1.1:high"
 [standards]
 # Handed to every stage, so a rule the agent never opens is not a rule.
 # CONTRIBUTING is the standard; the ADR index names the decisions to open.
-documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]
+documents = ["CONTRIBUTING.md"]
 
 [policy]
 # A planned pause is approved by the policy instead of by a person, and the
