@@ -9,11 +9,18 @@ gates = ["plan"]
 
 # A stage is bounded (dark-factory ADR-0019). The census, not the clock, is what
 # refuses a runaway, so the ceiling is sized to the slowest stage a provider
-# really takes: across the runs in `.factory/runs`, implement's median is 594 s
-# and its ninetieth percentile 2 065 s, with nine dispatches in a hundred stopped
-# at the 2 400 s this replaces. That reading is right-censored at its own bound,
-# so the bound doubles.
-timeoutSeconds = 4800
+# really takes: across the 1 758 stage records in `.factory/runs`, implement's
+# median is 395 s and its 99th percentile 2 530 s, and 3 600 s is 1.4x that
+# percentile and at least 2.5x every other stage's. That reading is
+# right-censored at its own bound, the one stage past 80 minutes being a kill
+# rather than a completion, and the bound is also the dead zone the driver's
+# window ends in: it refuses a dispatch unless `now + bound <= windowEnd`
+# (dark-factory `canFinish`) and `driver.toml` closes the window at 01:00, so
+# 4 800 s stopped dispatching at 23:40 and left 80 minutes idle where 3 600 s
+# stops at 00:00 and leaves 20. The price of those 20 minutes a night is stated
+# rather than hidden: two completed stages of the 1 758 (0.11 %) sat in the 60
+# to 80 minute band and are killed at this bound.
+timeoutSeconds = 3600
 
 # The engine raises a gate over a change that reaches one of these paths, and
 # `[policy] autoApprove` approves that gate, signing the approval `policy`
