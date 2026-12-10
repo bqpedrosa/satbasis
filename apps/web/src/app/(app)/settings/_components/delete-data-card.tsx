@@ -3,11 +3,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useTheme } from "next-themes";
 import { useState } from "react";
 import { PendingConfirmDialog } from "@/components/pending-confirm-dialog";
 import { StateAlert } from "@/components/state-alert";
 import { StorageWriteError } from "@/components/storage-write-error";
+import { useTheme } from "@/components/theme-provider";
 import {
   Button,
   Card,

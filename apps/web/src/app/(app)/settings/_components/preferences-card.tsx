@@ -3,9 +3,9 @@
 import { type Currency, SUPPORTED_CURRENCIES } from "@zk-sats/core";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useTheme } from "next-themes";
 import { useId, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
+import { useTheme } from "@/components/theme-provider";
 import {
   Card,
   CardContent,
@@ -131,7 +131,7 @@ export const PreferencesCard = () => {
           <Label htmlFor={themeId}>{t("theme")}</Label>
           <Select
             items={themeItems}
-            value={theme ?? "system"}
+            value={theme}
             onValueChange={(next) => setTheme(next as string)}
           >
             <SelectTrigger id={themeId} data-testid="settings-theme">

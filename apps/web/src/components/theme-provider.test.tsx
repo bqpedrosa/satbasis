@@ -1,43 +1,73 @@
 import { render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "./theme-provider";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "@/lib";
+import { ThemeProvider, useTheme } from "./theme-provider";
 
-const nextThemesProps = vi.hoisted(() =>
-  vi.fn<(props: Record<string, unknown>) => void>(),
-);
+const ThemeProbe = () => {
+  const { theme } = useTheme();
 
-vi.mock("next-themes", () => ({
-  ThemeProvider: ({ children, ...props }: { children?: ReactNode }) => {
-    nextThemesProps({ ...props, children });
+  return <p>{theme}</p>;
+};
 
-    return children;
-  },
-}));
+const runBootstrap = (stored: string | null) => {
+  if (stored === null) {
+    localStorage.removeItem(THEME_STORAGE_KEY);
+  } else {
+    localStorage.setItem(THEME_STORAGE_KEY, stored);
+  }
+
+  document.documentElement.className = "";
+  new Function(THEME_BOOTSTRAP_SCRIPT)();
+};
+
+afterEach(() => {
+  localStorage.clear();
+  document.documentElement.className = "";
+  vi.unstubAllGlobals();
+});
 
 describe("ThemeProvider", () => {
-  it("renders its children and hands every prop it is given to next-themes unchanged", () => {
+  it("applies the stored theme from the server-rendered bootstrap", async () => {
+    const cases: ReadonlyArray<{ stored: string | null; dark: boolean }> = [
+      { stored: "dark", dark: true },
+      { stored: "light", dark: false },
+      { stored: "system", dark: false },
+      { stored: null, dark: false },
+    ];
+
+    for (const { stored, dark } of cases) {
+      runBootstrap(stored);
+
+      expect(document.documentElement.classList.contains("dark")).toBe(dark);
+      expect(document.documentElement.classList.contains("light")).toBe(!dark);
+    }
+
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }) as unknown as typeof matchMedia,
+    );
+    runBootstrap("system");
+
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(document.documentElement.classList.contains("light")).toBe(false);
+
+    localStorage.setItem(THEME_STORAGE_KEY, "dark");
     render(
-      <ThemeProvider
-        attribute="data-theme"
-        defaultTheme="dark"
-        enableSystem={false}
-        disableTransitionOnChange={false}
-        nonce="case-nonce"
-      >
-        <p>themed child</p>
+      <ThemeProvider>
+        <ThemeProbe />
       </ThemeProvider>,
     );
 
-    expect(screen.getByText("themed child")).toBeInTheDocument();
-    expect(nextThemesProps).toHaveBeenCalledWith(
-      expect.objectContaining({
-        attribute: "data-theme",
-        defaultTheme: "dark",
-        enableSystem: false,
-        disableTransitionOnChange: false,
-        nonce: "case-nonce",
-      }),
-    );
+    expect(await screen.findByText("dark")).toBeInTheDocument();
   });
 });

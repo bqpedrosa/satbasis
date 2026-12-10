@@ -60,6 +60,11 @@ export {
   rememberStrikeKey,
 } from "./strike-session-key";
 export {
+  THEME_BOOTSTRAP_SCRIPT,
+  THEME_STORAGE_KEY,
+  type ThemePreference,
+} from "./theme";
+export {
   deriveWalletUnlinkedOutputs,
   type WalletUnlinkedOutputs,
 } from "./unlinked-outputs";

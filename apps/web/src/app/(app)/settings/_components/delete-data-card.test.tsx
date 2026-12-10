@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { ThemeProvider } from "next-themes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/components/theme-provider";
 import { LocalDataClearError, QUERY_KEYS } from "@/lib";
 import messages from "../../../../../messages/en.json";
 import { createDeferred } from "../../../../test/create-deferred";
@@ -20,7 +20,7 @@ const renderCard = () => {
   const queryClient = createQueryClient();
 
   render(
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <ThemeProvider>
       <NextIntlClientProvider locale="en" messages={messages}>
         <QueryClientProvider client={queryClient}>
           <DeleteDataCard />

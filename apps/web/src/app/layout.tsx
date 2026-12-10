@@ -7,7 +7,7 @@ import { LocalStoreProvider } from "@/components/local-store-provider";
 import { MockProvider } from "@/components/mock-provider";
 import { QueryProvider } from "@/components/query-provider";
 import { ThemeProvider } from "@/components/theme-provider";
-import { CSP_NONCE_HEADER, env } from "@/lib";
+import { CSP_NONCE_HEADER, env, THEME_BOOTSTRAP_SCRIPT } from "@/lib";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -43,13 +43,8 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable}`}
     >
       <body>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-          nonce={nonce}
-        >
+        <script nonce={nonce}>{THEME_BOOTSTRAP_SCRIPT}</script>
+        <ThemeProvider>
           <NextIntlClientProvider>
             <QueryProvider>
               <MockProvider enabled={apiMockingEnabled}>

@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { ThemeProvider } from "next-themes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/components/theme-provider";
 import {
   getPreferences,
   QUERY_KEYS,
@@ -26,7 +26,7 @@ const renderScreen = () => {
   });
 
   render(
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <ThemeProvider>
       <NextIntlClientProvider locale="en" messages={messages}>
         <QueryClientProvider client={queryClient}>
           <SettingsScreen />
