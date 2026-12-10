@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 //
 // The weekly security.yml scans, locally and pinned to the same versions
-// (semgrep 1.177.0, gitleaks 8.30.1), because the workflow is off for the
-// freeze.  pnpm security
+// (semgrep 1.177.0, gitleaks 8.30.1).  pnpm security
 //
 // The fourth step proves every rule in .semgrep/rules still fires; the weekly
-// workflow's pinned image does not run it (§9.4, docs/agents/adr/0027).
+// job runs the same pass in its own job (§9.4, docs/agents/adr/0027,
+// docs/agents/adr/0028).
 //
 import { spawnSync } from "node:child_process";
 import { augmentPath, SEMGREP_INSTALL_HINT } from "./lib/security-tools.mjs";
