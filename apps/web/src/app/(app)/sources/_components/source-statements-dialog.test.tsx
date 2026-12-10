@@ -116,6 +116,38 @@ describe("SourceStatementsDialog", () => {
     );
   });
 
+  it("record cards sit inside dialog-body while the entries count stays outside it", async () => {
+    await saveStatements([
+      makeStatementRecord({
+        unrecognisedRows: [
+          { line: 9, raw: "transfer,row", reason: "unrecognisedType" },
+        ],
+      }),
+    ]);
+
+    renderDialog();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-record")).toBeInTheDocument();
+    });
+
+    expect(
+      screen
+        .getByTestId("statements-record")
+        .closest('[data-slot="dialog-body"]'),
+    ).not.toBeNull();
+    expect(
+      screen
+        .getByTestId("statements-unrecognised-row")
+        .closest('[data-slot="dialog-body"]'),
+    ).not.toBeNull();
+    expect(
+      screen
+        .getByTestId("statements-entries")
+        .closest('[data-slot="dialog-body"]'),
+    ).toBeNull();
+  });
+
   it("C14 — names an account that holds entries and no record apart from one that received nothing", async () => {
     await ledgerRepository.upsertEvents([
       makeAcquisitionEvent({ id: "evt_a", sourceId: "src_strike" }),
@@ -127,6 +159,11 @@ describe("SourceStatementsDialog", () => {
       expect(screen.getByTestId("statements-without-record")).toHaveTextContent(
         "This account holds 1 entry but no statement record on this device",
       );
+      expect(
+        screen
+          .getByTestId("statements-without-record")
+          .closest('[data-slot="dialog-body"]'),
+      ).not.toBeNull();
     });
 
     unmount();
@@ -137,6 +174,11 @@ describe("SourceStatementsDialog", () => {
       expect(screen.getByTestId("statements-empty")).toHaveTextContent(
         "No statement has landed in this account.",
       );
+      expect(
+        screen
+          .getByTestId("statements-empty")
+          .closest('[data-slot="dialog-body"]'),
+      ).not.toBeNull();
     });
   });
 
@@ -156,6 +198,11 @@ describe("SourceStatementsDialog", () => {
       expect(screen.getByTestId("statements-wallet")).toHaveTextContent(
         "A wallet's entries come from its scanned addresses",
       );
+      expect(
+        screen
+          .getByTestId("statements-wallet")
+          .closest('[data-slot="dialog-body"]'),
+      ).not.toBeNull();
     });
   });
 
@@ -168,6 +215,11 @@ describe("SourceStatementsDialog", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-checking")).toBeInTheDocument();
+      expect(
+        screen
+          .getByTestId("statements-checking")
+          .closest('[data-slot="dialog-body"]'),
+      ).not.toBeNull();
     });
 
     unmount();
@@ -180,6 +232,11 @@ describe("SourceStatementsDialog", () => {
       expect(screen.getByTestId("statements-failed")).toBeInTheDocument();
     });
     expect(screen.getByTestId("statements-retry")).toBeInTheDocument();
+    expect(
+      screen
+        .getByTestId("statements-retry")
+        .closest('[data-slot="dialog-body"]'),
+    ).not.toBeNull();
     expect(screen.queryByTestId("statements-empty")).toBeNull();
   });
 

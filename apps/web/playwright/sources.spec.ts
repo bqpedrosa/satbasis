@@ -761,7 +761,11 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("source-row")).toHaveCount(3);
   });
 
-  const importStatementAccount = async (page: Page, label: string) => {
+  const importStatementAccount = async (
+    page: Page,
+    label: string,
+    text: string = STRIKE_CSV_STATEMENT,
+  ) => {
     await openAddFlow(page);
     await chooseIntake(page, "Strike statements");
     await chooseNewAccount(page);
@@ -770,7 +774,7 @@ test.describe("sources screen", () => {
       {
         name: "statement.csv",
         mimeType: "text/csv",
-        buffer: Buffer.from(STRIKE_CSV_STATEMENT),
+        buffer: Buffer.from(text),
       },
     ]);
     await page.getByTestId("strike-csv-submit").click();
@@ -851,6 +855,103 @@ test.describe("sources screen", () => {
     await expect(
       page.getByTestId("statements-unrecognised-row").nth(2),
     ).toContainText("unreadable amount");
+  });
+
+  test("statements dialog scrolls a tall record to its last skipped row", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    const [header] = STRIKE_CSV_STATEMENT.split("\n");
+    const tallStatement = [
+      header,
+      "11111111-1111-4111-8111-111111111111,Sep 01 2026 09:15:20,Completed,Purchase,-42.50,,0.00063331,,,67107.74,",
+      ...Array.from({ length: 40 }, (_, index) =>
+        [
+          `77777777-7777-4777-8777-${String(index).padStart(12, "0")}`,
+          "Sep 17 2026 09:15:20",
+          "Completed",
+          "Transfer",
+          "-65.00",
+          "",
+          "0.00097336",
+          "",
+          "",
+          "66778.99",
+          "",
+        ].join(","),
+      ),
+    ].join("\n");
+
+    await gotoSettled(page, "/sources");
+    await importStatementAccount(page, "Tall statement", tallStatement);
+
+    await openStatements(page, "Tall statement");
+
+    const skippedRows = page.getByTestId("statements-unrecognised-row");
+    await expect(skippedRows).toHaveCount(40);
+    await expect(page.getByTestId("statements-entries")).toBeVisible();
+    await expect(page.locator('[data-slot="dialog-title"]')).toBeVisible();
+    await expect(
+      page.locator('[data-slot="dialog-description"]'),
+    ).toBeVisible();
+
+    const dialogBody = page.locator('[data-slot="dialog-body"]');
+    const lastSkippedRow = skippedRows.last();
+    const beforeOverflow = await dialogBody.evaluate((element) => ({
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }));
+    expect(beforeOverflow.scrollHeight).toBeGreaterThan(
+      beforeOverflow.clientHeight,
+    );
+
+    const bodyBefore = await dialogBody.boundingBox();
+    const lastBefore = await lastSkippedRow.boundingBox();
+    expect(bodyBefore).not.toBeNull();
+    expect(lastBefore).not.toBeNull();
+    if (bodyBefore === null || lastBefore === null) {
+      throw new Error("dialog body or last skipped row has no box");
+    }
+    expect(lastBefore.y + lastBefore.height).toBeGreaterThan(
+      bodyBefore.y + bodyBefore.height,
+    );
+
+    await dialogBody.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+
+    const bodyAfter = await dialogBody.boundingBox();
+    const lastAfter = await lastSkippedRow.boundingBox();
+    expect(bodyAfter).not.toBeNull();
+    expect(lastAfter).not.toBeNull();
+    if (bodyAfter === null || lastAfter === null) {
+      throw new Error("dialog body or last skipped row has no box");
+    }
+    expect(lastAfter.y).toBeGreaterThanOrEqual(bodyAfter.y);
+    expect(lastAfter.y + lastAfter.height).toBeLessThanOrEqual(
+      bodyAfter.y + bodyAfter.height + 1,
+    );
+
+    await expect(page.locator('[data-slot="dialog-title"]')).toBeVisible();
+    await expect(
+      page.locator('[data-slot="dialog-description"]'),
+    ).toBeVisible();
+    await expect(page.getByTestId("statements-entries")).toBeVisible();
+    const dialog = page.getByTestId("source-statements-dialog");
+    const dialogBox = await dialog.boundingBox();
+    const entriesBox = await page
+      .getByTestId("statements-entries")
+      .boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(entriesBox).not.toBeNull();
+    if (dialogBox === null || entriesBox === null) {
+      throw new Error("dialog or entries count has no box");
+    }
+    expect(dialogBox.height).toBeLessThanOrEqual(568);
+    expect(entriesBox.y).toBeGreaterThanOrEqual(dialogBox.y);
+    expect(entriesBox.y + entriesBox.height).toBeLessThanOrEqual(
+      dialogBox.y + dialogBox.height,
+    );
   });
 
   test("adds a key to the account that already holds statements", async ({

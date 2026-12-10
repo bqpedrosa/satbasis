@@ -4,6 +4,7 @@ import type { Source, StatementRecord } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui";
+import { DialogBody } from "@/components/ui/dialog";
 import { useSourceEventCount, useSourceStatements } from "@/hooks";
 import { formatDate } from "@/lib";
 import { SourceDialog } from "./source-dialog";
@@ -130,8 +131,8 @@ export const SourceStatementsDialog = ({
       description={t("statements.description")}
       onOpenChange={onOpenChange}
     >
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-col gap-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <div className="flex shrink-0 flex-col gap-1">
           <p className="text-xs text-muted-foreground">
             {t("statements.entries")}
           </p>
@@ -149,40 +150,42 @@ export const SourceStatementsDialog = ({
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">
-            {t("statements.records")}
-          </p>
-          {statements.status === "checking" ? (
-            <p data-testid="statements-checking" className="text-sm">
-              {t("statements.checking")}
+        <DialogBody>
+          <div className="flex flex-col gap-2">
+            <p className="text-xs text-muted-foreground">
+              {t("statements.records")}
             </p>
-          ) : statements.status === "failed" ? (
-            <div className="flex flex-col items-start gap-2">
-              <p data-testid="statements-failed" className="text-sm">
-                {t("statements.failed")}
+            {statements.status === "checking" ? (
+              <p data-testid="statements-checking" className="text-sm">
+                {t("statements.checking")}
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="statements-retry"
-                onClick={statements.retry}
-              >
-                {t("statements.retry")}
-              </Button>
-            </div>
-          ) : statements.records.length === 0 ? (
-            renderNoRecords()
-          ) : (
-            statements.records.map((record) => (
-              <StatementRecordCard
-                key={`${record.sourceId}/${record.fileName}`}
-                record={record}
-              />
-            ))
-          )}
-        </div>
+            ) : statements.status === "failed" ? (
+              <div className="flex flex-col items-start gap-2">
+                <p data-testid="statements-failed" className="text-sm">
+                  {t("statements.failed")}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="statements-retry"
+                  onClick={statements.retry}
+                >
+                  {t("statements.retry")}
+                </Button>
+              </div>
+            ) : statements.records.length === 0 ? (
+              renderNoRecords()
+            ) : (
+              statements.records.map((record) => (
+                <StatementRecordCard
+                  key={`${record.sourceId}/${record.fileName}`}
+                  record={record}
+                />
+              ))
+            )}
+          </div>
+        </DialogBody>
       </div>
     </SourceDialog>
   );
