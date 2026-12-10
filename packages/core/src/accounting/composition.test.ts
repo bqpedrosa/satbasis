@@ -110,13 +110,17 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 600_000,
         valueMinor: 36_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
       {
         kind: "strike",
         sourceId: "src_strike",
         label: "Strike",
-        sats: 1_000_000,
-        valueMinor: 60_000,
+        sats: 1_400_000,
+        valueMinor: 84_000,
+        unknownBasisSats: 400_000,
+        unknownBasisValueMinor: 24_000,
       },
       {
         kind: "unknownSource",
@@ -124,6 +128,8 @@ describe("composePortfolio", () => {
         label: null,
         sats: 200_000,
         valueMinor: 12_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
       {
         kind: "unknownSource",
@@ -131,13 +137,8 @@ describe("composePortfolio", () => {
         label: "Removed account",
         sats: 300_000,
         valueMinor: 18_000,
-      },
-      {
-        kind: "unknownBasis",
-        sourceId: null,
-        label: null,
-        sats: 400_000,
-        valueMinor: 24_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
     expect(warnings).toEqual([
@@ -173,7 +174,7 @@ describe("composePortfolio", () => {
     ).toBe(2_500_000);
   });
 
-  it("gives a source no row while its only open sats have no recorded basis", () => {
+  it("gives a basis-less-only source its own row with the portion equal to its total", () => {
     const { breakdown, warnings } = composePortfolio({
       events: [
         makeUnknownBasisAcquisition({
@@ -193,11 +194,13 @@ describe("composePortfolio", () => {
 
     expect(breakdown).toEqual([
       {
-        kind: "unknownBasis",
-        sourceId: null,
-        label: null,
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
         sats: 700,
         valueMinor: 42,
+        unknownBasisSats: 700,
+        unknownBasisValueMinor: 42,
       },
     ]);
     expect(warnings).toHaveLength(1);
@@ -229,6 +232,8 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 1_000,
         valueMinor: 60,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
     expect(warnings).toEqual([]);
@@ -252,7 +257,7 @@ describe("composePortfolio", () => {
     expect(breakdown.map((row) => row.label)).toEqual(["Strike"]);
   });
 
-  it("reaches the unknown-basis row from a lot whose source is stored", () => {
+  it("joins a stored source's basis-less inflow to its row as portion", () => {
     const { breakdown } = composePortfolio({
       events: [
         makeAcquisition({
@@ -280,15 +285,10 @@ describe("composePortfolio", () => {
         kind: "strike",
         sourceId: "src_strike",
         label: "Strike",
-        sats: 1_000,
-        valueMinor: 60,
-      },
-      {
-        kind: "unknownBasis",
-        sourceId: null,
-        label: null,
-        sats: 400,
-        valueMinor: 24,
+        sats: 1_400,
+        valueMinor: 84,
+        unknownBasisSats: 400,
+        unknownBasisValueMinor: 24,
       },
     ]);
   });
@@ -340,6 +340,8 @@ describe("composePortfolio", () => {
         label: "Beta",
         sats: 500,
         valueMinor: 30,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
   });
@@ -396,6 +398,8 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
     expect(warnings).toEqual([]);
@@ -431,7 +435,7 @@ describe("composePortfolio", () => {
   });
 
   it("counts every lot with no recorded basis once", () => {
-    const { warnings } = composePortfolio({
+    const { breakdown, warnings } = composePortfolio({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_one",
@@ -451,6 +455,26 @@ describe("composePortfolio", () => {
       sources: storedSources(),
     });
 
+    expect(breakdown).toEqual([
+      {
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 1_000,
+        valueMinor: 60,
+        unknownBasisSats: 1_000,
+        unknownBasisValueMinor: 60,
+      },
+      {
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000,
+        valueMinor: 60,
+        unknownBasisSats: 1_000,
+        unknownBasisValueMinor: 60,
+      },
+    ]);
     expect(warnings).toEqual([
       {
         id: "unknown-basis",
@@ -461,6 +485,114 @@ describe("composePortfolio", () => {
         sats: null,
       },
     ]);
+  });
+
+  it("counts a recorded zero basis as basis-known", () => {
+    const { breakdown, warnings } = composePortfolio({
+      events: [
+        makeAcquisition({
+          id: "evt_zero",
+          occurredAt: 1_000,
+          sats: 1_000,
+          amountMinor: 0,
+          sourceId: "src_strike",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000,
+        valueMinor: 60,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("keeps sourceless basis-less lots in one residual row", () => {
+    const { breakdown, warnings } = composePortfolio({
+      events: [
+        makeUnknownBasisAcquisition({
+          id: "evt_null",
+          occurredAt: 1_000,
+          sats: 400,
+          amountMinor: null,
+          sourceId: null,
+          sourceLabel: null,
+        }),
+        makeUnknownBasisAcquisition({
+          id: "evt_stale",
+          occurredAt: 2_000,
+          sats: 300,
+          amountMinor: null,
+          sourceId: "src_gone",
+          sourceLabel: "Removed account",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "unknownBasis",
+        sourceId: null,
+        label: null,
+        sats: 700,
+        valueMinor: 42,
+        unknownBasisSats: 700,
+        unknownBasisValueMinor: 42,
+      },
+    ]);
+    expect(warnings).toEqual([
+      {
+        id: "unknown-basis",
+        kind: "unknownBasis",
+        sourceId: null,
+        label: null,
+        count: 2,
+        sats: null,
+      },
+    ]);
+  });
+
+  it("keeps a priced basis-less lot in its source's portion", () => {
+    const { breakdown, warnings } = composePortfolio({
+      events: [
+        makeUnknownBasisAcquisition({
+          id: "evt_priced",
+          occurredAt: 2_000,
+          sats: 1_000,
+          amountMinor: null,
+          sourceId: "src_strike",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000,
+        valueMinor: 60,
+        unknownBasisSats: 1_000,
+        unknownBasisValueMinor: 60,
+      },
+    ]);
+    expect(warnings.map((warning) => warning.kind)).toEqual(["unknownBasis"]);
   });
 
   it("drops the unknown-basis warning once the receipt's basis is recorded", () => {

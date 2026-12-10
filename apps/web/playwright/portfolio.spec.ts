@@ -3,6 +3,7 @@ import type {
   AcquisitionEvent,
   LedgerEvent,
   SelfTransferOutEvent,
+  Source,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import {
@@ -50,6 +51,8 @@ const unknownBasis = (
   id: string,
   occurredAt: number,
   sats: number,
+  sourceId: string | null = null,
+  sourceLabel: string | null = null,
 ): UnknownBasisAcquisitionEvent => ({
   id,
   type: "unknownBasisAcquisition",
@@ -60,8 +63,8 @@ const unknownBasis = (
   feeSats: null,
   description: null,
   note: null,
-  sourceId: null,
-  sourceLabel: null,
+  sourceId,
+  sourceLabel,
   counterparty: null,
   externalId: null,
   txid: null,
@@ -103,14 +106,30 @@ const STORED_SERIES_ROW: StoredPriceRow = {
   spotTimestamp: FEBRUARY_20,
 };
 
+const BLUE_WALLET: Source = {
+  id: "src_blue",
+  kind: "wallet",
+  label: "Blue Wallet",
+  status: "active",
+  lastSyncedAt: FEBRUARY_20,
+  lastError: null,
+  createdAt: JANUARY_10,
+  updatedAt: FEBRUARY_20,
+};
+
 const seedLedger = (
   page: Page,
   events: readonly LedgerEvent[],
   {
+    sources = [],
     prices = [],
     reloadPath = "/",
-  }: { prices?: readonly StoredPriceRow[]; reloadPath?: string } = {},
-) => seedLedgerRows(page, { events, prices, reloadPath });
+  }: {
+    sources?: readonly Source[];
+    prices?: readonly StoredPriceRow[];
+    reloadPath?: string;
+  } = {},
+) => seedLedgerRows(page, { sources, events, prices, reloadPath });
 
 const trackPortfolio = (page: Page) => {
   const pageErrors: string[] = [];
@@ -251,6 +270,41 @@ test.describe("portfolio card", () => {
     await expect(coverage).toContainText("$121.00 across 200,000 sats");
     await expect(coverage).toContainText("400,000 sats with no known basis");
     await expect(page.getByTestId("portfolio-gain")).toContainText("+$663.00");
+
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("attributes a basis-less lot to its stored source in the breakdown", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(
+      page,
+      [
+        unknownBasis(
+          "evt_blue",
+          JANUARY_20,
+          100_000,
+          "src_blue",
+          "Blue Wallet",
+        ),
+      ],
+      { sources: [BLUE_WALLET], prices: [STORED_SERIES_ROW] },
+    );
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(breakdown).toContainText("Blue Wallet");
+    await expect(breakdown).toContainText("100,000 sats");
+    await expect(breakdown).toContainText(
+      "100,000 sats with no recorded basis · $61.50",
+    );
+    await expect(
+      breakdown.getByText("Unknown basis", { exact: true }),
+    ).toHaveCount(0);
 
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);

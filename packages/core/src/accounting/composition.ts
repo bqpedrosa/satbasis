@@ -36,6 +36,7 @@ type SourceBucket = {
   kind: SourceKind;
   label: string;
   sats: number;
+  unknownBasisSats: number;
 };
 
 type UnknownSourceBucket = {
@@ -47,7 +48,8 @@ type UnknownSourceBucket = {
 type Buckets = {
   sources: Map<string, SourceBucket>;
   unknownSources: Map<string | null, UnknownSourceBucket>;
-  unknownBasisSats: number;
+  residualUnknownBasisSats: number;
+  residualUnknownBasisCount: number;
   unknownBasisCount: number;
 };
 
@@ -62,20 +64,24 @@ const bucketLots = (
   const buckets: Buckets = {
     sources: new Map(),
     unknownSources: new Map(),
-    unknownBasisSats: 0,
+    residualUnknownBasisSats: 0,
+    residualUnknownBasisCount: 0,
     unknownBasisCount: 0,
   };
 
   for (const lot of lots) {
     if (lot.basisMinor === null) {
-      buckets.unknownBasisSats += lot.satsRemaining;
       buckets.unknownBasisCount += 1;
-      continue;
     }
 
     const source = lot.sourceId === null ? undefined : stored.get(lot.sourceId);
 
     if (source === undefined) {
+      if (lot.basisMinor === null) {
+        buckets.residualUnknownBasisSats += lot.satsRemaining;
+        buckets.residualUnknownBasisCount += 1;
+        continue;
+      }
       const bucket = buckets.unknownSources.get(lot.sourceId) ?? {
         label: null,
         labelAcquiredAt: null,
@@ -101,16 +107,23 @@ const bucketLots = (
       kind: source.kind,
       label: source.label,
       sats: 0,
+      unknownBasisSats: 0,
     };
 
     bucket.sats += lot.satsRemaining;
+    if (lot.basisMinor === null) {
+      bucket.unknownBasisSats += lot.satsRemaining;
+    }
     buckets.sources.set(source.id, bucket);
   }
 
   return buckets;
 };
 
-type RowFields = Omit<PortfolioSourceBreakdown, "valueMinor"> & {
+type RowFields = Omit<
+  PortfolioSourceBreakdown,
+  "valueMinor" | "unknownBasisValueMinor"
+> & {
   rateMinor: number;
 };
 
@@ -119,6 +132,7 @@ const row = ({
   sourceId,
   label,
   sats,
+  unknownBasisSats,
   rateMinor,
 }: RowFields): PortfolioSourceBreakdown => ({
   kind,
@@ -126,6 +140,8 @@ const row = ({
   label,
   sats,
   valueMinor: valueMinorOf(sats, rateMinor),
+  unknownBasisSats,
+  unknownBasisValueMinor: valueMinorOf(unknownBasisSats, rateMinor),
 });
 
 const unknownSourceOrder = (
@@ -162,6 +178,7 @@ const toBreakdown = (
         sourceId,
         label: bucket.label,
         sats: bucket.sats,
+        unknownBasisSats: bucket.unknownBasisSats,
         rateMinor,
       }),
     );
@@ -176,18 +193,20 @@ const toBreakdown = (
         sourceId,
         label: bucket.label,
         sats: bucket.sats,
+        unknownBasisSats: 0,
         rateMinor,
       }),
     );
   }
 
-  if (buckets.unknownBasisCount > 0) {
+  if (buckets.residualUnknownBasisCount > 0) {
     rows.push(
       row({
         kind: "unknownBasis",
         sourceId: null,
         label: null,
-        sats: buckets.unknownBasisSats,
+        sats: buckets.residualUnknownBasisSats,
+        unknownBasisSats: buckets.residualUnknownBasisSats,
         rateMinor,
       }),
     );

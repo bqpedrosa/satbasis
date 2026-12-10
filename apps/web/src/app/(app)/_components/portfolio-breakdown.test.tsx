@@ -13,6 +13,8 @@ const row = (
   kind: "unknownBasis",
   sats: 0,
   valueMinor: 0,
+  unknownBasisSats: 0,
+  unknownBasisValueMinor: 0,
   ...overrides,
 });
 
@@ -88,6 +90,47 @@ describe("PortfolioBreakdown", () => {
     expect(screen.getByText("Strike")).toBeInTheDocument();
     expect(screen.queryByText("Unknown basis")).toBeNull();
     expect(screen.queryByText("Unknown source")).toBeNull();
+    expect(screen.queryByText(/with no recorded basis/)).toBeNull();
+  });
+
+  it("calls out the basis-less portion inside a mixed source's row", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_400_000,
+        valueMinor: 84_000,
+        unknownBasisSats: 400_000,
+        unknownBasisValueMinor: 24_000,
+      }),
+    ]);
+
+    expect(screen.getByText("Strike")).toBeInTheDocument();
+    expect(screen.getByText("1,400,000 sats")).toBeInTheDocument();
+    expect(
+      screen.getByText("400,000 sats with no recorded basis · $240.00"),
+    ).toBeInTheDocument();
+  });
+
+  it("renders a basis-less-only source under its label with the callout", () => {
+    renderBreakdown([
+      row({
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 700,
+        valueMinor: 42,
+        unknownBasisSats: 700,
+        unknownBasisValueMinor: 42,
+      }),
+    ]);
+
+    expect(screen.getByText("Cold storage")).toBeInTheDocument();
+    expect(
+      screen.getByText("700 sats with no recorded basis · $0.42"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unknown basis")).toBeNull();
   });
 
   it("renders nothing for an empty breakdown", () => {

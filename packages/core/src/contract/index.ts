@@ -440,6 +440,8 @@ export const portfolioSourceBreakdownSchema = z.object({
   kind: z.enum(PORTFOLIO_BUCKET_KINDS),
   sats: z.number().int(),
   valueMinor: z.number().int(),
+  unknownBasisSats: z.number().int(),
+  unknownBasisValueMinor: z.number().int(),
 });
 
 export type PortfolioSourceBreakdown = z.infer<

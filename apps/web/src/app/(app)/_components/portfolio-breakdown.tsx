@@ -46,6 +46,20 @@ export const PortfolioBreakdown = ({
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {t("breakdownSats", { sats: formatSats(entry.sats, locale) })}
                 </span>
+                {entry.unknownBasisSats > 0 &&
+                  entry.kind !== "unknownBasis" && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {t("breakdownUnknownBasisPortion", {
+                        sats: formatSats(entry.unknownBasisSats, locale),
+                        value: formatFiat(
+                          entry.unknownBasisValueMinor,
+                          currency,
+                          locale,
+                          { scale: "minor" },
+                        ),
+                      })}
+                    </span>
+                  )}
               </div>
               <span className="text-sm font-medium tabular-nums">
                 {formatFiat(entry.valueMinor, currency, locale, {

@@ -192,6 +192,8 @@ describe("usePortfolio", () => {
         label: null,
         sats: 1_500_000,
         valueMinor: 92_250,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
     expect(result.current.isEmpty).toBe(false);
@@ -214,6 +216,8 @@ describe("usePortfolio", () => {
         label: "Strike",
         sats: 1_500_000,
         valueMinor: 92_250,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
   });

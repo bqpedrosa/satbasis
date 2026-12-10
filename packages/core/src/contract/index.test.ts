@@ -20,6 +20,8 @@ const breakdownRow = (kind: string) => ({
   kind,
   sats: 1,
   valueMinor: 1,
+  unknownBasisSats: 0,
+  unknownBasisValueMinor: 0,
 });
 
 const warning = (kind: string) => ({

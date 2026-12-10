@@ -533,7 +533,7 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.currency).toBe("EUR");
   });
 
-  it("reads a row for the source, a stale source and the unknown basis", () => {
+  it("reads a row for the source and a stale source, with the source's basis-less portion", () => {
     const snapshot = deriveSnapshot({
       events: bucketLog(),
       prices: makePriceSeries(),
@@ -546,8 +546,10 @@ describe("derivePortfolioSnapshot", () => {
         kind: "strike",
         sourceId: "src_kept",
         label: "Strike",
-        sats: 1_000_000,
-        valueMinor: 61_500,
+        sats: 1_200_000,
+        valueMinor: 73_800,
+        unknownBasisSats: 200_000,
+        unknownBasisValueMinor: 12_300,
       },
       {
         kind: "unknownSource",
@@ -555,13 +557,8 @@ describe("derivePortfolioSnapshot", () => {
         label: "Removed account",
         sats: 400_000,
         valueMinor: 24_600,
-      },
-      {
-        kind: "unknownBasis",
-        sourceId: null,
-        label: null,
-        sats: 200_000,
-        valueMinor: 12_300,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
       },
     ]);
   });

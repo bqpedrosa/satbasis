@@ -81,13 +81,14 @@ preference otherwise.
 | --- | --- | --- |
 | Title | `Portfolio.breakdownTitle` | static copy |
 | Source row label | the stored `Source.label` of the source the row groups; the store wins over the lot's remembered `sourceLabel` | derived (event log + sources store) |
-| Source row kind | the stored `Source.kind`; one row per stored source holding open sats with a recorded basis | derived (event log + sources store) |
-| `unknownBasis` row label | `Portfolio.breakdownUnknownBasis`; one row for every open lot with no recorded basis, whatever its source | static copy + derived |
+| Source row kind | the stored `Source.kind`; one row per stored source holding open sats, basis-known and basis-less alike | derived (event log + sources store) |
+| Per-row basis-less portion | `PortfolioSourceBreakdown.unknownBasisSats` (sats) and `PortfolioSourceBreakdown.unknownBasisValueMinor` (the same portion at the head rate, ADR-0034): for a source row, the summed `satsRemaining` of that source's open lots with `basisMinor === null` (`0` when none; a recorded zero basis counts as known); `0` on an `unknownSource` row; equal to `sats` on the residual `unknownBasis` row | derived (`composePortfolio`) |
+| `unknownBasis` row label | `Portfolio.breakdownUnknownBasis`; one residual row for the open lots with no recorded basis and no stored source (`sourceId` null or stale), labelled `null` | static copy + derived |
 | `unknownSource` row label, null group | `Portfolio.breakdownUnknownSource` | static copy |
 | `unknownSource` row label, stale source | `Portfolio.breakdownRemovedSource` with the lot's remembered `sourceLabel` as `{label}`, rendering "`<label>` (removed source)"; the qualification never enters `label` | static copy + derived (event log) |
 | Per-row sats | `PortfolioSourceBreakdown.sats` | derived (`composePortfolio`: the open lots at the head price point) |
 | Per-row value | `PortfolioSourceBreakdown.valueMinor`, formatted fiat | derived (`composePortfolio`: the row's sats at the head rate, ADR-0034) |
-| Row order | source rows ascending by `sourceId`, then the `unknownSource` rows (the null group first, then stale ids ascending), then the `unknownBasis` row | derived |
+| Row order | source rows ascending by `sourceId`, then the `unknownSource` rows (the null group first, then stale ids ascending), then the residual `unknownBasis` row last | derived |
 | Rows sum | `Σ PortfolioSourceBreakdown.sats` equals `DerivedPortfolioSnapshot.sats` (`holdingsSats`), asserted over the derivation | derived |
 
 The breakdown is read at the same reference time as the card's holdings — the
@@ -211,9 +212,9 @@ the screen reads and the decision that fixed the shape.
 | --- | --- | --- |
 | `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `realised`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning), ADR-0052 (the `underivedSpend` warning), ADR-0088 (the realised rows) and ADR-0097 (the cost reading and the no-proceeds rows) |
 | `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
-| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets. | ADR-0041 |
+| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `sats`, `valueMinor`, `unknownBasisSats`, `unknownBasisValueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets; each row also carries its basis-less portion in sats and at the head rate. | ADR-0041, ADR-0102 |
 | `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`, `sats`) | Eight warnings rendered as links, each to the screen that owns the failure it names. `sats` is the figure at stake for `walletUnlinkedOutput` and `null` for every other kind. | ADR-0041, ADR-0044, ADR-0052, ADR-0077, ADR-0084, ADR-0099, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
-| `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus a bucket for lots with no recorded basis and a bucket for lots no stored source claims. | ADR-0041 |
+| `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus the residual bucket for sourceless lots with no recorded basis and a bucket for basis-known lots no stored source claims; the enum itself is unchanged by ADR-0102. | ADR-0041, ADR-0102 |
 | `buildPortfolioRangeView`, `buildRangeView`, `downsampleValuePointsLttb`, `downsamplePricePointsLttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | The range selectors in `packages/core`, with the right edge at ADR-0034's head |
 
 ## The figures that must not be confused
