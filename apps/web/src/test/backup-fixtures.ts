@@ -252,6 +252,7 @@ export const makeBackupDeps = (
     upsertEvents: async () => {},
     listEvents: async () => [],
     deleteEvents: async () => {},
+    restoreEvent: async () => {},
     listDeletedEvents: async () => [],
     queryEvents: async () => ({
       data: [],

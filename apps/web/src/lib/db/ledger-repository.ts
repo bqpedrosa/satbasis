@@ -108,6 +108,13 @@ const deleteEvents = async (
   });
 };
 
+const restoreEvent = async (event: LedgerEvent): Promise<void> => {
+  await db.transaction("rw", [db.events, db["deleted-events"]], async () => {
+    await db.events.put(event);
+    await db["deleted-events"].delete(event.id);
+  });
+};
+
 export const listDeletedEvents = async (): Promise<readonly DeletedEvent[]> =>
   db["deleted-events"].toArray();
 
@@ -183,6 +190,7 @@ export const ledgerRepository: LedgerRepository = {
   upsertEvents,
   listEvents,
   deleteEvents,
+  restoreEvent,
   listDeletedEvents,
   queryEvents,
   upsertGroups,

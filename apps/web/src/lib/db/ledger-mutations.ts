@@ -246,16 +246,34 @@ export const classifyStoredLedgerEvent = async (
   return updated;
 };
 
-export const deleteStoredLedgerEvent = async (id: string): Promise<boolean> => {
-  const stored = (await readEvents()).some((event) => event.id === id);
+export const deleteStoredLedgerEvent = async (
+  id: string,
+): Promise<LedgerEvent | null> => {
+  const target = (await readEvents()).find((event) => event.id === id);
 
-  if (!stored) {
-    return false;
+  if (target === undefined) {
+    return null;
   }
 
   await ledgerRepository.deleteEvents([id], Date.now());
 
-  return true;
+  return target;
+};
+
+export const restoreStoredLedgerEvent = async (
+  event: LedgerEvent,
+): Promise<LedgerEvent | null> => {
+  if (event.sourceId !== null) {
+    const sources = await sourceRepository.listSources();
+
+    if (!sources.some((source) => source.id === event.sourceId)) {
+      return null;
+    }
+  }
+
+  await ledgerRepository.restoreEvent(event);
+
+  return event;
 };
 
 export const reassignStoredLedgerEvent = async (

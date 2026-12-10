@@ -559,6 +559,59 @@ test.describe("activity entry deletion", () => {
       page.getByTestId("activity-row").filter({ hasText: deletedRow }),
     ).toHaveCount(0);
   });
+
+  test("undoing a deletion brings the entry back as it was", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-undo")).toBeVisible();
+
+    await page.getByTestId("activity-undo").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Only row" }),
+    ).toHaveCount(1);
+    await expect(page.getByTestId("activity-undo")).toHaveCount(0);
+
+    await reloadSettled(page);
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+  });
+
+  test("a deletion is not undoable after a reload", async ({ page }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-undo")).toBeVisible();
+
+    await reloadSettled(page);
+
+    await expect(page.getByTestId("activity-undo")).toHaveCount(0);
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+  });
 });
 
 const detailTextRowOf = (dialog: Locator, label: string): Locator =>

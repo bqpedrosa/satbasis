@@ -1,17 +1,34 @@
-import { act, renderHook } from "@testing-library/react";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { LedgerEvent } from "@zk-sats/core";
+import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ledgerRepository, listEvents } from "@/lib/db";
+import {
+  clearSources,
+  ledgerRepository,
+  listEvents,
+  upsertEvents,
+  upsertSources,
+} from "@/lib/db";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
 import { useDeleteLedgerEvent } from "./use-delete-ledger-event";
 
+const storedRow = async (id: string): Promise<LedgerEvent> => {
+  const row = (await listEvents()).find((event) => event.id === id);
+  if (row === undefined) {
+    throw new Error(`no stored event with the id ${id}`);
+  }
+  return row;
+};
+
 afterEach(async () => {
+  await clearSources();
   await ledgerRepository.clear();
 });
 
 describe("useDeleteLedgerEvent", () => {
-  it("deletes the stored event and invalidates the ledger key", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
+  it("deletes the stored event, captures its row and invalidates the ledger key", async () => {
+    await upsertEvents(makeDemoLedgerEvents());
+    const before = await storedRow("evt_buy_1");
 
     const queryClient = createQueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
@@ -19,13 +36,16 @@ describe("useDeleteLedgerEvent", () => {
       wrapper: createQueryWrapper(queryClient),
     });
 
-    let deleted: boolean | undefined;
+    let captured: LedgerEvent | null | undefined;
 
     await act(async () => {
-      deleted = await result.current.mutateAsync({ id: "evt_buy_1" });
+      captured = await result.current.deleteMutation.mutateAsync({
+        id: "evt_buy_1",
+      });
     });
 
-    expect(deleted).toBe(true);
+    expect(captured).toEqual(before);
+    expect(result.current.deletedEvent).toEqual(before);
     expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
       false,
     );
@@ -33,7 +53,7 @@ describe("useDeleteLedgerEvent", () => {
   });
 
   it("invalidates nothing and writes nothing when the event is not stored", async () => {
-    await ledgerRepository.upsertEvents(makeDemoLedgerEvents());
+    await upsertEvents(makeDemoLedgerEvents());
     const before = await listEvents();
 
     const queryClient = createQueryClient();
@@ -42,14 +62,95 @@ describe("useDeleteLedgerEvent", () => {
       wrapper: createQueryWrapper(queryClient),
     });
 
-    let deleted: boolean | undefined;
+    let captured: LedgerEvent | null | undefined;
 
     await act(async () => {
-      deleted = await result.current.mutateAsync({ id: "evt_missing" });
+      captured = await result.current.deleteMutation.mutateAsync({
+        id: "evt_missing",
+      });
     });
 
-    expect(deleted).toBe(false);
+    expect(captured).toBeNull();
+    expect(result.current.deletedEvent).toBeNull();
     expect(await listEvents()).toEqual(before);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("a second deletion replaces what undo brings back", async () => {
+    await upsertSources(makeDemoSources());
+    await upsertEvents(makeDemoLedgerEvents());
+    const second = await storedRow("evt_buy_2");
+
+    const queryClient = createQueryClient();
+    const { result } = renderHook(() => useDeleteLedgerEvent(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.deleteMutation.mutateAsync({ id: "evt_buy_1" });
+    });
+    await act(async () => {
+      await result.current.deleteMutation.mutateAsync({ id: "evt_buy_2" });
+    });
+
+    expect(result.current.deletedEvent).toEqual(second);
+
+    act(() => result.current.handleUndo());
+
+    await waitFor(() => expect(result.current.deletedEvent).toBeNull());
+    expect(await storedRow("evt_buy_2")).toEqual(second);
+    expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
+      false,
+    );
+  });
+
+  it("a landed undo brings the row back and invalidates the ledger key", async () => {
+    await upsertSources(makeDemoSources());
+    await upsertEvents(makeDemoLedgerEvents());
+    const before = await storedRow("evt_buy_1");
+
+    const queryClient = createQueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useDeleteLedgerEvent(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.deleteMutation.mutateAsync({ id: "evt_buy_1" });
+    });
+    invalidate.mockClear();
+
+    act(() => result.current.handleUndo());
+
+    await waitFor(() => expect(result.current.deletedEvent).toBeNull());
+    expect(await storedRow("evt_buy_1")).toEqual(before);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["ledger"] });
+    expect(result.current.undoRefused).toBe(false);
+  });
+
+  it("a source-gone refusal on undo invalidates nothing and keeps the row deleted", async () => {
+    await upsertSources(makeDemoSources());
+    await upsertEvents(makeDemoLedgerEvents());
+
+    const queryClient = createQueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useDeleteLedgerEvent(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.deleteMutation.mutateAsync({ id: "evt_buy_1" });
+    });
+    await clearSources();
+    invalidate.mockClear();
+
+    act(() => result.current.handleUndo());
+
+    await waitFor(() => expect(result.current.undoRefused).toBe(true));
+    expect(result.current.deletedEvent?.id).toBe("evt_buy_1");
+    expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
+      false,
+    );
     expect(invalidate).not.toHaveBeenCalled();
   });
 });

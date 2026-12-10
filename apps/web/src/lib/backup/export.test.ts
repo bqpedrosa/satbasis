@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { decryptBackup, readBackupHeader } from "@/lib/backup";
 import {
+  clear,
+  deleteStoredLedgerEvent,
+  listDeletedEvents,
   listDeposits,
   listEvents,
+  restoreStoredLedgerEvent,
   upsertDeposits,
   upsertEvents,
+  upsertSources,
 } from "@/lib/db";
 import {
   makeBackupDeps,
@@ -82,5 +87,27 @@ describe("createBackup", () => {
 
     expect(await listEvents()).toEqual(beforeEvents);
     expect(await listDeposits()).toEqual(beforeDeposits);
+  });
+
+  it("an export after an undo carries no tombstone for the restored entry", async () => {
+    await clear();
+    await upsertSources([
+      makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
+    ]);
+    await upsertEvents(makeLedgerEvents());
+    const captured = await deleteStoredLedgerEvent("evt_acquisition");
+
+    if (captured === null) {
+      throw new Error("the seeded entry must be captured on delete");
+    }
+
+    expect(await restoreStoredLedgerEvent(captured)).toEqual(captured);
+    expect(await listDeletedEvents()).toEqual([]);
+
+    const { bytes } = await createBackup("passphrase", { iterations: 1_000 });
+    const payload = await decryptBackup(bytes, "passphrase");
+
+    expect(payload.deletedEvents).toEqual([]);
+    expect(payload.events).toContainEqual(captured);
   });
 });

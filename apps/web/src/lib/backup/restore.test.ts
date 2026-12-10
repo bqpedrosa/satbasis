@@ -21,6 +21,7 @@ import {
   readBackupHeader,
 } from "@/lib/backup";
 import {
+  deleteStoredLedgerEvent,
   depositRepository,
   ledgerRepository,
   listDeletedEvents,
@@ -448,6 +449,39 @@ describe("restoreBackup away from the UI", () => {
     await restoreFile(bytes);
 
     expect(await listDeletedEvents()).toEqual(tombstones);
+  });
+
+  it("a restore writes a tombstone back with nothing to undo", async () => {
+    await seedStores();
+    const events = makeLedgerEvents();
+    const deleted = events[0];
+
+    if (deleted === undefined) {
+      throw new Error("the seeded payload must carry an event");
+    }
+
+    const captured = await deleteStoredLedgerEvent(deleted.id);
+
+    if (captured === null) {
+      throw new Error("the seeded entry must be captured on delete");
+    }
+
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.deletedEvents).toEqual([
+      { id: deleted.id, deletedAt: expect.any(Number) },
+    ]);
+
+    await wipe();
+    await restoreFile(bytes);
+
+    expect(await listDeletedEvents()).toEqual(payload.deletedEvents);
+    expect(
+      (await ledgerRepository.listEvents()).some(
+        (event) => event.id === deleted.id,
+      ),
+    ).toBe(false);
   });
 
   it("C12 — restores a version-4 file's statement records, field for field", async () => {
@@ -908,6 +942,7 @@ describe("restoreBackup side effects", () => {
                 },
               }),
               deleteEvents: async () => {},
+              restoreEvent: async () => {},
               listDeletedEvents: async () => [],
               upsertGroups: async () => {},
               listGroups: async () => [],

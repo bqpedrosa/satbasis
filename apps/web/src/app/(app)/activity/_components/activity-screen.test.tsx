@@ -4,6 +4,13 @@ import type { ChainStateUtxo, Source } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QUERY_KEYS } from "@/lib";
+import {
+  clearSources,
+  ledgerRepository,
+  upsertEvents,
+  upsertSources,
+} from "@/lib/db";
+import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
 import {
   flooredOutflowEvent,
@@ -187,6 +194,29 @@ describe("ActivityScreen states", () => {
     expect(await screen.findByTestId("activity-empty")).toHaveTextContent(
       "No transactions match this filter.",
     );
+  });
+  it("shows the undoSourceGone copy when the entry's source is gone", async () => {
+    const event = flooredOutflowEvent();
+
+    await upsertSources([storedWallet]);
+    await upsertEvents([event]);
+    queryEvents.mockResolvedValue(pageOf([event]));
+
+    renderScreen();
+    await openTheOnlyRow();
+    fireEvent.click(await screen.findByTestId("activity-delete-open"));
+    fireEvent.click(await screen.findByTestId("activity-delete-confirm"));
+    expect(await screen.findByTestId("activity-undo-bar")).toBeInTheDocument();
+
+    await db.sources.delete(event.sourceId ?? "");
+    fireEvent.click(screen.getByTestId("activity-undo"));
+
+    expect(
+      await screen.findByTestId("activity-undo-refused"),
+    ).toHaveTextContent(messages.Activity.delete.undoSourceGone);
+
+    await ledgerRepository.clear();
+    await clearSources();
   });
 });
 

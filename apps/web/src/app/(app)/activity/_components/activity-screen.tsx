@@ -10,7 +10,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
-import { useLedgerGroups, useSources, useUnderivedSpends } from "@/hooks";
+import {
+  useDeleteLedgerEvent,
+  useLedgerGroups,
+  useSources,
+  useUnderivedSpends,
+} from "@/hooks";
 import { useLedgerEvents } from "@/hooks/use-ledger-events";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
@@ -38,6 +43,14 @@ export const ActivityScreen = () => {
   } = useLedgerEvents({ type, order });
   const { groups } = useLedgerGroups();
   const underivedSpends = useUnderivedSpends();
+  const {
+    deletedEvent,
+    undoRefused,
+    handleDelete,
+    handleUndo,
+    isUndoPending,
+    deleteMutation,
+  } = useDeleteLedgerEvent();
   const storedSources = useSources().data ?? null;
 
   if (isPending) {
@@ -125,6 +138,35 @@ export const ActivityScreen = () => {
         </div>
       </div>
 
+      {deletedEvent !== null ? (
+        <div
+          data-testid="activity-undo-bar"
+          className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3"
+        >
+          <p className="text-sm text-muted-foreground">
+            {t("delete.undoMessage")}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="activity-undo"
+            disabled={isUndoPending}
+            onClick={handleUndo}
+          >
+            {t("delete.undo")}
+          </Button>
+          {undoRefused ? (
+            <p
+              data-testid="activity-undo-refused"
+              className="text-sm text-destructive"
+            >
+              {t("delete.undoSourceGone")}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <LedgerEventDetail
         key={selectedId ?? "none"}
         event={selected}
@@ -134,6 +176,9 @@ export const ActivityScreen = () => {
         residue={
           selected === null ? null : residueOf(selected, underivedSpends)
         }
+        isDeletePending={deleteMutation.isPending}
+        isDeleteError={deleteMutation.isError}
+        onDelete={handleDelete}
         onClose={() => setSelectedId(null)}
       />
     </div>

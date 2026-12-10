@@ -994,7 +994,9 @@ describe("a deleted receipt and the wallet pass", () => {
 
     await seedWallet(WALLET.id, [output]);
     await record();
-    expect(await deleteStoredLedgerEvent(receiptId)).toBe(true);
+    expect(await deleteStoredLedgerEvent(receiptId)).toMatchObject({
+      id: receiptId,
+    });
 
     expect(await record()).toBe(0);
 

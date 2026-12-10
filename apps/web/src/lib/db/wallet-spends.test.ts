@@ -189,7 +189,9 @@ describe("recordWalletReceipts: a wallet's spend", () => {
 
     const outflowId = spendOutflowId(WALLET.id, SPEND_TXID);
 
-    expect(await deleteStoredLedgerEvent(outflowId)).toBe(true);
+    expect(await deleteStoredLedgerEvent(outflowId)).toMatchObject({
+      id: outflowId,
+    });
     expect((await listEvents()).some((event) => event.id === outflowId)).toBe(
       false,
     );

@@ -34,7 +34,6 @@ import {
 import {
   useClassifyLedgerEvent,
   useDeclareDisposal,
-  useDeleteLedgerEvent,
   useEditLedgerEventText,
   useGroupLedgerEvents,
   useGroupSummary,
@@ -72,6 +71,9 @@ type LedgerEventDetailProps = {
   groups: readonly TransferGroup[];
   storedSources: readonly Source[] | null;
   residue: ResidueReading | null;
+  isDeletePending: boolean;
+  isDeleteError: boolean;
+  onDelete: (id: string) => void;
   onClose: () => void;
 };
 
@@ -101,6 +103,9 @@ export const LedgerEventDetail = ({
   groups,
   storedSources,
   residue,
+  isDeletePending,
+  isDeleteError,
+  onDelete,
   onClose,
 }: Readonly<LedgerEventDetailProps>) => {
   const t = useTranslations("Activity");
@@ -111,7 +116,6 @@ export const LedgerEventDetail = ({
   const classifyMutation = useClassifyLedgerEvent();
   const groupMutation = useGroupLedgerEvents();
   const ungroupMutation = useUngroupLedgerEvent();
-  const deleteMutation = useDeleteLedgerEvent();
   const reassignMutation = useReassignLedgerEvent();
   const editMutation = useEditLedgerEventText();
   const [candidateId, setCandidateId] = useState<string | null>(null);
@@ -314,7 +318,7 @@ export const LedgerEventDetail = ({
               variant="outline"
               size="sm"
               data-testid="activity-delete-open"
-              disabled={deleteMutation.isPending}
+              disabled={isDeletePending}
               onClick={() => setDeleteOpen(true)}
             >
               {t("delete.action")}
@@ -322,9 +326,9 @@ export const LedgerEventDetail = ({
             {deleteOpen ? (
               <DeleteLedgerEventDialog
                 onOpenChange={setDeleteOpen}
-                onConfirm={() => deleteMutation.mutate({ id: event.id })}
-                isPending={deleteMutation.isPending}
-                isError={deleteMutation.isError}
+                onConfirm={() => onDelete(event.id)}
+                isPending={isDeletePending}
+                isError={isDeleteError}
               />
             ) : null}
           </div>

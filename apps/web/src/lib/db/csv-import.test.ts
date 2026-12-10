@@ -631,7 +631,9 @@ const deleteOneStoredEvent = async (): Promise<string> => {
     throw new Error("the import must store at least one event");
   }
 
-  expect(await deleteStoredLedgerEvent(victim.id)).toBe(true);
+  expect(await deleteStoredLedgerEvent(victim.id)).toMatchObject({
+    id: victim.id,
+  });
   expect((await listEvents()).some((event) => event.id === victim.id)).toBe(
     false,
   );

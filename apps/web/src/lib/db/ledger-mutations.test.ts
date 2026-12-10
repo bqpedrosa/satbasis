@@ -43,10 +43,12 @@ import {
   listGroups,
   listSources,
   listStrikeKeySourceIds,
+  listUtxos,
   pairStoredLedgerEvents,
   readStrikeKey,
   reassignStoredLedgerEvent,
   recordWalletReceipts,
+  restoreStoredLedgerEvent,
   saveStrikeKey,
   setStoredLedgerEventText,
   unpairStoredLedgerEvents,
@@ -252,7 +254,11 @@ describe("deleteStoredLedgerEvent", () => {
   it("removes exactly the named event and leaves its counterpart as it was", async () => {
     const before = transferAt(await listEvents(), "evt_transfer_out_paired");
 
-    expect(await deleteStoredLedgerEvent("evt_transfer_in_paired")).toBe(true);
+    expect(
+      await deleteStoredLedgerEvent("evt_transfer_in_paired"),
+    ).toMatchObject({
+      id: "evt_transfer_in_paired",
+    });
 
     const events = await listEvents();
 
@@ -268,7 +274,7 @@ describe("deleteStoredLedgerEvent", () => {
   it("returns false and writes nothing when the id is not stored", async () => {
     const before = await listEvents();
 
-    expect(await deleteStoredLedgerEvent("evt_missing")).toBe(false);
+    expect(await deleteStoredLedgerEvent("evt_missing")).toBeNull();
     expect(await listEvents()).toEqual(before);
   });
 
@@ -287,7 +293,9 @@ describe("deleteStoredLedgerEvent", () => {
   });
 
   it("keeps the event gone after the database is closed and reopened", async () => {
-    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(true);
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toMatchObject({
+      id: "evt_buy_1",
+    });
 
     db.close();
     await db.open();
@@ -345,6 +353,176 @@ describe("deleteStoredLedgerEvent", () => {
   });
 });
 
+describe("restoreStoredLedgerEvent", () => {
+  const storedRow = async (id: string): Promise<LedgerEvent> => {
+    const row = (await listEvents()).find((event) => event.id === id);
+    if (row === undefined) {
+      throw new Error(`no stored event with the id ${id}`);
+    }
+    return row;
+  };
+
+  const capturedRow = async (id: string): Promise<LedgerEvent> => {
+    const captured = await deleteStoredLedgerEvent(id);
+    if (captured === null) {
+      throw new Error(`no captured row for ${id}`);
+    }
+    return captured;
+  };
+
+  it("undo puts the row back and leaves no tombstone", async () => {
+    await upsertSources(makeDemoSources());
+    const before = await storedRow("evt_buy_1");
+    const captured = await capturedRow("evt_buy_1");
+
+    expect(captured).toEqual(before);
+    expect(await listDeletedEvents()).toEqual([
+      { id: "evt_buy_1", deletedAt: expect.any(Number) },
+    ]);
+
+    await db.sources.update("src_strike", { label: "Renamed Strike" });
+    const transaction = vi.spyOn(db, "transaction");
+    const restored = await restoreStoredLedgerEvent(captured);
+
+    expect(restored).toEqual(before);
+    expect(
+      (await listEvents()).filter((event) => event.id === "evt_buy_1"),
+    ).toEqual([before]);
+    expect(await listDeletedEvents()).toEqual([]);
+    expect(db.verno).toBe(11);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenCalledWith(
+      "rw",
+      [db.events, db["deleted-events"]],
+      expect.any(Function),
+    );
+    transaction.mockRestore();
+  });
+
+  it("undo leaves the survivor, the group and the utxo row as the deletion left them", async () => {
+    await upsertSources(makeDemoSources());
+    const { group } = groupMovement(makeShortfallMovement());
+    await ledgerRepository.upsertGroups([group]);
+    const survivorBefore = transferAt(
+      await listEvents(),
+      "evt_transfer_out_paired",
+    );
+    const utxo = makeUtxo("src_wallet_undo", "aa".repeat(32), 0, {
+      linkedEventId: "evt_transfer_in_paired",
+    });
+    await seedWallet("src_wallet_undo", [utxo]);
+    const captured = await capturedRow("evt_transfer_in_paired");
+    const afterDelete = await listEvents();
+
+    expect(transferAt(afterDelete, "evt_transfer_out_paired")).toEqual(
+      survivorBefore,
+    );
+    expect(await listGroups()).toEqual([group]);
+    expect(await listUtxos("src_wallet_undo")).toEqual([utxo]);
+    expect(
+      computeLots(afterDelete, FIFO_LOT_STRATEGY, []).brokenPairEventIds,
+    ).toContain("evt_transfer_out_paired");
+
+    expect(await restoreStoredLedgerEvent(captured)).toEqual(captured);
+
+    const afterUndo = await listEvents();
+
+    expect(await storedRow("evt_transfer_in_paired")).toEqual(captured);
+    expect(transferAt(afterUndo, "evt_transfer_out_paired")).toEqual(
+      survivorBefore,
+    );
+    expect(await listGroups()).toEqual([group]);
+    expect(resolveGroups(afterUndo, [group])).toEqual([]);
+    expect(await listUtxos("src_wallet_undo")).toEqual([utxo]);
+    expect(
+      computeLots(afterUndo, FIFO_LOT_STRATEGY, []).brokenPairEventIds,
+    ).not.toContain("evt_transfer_out_paired");
+  });
+
+  it("undo rejoins a group with its member back so the group applies again", async () => {
+    const movement = makeShortfallMovement();
+    const { events, group } = groupMovement(movement);
+    const member = movement.inflows[0];
+
+    if (member === undefined) {
+      throw new Error("the fixture must carry an inflow");
+    }
+
+    await clear();
+    await ledgerRepository.upsertEvents(events);
+    await ledgerRepository.upsertGroups([group]);
+    const captured = await capturedRow(member.id);
+
+    expect(resolveGroups(await listEvents(), [group])).toEqual([]);
+
+    expect(await restoreStoredLedgerEvent(captured)).toEqual(captured);
+
+    const applicable = resolveGroups(await listEvents(), [group]);
+
+    expect(applicable.map(({ group: appliedGroup }) => appliedGroup)).toEqual([
+      group,
+    ]);
+    expect(applicable[0]?.members.map(({ id }) => id)).toContain(member.id);
+    expect(await listGroups()).toEqual([group]);
+  });
+
+  it("undo refuses an entry whose source is gone", async () => {
+    await upsertSources(makeDemoSources());
+    const captured = await capturedRow("evt_buy_1");
+    await db.sources.delete("src_strike");
+    const before = await listEvents();
+
+    expect(await restoreStoredLedgerEvent(captured)).toBeNull();
+    expect(await listEvents()).toEqual(before);
+    expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
+      false,
+    );
+    expect(await listDeletedEvents()).toEqual([
+      { id: "evt_buy_1", deletedAt: expect.any(Number) },
+    ]);
+  });
+
+  it("undo restores an entry whose sourceId is null", async () => {
+    const orphan: LedgerEvent = {
+      ...(await storedRow("evt_buy_1")),
+      sourceId: null,
+      sourceLabel: null,
+    };
+    await clear();
+    await upsertEvents([orphan]);
+    const captured = await capturedRow("evt_buy_1");
+
+    expect(captured).toEqual(orphan);
+    expect(await restoreStoredLedgerEvent(captured)).toEqual(orphan);
+    expect(await storedRow("evt_buy_1")).toEqual(orphan);
+    expect(await listDeletedEvents()).toEqual([]);
+  });
+
+  it("a producer pass after undo writes nothing for the restored id", async () => {
+    await upsertSources(makeDemoSources());
+    const captured = await capturedRow("evt_buy_1");
+    await restoreStoredLedgerEvent(captured);
+    const deletedIds = (await listDeletedEvents()).map((mark) => mark.id);
+    const merged = mergeImportedEvents(
+      await listEvents(),
+      makeDemoLedgerEvents(),
+      Date.now(),
+      deletedIds,
+    );
+
+    expect(
+      merged.events.filter((event) => event.id === "evt_buy_1"),
+    ).toHaveLength(1);
+    expect(merged.events.find((event) => event.id === "evt_buy_1")).toEqual(
+      captured,
+    );
+    expect(new Set(merged.events.map((event) => event.id)).size).toBe(
+      merged.events.length,
+    );
+    expect(merged.skipped).toBe(0);
+  });
+});
+
 describe("the tombstone a deletion leaves", () => {
   const occurredAtOf = async (id: string): Promise<number | undefined> =>
     (await listEvents()).find((event) => event.id === id)?.occurredAt;
@@ -354,7 +532,9 @@ describe("the tombstone a deletion leaves", () => {
     const occurredAt = await occurredAtOf("evt_buy_1");
     const at = Date.now();
 
-    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(true);
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toMatchObject({
+      id: "evt_buy_1",
+    });
 
     const marks = await listDeletedEvents();
     const [mark] = marks;
@@ -386,8 +566,8 @@ describe("the tombstone a deletion leaves", () => {
     );
 
     expect(await db["deleted-events"].get("evt_buy_1")).toEqual(first);
-    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBe(false);
-    expect(await deleteStoredLedgerEvent("evt_missing")).toBe(false);
+    expect(await deleteStoredLedgerEvent("evt_buy_1")).toBeNull();
+    expect(await deleteStoredLedgerEvent("evt_missing")).toBeNull();
     expect(await listDeletedEvents()).toEqual(
       first === undefined ? [] : [first],
     );
@@ -421,7 +601,9 @@ describe("the tombstone a deletion leaves", () => {
     expect(owned.length).toBeGreaterThan(0);
 
     for (const event of owned) {
-      expect(await deleteStoredLedgerEvent(event.id)).toBe(true);
+      expect(await deleteStoredLedgerEvent(event.id)).toMatchObject({
+        id: event.id,
+      });
     }
 
     expect(

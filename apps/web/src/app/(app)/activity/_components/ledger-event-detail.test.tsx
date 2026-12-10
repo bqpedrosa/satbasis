@@ -41,10 +41,6 @@ vi.mock("@/hooks", () => {
   return {
     useClassifyLedgerEvent: mutation,
     useDeclareDisposal: mutation,
-    useDeleteLedgerEvent: () => ({
-      ...mutation(),
-      mutate: state.deleteEvent,
-    }),
     useEditLedgerEventText: () => ({
       ...mutation(),
       mutateAsync: state.editEvent,
@@ -77,6 +73,9 @@ const detailTree = (
       groups={groups}
       storedSources={storedSources}
       residue={residue}
+      isDeletePending={false}
+      isDeleteError={false}
+      onDelete={state.deleteEvent}
       onClose={vi.fn()}
     />
   </NextIntlClientProvider>
@@ -471,7 +470,7 @@ describe("LedgerEventDetail entry actions", () => {
     fireEvent.click(screen.getByTestId("activity-delete-open"));
     fireEvent.click(screen.getByTestId("activity-delete-confirm"));
 
-    expect(state.deleteEvent).toHaveBeenCalledWith({ id: "evt_buy_1" });
+    expect(state.deleteEvent).toHaveBeenCalledWith("evt_buy_1");
   });
 
   it("moves the entry to the chosen stored account", async () => {

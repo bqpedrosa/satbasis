@@ -259,7 +259,10 @@
       "title": "Delete this entry?",
       "description": "This entry leaves this device's ledger. The other entries and accounts are untouched.",
       "confirm": "Delete entry",
-      "cancel": "Keep entry"
+      "cancel": "Keep entry",
+      "undo": "Undo",
+      "undoMessage": "Entry deleted.",
+      "undoSourceGone": "This entry cannot be restored because its account is no longer stored. It stays deleted."
     },
     "reassign": {
       "label": "Move to another account",

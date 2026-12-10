@@ -33,6 +33,7 @@ export {
   groupStoredLedgerEvents,
   pairStoredLedgerEvents,
   reassignStoredLedgerEvent,
+  restoreStoredLedgerEvent,
   setStoredLedgerEventText,
   ungroupStoredLedgerEvents,
   unpairStoredLedgerEvents,
