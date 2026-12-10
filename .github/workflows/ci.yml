@@ -9,7 +9,8 @@ name: CI
 # (docs/design/adr/0064).
 #
 # A pull request is the other path: a change no run certified has had nothing
-# else, so it keeps the full gate. The weekly security workflow covers master
+# else, so it keeps the full gate — lint alone when the change is docs-only
+# (docs/agents/adr/0029). The weekly security workflow covers master
 # beside the guard, and no schedule is added here.
 on:
   push:
@@ -78,21 +79,48 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Full history, so the classifier below can diff the pull request's
+          # base..head on this runner; a shallow checkout carries neither sha's
+          # tree against the other.
+          fetch-depth: 0
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+
+      # The docs-only classification (docs/agents/adr/0029): the same module
+      # `scripts/factory-verify.sh` reads, over this pull request's base..head
+      # diff. Any failure to determine or classify the changed set writes
+      # `false`, so the full gate runs — fail-safe toward running, and a step
+      # that did not run leaves the output empty, which the gates below also
+      # read as not docs-only.
+      - name: Classify changed paths
+        id: classify
+        if: github.event_name == 'pull_request'
+        run: |
+          if paths="$(git diff --name-only "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" 2>/dev/null)" &&
+            printf '%s\n' "$paths" | node scripts/docs-only-change.mjs; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # One job, one setup. As four jobs this paid for checkout, Node, the
       # Turbo cache restore and `pnpm install` four times over, so that four
       # sub-minute tasks could each run once. The command is the same one a
       # contributor runs locally, so the two cannot drift.
+      - name: Verify (docs-only, lint only)
+        if: steps.classify.outputs.docs_only == 'true'
+        run: pnpm lint
+
       - name: Verify
+        if: steps.classify.outputs.docs_only != 'true'
         run: pnpm verify
 
       # Redundant now that `pnpm verify` builds, and kept on purpose: the ticket
       # that wrote the guard left this job's steps untouched, and the step costs
       # a turbo cache hit of about two seconds (docs/design/adr/0064).
       - name: Build
+        if: steps.classify.outputs.docs_only != 'true'
         run: pnpm build
 
   integration:
@@ -106,20 +134,41 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Full history, as in the Checks job, so the classifier below can
+          # diff this pull request's base..head (docs/agents/adr/0029).
+          fetch-depth: 0
 
       - name: Setup workspace
         uses: ./.github/actions/setup
 
+      # The same docs-only classification as the Checks job, over the same
+      # base..head diff; any failure writes `false` and the steps below run.
+      - name: Classify changed paths
+        id: classify
+        if: github.event_name == 'pull_request'
+        run: |
+          if paths="$(git diff --name-only "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" 2>/dev/null)" &&
+            printf '%s\n' "$paths" | node scripts/docs-only-change.mjs; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # On a docs-only pull request the browser setup and the integration run
+      # are skipped (docs/agents/adr/0029); the Checks job's lint is the gate.
       - name: Cache Playwright browsers
+        if: steps.classify.outputs.docs_only != 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
+        if: steps.classify.outputs.docs_only != 'true'
         run: pnpm test:integration:setup
 
       - name: Run Playwright
+        if: steps.classify.outputs.docs_only != 'true'
         run: pnpm test:integration
 
       - name: Upload Playwright artifacts
