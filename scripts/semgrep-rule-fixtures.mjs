@@ -7,10 +7,15 @@
 // scan that could not run each fail the pass rather than reading as a green.
 //
 // It is a step of `pnpm security` and of the weekly job in
-// `.github/workflows/security.yml`, both under the same pinned engine
-// (CONTRIBUTING.md §9.4, ADR-0027, ADR-0028), and still outside `pnpm verify`,
-// `pnpm lint` and `pnpm test:scripts`: semgrep is not a binary the harness
-// guarantees, so a gate that needs it is a gate people learn to skip.
+// `.github/workflows/security.yml` (CONTRIBUTING.md §9.4, ADR-0027,
+// ADR-0028). Only the weekly job runs it under the pinned engine: its
+// `rules` job installs semgrep 1.177.0 (`SEMGREP_VERSION`) and fails
+// unless `semgrep --version` matches. The local run uses whatever
+// `semgrep` `augmentPath()` finds on `PATH`, asserting no version and
+// naming `SEMGREP_INSTALL_HINT` only as the hint printed when none
+// is found. It is still outside `pnpm verify`, `pnpm lint` and
+// `pnpm test:scripts`: semgrep is not a binary the harness guarantees,
+// so a gate that needs it is a gate people learn to skip.
 // `pnpm security:rules` runs it alone.
 //
 import { spawnSync } from "node:child_process";
