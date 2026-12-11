@@ -108,9 +108,13 @@ provider = "meta"
 # A stage runs with extension discovery off, so a resource reaches it only
 # when it is named here. `builtin:mcp` connects the codebase-memory server and
 # `builtin:codemode` exposes its graph tools; pi-rtk filters tool output before
-# it reaches the model. The project `.pi/mcp.json` declares the core four
-# graph tools directly (`toolExposure`); the remaining server tools stay
-# behind the one codemode tool and one server summary.
+# it reaches the model. `directTools` below names the core four graph tools
+# for direct exposure: the declaration lives here rather than in a project
+# `.pi/mcp.json`, which does not belong in a product repo, because the engine
+# merges it into the prepared per-dispatch agent dir's `mcp.json` instead
+# (dark-factory ADR-0313). The remaining server tools stay behind the one
+# codemode tool and one server summary.
+directTools = { "codebase-memory-mcp" = ["search_graph", "trace_path", "get_code_snippet", "check_index_coverage"] }
 extensions = [
   "builtin:mcp",
   "builtin:codemode",
