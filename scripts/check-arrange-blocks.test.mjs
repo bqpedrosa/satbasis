@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -218,7 +219,7 @@ describe("check-arrange-blocks", () => {
     assert.match(run(root).output, /0 helper-backed block/);
   });
 
-  it("does not judge production source, mocks, fixtures, src/test or the vendored primitives", () => {
+  it("does not judge production source or the path classes `NOT_JUDGED` skips", () => {
     const root = writeTree({
       "apps/web/playwright/setup-helpers.ts": HELPER("arrangeAll", STEPS),
       "apps/web/src/lib/thing.ts": SITES(STEPS, 3),
@@ -326,5 +327,75 @@ describe("check-arrange-blocks", () => {
     assert.match(result.output, /checked \d+ file\(s\)/);
     assert.match(result.output, /1 helper-backed block/);
     assert.match(result.output, /3\/3 copies\/declared/);
+  });
+
+  it("states the path classes NOT_JUDGED skips in one home only", () => {
+    const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const classes = ["mocks/", "fixtures/", "components/ui/", "src/test/"];
+    const enumerates = (text) =>
+      classes.every((pathClass) => text.includes(pathClass));
+    const readRepo = (name) => readFileSync(join(repo, name), "utf8");
+    const excerpt = (text, start, end, label) => {
+      const from = text.indexOf(start);
+      assert.notEqual(from, -1, label);
+      const to = text.indexOf(end, from);
+      assert.notEqual(to, -1, label);
+      return text.slice(from, to);
+    };
+    const lineWith = (text, marker, label) => {
+      const line = text.split("\n").find((row) => row.includes(marker));
+      assert.notEqual(line, undefined, label);
+      return line;
+    };
+
+    const contributing = readRepo("CONTRIBUTING.md");
+    const home = excerpt(
+      contributing,
+      "A test file's repetition",
+      "A run contributing",
+      "section 4.11 check-arrange-blocks sentence",
+    );
+    assert.equal(enumerates(home), true);
+    assert.equal(home.includes("NOT_JUDGED"), true);
+
+    const helpers = lineWith(contributing, "**Helpers.**", "8.4 Helpers");
+    assert.equal(enumerates(helpers), false);
+    assert.equal(helpers.includes("§4.11"), true);
+
+    const lintParagraph = lineWith(
+      contributing,
+      "`check-arrange-blocks.mjs` mechanically enforces",
+      "9.1 check-arrange-blocks paragraph",
+    );
+    assert.equal(enumerates(lintParagraph), false);
+    assert.equal(lintParagraph.includes("§4.11"), true);
+
+    const strategyRow = lineWith(
+      readRepo("docs/agents/test-strategy.md"),
+      "| `pnpm check:arrange-blocks`",
+      "test-strategy check-arrange-blocks row",
+    );
+    assert.equal(enumerates(strategyRow), false);
+    assert.equal(strategyRow.includes("§4.11"), true);
+
+    const headerScope = excerpt(
+      readRepo("scripts/check-arrange-blocks.mjs"),
+      "Scope:",
+      "*/",
+      "script header scope",
+    );
+    assert.equal(enumerates(headerScope), false);
+    assert.equal(headerScope.includes("NOT_JUDGED"), true);
+    assert.equal(headerScope.includes("§4.11"), true);
+
+    const titles = [
+      ...readRepo("scripts/check-arrange-blocks.test.mjs").matchAll(
+        /^\s*(?:it|describe)\("([^"]+)"/gm,
+      ),
+    ].map((match) => match[1]);
+    assert.notEqual(titles.length, 0);
+    for (const title of titles) {
+      assert.equal(enumerates(title), false, title);
+    }
   });
 });
