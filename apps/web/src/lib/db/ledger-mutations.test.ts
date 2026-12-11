@@ -20,6 +20,7 @@ import {
   pendingOutflowEvent,
   transferAt,
 } from "../../test/ledger-helpers";
+import { storedRow } from "../../test/stored-event";
 import {
   BLOCK_HEIGHT,
   BLOCK_TIME,
@@ -354,14 +355,6 @@ describe("deleteStoredLedgerEvent", () => {
 });
 
 describe("restoreStoredLedgerEvent", () => {
-  const storedRow = async (id: string): Promise<LedgerEvent> => {
-    const row = (await listEvents()).find((event) => event.id === id);
-    if (row === undefined) {
-      throw new Error(`no stored event with the id ${id}`);
-    }
-    return row;
-  };
-
   const capturedRow = async (id: string): Promise<LedgerEvent> => {
     const captured = await deleteStoredLedgerEvent(id);
     if (captured === null) {

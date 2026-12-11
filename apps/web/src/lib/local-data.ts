@@ -45,6 +45,20 @@ export const registerLocalDataClearer = (
   };
 };
 
+type LocalDataClearedListener = () => void;
+
+const clearedListeners = new Set<LocalDataClearedListener>();
+
+export const subscribeToLocalDataCleared = (
+  listener: LocalDataClearedListener,
+): (() => void) => {
+  clearedListeners.add(listener);
+
+  return () => {
+    clearedListeners.delete(listener);
+  };
+};
+
 clearers.set("preferences", resetPreferences);
 clearers.set("locale", () => writeLocaleCookie(null));
 
@@ -59,5 +73,9 @@ export const clearLocalData = async (): Promise<void> => {
     }
 
     removed.push(part);
+  }
+
+  for (const listener of clearedListeners) {
+    listener();
   }
 };

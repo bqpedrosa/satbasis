@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import type { LedgerEvent } from "@zk-sats/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { subscribeToLocalDataCleared } from "@/lib";
 import { deleteStoredLedgerEvent, restoreStoredLedgerEvent } from "@/lib/db";
 import { useInvalidateLedger } from "./use-invalidate-ledger";
 
@@ -8,6 +9,15 @@ export const useDeleteLedgerEvent = () => {
   const invalidate = useInvalidateLedger();
   const [deletedEvent, setDeletedEvent] = useState<LedgerEvent | null>(null);
   const [undoRefused, setUndoRefused] = useState(false);
+
+  useEffect(
+    () =>
+      subscribeToLocalDataCleared(() => {
+        setDeletedEvent(null);
+        setUndoRefused(false);
+      }),
+    [],
+  );
 
   const deleteMutation = useMutation({
     mutationFn: ({ id }: { id: string }) => deleteStoredLedgerEvent(id),

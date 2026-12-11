@@ -25,6 +25,7 @@ export {
   LocalDataClearError,
   type LocalDataClearPart,
   registerLocalDataClearer,
+  subscribeToLocalDataCleared,
 } from "./local-data";
 export { writeLocaleCookie } from "./locale-cookie";
 export {

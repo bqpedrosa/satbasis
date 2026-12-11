@@ -1,15 +1,14 @@
 import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
+import { resolveWorkerBound } from "./src/lib/worker-bound";
 
 const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${PORT}`;
 
-const cpuBound = Math.max(1, Math.floor(availableParallelism() / 2));
-const requestedWorkers = Number(process.env.PLAYWRIGHT_WORKERS);
-const workerBound =
-  Number.isInteger(requestedWorkers) && requestedWorkers > 0
-    ? Math.min(requestedWorkers, cpuBound)
-    : cpuBound;
+const workerBound = resolveWorkerBound(
+  availableParallelism(),
+  Number(process.env.PLAYWRIGHT_WORKERS),
+);
 
 export default defineConfig({
   testDir: "./playwright",

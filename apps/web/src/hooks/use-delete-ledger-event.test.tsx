@@ -2,23 +2,18 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { LedgerEvent } from "@zk-sats/core";
 import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearLocalData } from "@/lib";
 import {
   clearSources,
   ledgerRepository,
+  listDeletedEvents,
   listEvents,
   upsertEvents,
   upsertSources,
 } from "@/lib/db";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
+import { storedRow } from "../test/stored-event";
 import { useDeleteLedgerEvent } from "./use-delete-ledger-event";
-
-const storedRow = async (id: string): Promise<LedgerEvent> => {
-  const row = (await listEvents()).find((event) => event.id === id);
-  if (row === undefined) {
-    throw new Error(`no stored event with the id ${id}`);
-  }
-  return row;
-};
 
 afterEach(async () => {
   await clearSources();
@@ -126,6 +121,41 @@ describe("useDeleteLedgerEvent", () => {
     expect(await storedRow("evt_buy_1")).toEqual(before);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["ledger"] });
     expect(result.current.undoRefused).toBe(false);
+  });
+
+  it("a cleared local store ends the undo window", async () => {
+    await upsertSources(makeDemoSources());
+    await upsertEvents(makeDemoLedgerEvents());
+
+    const queryClient = createQueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useDeleteLedgerEvent(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.deleteMutation.mutateAsync({ id: "evt_buy_1" });
+    });
+    expect(result.current.deletedEvent?.id).toBe("evt_buy_1");
+    invalidate.mockClear();
+
+    await act(async () => {
+      await clearLocalData();
+    });
+
+    expect(result.current.deletedEvent).toBeNull();
+    expect(result.current.undoRefused).toBe(false);
+
+    act(() => result.current.handleUndo());
+
+    expect(result.current.undoRefused).toBe(false);
+    expect((await listEvents()).some((event) => event.id === "evt_buy_1")).toBe(
+      false,
+    );
+    expect((await listDeletedEvents()).map((mark) => mark.id)).toContain(
+      "evt_buy_1",
+    );
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["ledger"] });
   });
 
   it("a source-gone refusal on undo invalidates nothing and keeps the row deleted", async () => {

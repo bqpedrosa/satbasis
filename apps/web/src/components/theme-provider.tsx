@@ -11,7 +11,7 @@ import { THEME_STORAGE_KEY, type ThemePreference } from "@/lib";
 
 type ThemeContextValue = {
   theme: ThemePreference;
-  setTheme: (theme: string) => void;
+  setTheme: (theme: ThemePreference) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -58,14 +58,12 @@ export const ThemeProvider = ({
     };
   }, [theme]);
 
-  const setTheme = (next: string) => {
-    const value = isThemePreference(next) ? next : "system";
-
-    setThemeState(value);
-    applyTheme(value);
+  const setTheme = (next: ThemePreference) => {
+    setThemeState(next);
+    applyTheme(next);
 
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, value);
+      localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
       return;
     }

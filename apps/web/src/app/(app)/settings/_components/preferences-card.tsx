@@ -66,6 +66,14 @@ export const PreferencesCard = () => {
     void noteStorageWrite();
   };
 
+  const handleThemeChange = (next: unknown) => {
+    if (next !== "system" && next !== "light" && next !== "dark") {
+      return;
+    }
+
+    setTheme(next);
+  };
+
   const handleLocaleChange = (next: unknown) => {
     if (!isLocale(next)) {
       return;
@@ -132,7 +140,7 @@ export const PreferencesCard = () => {
           <Select
             items={themeItems}
             value={theme}
-            onValueChange={(next) => setTheme(next as string)}
+            onValueChange={handleThemeChange}
           >
             <SelectTrigger id={themeId} data-testid="settings-theme">
               <SelectValue />
