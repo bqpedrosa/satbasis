@@ -1,6 +1,8 @@
+# While the provider is `meta` there are no peak hours to avoid, so the
+# overnight drain edge buys nothing; the window is widened to 24h for now.
 [window]
-start = 9
-end = 1
+start = 0
+end = 24
 
 # Which tickets a run may be started for: intake may start one carrying `ready`,
 # and one carrying `hold` is passed over while the label is on. A project that
