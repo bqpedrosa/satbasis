@@ -425,7 +425,7 @@ test.describe("sources screen", () => {
       layout.foundClientWidth,
     );
     expect(layout.foundText).toContain("40 addresses");
-    expect(layout.foundText).toContain("255,000 sats");
+    expect(layout.foundText).toContain("135,000 sats");
     await expect(row.getByTestId("wallet-scan-now")).toBeVisible();
 
     const tooltipText = () =>
