@@ -119,7 +119,7 @@ type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
 
 ## 4.6 Named Exports vs Default Exports
 
-Oracle: Biome `style/noDefaultExport`, with the allowlisted entry points in `biome.json` and §9.1's inline suppression where a framework's loader takes no named export.
+Oracle: Biome `style/noDefaultExport`, with the allowlisted entry points in `biome.json`; review for the rest — the `export const` form, and whether a §9.1 inline suppression is warranted where a framework's loader takes no named export.
 
 Use named exports for components, functions, hooks, helpers and schemas. Declare them as `export const name = (...) => …` rather than a `function` declaration, which is fine where hoisting or recursion needs it.
 
@@ -133,7 +133,7 @@ All non-paginated backend responses use `ApiResponse<T>` — `apiResponseSuccess
 
 ## 4.8 Barrel Files
 
-Oracle: `scripts/check-boundaries.mjs`, run by `pnpm lint`.
+Oracle: `scripts/check-boundaries.mjs`, run by `pnpm lint`, for the barrel import shape and the `"use client"` re-export ban; review for the rest — whether a barrel exists, sibling imports staying acyclic, and bootstrap work or a types-only entry point.
 
 - A module exposes its public surface through an `index.ts` barrel, and consumers import from it (`@/components/ui`, `@zk-sats/core`) rather than an internal path (`@/components/ui/button`). This keeps import paths stable when files move or split.
 - A test imports its subject by relative path, because it sits beside it (§8.1).
@@ -157,7 +157,7 @@ Oracle: review.
 
 ## 4.11 Duplicated Blocks
 
-Oracle: `node scripts/check-duplication.mjs` and `node scripts/check-arrange-blocks.mjs`, run by `pnpm lint` as `pnpm check:duplication` and `pnpm check:arrange-blocks`, and pinned by `scripts/check-duplication.test.mjs` and `scripts/check-arrange-blocks.test.mjs`.
+Oracle: `node scripts/check-duplication.mjs` and `node scripts/check-arrange-blocks.mjs`, run by `pnpm lint` as `pnpm check:duplication` and `pnpm check:arrange-blocks`, and pinned by `scripts/check-duplication.test.mjs` and `scripts/check-arrange-blocks.test.mjs`; review for the repetition they do not judge.
 
 In production source, a run of eight or more consecutive lines that appears twice is one seam wearing two names: extract the function, hook or component the copies agree on. Indentation and blank lines are normalised away before the comparison, so reformatting a copy does not hide it.
 
@@ -352,7 +352,7 @@ These keep the trust model in `README.md` and §5.4 true at runtime.
 
 ## 8.1 Unit Testing (Vitest)
 
-Oracle: `pnpm test:unit`.
+Oracle: `pnpm test:unit` for the suites it discovers and their coverage floors; review for scope and placement.
 
 - **Scope:** Business logic, Zod schemas, Hono route handlers, utility functions, hooks and shared UI components.
 - **Placement:** Put test files next to their implementation files using the `.test.ts` or `.spec.ts` suffix.
@@ -360,7 +360,7 @@ Oracle: `pnpm test:unit`.
 
 ## 8.2 Integration & E2E Testing (Playwright)
 
-Oracle: `pnpm test:integration`.
+Oracle: `pnpm test:integration` for the suites it discovers under `apps/web/playwright/`; review for scope and placement.
 
 - **Scope:** Critical user flows (e.g., wallet connections, data table interactions, simulated API failures).
 - **Placement:** All E2E test files must remain completely isolated from unit tests, placed inside `apps/web/playwright/`.
