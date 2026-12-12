@@ -118,6 +118,8 @@ const renderCard = (
     {
       events,
       prices,
+      preference: "USD",
+      seriesByCurrency: { USD: prices },
       groups: [],
       sources: [],
       chainState: [],

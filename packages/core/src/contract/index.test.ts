@@ -18,6 +18,7 @@ const breakdownRow = (kind: string) => ({
   sourceId: null,
   label: null,
   kind,
+  currency: "USD",
   sats: 1,
   valueMinor: 1,
   unknownBasisSats: 0,
@@ -52,6 +53,12 @@ describe("portfolio contract kinds", () => {
 
     expect(
       portfolioSourceBreakdownSchema.safeParse(breakdownRow("unknown")).success,
+    ).toBe(false);
+    expect(
+      portfolioSourceBreakdownSchema.safeParse({
+        ...breakdownRow("strike"),
+        currency: "GBP",
+      }).success,
     ).toBe(false);
   });
 

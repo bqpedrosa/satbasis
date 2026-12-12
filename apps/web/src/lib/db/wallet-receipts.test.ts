@@ -889,6 +889,8 @@ describe("recordWalletReceipts", () => {
       {
         events,
         prices,
+        preference: "USD",
+        seriesByCurrency: { USD: prices },
         groups,
         sources: await listSources(),
         chainState: [],
@@ -931,6 +933,8 @@ describe("recordWalletReceipts", () => {
       {
         events,
         prices,
+        preference: "USD",
+        seriesByCurrency: { USD: prices },
         groups: await listGroups(),
         sources: await listSources(),
         chainState: [],

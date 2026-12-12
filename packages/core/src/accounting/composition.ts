@@ -1,4 +1,5 @@
 import type {
+  Currency,
   LedgerEvent,
   PortfolioSourceBreakdown,
   PortfolioWarning,
@@ -11,6 +12,7 @@ import type { Lot } from "./lots";
 import { rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
 import { FIFO_LOT_STRATEGY } from "./strategy";
+import { valuationCurrency } from "./valuation";
 import {
   advanceTo,
   createLotState,
@@ -22,8 +24,15 @@ import {
 export type PortfolioInputs = {
   events: readonly LedgerEvent[];
   prices: PriceSeries;
+  preference: Currency;
+  seriesByCurrency: Readonly<Partial<Record<Currency, PriceSeries>>>;
   groups: readonly TransferGroup[];
   sources: readonly Source[];
+};
+
+type StruckRate = {
+  currency: Currency;
+  rateMinor: number;
 };
 
 export type PortfolioComposition = {
@@ -131,6 +140,7 @@ const row = ({
   kind,
   sourceId,
   label,
+  currency,
   sats,
   unknownBasisSats,
   rateMinor,
@@ -138,6 +148,7 @@ const row = ({
   kind,
   sourceId,
   label,
+  currency,
   sats,
   valueMinor: valueMinorOf(sats, rateMinor),
   unknownBasisSats,
@@ -165,21 +176,25 @@ const unknownSourceOrder = (
 
 const toBreakdown = (
   buckets: Buckets,
-  rateMinor: number,
+  headlineRate: StruckRate,
+  sourceRateOf: (sourceId: string) => StruckRate,
 ): PortfolioSourceBreakdown[] => {
   const rows: PortfolioSourceBreakdown[] = [];
 
   for (const [sourceId, bucket] of [...buckets.sources.entries()].sort(
     ([left], [right]) => byCodeUnit(left, right),
   )) {
+    const sourceRate = sourceRateOf(sourceId);
+
     rows.push(
       row({
         kind: bucket.kind,
         sourceId,
         label: bucket.label,
+        currency: sourceRate.currency,
         sats: bucket.sats,
         unknownBasisSats: bucket.unknownBasisSats,
-        rateMinor,
+        rateMinor: sourceRate.rateMinor,
       }),
     );
   }
@@ -192,9 +207,10 @@ const toBreakdown = (
         kind: "unknownSource",
         sourceId,
         label: bucket.label,
+        currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: 0,
-        rateMinor,
+        rateMinor: headlineRate.rateMinor,
       }),
     );
   }
@@ -205,9 +221,10 @@ const toBreakdown = (
         kind: "unknownBasis",
         sourceId: null,
         label: null,
+        currency: headlineRate.currency,
         sats: buckets.residualUnknownBasisSats,
         unknownBasisSats: buckets.residualUnknownBasisSats,
-        rateMinor,
+        rateMinor: headlineRate.rateMinor,
       }),
     );
   }
@@ -249,6 +266,8 @@ const toWarnings = (
 export const composePortfolio = ({
   events,
   prices,
+  preference,
+  seriesByCurrency,
   groups,
   sources,
 }: PortfolioInputs): PortfolioComposition => {
@@ -261,11 +280,47 @@ export const composePortfolio = ({
   const lots = summariseLots(state);
   const buckets = bucketLots(lots.lots, sources);
 
+  const struckRateOf = (currency: Currency): StruckRate | null => {
+    const series =
+      seriesByCurrency[currency] ??
+      (currency === prices.currency ? prices : undefined);
+    const seriesHead =
+      series === undefined ? null : headPrice(usablePrices(series.points));
+
+    return seriesHead === null
+      ? null
+      : { currency, rateMinor: rateMinorOf(seriesHead.price, currency) };
+  };
+  const headlineRate = struckRateOf(prices.currency);
+  const sourceRates = new Map<string, StruckRate>();
+
+  for (const sourceId of buckets.sources.keys()) {
+    const currency = valuationCurrency(
+      events.filter((event) => event.sourceId === sourceId),
+      preference,
+    ).currency;
+    const sourceRate = struckRateOf(currency);
+
+    if (sourceRate !== null) {
+      sourceRates.set(sourceId, sourceRate);
+    }
+  }
+
+  const sourceRateOf = (sourceId: string): StruckRate => {
+    const sourceRate = sourceRates.get(sourceId);
+
+    if (sourceRate === undefined) {
+      throw new Error("a source row is struck only at a usable head rate");
+    }
+
+    return sourceRate;
+  };
+
   return {
     breakdown:
-      head === null
+      headlineRate === null || sourceRates.size !== buckets.sources.size
         ? []
-        : toBreakdown(buckets, rateMinorOf(head.price, prices.currency)),
+        : toBreakdown(buckets, headlineRate, sourceRateOf),
     warnings: toWarnings(
       buckets.unknownBasisCount,
       lots.pendingOutflowEventIds.length,

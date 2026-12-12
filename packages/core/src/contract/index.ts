@@ -438,6 +438,7 @@ export const portfolioSourceBreakdownSchema = z.object({
   sourceId: z.string().nullable(),
   label: z.string().nullable(),
   kind: z.enum(PORTFOLIO_BUCKET_KINDS),
+  currency: z.enum(SUPPORTED_CURRENCIES),
   sats: z.number().int(),
   valueMinor: z.number().int(),
   unknownBasisSats: z.number().int(),

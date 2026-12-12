@@ -19,6 +19,7 @@ import {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
   type PortfolioSnapshotInputs,
+  requiredPriceCurrencies,
 } from "./portfolio-snapshot";
 
 const JANUARY_10 = Date.UTC(2024, 0, 10);
@@ -30,15 +31,26 @@ const HOUR_MS = 3_600_000;
 const NOW = FEBRUARY_29 + HOUR_MS;
 
 const deriveSnapshot = (
-  inputs: Omit<PortfolioSnapshotInputs, "chainState" | "unlinkedOutputs"> & {
-    chainState?: readonly ChainStateUtxo[];
-    unlinkedOutputs?: readonly WalletUnlinkedOutputs[];
-  },
+  inputs: Omit<
+    PortfolioSnapshotInputs,
+    "chainState" | "unlinkedOutputs" | "preference" | "seriesByCurrency"
+  > &
+    Partial<
+      Pick<PortfolioSnapshotInputs, "preference" | "seriesByCurrency">
+    > & {
+      chainState?: readonly ChainStateUtxo[];
+      unlinkedOutputs?: readonly WalletUnlinkedOutputs[];
+    },
   now = NOW,
 ): DerivedPortfolioSnapshot =>
   derivePortfolioSnapshot(
     {
       ...inputs,
+      preference: inputs.preference ?? "USD",
+      seriesByCurrency: inputs.seriesByCurrency ?? {
+        USD: inputs.prices,
+        EUR: { currency: "EUR", points: inputs.prices.points },
+      },
       chainState: inputs.chainState ?? [],
       unlinkedOutputs: inputs.unlinkedOutputs ?? [],
     },
@@ -548,6 +560,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Strike",
         sats: 1_200_000,
         valueMinor: 73_800,
+        currency: "USD",
         unknownBasisSats: 200_000,
         unknownBasisValueMinor: 12_300,
       },
@@ -557,6 +570,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Removed account",
         sats: 400_000,
         valueMinor: 24_600,
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -1051,5 +1065,100 @@ describe("derivePortfolioSnapshot", () => {
         warnings: snapshot.warnings,
       }).breakdown,
     ).toEqual(snapshot.breakdown);
+  });
+
+  it("values each source row in its own currency while the headline withholds the gain", () => {
+    const snapshot = deriveSnapshot({
+      events: [
+        makeLedgerEvent({
+          id: "evt_eur_leg",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "EUR",
+          sats: 100_000,
+          amountMinor: 5_000,
+          sourceId: "src_eur",
+          sourceLabel: "Euro account",
+        }),
+        makeLedgerEvent({
+          id: "evt_usd_leg",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "USD",
+          sats: 100_000,
+          amountMinor: 6_000,
+          sourceId: "src_usd",
+          sourceLabel: "Dollar account",
+        }),
+      ],
+      prices: makePriceSeries(),
+      preference: "USD",
+      seriesByCurrency: {
+        USD: makePriceSeries(),
+        EUR: {
+          currency: "EUR",
+          points: [makePricePoint(FEBRUARY_29, 50_000)],
+        },
+      },
+      groups: [],
+      sources: [
+        source({ id: "src_eur", label: "Euro account" }),
+        source({ id: "src_usd", label: "Dollar account" }),
+      ],
+    });
+
+    expect(snapshot.currency).toBe("USD");
+    expect(snapshot.comparability.kind).toBe("notComparable");
+    expect(snapshot.gain).toBeNull();
+    expect(snapshot.realised).toEqual([]);
+    expect(snapshot.breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_eur",
+        label: "Euro account",
+        currency: "EUR",
+        sats: 100_000,
+        valueMinor: 5_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+      {
+        kind: "strike",
+        sourceId: "src_usd",
+        label: "Dollar account",
+        currency: "USD",
+        sats: 100_000,
+        valueMinor: 6_150,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+    ]);
+  });
+
+  it("names each distinct required currency once, headline included", () => {
+    const events = [
+      makeLedgerEvent({
+        id: "evt_eur_leg",
+        settlementCurrency: "EUR",
+        sourceId: "src_eur",
+      }),
+      makeLedgerEvent({
+        id: "evt_usd_leg",
+        settlementCurrency: "USD",
+        sourceId: "src_usd",
+      }),
+    ];
+    const sources = [
+      source({ id: "src_eur" }),
+      source({ id: "src_usd" }),
+      source({ id: "src_eur" }),
+    ];
+
+    expect(requiredPriceCurrencies(events, sources, "USD")).toEqual([
+      "USD",
+      "EUR",
+    ]);
+    expect(requiredPriceCurrencies([], [], "EUR")).toEqual(["EUR"]);
+    expect(
+      requiredPriceCurrencies(events, [source({ id: "src_usd" })], "EUR"),
+    ).toEqual(["USD", "EUR"]);
   });
 });

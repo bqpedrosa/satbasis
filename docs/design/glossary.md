@@ -129,6 +129,16 @@ naming a currency no price series can hold. A log whose valuation currency
 differs from the display currency is captioned on Home, and the currency is read
 from the events at render and stored nowhere (ADR-0087).
 
+**Per-source valuation currency** — the currency a stored-source breakdown
+row is struck in: `valuationCurrency` over the events carrying that row's
+`sourceId`, with the display currency as the fallback for an empty, mixed or
+unsupported set (ADR-0087's rule scoped per source, ADR-0106). A wallet
+source reads its events' recorded `settlementCurrency` by the same rule. The
+`unknownSource` rows and the residual `unknownBasis` row are not sources and
+carry the ledger valuation currency instead. Per-source figures are never
+summed, converted or cross-rated into the headline, whose currency stays the
+ledger valuation currency above.
+
 **Reference time** — the head usable price point: the last point whose price is
 finite and greater than zero. It is the right edge of every window and never the
 caller's clock; `referenceTime(prices, now)` reports its `timestamp` and

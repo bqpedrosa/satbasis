@@ -192,6 +192,7 @@ describe("usePortfolio", () => {
         label: null,
         sats: 1_500_000,
         valueMinor: 92_250,
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -216,6 +217,7 @@ describe("usePortfolio", () => {
         label: "Strike",
         sats: 1_500_000,
         valueMinor: 92_250,
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -492,5 +494,102 @@ describe("usePortfolio", () => {
     });
 
     expect(result.current.isError).toBe(false);
+  });
+
+  it("requests each distinct per-source currency once and derives no snapshot while one is pending", async () => {
+    await ledgerRepository.upsertEvents([
+      makeLedgerEvent({
+        id: "evt_eur_leg",
+        occurredAt: JANUARY_10,
+        settlementCurrency: "EUR",
+        sats: 1_000_000,
+        amountMinor: 50_000,
+        sourceId: "src_eur",
+        sourceLabel: "Euro account",
+      }),
+      makeLedgerEvent({
+        id: "evt_usd_leg",
+        occurredAt: JANUARY_10,
+        settlementCurrency: "USD",
+        sats: 500_000,
+        amountMinor: 30_000,
+        sourceId: "src_usd",
+        sourceLabel: "Dollar account",
+      }),
+    ]);
+    await upsertSources([
+      makeDemoSource({ id: "src_eur", kind: "strike", label: "Euro account" }),
+      makeDemoSource({
+        id: "src_usd",
+        kind: "strike",
+        label: "Dollar account",
+      }),
+    ]);
+
+    const requested: string[] = [];
+    let releaseEur = (): void => undefined;
+    const eurGate = new Promise<void>((resolve) => {
+      releaseEur = resolve;
+    });
+    server.use(
+      http.get("*/api/v1/price/series", async ({ request }) => {
+        const currency = new URL(request.url).searchParams.get("currency");
+        requested.push(currency ?? "");
+
+        if (currency === "EUR") {
+          await eurGate;
+        }
+
+        const series = makePriceSeries({
+          currency: currency === "EUR" ? "EUR" : "USD",
+        });
+
+        return HttpResponse.json({
+          success: true,
+          data: {
+            currency: series.currency,
+            points: series.points,
+            spotTimestamp: series.spotTimestamp,
+          },
+        });
+      }),
+    );
+
+    const { result } = renderPortfolio("USD");
+
+    await waitFor(() => {
+      expect(requested).toContain("EUR");
+    });
+    expect(result.current.data).toBeUndefined();
+
+    releaseEur();
+
+    await waitFor(() => {
+      expect(result.current.data?.breakdown).toHaveLength(2);
+    });
+    expect(result.current.data?.breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_eur",
+        label: "Euro account",
+        currency: "EUR",
+        sats: 1_000_000,
+        valueMinor: 55_350,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+      {
+        kind: "strike",
+        sourceId: "src_usd",
+        label: "Dollar account",
+        currency: "USD",
+        sats: 500_000,
+        valueMinor: 30_750,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+    ]);
+    expect(requested.filter((currency) => currency === "EUR")).toHaveLength(1);
+    expect(requested.filter((currency) => currency === "USD")).toHaveLength(1);
   });
 });

@@ -7,39 +7,41 @@ import {
   savePriceSeries,
 } from "@/lib/db";
 
-export const usePriceSeries = (currency: Currency) =>
-  useQuery({
-    queryKey: QUERY_KEYS.price.series(currency),
-    queryFn: async (): Promise<StoredPriceSeries> => {
-      const stored = await readPriceSeries(currency);
+export const priceSeriesQueryOptions = (currency: Currency) => ({
+  queryKey: QUERY_KEYS.price.series(currency),
+  queryFn: async (): Promise<StoredPriceSeries> => {
+    const stored = await readPriceSeries(currency);
 
-      if (stored !== null && isPriceCacheFresh(stored, Date.now())) {
+    if (stored !== null && isPriceCacheFresh(stored, Date.now())) {
+      return stored;
+    }
+
+    let response: StoredPriceSeries;
+
+    try {
+      const fetched = await unwrapApi(
+        apiClient.api.v1.price.series.$get({ query: { currency } }),
+      );
+
+      response = {
+        currency: fetched.currency,
+        points: fetched.points,
+        fetchedAt: Date.now(),
+        spotTimestamp: fetched.spotTimestamp,
+      };
+    } catch (error) {
+      if (stored !== null) {
         return stored;
       }
 
-      let response: StoredPriceSeries;
+      throw error;
+    }
 
-      try {
-        const fetched = await unwrapApi(
-          apiClient.api.v1.price.series.$get({ query: { currency } }),
-        );
+    await savePriceSeries(response).catch(() => undefined);
 
-        response = {
-          currency: fetched.currency,
-          points: fetched.points,
-          fetchedAt: Date.now(),
-          spotTimestamp: fetched.spotTimestamp,
-        };
-      } catch (error) {
-        if (stored !== null) {
-          return stored;
-        }
+    return response;
+  },
+});
 
-        throw error;
-      }
-
-      await savePriceSeries(response).catch(() => undefined);
-
-      return response;
-    },
-  });
+export const usePriceSeries = (currency: Currency) =>
+  useQuery(priceSeriesQueryOptions(currency));

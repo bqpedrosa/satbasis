@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { type DerivedPortfolioSnapshot, formatFiat, formatSats } from "@/lib";
 
 type PortfolioBreakdownProps = {
-  snapshot: Pick<DerivedPortfolioSnapshot, "breakdown" | "currency">;
+  snapshot: Pick<DerivedPortfolioSnapshot, "breakdown">;
 };
 
 export const PortfolioBreakdown = ({
@@ -13,7 +13,6 @@ export const PortfolioBreakdown = ({
 }: Readonly<PortfolioBreakdownProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
-  const { currency } = snapshot;
   const labelOf = (
     entry: DerivedPortfolioSnapshot["breakdown"][number],
   ): string | null => {
@@ -53,7 +52,7 @@ export const PortfolioBreakdown = ({
                         sats: formatSats(entry.unknownBasisSats, locale),
                         value: formatFiat(
                           entry.unknownBasisValueMinor,
-                          currency,
+                          entry.currency,
                           locale,
                           { scale: "minor" },
                         ),
@@ -62,7 +61,7 @@ export const PortfolioBreakdown = ({
                   )}
               </div>
               <span className="text-sm font-medium tabular-nums">
-                {formatFiat(entry.valueMinor, currency, locale, {
+                {formatFiat(entry.valueMinor, entry.currency, locale, {
                   scale: "minor",
                 })}
               </span>

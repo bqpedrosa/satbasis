@@ -8,7 +8,7 @@ import {
   makeUnknownBasisAcquisition,
 } from "../test/ledger-events";
 import { makePrices } from "../test/prices";
-import { composePortfolio } from "./composition";
+import { composePortfolio, type PortfolioInputs } from "./composition";
 
 const HEAD = 5_000;
 
@@ -29,6 +29,19 @@ const source = (overrides: Partial<Source> = {}): Source => ({
   updatedAt: 1_000,
   ...overrides,
 });
+
+type ComposeInputs = Omit<PortfolioInputs, "preference" | "seriesByCurrency"> &
+  Partial<Pick<PortfolioInputs, "preference" | "seriesByCurrency">>;
+
+const compose = (inputs: ComposeInputs) =>
+  composePortfolio({
+    ...inputs,
+    preference: inputs.preference ?? "USD",
+    seriesByCurrency: inputs.seriesByCurrency ?? {
+      USD: { currency: "USD", points: inputs.prices.points },
+      EUR: { currency: "EUR", points: inputs.prices.points },
+    },
+  });
 
 const storedSources = (): Source[] => [
   source(),
@@ -96,7 +109,7 @@ const mainLog = () => [
 
 describe("composePortfolio", () => {
   it("gives every open lot exactly one row, valued at the head rate", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: mainLog(),
       prices: prices(),
       groups: [],
@@ -110,6 +123,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 600_000,
         valueMinor: 36_000,
+        currency: "EUR",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -119,6 +133,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_400_000,
         valueMinor: 84_000,
+        currency: "EUR",
         unknownBasisSats: 400_000,
         unknownBasisValueMinor: 24_000,
       },
@@ -128,6 +143,7 @@ describe("composePortfolio", () => {
         label: null,
         sats: 200_000,
         valueMinor: 12_000,
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -137,6 +153,7 @@ describe("composePortfolio", () => {
         label: "Removed account",
         sats: 300_000,
         valueMinor: 18_000,
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -162,7 +179,7 @@ describe("composePortfolio", () => {
   });
 
   it("sums the rows to the sats the open lots hold", () => {
-    const composition = composePortfolio({
+    const composition = compose({
       events: mainLog(),
       prices: prices(),
       groups: [],
@@ -175,7 +192,7 @@ describe("composePortfolio", () => {
   });
 
   it("gives a basis-less-only source its own row with the portion equal to its total", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_unpriced",
@@ -199,6 +216,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 700,
         valueMinor: 42,
+        currency: "EUR",
         unknownBasisSats: 700,
         unknownBasisValueMinor: 42,
       },
@@ -207,7 +225,7 @@ describe("composePortfolio", () => {
   });
 
   it("keeps an estimated lot's recorded basis in its source row", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_estimated",
@@ -232,6 +250,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 1_000,
         valueMinor: 60,
+        currency: "EUR",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -240,7 +259,7 @@ describe("composePortfolio", () => {
   });
 
   it("takes the store's label over the lot's remembered one", () => {
-    const { breakdown } = composePortfolio({
+    const { breakdown } = compose({
       events: [
         makeAcquisition({
           id: "evt_buy",
@@ -258,7 +277,7 @@ describe("composePortfolio", () => {
   });
 
   it("joins a stored source's basis-less inflow to its row as portion", () => {
-    const { breakdown } = composePortfolio({
+    const { breakdown } = compose({
       events: [
         makeAcquisition({
           id: "evt_buy",
@@ -287,6 +306,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_400,
         valueMinor: 84,
+        currency: "EUR",
         unknownBasisSats: 400,
         unknownBasisValueMinor: 24,
       },
@@ -294,7 +314,7 @@ describe("composePortfolio", () => {
   });
 
   it("leaves the unknown-basis row out when every lot records a basis", () => {
-    const { breakdown } = composePortfolio({
+    const { breakdown } = compose({
       events: [
         makeAcquisition({
           id: "evt_buy",
@@ -311,7 +331,7 @@ describe("composePortfolio", () => {
   });
 
   it("reads the newer remembered label of a source the store no longer holds", () => {
-    const { breakdown } = composePortfolio({
+    const { breakdown } = compose({
       events: [
         makeAcquisition({
           id: "evt_old",
@@ -340,6 +360,7 @@ describe("composePortfolio", () => {
         label: "Beta",
         sats: 500,
         valueMinor: 30,
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -347,7 +368,7 @@ describe("composePortfolio", () => {
   });
 
   it("takes the earliest remembered label when the acquisition times tie", () => {
-    const { breakdown } = composePortfolio({
+    const { breakdown } = compose({
       events: [
         makeAcquisition({
           id: "evt_alpha",
@@ -373,7 +394,7 @@ describe("composePortfolio", () => {
   });
 
   it("stops the rows at the head price point", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeAcquisition({
           id: "evt_buy",
@@ -398,6 +419,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
+        currency: "EUR",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -407,7 +429,7 @@ describe("composePortfolio", () => {
 
   it("emits no row without a usable price point but still warns", () => {
     const unpriced = makePrices([]);
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_unpriced",
@@ -435,7 +457,7 @@ describe("composePortfolio", () => {
   });
 
   it("counts every lot with no recorded basis once", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_one",
@@ -462,6 +484,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 1_000,
         valueMinor: 60,
+        currency: "EUR",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
       },
@@ -471,6 +494,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
+        currency: "EUR",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
       },
@@ -488,7 +512,7 @@ describe("composePortfolio", () => {
   });
 
   it("counts a recorded zero basis as basis-known", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeAcquisition({
           id: "evt_zero",
@@ -510,6 +534,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
+        currency: "EUR",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -518,7 +543,7 @@ describe("composePortfolio", () => {
   });
 
   it("keeps sourceless basis-less lots in one residual row", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_null",
@@ -549,6 +574,7 @@ describe("composePortfolio", () => {
         label: null,
         sats: 700,
         valueMinor: 42,
+        currency: "USD",
         unknownBasisSats: 700,
         unknownBasisValueMinor: 42,
       },
@@ -566,7 +592,7 @@ describe("composePortfolio", () => {
   });
 
   it("keeps a priced basis-less lot in its source's portion", () => {
-    const { breakdown, warnings } = composePortfolio({
+    const { breakdown, warnings } = compose({
       events: [
         makeUnknownBasisAcquisition({
           id: "evt_priced",
@@ -588,6 +614,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
+        currency: "EUR",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
       },
@@ -604,13 +631,13 @@ describe("composePortfolio", () => {
         sourceId: "src_cold",
       });
 
-    const unpriced = composePortfolio({
+    const unpriced = compose({
       events: [receipt(null)],
       prices: prices(),
       groups: [],
       sources: [],
     });
-    const priced = composePortfolio({
+    const priced = compose({
       events: [receipt(3_000)],
       prices: prices(),
       groups: [],
@@ -695,7 +722,7 @@ describe("composePortfolio", () => {
     }
 
     const groups: TransferGroup[] = [grouped.group];
-    const { warnings, pendingOutflowEventIds } = composePortfolio({
+    const { warnings, pendingOutflowEventIds } = compose({
       events: grouped.events,
       prices: prices(),
       groups,
@@ -720,7 +747,7 @@ describe("composePortfolio", () => {
   });
 
   it("counts a dismissed outflow once in the pending-outflow warning", () => {
-    const { warnings } = composePortfolio({
+    const { warnings } = compose({
       events: [
         makeAcquisition({
           id: "evt_buy",
@@ -754,7 +781,7 @@ describe("composePortfolio", () => {
   });
 
   it("leaves the pending-outflow warning out when the walk reads none", () => {
-    const { warnings } = composePortfolio({
+    const { warnings } = compose({
       events: [
         makeAcquisition({
           id: "evt_buy",
@@ -775,5 +802,289 @@ describe("composePortfolio", () => {
     });
 
     expect(warnings).toEqual([]);
+  });
+
+  it("values each stored-source row at its own currency's head rate", () => {
+    const { breakdown } = composePortfolio({
+      events: [
+        makeAcquisition({
+          id: "evt_eur_buy",
+          occurredAt: 1_000,
+          sats: 100_000,
+          amountMinor: 5_000,
+          settlementCurrency: "EUR",
+          sourceId: "src_eur",
+          sourceLabel: "Euro account",
+        }),
+        makeUnknownBasisAcquisition({
+          id: "evt_eur_unpriced",
+          occurredAt: 1_500,
+          sats: 50_000,
+          amountMinor: null,
+          settlementCurrency: "EUR",
+          sourceId: "src_eur",
+          sourceLabel: "Euro account",
+        }),
+        makeAcquisition({
+          id: "evt_usd_buy",
+          occurredAt: 2_000,
+          sats: 200_000,
+          amountMinor: 12_000,
+          settlementCurrency: "USD",
+          sourceId: "src_usd",
+          sourceLabel: "Cold storage",
+        }),
+        makeAcquisition({
+          id: "evt_stale_buy",
+          occurredAt: 2_500,
+          sats: 10_000,
+          amountMinor: 600,
+          settlementCurrency: "USD",
+          sourceId: "src_gone",
+          sourceLabel: "Removed account",
+        }),
+        makeUnknownBasisAcquisition({
+          id: "evt_residual",
+          occurredAt: 3_000,
+          sats: 20_000,
+          amountMinor: null,
+          settlementCurrency: "USD",
+          sourceId: null,
+          sourceLabel: null,
+        }),
+      ],
+      prices: prices(),
+      preference: "USD",
+      seriesByCurrency: {
+        USD: makePrices([
+          [1_000, 40_000],
+          [HEAD, 60_000],
+        ]),
+        EUR: makePrices(
+          [
+            [1_000, 30_000],
+            [HEAD, 50_000],
+          ],
+          "EUR",
+        ),
+      },
+      groups: [],
+      sources: [
+        source({ id: "src_eur", kind: "strike", label: "Euro account" }),
+        source({ id: "src_usd", kind: "wallet", label: "Cold storage" }),
+      ],
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_eur",
+        label: "Euro account",
+        currency: "EUR",
+        sats: 150_000,
+        valueMinor: 7_500,
+        unknownBasisSats: 50_000,
+        unknownBasisValueMinor: 2_500,
+      },
+      {
+        kind: "wallet",
+        sourceId: "src_usd",
+        label: "Cold storage",
+        currency: "USD",
+        sats: 200_000,
+        valueMinor: 12_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+      {
+        kind: "unknownSource",
+        sourceId: "src_gone",
+        label: "Removed account",
+        currency: "USD",
+        sats: 10_000,
+        valueMinor: 600,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+      {
+        kind: "unknownBasis",
+        sourceId: null,
+        label: null,
+        currency: "USD",
+        sats: 20_000,
+        valueMinor: 1_200,
+        unknownBasisSats: 20_000,
+        unknownBasisValueMinor: 1_200,
+      },
+    ]);
+    expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(380_000);
+  });
+
+  it("falls back to the preference for a source naming two currencies", () => {
+    const { breakdown } = composePortfolio({
+      events: [
+        makeAcquisition({
+          id: "evt_eur_leg",
+          occurredAt: 1_000,
+          sats: 100_000,
+          settlementCurrency: "EUR",
+          sourceId: "src_mix",
+        }),
+        makeAcquisition({
+          id: "evt_usd_leg",
+          occurredAt: 2_000,
+          sats: 100_000,
+          settlementCurrency: "USD",
+          sourceId: "src_mix",
+        }),
+      ],
+      prices: makePrices(
+        [
+          [1_000, 33_000],
+          [HEAD, 50_000],
+        ],
+        "EUR",
+      ),
+      preference: "EUR",
+      seriesByCurrency: {
+        EUR: makePrices(
+          [
+            [1_000, 33_000],
+            [HEAD, 50_000],
+          ],
+          "EUR",
+        ),
+        USD: prices(),
+      },
+      groups: [],
+      sources: [source({ id: "src_mix", label: "Mixed account" })],
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_mix",
+        label: "Mixed account",
+        currency: "EUR",
+        sats: 200_000,
+        valueMinor: 10_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+    ]);
+  });
+
+  it("falls back to the preference for a source naming an unsupported currency", () => {
+    const { breakdown } = compose({
+      events: [
+        makeAcquisition({
+          id: "evt_gbp_buy",
+          occurredAt: 1_000,
+          sats: 100_000,
+          settlementCurrency: "GBP",
+          sourceId: "src_strike",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        currency: "USD",
+        sats: 100_000,
+        valueMinor: 6_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+    ]);
+  });
+
+  it("strikes the unknown rows at the headline series when the map omits its currency", () => {
+    const { breakdown } = composePortfolio({
+      events: [
+        makeAcquisition({
+          id: "evt_eur_buy",
+          occurredAt: 1_000,
+          sats: 100_000,
+          amountMinor: 5_000,
+          settlementCurrency: "EUR",
+          sourceId: "src_eur",
+          sourceLabel: "Euro account",
+        }),
+        makeAcquisition({
+          id: "evt_stale_buy",
+          occurredAt: 2_500,
+          sats: 10_000,
+          amountMinor: 600,
+          settlementCurrency: "USD",
+          sourceId: "src_gone",
+          sourceLabel: "Removed account",
+        }),
+      ],
+      prices: prices(),
+      preference: "USD",
+      seriesByCurrency: {
+        EUR: makePrices(
+          [
+            [1_000, 30_000],
+            [HEAD, 50_000],
+          ],
+          "EUR",
+        ),
+      },
+      groups: [],
+      sources: [source({ id: "src_eur", label: "Euro account" })],
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_eur",
+        label: "Euro account",
+        currency: "EUR",
+        sats: 100_000,
+        valueMinor: 5_000,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+      {
+        kind: "unknownSource",
+        sourceId: "src_gone",
+        label: "Removed account",
+        currency: "USD",
+        sats: 10_000,
+        valueMinor: 600,
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+      },
+    ]);
+  });
+
+  it("emits no row when a required currency has no usable price point", () => {
+    const { breakdown, warnings } = composePortfolio({
+      events: [
+        makeUnknownBasisAcquisition({
+          id: "evt_eur_unpriced",
+          occurredAt: 1_000,
+          sats: 100_000,
+          amountMinor: null,
+          settlementCurrency: "EUR",
+          sourceId: "src_eur",
+        }),
+      ],
+      prices: prices(),
+      preference: "USD",
+      seriesByCurrency: { USD: prices(), EUR: makePrices([], "EUR") },
+      groups: [],
+      sources: [source({ id: "src_eur", label: "Euro account" })],
+    });
+
+    expect(breakdown).toEqual([]);
+    expect(warnings.map((warning) => warning.kind)).toEqual(["unknownBasis"]);
   });
 });

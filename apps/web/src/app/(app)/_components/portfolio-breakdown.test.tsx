@@ -11,6 +11,7 @@ const row = (
   sourceId: null,
   label: null,
   kind: "unknownBasis",
+  currency: "USD",
   sats: 0,
   valueMinor: 0,
   unknownBasisSats: 0,
@@ -21,7 +22,7 @@ const row = (
 const renderBreakdown = (breakdown: PortfolioSourceBreakdown[]) =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PortfolioBreakdown snapshot={{ breakdown, currency: "USD" }} />
+      <PortfolioBreakdown snapshot={{ breakdown }} />
     </NextIntlClientProvider>,
   );
 
@@ -131,6 +132,35 @@ describe("PortfolioBreakdown", () => {
       screen.getByText("700 sats with no recorded basis · $0.42"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Unknown basis")).toBeNull();
+  });
+
+  it("prints each row in its own currency, portion included", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_eur",
+        label: "Euro account",
+        currency: "EUR",
+        sats: 150_000,
+        valueMinor: 7_500,
+        unknownBasisSats: 50_000,
+        unknownBasisValueMinor: 2_500,
+      }),
+      row({
+        kind: "manual",
+        sourceId: "src_card",
+        label: "Card account",
+        currency: "USD",
+        sats: 200_000,
+        valueMinor: 12_000,
+      }),
+    ]);
+
+    expect(screen.getByText("€75.00")).toBeInTheDocument();
+    expect(
+      screen.getByText("50,000 sats with no recorded basis · €25.00"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("$120.00")).toBeInTheDocument();
   });
 
   it("renders nothing for an empty breakdown", () => {

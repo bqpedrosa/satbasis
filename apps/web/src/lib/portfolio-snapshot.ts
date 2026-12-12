@@ -17,7 +17,9 @@ import {
   realisedPnl,
   referenceTime,
   type Source,
+  SUPPORTED_CURRENCIES,
   unrealisedGain,
+  valuationCurrency,
   valueSeries,
 } from "@zk-sats/core";
 import type { WalletUnlinkedOutputs } from "./unlinked-outputs";
@@ -152,10 +154,33 @@ const underivedSpendWarnings = (
       ];
 };
 
+export const requiredPriceCurrencies = (
+  events: readonly LedgerEvent[],
+  sources: readonly Source[],
+  preference: Currency,
+): Currency[] => {
+  const needed = new Set<Currency>([
+    valuationCurrency(events, preference).currency,
+  ]);
+
+  for (const source of sources) {
+    needed.add(
+      valuationCurrency(
+        events.filter((event) => event.sourceId === source.id),
+        preference,
+      ).currency,
+    );
+  }
+
+  return SUPPORTED_CURRENCIES.filter((currency) => needed.has(currency));
+};
+
 export const derivePortfolioSnapshot = (
   {
     events,
     prices,
+    preference,
+    seriesByCurrency,
     groups,
     sources,
     chainState,
@@ -167,7 +192,14 @@ export const derivePortfolioSnapshot = (
   const valuation = valueSeries(events, prices, "ALL", groups);
   const result = unrealisedGain(events, prices, groups);
   const realised = realisedPnl(events, prices, groups);
-  const composition = composePortfolio({ events, prices, groups, sources });
+  const composition = composePortfolio({
+    events,
+    prices,
+    preference,
+    seriesByCurrency,
+    groups,
+    sources,
+  });
   const reference =
     valuation.referenceTimestamp === null ? null : referenceTime(prices, now);
 

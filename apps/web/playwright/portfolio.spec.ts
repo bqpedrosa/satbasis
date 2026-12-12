@@ -27,6 +27,8 @@ const acquisition = (
   sats: number,
   amountMinor: number,
   currency = "USD",
+  sourceId: string | null = null,
+  sourceLabel: string | null = null,
 ): AcquisitionEvent => ({
   id,
   type: "acquisition",
@@ -37,8 +39,8 @@ const acquisition = (
   feeSats: null,
   description: null,
   note: null,
-  sourceId: null,
-  sourceLabel: null,
+  sourceId,
+  sourceLabel,
   counterparty: null,
   externalId: null,
   txid: null,
@@ -104,6 +106,28 @@ const STORED_SERIES_ROW: StoredPriceRow = {
   ],
   fetchedAt: FEBRUARY_29,
   spotTimestamp: FEBRUARY_20,
+};
+
+const EURO_ACCOUNT: Source = {
+  id: "src_eur",
+  kind: "strike",
+  label: "Euro account",
+  status: "active",
+  lastSyncedAt: FEBRUARY_20,
+  lastError: null,
+  createdAt: JANUARY_10,
+  updatedAt: FEBRUARY_20,
+};
+
+const DOLLAR_ACCOUNT: Source = {
+  id: "src_usd",
+  kind: "strike",
+  label: "Dollar account",
+  status: "active",
+  lastSyncedAt: FEBRUARY_20,
+  lastError: null,
+  createdAt: JANUARY_10,
+  updatedAt: FEBRUARY_20,
 };
 
 const BLUE_WALLET: Source = {
@@ -403,6 +427,51 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
     await expect(page.getByTestId("portfolio-currency-caption")).toHaveCount(0);
 
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("renders each source row in its own currency while the headline withholds the gain", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests, priceRequests } =
+      trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_eur",
+          JANUARY_10,
+          1_000_000,
+          50_000,
+          "EUR",
+          "src_eur",
+          "Euro account",
+        ),
+        acquisition(
+          "evt_usd",
+          FEBRUARY_20,
+          500_000,
+          30_000,
+          "USD",
+          "src_usd",
+          "Dollar account",
+        ),
+      ],
+      { sources: [EURO_ACCOUNT, DOLLAR_ACCOUNT] },
+    );
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(breakdown).toContainText("Euro account");
+    await expect(breakdown).toContainText("€553.50");
+    await expect(breakdown).toContainText("Dollar account");
+    await expect(breakdown).toContainText("$307.50");
+    await expect(page.getByTestId("portfolio-gain")).toHaveText("Unavailable");
+    expect(priceCurrencies(priceRequests)).toContain("EUR");
+    expect(priceCurrencies(priceRequests)).toContain("USD");
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

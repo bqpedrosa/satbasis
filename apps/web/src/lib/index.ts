@@ -31,6 +31,7 @@ export { writeLocaleCookie } from "./locale-cookie";
 export {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
+  requiredPriceCurrencies,
 } from "./portfolio-snapshot";
 export {
   getPreferences,

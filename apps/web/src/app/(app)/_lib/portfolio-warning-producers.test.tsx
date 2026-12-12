@@ -134,6 +134,11 @@ describe("portfolio warning producers", () => {
         {
           events: producerLog(),
           prices: makePriceSeries(),
+          preference: "USD",
+          seriesByCurrency: {
+            USD: makePriceSeries(),
+            EUR: makePriceSeries({ currency: "EUR" }),
+          },
           groups: [],
           sources: [
             makeDemoSource({ status: "error" }),
@@ -189,6 +194,11 @@ describe("portfolio warning producers", () => {
       {
         events: producerLog(),
         prices: makePriceSeries(),
+        preference: "USD",
+        seriesByCurrency: {
+          USD: makePriceSeries(),
+          EUR: makePriceSeries({ currency: "EUR" }),
+        },
         groups: [],
         sources: [],
         chainState: [],
