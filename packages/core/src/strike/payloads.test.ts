@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeStrikeBalance, makeStrikeDepositItem } from "../fixtures";
+import recordedBalances from "./fixtures/balances.json";
+import recordedDeposits from "./fixtures/deposits.json";
 import {
   balancesPayloadSchema,
   depositsPayloadSchema,
@@ -44,6 +46,17 @@ describe("parseMinorUnits", () => {
 });
 
 describe("balancesPayloadSchema", () => {
+  it("parses the recorded authenticated payload", () => {
+    const parsed = balancesPayloadSchema.safeParse(recordedBalances);
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.map((row) => row.currency)).toEqual(["BTC", "EUR"]);
+    expect(parsed.data[0]?.current).toBe("0");
+    expect(parsed.data[0]?.stacks).toEqual([]);
+    expect(parsed.data[1]?.stacks).toBeUndefined();
+  });
+
   it("parses a row carrying every documented figure and its Stacks", () => {
     const parsed = balancesPayloadSchema.safeParse([
       { ...BTC_ROW, stacks: [{ name: "Vacation", amount: "0.0005" }] },
@@ -97,6 +110,21 @@ describe("balancesPayloadSchema", () => {
 });
 
 describe("depositsPayloadSchema", () => {
+  it("parses the recorded authenticated payload", () => {
+    const parsed = depositsPayloadSchema.safeParse(recordedDeposits);
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.count).toBe(parsed.data.items.length);
+    expect(parsed.data.items.length).toBeGreaterThan(0);
+    expect(parsed.data.items.every((item) => item.state === "COMPLETED")).toBe(
+      true,
+    );
+    expect(
+      parsed.data.items.every((item) => item.failureReason === undefined),
+    ).toBe(true);
+  });
+
   it("parses a page of deposits", () => {
     expect(
       depositsPayloadSchema.safeParse({

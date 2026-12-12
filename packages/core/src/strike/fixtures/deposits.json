@@ -1,0 +1,566 @@
+{
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "amount": {
+        "amount": "0000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "0000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "amount": {
+        "amount": "0000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "0000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "amount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "amount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "amount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000015",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000016",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000017",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000018",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000019",
+      "amount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000020",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000021",
+      "amount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "00.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000022",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000023",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000024",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000025",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000026",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000027",
+      "amount": {
+        "amount": "0000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "0000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000028",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000029",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000030",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000031",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000032",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000033",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000034",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000035",
+      "amount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "fee": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "totalAmount": {
+        "amount": "000.00",
+        "currency": "EUR"
+      },
+      "state": "COMPLETED"
+    }
+  ],
+  "count": 35,
+  "isCountUnknown": false
+}

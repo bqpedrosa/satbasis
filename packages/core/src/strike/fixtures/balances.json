@@ -1,0 +1,21 @@
+[
+  {
+    "currency": "BTC",
+    "current": "0",
+    "pending": "0",
+    "outgoing": "0",
+    "reserved": "0",
+    "available": "0",
+    "total": "0",
+    "stacks": []
+  },
+  {
+    "currency": "EUR",
+    "current": "0.00",
+    "pending": "0.00",
+    "outgoing": "0.00",
+    "reserved": "0.00",
+    "available": "0.00",
+    "total": "0.00"
+  }
+]

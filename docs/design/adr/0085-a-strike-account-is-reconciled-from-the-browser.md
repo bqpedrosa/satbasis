@@ -37,10 +37,16 @@ Strike's own report, and `change.md` fixes the shape: the browser calls the
 host directly, because `CONTRIBUTING.md` §5.4 lets a user-owned credential travel
 to the party that issued it and nowhere else.
 
-The two payloads below are the provider's published shape, read on 2026-12-01.
-No authenticated answer exists in this run — a `200` needs a key no checkout
-holds — so every field is the documented shape rather than a recorded byte, and
-§Consequences names the probe that would record one:
+The two payloads below were the provider's published shape, read on
+2026-12-01. An authenticated read on 2026-12-12 (a person running the
+probe §Consequences names, in their own browser; sanitised bytes
+recorded as `packages/core/src/strike/fixtures/balances.json` and
+`deposits.json`, #535) confirmed the documented shape: balance rows
+carry the six figures with `stacks` present on the BTC row and absent
+on EUR — BTC figures formatted without decimals (`"0"`) where EUR
+uses two — and the deposits envelope is exactly
+`{items, count, isCountUnknown}` with no cursor field, completed items
+omitting `failureReason`.
 
 - `GET https://api.strike.me/v1/balances` answers **an array of rows**, one per
   currency, each with the decimal strings `current`, `pending`, `outgoing`,
@@ -244,7 +250,8 @@ enrichment (ADR-0002).
   -X OPTIONS https://api.strike.me/v1/balances -H 'Origin: http://localhost:3000'
   -H 'Access-Control-Request-Headers: authorization'` prints `204`, and a bare
   `curl -s https://api.strike.me/v1/balances` prints the `401` envelope. A
-  `200` needs a key no checkout holds, so the authenticated body remains the
-  documented shape rather than a recorded byte; the readings are built so an
+  `200` needs a key no checkout holds; the authenticated body was recorded
+  on 2026-12-12 by that probe and is held, sanitised, as fixtures beside
+  the schemas (#535); the readings are built so an
   added field, a padded decimal or a `403` does not invalidate them (ADR-0072's
   evidence rule).
