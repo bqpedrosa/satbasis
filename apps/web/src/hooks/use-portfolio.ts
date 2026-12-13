@@ -1,19 +1,14 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
-import {
-  type Currency,
-  type PriceSeries,
-  SUPPORTED_CURRENCIES,
-  valuationCurrency,
-} from "@zk-sats/core";
+import { useQuery } from "@tanstack/react-query";
+import type { Currency } from "@zk-sats/core";
 import { useMemo } from "react";
 import {
   derivePortfolioSnapshot,
   deriveWalletShortWalks,
   QUERY_KEYS,
-  requiredPriceCurrencies,
 } from "@/lib";
 import { listEvents, listGroups } from "@/lib/db";
 import { useChainState } from "./use-chain-state";
+import { useFxSeries } from "./use-fx-series";
 import { priceSeriesQueryOptions } from "./use-price-series";
 import { useSources } from "./use-sources";
 import { useWalletIds } from "./use-wallet-ids";
@@ -30,40 +25,8 @@ export const usePortfolio = (currency: Currency) => {
     queryFn: listGroups,
   });
   const sources = useSources();
-  const valuation =
-    events.data === undefined
-      ? undefined
-      : valuationCurrency(events.data, currency);
-  const requiredCurrencies = requiredPriceCurrencies(
-    events.data ?? [],
-    sources.data ?? [],
-    currency,
-  );
-  const seriesQueries = useQueries({
-    queries: requiredCurrencies.map((required) =>
-      priceSeriesQueryOptions(required),
-    ),
-  });
-  const seriesByCurrency: Partial<Record<Currency, PriceSeries>> = {};
-
-  requiredCurrencies.forEach((required, index) => {
-    const series = seriesQueries[index]?.data;
-
-    if (series !== undefined) {
-      seriesByCurrency[required] = series;
-    }
-  });
-
-  const [usdSeries, eurSeries] = SUPPORTED_CURRENCIES.map(
-    (supported) => seriesByCurrency[supported],
-  );
-  const headlineCurrency = valuation?.currency ?? currency;
-  const prices = seriesByCurrency[headlineCurrency];
-  const requiredSeriesReady = requiredCurrencies.every(
-    (required) => seriesByCurrency[required] !== undefined,
-  );
-  const anySeriesPending = seriesQueries.some((query) => query.isPending);
-  const anySeriesError = seriesQueries.some((query) => query.isError);
+  const prices = useQuery(priceSeriesQueryOptions(currency));
+  const fx = useFxSeries();
   const walletIds = useWalletIds();
   const chainState = useChainState(walletIds);
   const summaries = useWalletSummaries(walletIds ?? []);
@@ -71,8 +34,7 @@ export const usePortfolio = (currency: Currency) => {
   const data = useMemo(
     () =>
       events.data === undefined ||
-      prices === undefined ||
-      !requiredSeriesReady ||
+      prices.data === undefined ||
       groups.data === undefined ||
       sources.data === undefined ||
       chainState.data === undefined ||
@@ -82,12 +44,8 @@ export const usePortfolio = (currency: Currency) => {
         : derivePortfolioSnapshot(
             {
               events: events.data,
-              prices,
-              preference: currency,
-              seriesByCurrency: {
-                ...(usdSeries === undefined ? {} : { USD: usdSeries }),
-                ...(eurSeries === undefined ? {} : { EUR: eurSeries }),
-              },
+              prices: prices.data,
+              fx: fx.data ?? undefined,
               groups: groups.data,
               sources: sources.data,
               chainState: chainState.data,
@@ -98,11 +56,8 @@ export const usePortfolio = (currency: Currency) => {
           ),
     [
       events.data,
-      prices,
-      requiredSeriesReady,
-      currency,
-      usdSeries,
-      eurSeries,
+      prices.data,
+      fx.data,
       groups.data,
       sources.data,
       chainState.data,
@@ -113,11 +68,10 @@ export const usePortfolio = (currency: Currency) => {
 
   return {
     data,
-    valuation,
     isEmpty: events.data !== undefined && events.data.length === 0,
     isPending:
       events.isPending ||
-      anySeriesPending ||
+      prices.isPending ||
       groups.isPending ||
       sources.isPending ||
       chainState.isPending ||
@@ -125,7 +79,7 @@ export const usePortfolio = (currency: Currency) => {
       unlinkedOutputs.isPending,
     isError:
       events.isError ||
-      anySeriesError ||
+      prices.isError ||
       groups.isError ||
       sources.isError ||
       chainState.isError ||
@@ -134,7 +88,8 @@ export const usePortfolio = (currency: Currency) => {
     refetch: async () => {
       await Promise.all([
         events.refetch(),
-        ...seriesQueries.map((query) => query.refetch()),
+        prices.refetch(),
+        fx.refetch(),
         groups.refetch(),
         sources.refetch(),
         chainState.refetch(),

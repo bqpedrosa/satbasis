@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type {
+  Currency,
+  FxSeries,
   LedgerEvent,
   MovementSummary,
+  PriceSeries,
   Source,
   TransferGroup,
 } from "@zk-sats/core";
@@ -59,12 +62,19 @@ vi.mock("@/hooks", () => {
 
 const demoEvents = makeDemoLedgerEvents();
 
+type DetailInputs = {
+  displayCurrency?: Currency;
+  prices?: PriceSeries;
+  fx?: FxSeries;
+};
+
 const detailTree = (
   id: string,
   events: readonly LedgerEvent[] = demoEvents,
   groups: readonly TransferGroup[] = [],
   residue: ResidueReading | null = null,
   storedSources: readonly Source[] | null = makeDemoSources(),
+  inputs: DetailInputs = {},
 ) => (
   <NextIntlClientProvider locale="en" messages={messages}>
     <LedgerEventDetail
@@ -73,6 +83,9 @@ const detailTree = (
       groups={groups}
       storedSources={storedSources}
       residue={residue}
+      displayCurrency={inputs.displayCurrency}
+      prices={inputs.prices}
+      fx={inputs.fx}
       isDeletePending={false}
       isDeleteError={false}
       onDelete={state.deleteEvent}
@@ -87,7 +100,8 @@ const renderDetail = (
   groups: readonly TransferGroup[] = [],
   residue: ResidueReading | null = null,
   storedSources: readonly Source[] | null = makeDemoSources(),
-) => render(detailTree(id, events, groups, residue, storedSources));
+  inputs: DetailInputs = {},
+) => render(detailTree(id, events, groups, residue, storedSources, inputs));
 
 const selectEveryCandidate = () => {
   for (const checkbox of screen.getAllByRole("checkbox")) {
@@ -608,5 +622,163 @@ describe("LedgerEventDetail text edit", () => {
     fireEvent.click(screen.getByTestId("activity-edit-open"));
 
     expect(screen.getByLabelText("Note")).toHaveValue("rent");
+  });
+});
+
+describe("LedgerEventDetail conversion and estimate inputs", () => {
+  const JANUARY_1 = Date.UTC(2024, 0, 1);
+  const JANUARY_10 = Date.UTC(2024, 0, 10);
+  const JANUARY_20 = Date.UTC(2024, 0, 20);
+  const FEBRUARY_29 = Date.UTC(2024, 1, 29);
+  const DECEMBER_31 = Date.UTC(2023, 11, 31);
+
+  const fx: FxSeries = {
+    baseCurrency: "EUR",
+    quoteCurrency: "USD",
+    points: [
+      { timestamp: JANUARY_1, rate: 1.1 },
+      { timestamp: FEBRUARY_29, rate: 1.2 },
+    ],
+  };
+  const eurPrices: PriceSeries = {
+    currency: "EUR",
+    points: [
+      { timestamp: JANUARY_1, price: 50_000 },
+      { timestamp: JANUARY_20, price: 54_450 },
+    ],
+  };
+
+  const withEvent = (
+    id: string,
+    overrides: Partial<LedgerEvent>,
+  ): LedgerEvent[] => {
+    const base = demoEvents.find((event) => event.id === id) ?? demoEvents[0];
+
+    if (base === undefined) {
+      throw new Error("the demo fixture must carry an event");
+    }
+
+    return demoEvents.map((event) =>
+      event.id === base.id
+        ? ({ ...event, ...overrides, id: "evt_input" } as LedgerEvent)
+        : event,
+    );
+  };
+
+  it("names the recorded amount, FX rate and ECB date of a converted lot", () => {
+    const events = withEvent("evt_buy_1", {
+      settlementCurrency: "USD",
+      amountMinor: 11_000,
+      occurredAt: JANUARY_10,
+    });
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      fx,
+    });
+
+    const converted = screen.getByTestId("activity-detail-converted");
+
+    expect(converted).toHaveTextContent("$110.00");
+    expect(converted).toHaveTextContent("1.1");
+    expect(converted).toHaveTextContent("ECB Jan 1, 2024");
+  });
+
+  it("names no FX rate for a display-currency lot", () => {
+    const events = withEvent("evt_buy_1", {
+      settlementCurrency: "EUR",
+      amountMinor: 11_000,
+      occurredAt: JANUARY_10,
+    });
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      fx,
+    });
+
+    expect(
+      screen.queryByTestId("activity-detail-converted"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names no fabricated FX rate when no rate is usable at or before the lot", () => {
+    const events = withEvent("evt_buy_1", {
+      settlementCurrency: "USD",
+      amountMinor: 11_000,
+      occurredAt: DECEMBER_31,
+    });
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      fx,
+    });
+
+    expect(
+      screen.queryByTestId("activity-detail-converted"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the sats, date, price and amount of a derived estimate", () => {
+    const events = withEvent("evt_receipt_unknown", {
+      settlementCurrency: "USD",
+      amountMinor: null,
+      sats: 200_000,
+      occurredAt: JANUARY_20,
+    });
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      prices: eurPrices,
+      fx,
+    });
+
+    const estimated = screen.getByTestId("activity-detail-estimated");
+
+    expect(estimated).toHaveTextContent("200,000 sats");
+    expect(estimated).toHaveTextContent("January 20, 2024");
+    expect(estimated).toHaveTextContent("€54,450.00");
+    expect(estimated).toHaveTextContent("€108.90");
+    expect(
+      screen.queryByTestId("activity-detail-converted"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the price of a stored estimate only when it reproduces the stored amount", () => {
+    const events = withEvent("evt_receipt_unknown", {
+      amountMinor: 10_890,
+      sats: 200_000,
+      occurredAt: JANUARY_20,
+      basisProvenance: "estimated",
+    });
+
+    const view = renderDetail(
+      "evt_input",
+      events,
+      [],
+      null,
+      makeDemoSources(),
+      { displayCurrency: "EUR", prices: eurPrices },
+    );
+
+    expect(screen.getByTestId("activity-detail-estimated")).toHaveTextContent(
+      "€54,450.00",
+    );
+    expect(screen.getByTestId("activity-detail-estimated")).toHaveTextContent(
+      "€108.90",
+    );
+    view.unmount();
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      prices: {
+        currency: "EUR",
+        points: [{ timestamp: JANUARY_1, price: 50_000 }],
+      },
+    });
+
+    const estimated = screen.getByTestId("activity-detail-estimated");
+
+    expect(estimated).toHaveTextContent("€108.90");
+    expect(estimated).not.toHaveTextContent("BTC price used");
   });
 });

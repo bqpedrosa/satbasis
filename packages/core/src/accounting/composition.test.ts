@@ -30,18 +30,9 @@ const source = (overrides: Partial<Source> = {}): Source => ({
   ...overrides,
 });
 
-type ComposeInputs = Omit<PortfolioInputs, "preference" | "seriesByCurrency"> &
-  Partial<Pick<PortfolioInputs, "preference" | "seriesByCurrency">>;
-
-const compose = (inputs: ComposeInputs) =>
-  composePortfolio({
-    ...inputs,
-    preference: inputs.preference ?? "USD",
-    seriesByCurrency: inputs.seriesByCurrency ?? {
-      USD: { currency: "USD", points: inputs.prices.points },
-      EUR: { currency: "EUR", points: inputs.prices.points },
-    },
-  });
+const compose = (inputs: PortfolioInputs) => {
+  return composePortfolio(inputs);
+};
 
 const storedSources = (): Source[] => [
   source(),
@@ -123,7 +114,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 600_000,
         valueMinor: 36_000,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -133,7 +124,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_400_000,
         valueMinor: 84_000,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 400_000,
         unknownBasisValueMinor: 24_000,
       },
@@ -216,7 +207,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 700,
         valueMinor: 42,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 700,
         unknownBasisValueMinor: 42,
       },
@@ -250,7 +241,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 1_000,
         valueMinor: 60,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -306,7 +297,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_400,
         valueMinor: 84,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 400,
         unknownBasisValueMinor: 24,
       },
@@ -419,7 +410,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -484,7 +475,7 @@ describe("composePortfolio", () => {
         label: "Cold storage",
         sats: 1_000,
         valueMinor: 60,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
       },
@@ -494,7 +485,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
       },
@@ -534,7 +525,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -614,7 +605,7 @@ describe("composePortfolio", () => {
         label: "Strike",
         sats: 1_000,
         valueMinor: 60,
-        currency: "EUR",
+        currency: "USD",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
       },
@@ -804,7 +795,7 @@ describe("composePortfolio", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("values each stored-source row at its own currency's head rate", () => {
+  it("values every row at the display currency's head rate and sums to the headline", () => {
     const { breakdown } = composePortfolio({
       events: [
         makeAcquisition({
@@ -853,21 +844,10 @@ describe("composePortfolio", () => {
           sourceLabel: null,
         }),
       ],
-      prices: prices(),
-      preference: "USD",
-      seriesByCurrency: {
-        USD: makePrices([
-          [1_000, 40_000],
-          [HEAD, 60_000],
-        ]),
-        EUR: makePrices(
-          [
-            [1_000, 30_000],
-            [HEAD, 50_000],
-          ],
-          "EUR",
-        ),
-      },
+      prices: makePrices([
+        [1_000, 40_000],
+        [HEAD, 60_000],
+      ]),
       groups: [],
       sources: [
         source({ id: "src_eur", kind: "strike", label: "Euro account" }),
@@ -880,11 +860,11 @@ describe("composePortfolio", () => {
         kind: "strike",
         sourceId: "src_eur",
         label: "Euro account",
-        currency: "EUR",
+        currency: "USD",
         sats: 150_000,
-        valueMinor: 7_500,
+        valueMinor: 9_000,
         unknownBasisSats: 50_000,
-        unknownBasisValueMinor: 2_500,
+        unknownBasisValueMinor: 3_000,
       },
       {
         kind: "wallet",
@@ -918,9 +898,12 @@ describe("composePortfolio", () => {
       },
     ]);
     expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(380_000);
+    expect(breakdown.reduce((total, row) => total + row.valueMinor, 0)).toBe(
+      22_800,
+    );
   });
 
-  it("falls back to the preference for a source naming two currencies", () => {
+  it("strikes a two-currency source's row in the prices' currency", () => {
     const { breakdown } = composePortfolio({
       events: [
         makeAcquisition({
@@ -945,17 +928,6 @@ describe("composePortfolio", () => {
         ],
         "EUR",
       ),
-      preference: "EUR",
-      seriesByCurrency: {
-        EUR: makePrices(
-          [
-            [1_000, 33_000],
-            [HEAD, 50_000],
-          ],
-          "EUR",
-        ),
-        USD: prices(),
-      },
       groups: [],
       sources: [source({ id: "src_mix", label: "Mixed account" })],
     });
@@ -1004,7 +976,7 @@ describe("composePortfolio", () => {
     ]);
   });
 
-  it("strikes the unknown rows at the headline series when the map omits its currency", () => {
+  it("strikes every row at the headline series regardless of recorded currency", () => {
     const { breakdown } = composePortfolio({
       events: [
         makeAcquisition({
@@ -1027,16 +999,6 @@ describe("composePortfolio", () => {
         }),
       ],
       prices: prices(),
-      preference: "USD",
-      seriesByCurrency: {
-        EUR: makePrices(
-          [
-            [1_000, 30_000],
-            [HEAD, 50_000],
-          ],
-          "EUR",
-        ),
-      },
       groups: [],
       sources: [source({ id: "src_eur", label: "Euro account" })],
     });
@@ -1046,9 +1008,9 @@ describe("composePortfolio", () => {
         kind: "strike",
         sourceId: "src_eur",
         label: "Euro account",
-        currency: "EUR",
+        currency: "USD",
         sats: 100_000,
-        valueMinor: 5_000,
+        valueMinor: 6_000,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -1065,7 +1027,7 @@ describe("composePortfolio", () => {
     ]);
   });
 
-  it("emits no row when a required currency has no usable price point", () => {
+  it("emits no row without a usable price point in the display currency", () => {
     const { breakdown, warnings } = composePortfolio({
       events: [
         makeUnknownBasisAcquisition({
@@ -1077,9 +1039,7 @@ describe("composePortfolio", () => {
           sourceId: "src_eur",
         }),
       ],
-      prices: prices(),
-      preference: "USD",
-      seriesByCurrency: { USD: prices(), EUR: makePrices([], "EUR") },
+      prices: makePrices([]),
       groups: [],
       sources: [source({ id: "src_eur", label: "Euro account" })],
     });

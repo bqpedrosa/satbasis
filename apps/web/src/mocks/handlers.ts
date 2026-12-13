@@ -19,6 +19,7 @@ import {
 import { HttpResponse, http } from "msw/http";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
 import {
+  MOCK_FX_SERIES,
   makePriceSeries,
   STRIKE_BTC_BALANCE_ROW,
   STRIKE_COMPLETED_DEPOSIT,
@@ -381,6 +382,12 @@ export const HANDLERS = [
     return HttpResponse.json({
       success: true,
       data: MOCK_HEALTH,
+    });
+  }),
+  http.get("*/api/v1/fx/series", () => {
+    return HttpResponse.json({
+      success: true,
+      data: MOCK_FX_SERIES,
     });
   }),
   http.get("*/api/v1/price/series", ({ request }) => {

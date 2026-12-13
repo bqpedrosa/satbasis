@@ -1,16 +1,26 @@
 "use client";
 
 import {
+  type Currency,
+  estimateBasisAt,
+  type FxSeries,
+  fxFactorForRate,
+  fxPointAtOrBefore,
   isOpenOutflow,
   isTransfer,
   type LedgerEvent,
+  type PriceSeries,
+  priceAtOrBefore,
   RECEIPT_CLASSIFICATIONS,
   type ReceiptClassification,
   readMovement,
   redecideReceiptForGroup,
   type Source,
+  SUPPORTED_CURRENCIES,
   type TransferEvent,
   type TransferGroup,
+  usableFxPoints,
+  usablePrices,
 } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
@@ -42,7 +52,13 @@ import {
   useUngroupLedgerEvent,
   useUnpairLedgerEvent,
 } from "@/hooks";
-import { formatDate, formatFiat, formatSats, toMinorUnits } from "@/lib";
+import {
+  formatDate,
+  formatFiat,
+  formatFxRate,
+  formatSats,
+  toMinorUnits,
+} from "@/lib";
 import {
   balancesSingly,
   formatSignedBtc,
@@ -71,6 +87,9 @@ type LedgerEventDetailProps = {
   groups: readonly TransferGroup[];
   storedSources: readonly Source[] | null;
   residue: ResidueReading | null;
+  displayCurrency?: Currency;
+  prices?: PriceSeries;
+  fx?: FxSeries;
   isDeletePending: boolean;
   isDeleteError: boolean;
   onDelete: (id: string) => void;
@@ -84,6 +103,17 @@ const DetailRow = ({
   <div className="flex flex-col gap-1 border-b py-2 last:border-0">
     <dt className="text-xs text-muted-foreground">{label}</dt>
     <dd className="text-sm break-words">{children}</dd>
+  </div>
+);
+
+const InputRows = ({
+  testId,
+  title,
+  children,
+}: Readonly<{ testId: string; title: string; children: ReactNode }>) => (
+  <div data-testid={testId} className="flex flex-col gap-2">
+    <p className="text-sm font-medium">{title}</p>
+    <dl className="flex flex-col">{children}</dl>
   </div>
 );
 
@@ -103,6 +133,9 @@ export const LedgerEventDetail = ({
   groups,
   storedSources,
   residue,
+  displayCurrency,
+  prices,
+  fx,
   isDeletePending,
   isDeleteError,
   onDelete,
@@ -164,6 +197,64 @@ export const LedgerEventDetail = ({
       ? event.classification
       : null;
   const basisProvenance = isTransfer(event) ? null : event.basisProvenance;
+  const display =
+    displayCurrency ??
+    SUPPORTED_CURRENCIES.find(
+      (candidate): candidate is Currency =>
+        candidate === event.settlementCurrency,
+    );
+  const fxPoint =
+    fx === undefined ||
+    display === undefined ||
+    fiatMinor === null ||
+    basisProvenance === "estimated" ||
+    event.settlementCurrency === display
+      ? null
+      : fxPointAtOrBefore(usableFxPoints(fx.points), event.occurredAt);
+  const convertedPoint =
+    fx === undefined || display === undefined || fxPoint === null
+      ? null
+      : fxFactorForRate(fxPoint.rate, fx, event.settlementCurrency, display) ===
+          null
+        ? null
+        : fxPoint;
+  const usablePricePoints =
+    prices === undefined ? [] : usablePrices(prices.points);
+  const pricePoint =
+    prices === undefined || display === undefined
+      ? null
+      : priceAtOrBefore(usablePricePoints, event.occurredAt);
+  const recomputedEstimate =
+    prices === undefined || display === undefined
+      ? { kind: "unknown" as const }
+      : estimateBasisAt(
+          event.sats,
+          event.occurredAt,
+          usablePricePoints,
+          display,
+        );
+  const isStoredEstimate =
+    basisProvenance === "estimated" && fiatMinor !== null;
+  const isDerivedEstimate =
+    !isTransfer(event) &&
+    event.type === "unknownBasisAcquisition" &&
+    fiatMinor === null;
+  const estimatedAmountMinor = isStoredEstimate
+    ? Math.abs(fiatMinor)
+    : recomputedEstimate.kind === "estimated"
+      ? recomputedEstimate.basisMinor
+      : null;
+  const showsEstimatePrice =
+    pricePoint !== null &&
+    recomputedEstimate.kind === "estimated" &&
+    (isDerivedEstimate ||
+      (isStoredEstimate &&
+        recomputedEstimate.basisMinor === Math.abs(fiatMinor)));
+  const showsEstimate =
+    !isTransfer(event) &&
+    display !== undefined &&
+    estimatedAmountMinor !== null &&
+    (isStoredEstimate || isDerivedEstimate);
   const pairedEventId = isTransfer(event) ? event.pairedEventId : null;
   const counterpart = pairCandidates.find(
     (candidate) => candidate.id === candidateId,
@@ -276,6 +367,62 @@ export const LedgerEventDetail = ({
                 : t(`provenance.${basisProvenance}`)}
             </DetailRow>
           </dl>
+
+          {convertedPoint === null ||
+          display === undefined ||
+          fiatMinor === null ? null : (
+            <InputRows
+              testId="activity-detail-converted"
+              title={t("detail.convertedTitle")}
+            >
+              <DetailRow label={t("detail.convertedAmount")}>
+                {formatFiat(
+                  Math.abs(fiatMinor),
+                  event.settlementCurrency,
+                  locale,
+                  {
+                    scale: "minor",
+                  },
+                )}
+              </DetailRow>
+              <DetailRow label={t("detail.fxRate")}>
+                {t("detail.fxRateValue", {
+                  rate: formatFxRate(convertedPoint.rate, locale),
+                  date: formatDate(convertedPoint.timestamp, locale, {
+                    dateStyle: "medium",
+                  }),
+                })}
+              </DetailRow>
+            </InputRows>
+          )}
+
+          {showsEstimate &&
+          display !== undefined &&
+          estimatedAmountMinor !== null ? (
+            <InputRows
+              testId="activity-detail-estimated"
+              title={t("detail.estimatedTitle")}
+            >
+              <DetailRow label={t("detail.estimatedSats")}>
+                {`${formatSats(event.sats, locale)} sats`}
+              </DetailRow>
+              <DetailRow label={t("detail.estimatedDate")}>
+                {formatDate(event.occurredAt, locale, DATE_FORMAT)}
+              </DetailRow>
+              {showsEstimatePrice && pricePoint !== null ? (
+                <DetailRow label={t("detail.estimatedPrice")}>
+                  {formatFiat(pricePoint.price, display, locale, {
+                    scale: "major",
+                  })}
+                </DetailRow>
+              ) : null}
+              <DetailRow label={t("detail.estimatedAmount")}>
+                {formatFiat(estimatedAmountMinor, display, locale, {
+                  scale: "minor",
+                })}
+              </DetailRow>
+            </InputRows>
+          ) : null}
 
           {residue === null ? null : (
             <p

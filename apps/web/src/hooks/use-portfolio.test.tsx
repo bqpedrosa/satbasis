@@ -126,7 +126,7 @@ afterEach(() => {
 });
 
 describe("usePortfolio", () => {
-  it("requests the currency the log records and reports its provenance", async () => {
+  it("requests the preference currency for a foreign-currency log and converts its basis", async () => {
     await ledgerRepository.upsertEvents([
       makeLedgerEvent({
         id: "evt_eur",
@@ -140,21 +140,19 @@ describe("usePortfolio", () => {
     const { result, queryClient } = renderPortfolio("USD");
 
     await waitFor(() => {
-      expect(result.current.valuation).toEqual({
-        kind: "ledger",
-        currency: "EUR",
-      });
-    });
-
-    await waitFor(() => {
       expect(
-        queryClient.getQueryState(QUERY_KEYS.price.series("EUR"))?.status,
+        queryClient.getQueryState(QUERY_KEYS.price.series("USD"))?.status,
       ).toBe("success");
     });
 
     await waitFor(() => {
-      expect(result.current.data?.currency).toBe("EUR");
+      expect(result.current.data?.currency).toBe("USD");
+      expect(result.current.data?.costBasisMinor).toBe(22_000);
     });
+    expect(
+      queryClient.getQueryState(QUERY_KEYS.price.series("EUR")),
+    ).toBeUndefined();
+    expect(result.current.data?.gain?.gainMinor).toBe(39_500);
   });
 
   it("asks for the preference's pair while the log is still pending", async () => {
@@ -168,7 +166,7 @@ describe("usePortfolio", () => {
       ).toBe("success");
     });
 
-    expect(result.current.valuation).toBeUndefined();
+    expect(result.current.data).toBeUndefined();
     expect(
       queryClient.getQueryState(QUERY_KEYS.price.series("EUR")),
     ).toBeUndefined();
@@ -496,7 +494,7 @@ describe("usePortfolio", () => {
     expect(result.current.isError).toBe(false);
   });
 
-  it("requests each distinct per-source currency once and derives no snapshot while one is pending", async () => {
+  it("requests only the preference series for a mixed log and strikes every breakdown row in it", async () => {
     await ledgerRepository.upsertEvents([
       makeLedgerEvent({
         id: "evt_eur_leg",
@@ -527,22 +525,11 @@ describe("usePortfolio", () => {
     ]);
 
     const requested: string[] = [];
-    let releaseEur = (): void => undefined;
-    const eurGate = new Promise<void>((resolve) => {
-      releaseEur = resolve;
-    });
     server.use(
-      http.get("*/api/v1/price/series", async ({ request }) => {
+      http.get("*/api/v1/price/series", ({ request }) => {
         const currency = new URL(request.url).searchParams.get("currency");
         requested.push(currency ?? "");
-
-        if (currency === "EUR") {
-          await eurGate;
-        }
-
-        const series = makePriceSeries({
-          currency: currency === "EUR" ? "EUR" : "USD",
-        });
+        const series = makePriceSeries({ currency: "USD" });
 
         return HttpResponse.json({
           success: true,
@@ -558,13 +545,6 @@ describe("usePortfolio", () => {
     const { result } = renderPortfolio("USD");
 
     await waitFor(() => {
-      expect(requested).toContain("EUR");
-    });
-    expect(result.current.data).toBeUndefined();
-
-    releaseEur();
-
-    await waitFor(() => {
       expect(result.current.data?.breakdown).toHaveLength(2);
     });
     expect(result.current.data?.breakdown).toEqual([
@@ -572,9 +552,9 @@ describe("usePortfolio", () => {
         kind: "strike",
         sourceId: "src_eur",
         label: "Euro account",
-        currency: "EUR",
+        currency: "USD",
         sats: 1_000_000,
-        valueMinor: 55_350,
+        valueMinor: 61_500,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
       },
@@ -589,7 +569,7 @@ describe("usePortfolio", () => {
         unknownBasisValueMinor: 0,
       },
     ]);
-    expect(requested.filter((currency) => currency === "EUR")).toHaveLength(1);
+    expect(requested.filter((currency) => currency === "EUR")).toHaveLength(0);
     expect(requested.filter((currency) => currency === "USD")).toHaveLength(1);
   });
 });

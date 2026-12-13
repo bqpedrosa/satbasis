@@ -870,7 +870,7 @@ describe("recordWalletReceipts", () => {
     }
   });
 
-  it("C24 — derives an estimate for a stored receipt and writes nothing", async () => {
+  it("C24 — derives an estimate for a stored receipt and persists nothing", async () => {
     const output = makeUtxo(WALLET.id, TXID, 0);
     const stored = makeStoredReceipt(output, { settlementCurrency: "USD" });
 
@@ -889,8 +889,6 @@ describe("recordWalletReceipts", () => {
       {
         events,
         prices,
-        preference: "USD",
-        seriesByCurrency: { USD: prices },
         groups,
         sources: await listSources(),
         chainState: [],
@@ -935,8 +933,6 @@ describe("recordWalletReceipts", () => {
       {
         events,
         prices,
-        preference: "USD",
-        seriesByCurrency: { USD: prices },
         groups: await listGroups(),
         sources: await listSources(),
         chainState: [],

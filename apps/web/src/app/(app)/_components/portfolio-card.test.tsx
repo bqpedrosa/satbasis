@@ -1,12 +1,17 @@
 import { render, screen } from "@testing-library/react";
-import type { LedgerEvent, PriceSeries, RangeValue } from "@zk-sats/core";
+import type {
+  FxSeries,
+  LedgerEvent,
+  PriceSeries,
+  RangeValue,
+  Source,
+} from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {
   derivePortfolioSnapshot,
   formatDate,
   formatFiat,
-  formatList,
   formatSats,
 } from "@/lib";
 import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";
@@ -103,6 +108,8 @@ type RenderOptions = {
   prices?: PriceSeries;
   now?: number;
   catalogue?: typeof messages;
+  fx?: FxSeries;
+  sources?: Source[];
 };
 
 const renderCard = (
@@ -112,16 +119,17 @@ const renderCard = (
     prices = makePriceSeries(),
     now = NOW,
     catalogue = messages,
+    fx,
+    sources = [],
   }: RenderOptions = {},
 ) => {
   const snapshot = derivePortfolioSnapshot(
     {
       events,
       prices,
-      preference: "USD",
-      seriesByCurrency: { USD: prices },
+      fx,
       groups: [],
-      sources: [],
+      sources,
       chainState: [],
       unlinkedOutputs: [],
     },
@@ -226,9 +234,8 @@ describe("PortfolioCard", () => {
     expect(snapshot.gain?.btcComponentMinor).toBe(200);
     expect(snapshot.gain?.fxImpactMinor).toBe(61_500);
     expect(snapshot.coverage.unknownSats).toBe(1_000_000);
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
-      "Unavailable",
-    );
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$617.00");
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
     expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
       formatFiat(snapshot.coverage.estimatedBasisMinor, "USD", "en", {
         scale: "minor",
@@ -279,28 +286,18 @@ describe("PortfolioCard", () => {
     expect(screen.queryByTestId("portfolio-change")).not.toBeInTheDocument();
   });
 
-  it("renders no gain figure when the currencies differ", () => {
+  it("renders the gain of a foreign-currency log with no FX series", () => {
     renderCard([recorded(JANUARY_10, 1_000_000, 20_000, "EUR")]);
 
     const gainBox = screen.getByTestId("portfolio-gain").parentElement;
 
-    expect(gainBox).not.toHaveTextContent("$");
-    expect(gainBox).not.toHaveTextContent("%");
-    expect(gainBox?.querySelector("svg")).toBeNull();
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
-      "Unavailable",
-    );
+    expect(gainBox).toHaveTextContent("$615.00");
+    expect(gainBox).toHaveTextContent("%");
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$615.00");
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
   });
 
-  it("names the single currency the ledger records", () => {
-    renderCard([recorded(JANUARY_10, 1_000_000, 20_000, "EUR")]);
-
-    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
-      formatList(["EUR"], "en"),
-    );
-  });
-
-  it("names every recorded currency when a ledger mixes them", () => {
+  it("renders no currency message on a mixed-currency log", () => {
     const { snapshot } = renderCard([
       recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
       recorded(FEBRUARY_20, 500_000, 15_000, "USD"),
@@ -311,12 +308,8 @@ describe("PortfolioCard", () => {
       displayCurrency: "USD",
       currenciesPresent: ["EUR", "USD"],
     });
-    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
-      formatList(["EUR", "USD"], "en"),
-    );
-    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
-      "EUR and USD",
-    );
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$");
   });
 
   it("renders no currency message on a comparable log", () => {
@@ -368,6 +361,18 @@ describe("PortfolioCard", () => {
 
     expect(figure).toHaveTextContent("+$220.00");
     expect(figure.parentElement).toHaveTextContent("Realised P&L");
+  });
+
+  it("keeps the realised figure of a single-currency log in its own currency", () => {
+    const { snapshot } = renderCard([
+      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+      disposal(FEBRUARY_20, 400_000, 30_000, "EUR"),
+    ]);
+
+    expect(snapshot.currency).toBe("USD");
+    expect(screen.getByTestId("portfolio-realised")).toHaveTextContent(
+      "+€220.00",
+    );
   });
 
   it("sums the recorded-proceeds rows of the card's currency", () => {
@@ -635,6 +640,89 @@ describe("PortfolioCard", () => {
     }
   });
 
+  it("splits the cost basis known and estimated summing to the total", () => {
+    const { snapshot } = renderCard([
+      recorded(),
+      unknownBasis(JANUARY_10, 200_000),
+    ]);
+
+    expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
+      "$320.50",
+    );
+    expect(screen.getByTestId("portfolio-cost-basis-known")).toHaveTextContent(
+      "$200.00",
+    );
+    expect(
+      screen.getByTestId("portfolio-cost-basis-estimated"),
+    ).toHaveTextContent("$120.50");
+    expect(
+      snapshot.coverage.knownBasisMinor + snapshot.coverage.estimatedBasisMinor,
+    ).toBe(snapshot.costBasisMinor);
+    expect(screen.getByTestId("portfolio-display-valuation")).toHaveTextContent(
+      "not tax-grade",
+    );
+  });
+
+  it("splits the gain into BTC component and FX impact summing to the total", () => {
+    const fx: FxSeries = {
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      points: [
+        { timestamp: JANUARY_10, rate: 1.1 },
+        { timestamp: FEBRUARY_29, rate: 1.2 },
+      ],
+    };
+    const { snapshot } = renderCard(
+      [recorded(JANUARY_10, 1_000_000, 20_000, "EUR")],
+      { fx },
+    );
+
+    expect(snapshot.gain?.btcComponentMinor).toBe(37_500);
+    expect(snapshot.gain?.fxImpactMinor).toBe(2_000);
+    expect(screen.getByTestId("portfolio-gain-btc")).toHaveTextContent(
+      "+$375.00",
+    );
+    expect(screen.getByTestId("portfolio-gain-fx")).toHaveTextContent(
+      "+$20.00",
+    );
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$395.00");
+  });
+
+  it("names the estimated basis by source reconciling to the coverage total", () => {
+    const cold: Source = {
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold storage",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: JANUARY_10,
+      updatedAt: JANUARY_10,
+    };
+    const { snapshot } = renderCard(
+      [
+        {
+          ...unknownBasis(JANUARY_10, 200_000),
+          sourceId: "src_cold",
+          sourceLabel: "Cold storage",
+        },
+      ],
+      { sources: [cold] },
+    );
+
+    expect(snapshot.estimatedBySource).toEqual([
+      {
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 200_000,
+        basisMinor: 12_050,
+      },
+    ]);
+    expect(
+      screen.getByTestId("portfolio-estimated-by-source"),
+    ).toHaveTextContent("Cold storage: estimated $120.50 across 200,000 sats");
+  });
+
   it("reads every new caption from the message catalogue", () => {
     const catalogue = {
       ...messages,
@@ -642,7 +730,6 @@ describe("PortfolioCard", () => {
         ...messages.Portfolio,
         coverageEstimated: "est {basis} {sats}",
         coverageUnknown: "unk {sats}",
-        notComparable: "nc {currencies}",
         freshness: "fresh {time} {age}",
       },
     };
@@ -660,9 +747,7 @@ describe("PortfolioCard", () => {
     expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
       "unk 1,400,000",
     );
-    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
-      "nc EUR and USD",
-    );
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
     expect(screen.getByTestId("portfolio-freshness")).toHaveTextContent(
       "fresh",
     );

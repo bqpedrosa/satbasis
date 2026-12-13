@@ -1,6 +1,11 @@
 import type { LedgerEventType, LedgerOrder } from "@zk-sats/core";
 import type { Currency } from "./currency";
 
+const FX_KEYS = {
+  all: ["fx"] as const,
+  series: ["fx", "series"] as const,
+};
+
 const PRICE_KEYS = {
   all: ["price", "BTC"] as const,
   series: (currency: Currency) => [...PRICE_KEYS.all, currency] as const,
@@ -62,6 +67,7 @@ export const QUERY_KEYS = {
   health: {
     all: ["health"] as const,
   },
+  fx: FX_KEYS,
   price: PRICE_KEYS,
   portfolio: PORTFOLIO_KEYS,
   ledger: LEDGER_KEYS,

@@ -1,5 +1,6 @@
 export { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
 export {
+  MOCK_FX_SERIES,
   makeLedgerEvent,
   makePricePoint,
   makePriceSeries,

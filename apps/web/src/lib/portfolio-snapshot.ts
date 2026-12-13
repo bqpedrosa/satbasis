@@ -5,6 +5,7 @@ import {
   type Currency,
   composePortfolio,
   deriveUnderivedSpends,
+  type EstimatedBasisBySource,
   type GainFigure,
   isAssertedReceipt,
   type LedgerEvent,
@@ -17,9 +18,7 @@ import {
   realisedPnl,
   referenceTime,
   type Source,
-  SUPPORTED_CURRENCIES,
   unrealisedGain,
-  valuationCurrency,
   valueSeries,
 } from "@zk-sats/core";
 import type { WalletUnlinkedOutputs } from "./unlinked-outputs";
@@ -40,6 +39,7 @@ export type DerivedPortfolioSnapshot = {
   gain: GainFigure | null;
   realised: readonly Realisation[];
   coverage: BasisCoverage;
+  estimatedBySource: EstimatedBasisBySource[];
   comparability: Comparability;
   breakdown: PortfolioSourceBreakdown[];
   warnings: PortfolioWarning[];
@@ -154,33 +154,11 @@ const underivedSpendWarnings = (
       ];
 };
 
-export const requiredPriceCurrencies = (
-  events: readonly LedgerEvent[],
-  sources: readonly Source[],
-  preference: Currency,
-): Currency[] => {
-  const needed = new Set<Currency>([
-    valuationCurrency(events, preference).currency,
-  ]);
-
-  for (const source of sources) {
-    needed.add(
-      valuationCurrency(
-        events.filter((event) => event.sourceId === source.id),
-        preference,
-      ).currency,
-    );
-  }
-
-  return SUPPORTED_CURRENCIES.filter((currency) => needed.has(currency));
-};
-
 export const derivePortfolioSnapshot = (
   {
     events,
     prices,
-    preference,
-    seriesByCurrency,
+    fx,
     groups,
     sources,
     chainState,
@@ -190,13 +168,12 @@ export const derivePortfolioSnapshot = (
   now: number,
 ): DerivedPortfolioSnapshot => {
   const valuation = valueSeries(events, prices, "ALL", groups);
-  const result = unrealisedGain(events, prices, groups);
+  const result = unrealisedGain(events, prices, groups, fx);
   const realised = realisedPnl(events, prices, groups);
   const composition = composePortfolio({
     events,
     prices,
-    preference,
-    seriesByCurrency,
+    fx,
     groups,
     sources,
   });
@@ -212,6 +189,7 @@ export const derivePortfolioSnapshot = (
     gain: result.gain,
     realised,
     coverage: result.coverage,
+    estimatedBySource: composition.estimatedBySource,
     comparability: result.comparability,
     breakdown: composition.breakdown,
     warnings: [

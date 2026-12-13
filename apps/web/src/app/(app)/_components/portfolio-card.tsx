@@ -51,14 +51,26 @@ const realisedCurrencies = (rows: readonly Realisation[]): string[] =>
 type RealisedReading =
   | { kind: "absent" }
   | { kind: "withheld"; currencies: string[] }
-  | { kind: "gain"; gainMinor: number }
-  | { kind: "cost"; basisMinor: number; unbackedSats: number };
+  | { kind: "gain"; gainMinor: number; currency: string }
+  | {
+      kind: "cost";
+      basisMinor: number;
+      unbackedSats: number;
+      currency: string;
+    };
 
 const realisedReading = (
   snapshot: DerivedPortfolioSnapshot,
 ): RealisedReading => {
+  const rowCurrencies = [
+    ...new Set(snapshot.realised.map((row) => row.currency)),
+  ];
+  const readingCurrency =
+    rowCurrencies.length === 1
+      ? (rowCurrencies[0] as string)
+      : snapshot.currency;
   const rows = snapshot.realised.filter(
-    (row) => row.currency === snapshot.currency,
+    (row) => row.currency === readingCurrency,
   );
   const withProceeds = rows.filter((row) => row.proceedsMinor !== null);
 
@@ -67,7 +79,7 @@ const realisedReading = (
 
     return gainMinor === null
       ? { kind: "withheld", currencies: realisedCurrencies(withProceeds) }
-      : { kind: "gain", gainMinor };
+      : { kind: "gain", gainMinor, currency: readingCurrency };
   }
 
   const costRows = rows.filter((row) => row.currenciesPresent.length > 0);
@@ -78,7 +90,7 @@ const realisedReading = (
 
   const currencies = realisedCurrencies(costRows);
 
-  if (currencies.some((currency) => currency !== snapshot.currency)) {
+  if (currencies.some((currency) => currency !== readingCurrency)) {
     return { kind: "withheld", currencies };
   }
 
@@ -86,6 +98,7 @@ const realisedReading = (
     kind: "cost",
     basisMinor: costRows.reduce((total, row) => total + row.basisMinor, 0),
     unbackedSats: costRows.reduce((total, row) => total + row.unbackedSats, 0),
+    currency: readingCurrency,
   };
 };
 
@@ -120,7 +133,6 @@ export const PortfolioCard = ({
   const valueMinor = head?.valueMinor ?? null;
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
-  const comparability = snapshot.comparability;
   const realised = realisedReading(snapshot);
   const view =
     reference === null
@@ -177,6 +189,42 @@ export const PortfolioCard = ({
                     scale: "minor",
                   })}
             </span>
+            {snapshot.costBasisMinor === null ? null : (
+              <>
+                <span
+                  data-testid="portfolio-cost-basis-known"
+                  className="text-sm text-muted-foreground tabular-nums"
+                >
+                  {t("costBasisKnown", {
+                    amount: formatFiat(
+                      snapshot.coverage.knownBasisMinor,
+                      currency,
+                      locale,
+                      { scale: "minor" },
+                    ),
+                  })}
+                </span>
+                <span
+                  data-testid="portfolio-cost-basis-estimated"
+                  className="text-sm text-muted-foreground tabular-nums"
+                >
+                  {t("costBasisEstimated", {
+                    amount: formatFiat(
+                      snapshot.coverage.estimatedBasisMinor,
+                      currency,
+                      locale,
+                      { scale: "minor" },
+                    ),
+                  })}
+                </span>
+                <span
+                  data-testid="portfolio-display-valuation"
+                  className="text-xs text-muted-foreground"
+                >
+                  {t("displayValuation")}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -195,17 +243,35 @@ export const PortfolioCard = ({
             className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums"
           >
             {hasEstimatedBasis(snapshot) ? (
-              <span>
-                {t("coverageEstimated", {
-                  basis: formatFiat(
-                    snapshot.coverage.estimatedBasisMinor,
-                    currency,
-                    locale,
-                    { scale: "minor" },
-                  ),
-                  sats: formatSats(snapshot.coverage.estimatedSats, locale),
-                })}
-              </span>
+              <>
+                <span>
+                  {t("coverageEstimated", {
+                    basis: formatFiat(
+                      snapshot.coverage.estimatedBasisMinor,
+                      currency,
+                      locale,
+                      { scale: "minor" },
+                    ),
+                    sats: formatSats(snapshot.coverage.estimatedSats, locale),
+                  })}
+                </span>
+                <span
+                  data-testid="portfolio-estimated-by-source"
+                  className="flex flex-col gap-1"
+                >
+                  {snapshot.estimatedBySource.map((entry) => (
+                    <span key={entry.sourceId ?? "unknown"}>
+                      {t("coverageEstimatedBySource", {
+                        label: entry.label ?? t("breakdownUnknownSource"),
+                        basis: formatFiat(entry.basisMinor, currency, locale, {
+                          scale: "minor",
+                        }),
+                        sats: formatSats(entry.sats, locale),
+                      })}
+                    </span>
+                  ))}
+                </span>
+              </>
             ) : null}
             {snapshot.coverage.unknownSats > 0 ? (
               <span>
@@ -222,49 +288,62 @@ export const PortfolioCard = ({
             <span className="text-sm text-muted-foreground">
               {t("gainTitle")}
             </span>
-            {comparability.kind === "notComparable" ? (
+            {gain === null ? (
+              gainUnavailable
+            ) : (
               <>
-                {gainUnavailable}
                 <span
-                  data-testid="portfolio-currency"
-                  className="text-xs text-muted-foreground"
+                  data-testid="portfolio-gain"
+                  className={cn(
+                    "flex items-center gap-2 text-lg font-medium tabular-nums",
+                    isGainPositive
+                      ? "text-emerald-600 dark:text-emerald-500"
+                      : "text-destructive",
+                  )}
                 >
-                  {t("notComparable", {
-                    currencies: formatList(
-                      comparability.currenciesPresent,
-                      locale,
-                    ),
+                  {isGainPositive ? (
+                    <TrendingUp className="size-4" aria-hidden="true" />
+                  ) : (
+                    <TrendingDown className="size-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {formatSignedDelta(gain.gainMinor, locale, {
+                      unit: "fiat",
+                      currency,
+                      scale: "minor",
+                    })}
+                  </span>
+                  <span className="text-sm">
+                    {formatSignedDelta(gain.percent, locale, {
+                      unit: "percent",
+                    })}
+                  </span>
+                </span>
+                <span
+                  data-testid="portfolio-gain-btc"
+                  className="text-sm text-muted-foreground tabular-nums"
+                >
+                  {t("gainBtcComponent", {
+                    amount: formatSignedDelta(gain.btcComponentMinor, locale, {
+                      unit: "fiat",
+                      currency,
+                      scale: "minor",
+                    }),
+                  })}
+                </span>
+                <span
+                  data-testid="portfolio-gain-fx"
+                  className="text-sm text-muted-foreground tabular-nums"
+                >
+                  {t("gainFxImpact", {
+                    amount: formatSignedDelta(gain.fxImpactMinor, locale, {
+                      unit: "fiat",
+                      currency,
+                      scale: "minor",
+                    }),
                   })}
                 </span>
               </>
-            ) : gain === null ? (
-              gainUnavailable
-            ) : (
-              <span
-                data-testid="portfolio-gain"
-                className={cn(
-                  "flex items-center gap-2 text-lg font-medium tabular-nums",
-                  isGainPositive
-                    ? "text-emerald-600 dark:text-emerald-500"
-                    : "text-destructive",
-                )}
-              >
-                {isGainPositive ? (
-                  <TrendingUp className="size-4" aria-hidden="true" />
-                ) : (
-                  <TrendingDown className="size-4" aria-hidden="true" />
-                )}
-                <span>
-                  {formatSignedDelta(gain.gainMinor, locale, {
-                    unit: "fiat",
-                    currency,
-                    scale: "minor",
-                  })}
-                </span>
-                <span className="text-sm">
-                  {formatSignedDelta(gain.percent, locale, { unit: "percent" })}
-                </span>
-              </span>
             )}
           </div>
 
@@ -329,7 +408,7 @@ export const PortfolioCard = ({
                 <span>
                   {formatSignedDelta(realised.gainMinor, locale, {
                     unit: "fiat",
-                    currency,
+                    currency: realised.currency,
                     scale: "minor",
                   })}
                 </span>

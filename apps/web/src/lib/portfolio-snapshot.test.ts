@@ -19,7 +19,6 @@ import {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
   type PortfolioSnapshotInputs,
-  requiredPriceCurrencies,
 } from "./portfolio-snapshot";
 
 const JANUARY_10 = Date.UTC(2024, 0, 10);
@@ -31,26 +30,15 @@ const HOUR_MS = 3_600_000;
 const NOW = FEBRUARY_29 + HOUR_MS;
 
 const deriveSnapshot = (
-  inputs: Omit<
-    PortfolioSnapshotInputs,
-    "chainState" | "unlinkedOutputs" | "preference" | "seriesByCurrency"
-  > &
-    Partial<
-      Pick<PortfolioSnapshotInputs, "preference" | "seriesByCurrency">
-    > & {
-      chainState?: readonly ChainStateUtxo[];
-      unlinkedOutputs?: readonly WalletUnlinkedOutputs[];
-    },
+  inputs: Omit<PortfolioSnapshotInputs, "chainState" | "unlinkedOutputs"> & {
+    chainState?: readonly ChainStateUtxo[];
+    unlinkedOutputs?: readonly WalletUnlinkedOutputs[];
+  },
   now = NOW,
 ): DerivedPortfolioSnapshot =>
   derivePortfolioSnapshot(
     {
       ...inputs,
-      preference: inputs.preference ?? "USD",
-      seriesByCurrency: inputs.seriesByCurrency ?? {
-        USD: inputs.prices,
-        EUR: { currency: "EUR", points: inputs.prices.points },
-      },
       chainState: inputs.chainState ?? [],
       unlinkedOutputs: inputs.unlinkedOutputs ?? [],
     },
@@ -1009,7 +997,7 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.warnings).toEqual([]);
   });
 
-  it("exposes exactly the eleven fields, with four nullable", () => {
+  it("exposes exactly the twelve fields, with four nullable", () => {
     const snapshot: DerivedPortfolioSnapshot = {
       currency: "USD",
       sats: null,
@@ -1026,6 +1014,7 @@ describe("derivePortfolioSnapshot", () => {
         estimatedBasisMinor: 0,
       },
       comparability: { kind: "comparable" },
+      estimatedBySource: [],
       breakdown: [],
       warnings: [],
     };
@@ -1036,6 +1025,7 @@ describe("derivePortfolioSnapshot", () => {
       "costBasisMinor",
       "coverage",
       "currency",
+      "estimatedBySource",
       "gain",
       "points",
       "realised",
@@ -1075,7 +1065,15 @@ describe("derivePortfolioSnapshot", () => {
     ).toEqual(snapshot.breakdown);
   });
 
-  it("values each source row in its own currency while the headline reports only the display-currency lot", () => {
+  it("strikes a mixed-currency log in the prices currency and converts basis with FX", () => {
+    const fx = {
+      baseCurrency: "EUR" as const,
+      quoteCurrency: "USD" as const,
+      points: [
+        { timestamp: JANUARY_10, rate: 1.1 },
+        { timestamp: FEBRUARY_29, rate: 1.2 },
+      ],
+    };
     const snapshot = deriveSnapshot({
       events: [
         makeLedgerEvent({
@@ -1098,14 +1096,7 @@ describe("derivePortfolioSnapshot", () => {
         }),
       ],
       prices: makePriceSeries(),
-      preference: "USD",
-      seriesByCurrency: {
-        USD: makePriceSeries(),
-        EUR: {
-          currency: "EUR",
-          points: [makePricePoint(FEBRUARY_29, 50_000)],
-        },
-      },
+      fx,
       groups: [],
       sources: [
         source({ id: "src_eur", label: "Euro account" }),
@@ -1114,67 +1105,56 @@ describe("derivePortfolioSnapshot", () => {
     });
 
     expect(snapshot.currency).toBe("USD");
-    expect(snapshot.comparability.kind).toBe("notComparable");
-    expect(snapshot.gain).toEqual({
-      valueMinor: 12_300,
-      costBasisMinor: 6_000,
-      estimatedBasisMinor: 0,
-      gainMinor: 6_300,
-      percent: 1.05,
-      btcComponentMinor: 150,
-      fxImpactMinor: 6_150,
-    });
-    expect(snapshot.realised).toEqual([]);
-    expect(snapshot.breakdown).toEqual([
-      {
-        kind: "strike",
-        sourceId: "src_eur",
-        label: "Euro account",
-        currency: "EUR",
-        sats: 100_000,
-        valueMinor: 5_000,
-        unknownBasisSats: 0,
-        unknownBasisValueMinor: 0,
-      },
-      {
-        kind: "strike",
-        sourceId: "src_usd",
-        label: "Dollar account",
-        currency: "USD",
-        sats: 100_000,
-        valueMinor: 6_150,
-        unknownBasisSats: 0,
-        unknownBasisValueMinor: 0,
-      },
+    expect(snapshot.gain?.costBasisMinor).toBe(11_500);
+    expect(snapshot.gain?.gainMinor).toBe(800);
+    expect(
+      (snapshot.gain?.btcComponentMinor ?? 0) +
+        (snapshot.gain?.fxImpactMinor ?? 0),
+    ).toBe(snapshot.gain?.gainMinor);
+    expect(snapshot.gain?.fxImpactMinor).toBe(500);
+    expect(snapshot.breakdown.map((row) => row.currency)).toEqual([
+      "USD",
+      "USD",
     ]);
+    expect(snapshot.breakdown.map((row) => row.valueMinor)).toEqual([
+      6_150, 6_150,
+    ]);
+    expect(
+      snapshot.breakdown.reduce((total, row) => total + row.valueMinor, 0),
+    ).toBe(snapshot.gain?.valueMinor);
+    expect(snapshot.realised).toEqual([]);
   });
 
-  it("names each distinct required currency once, headline included", () => {
-    const events = [
-      makeLedgerEvent({
-        id: "evt_eur_leg",
-        settlementCurrency: "EUR",
-        sourceId: "src_eur",
-      }),
-      makeLedgerEvent({
-        id: "evt_usd_leg",
-        settlementCurrency: "USD",
-        sourceId: "src_usd",
-      }),
-    ];
-    const sources = [
-      source({ id: "src_eur" }),
-      source({ id: "src_usd" }),
-      source({ id: "src_eur" }),
-    ];
+  it("sends a foreign lot with no usable FX rate to unknown coverage without withholding the gain", () => {
+    const snapshot = deriveSnapshot({
+      events: [
+        makeLedgerEvent({
+          id: "evt_early_eur",
+          occurredAt: BEFORE_PRICE_START,
+          settlementCurrency: "EUR",
+          sats: 400_000,
+          amountMinor: 9_000,
+        }),
+        makeLedgerEvent({
+          id: "evt_usd_leg",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "USD",
+          sats: 100_000,
+          amountMinor: 6_000,
+        }),
+      ],
+      prices: makePriceSeries(),
+      fx: {
+        baseCurrency: "EUR",
+        quoteCurrency: "USD",
+        points: [{ timestamp: JANUARY_10, rate: 1.1 }],
+      },
+      groups: [],
+      sources: NO_SOURCES,
+    });
 
-    expect(requiredPriceCurrencies(events, sources, "USD")).toEqual([
-      "USD",
-      "EUR",
-    ]);
-    expect(requiredPriceCurrencies([], [], "EUR")).toEqual(["EUR"]);
-    expect(
-      requiredPriceCurrencies(events, [source({ id: "src_usd" })], "EUR"),
-    ).toEqual(["USD", "EUR"]);
+    expect(snapshot.coverage.unknownSats).toBe(400_000);
+    expect(snapshot.coverage.knownBasisMinor).toBe(6_000);
+    expect(snapshot.gain).not.toBeNull();
   });
 });

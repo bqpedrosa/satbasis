@@ -1,5 +1,6 @@
 export {
   type BasisCoverage,
+  estimateBasisAt,
   type ResolvedBasis,
   type ResolvedLot,
   type ResolvedLotBasis,
@@ -8,6 +9,7 @@ export {
 } from "./basis";
 export {
   composePortfolio,
+  type EstimatedBasisBySource,
   type PortfolioComposition,
   type PortfolioInputs,
 } from "./composition";
@@ -24,6 +26,7 @@ export type { Lot, Lots, MovementSummary } from "./lots";
 export {
   headPrice,
   type PriceReference,
+  priceAtOrBefore,
   referenceTime,
   usablePrices,
 } from "./prices";

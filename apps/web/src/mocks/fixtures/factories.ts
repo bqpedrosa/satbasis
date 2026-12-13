@@ -1,5 +1,10 @@
 import type { PriceSeriesResponse } from "@zk-sats/api";
-import type { AcquisitionEvent, Currency, PricePoint } from "@zk-sats/core";
+import type {
+  AcquisitionEvent,
+  Currency,
+  FxSeries,
+  PricePoint,
+} from "@zk-sats/core";
 
 const FIXTURE_EPOCH = Date.UTC(2024, 0, 1);
 
@@ -45,6 +50,17 @@ const PRICE_FIXTURE_BASE_USD =
 
 const toFixturePrice = (usd: number, currency: Currency): number =>
   currency === "EUR" ? Math.round(usd * PRICE_FIXTURE_EUR_RATIO) : usd;
+
+export const MOCK_FX_SERIES: FxSeries = {
+  baseCurrency: "EUR",
+  quoteCurrency: "USD",
+  points: [
+    { timestamp: Date.UTC(2024, 0, 1), rate: 1.1 },
+    { timestamp: Date.UTC(2024, 0, 10), rate: 1.1 },
+    { timestamp: Date.UTC(2024, 1, 20), rate: 1.1 },
+    { timestamp: Date.UTC(2024, 1, 29), rate: 1.2 },
+  ],
+};
 
 export const makePricePoint = (
   timestamp: number,

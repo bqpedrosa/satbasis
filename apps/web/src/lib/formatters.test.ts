@@ -4,6 +4,7 @@ import {
   formatBtc,
   formatDate,
   formatFiat,
+  formatFxRate,
   formatList,
   formatMultiple,
   formatPercent,
@@ -114,6 +115,13 @@ describe("formatMultiple", () => {
   it("formats a growth multiple", () => {
     expect(formatMultiple(972_320, LOCALE)).toBe("972,320");
     expect(formatMultiple(1.0246, LOCALE)).toBe("1.02");
+  });
+});
+
+describe("formatFxRate", () => {
+  it("formats an FX rate to at most six fraction digits", () => {
+    expect(formatFxRate(1.1, LOCALE)).toBe("1.1");
+    expect(formatFxRate(1.23456789, LOCALE)).toBe("1.234568");
   });
 });
 

@@ -1,5 +1,6 @@
 import type {
   Currency,
+  FxSeries,
   LedgerEvent,
   PortfolioSourceBreakdown,
   PortfolioWarning,
@@ -8,11 +9,11 @@ import type {
   SourceKind,
 } from "../contract";
 import type { TransferGroup } from "../ledger";
+import { resolveEstimatedBasis } from "./basis";
 import type { Lot } from "./lots";
 import { rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
 import { FIFO_LOT_STRATEGY } from "./strategy";
-import { valuationCurrency } from "./valuation";
 import {
   advanceTo,
   createLotState,
@@ -24,10 +25,16 @@ import {
 export type PortfolioInputs = {
   events: readonly LedgerEvent[];
   prices: PriceSeries;
-  preference: Currency;
-  seriesByCurrency: Readonly<Partial<Record<Currency, PriceSeries>>>;
+  fx?: FxSeries;
   groups: readonly TransferGroup[];
   sources: readonly Source[];
+};
+
+export type EstimatedBasisBySource = {
+  sourceId: string | null;
+  label: string | null;
+  sats: number;
+  basisMinor: number;
 };
 
 type StruckRate = {
@@ -37,6 +44,7 @@ type StruckRate = {
 
 export type PortfolioComposition = {
   breakdown: PortfolioSourceBreakdown[];
+  estimatedBySource: EstimatedBasisBySource[];
   warnings: PortfolioWarning[];
   pendingOutflowEventIds: string[];
 };
@@ -177,24 +185,21 @@ const unknownSourceOrder = (
 const toBreakdown = (
   buckets: Buckets,
   headlineRate: StruckRate,
-  sourceRateOf: (sourceId: string) => StruckRate,
 ): PortfolioSourceBreakdown[] => {
   const rows: PortfolioSourceBreakdown[] = [];
 
   for (const [sourceId, bucket] of [...buckets.sources.entries()].sort(
     ([left], [right]) => byCodeUnit(left, right),
   )) {
-    const sourceRate = sourceRateOf(sourceId);
-
     rows.push(
       row({
         kind: bucket.kind,
         sourceId,
         label: bucket.label,
-        currency: sourceRate.currency,
+        currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: bucket.unknownBasisSats,
-        rateMinor: sourceRate.rateMinor,
+        rateMinor: headlineRate.rateMinor,
       }),
     );
   }
@@ -263,11 +268,61 @@ const toWarnings = (
   return warnings;
 };
 
+const toEstimatedBySource = (
+  lots: readonly Lot[],
+  resolvedLots: ReturnType<typeof resolveEstimatedBasis>["lots"],
+  sources: readonly Source[],
+): EstimatedBasisBySource[] => {
+  const stored = new Map(sources.map((source) => [source.id, source]));
+  const grouped = new Map<string | null, EstimatedBasisBySource>();
+
+  resolvedLots.forEach((resolved, index) => {
+    if (resolved.basis.kind !== "estimated") {
+      return;
+    }
+
+    const lot = lots[index];
+
+    if (lot === undefined) {
+      return;
+    }
+
+    const entry = grouped.get(lot.sourceId) ?? {
+      sourceId: lot.sourceId,
+      label:
+        lot.sourceId === null
+          ? lot.sourceLabel
+          : (stored.get(lot.sourceId)?.label ?? lot.sourceLabel),
+      sats: 0,
+      basisMinor: 0,
+    };
+
+    entry.sats += resolved.satsRemaining;
+    entry.basisMinor += resolved.basis.basisMinor;
+    grouped.set(lot.sourceId, entry);
+  });
+
+  return [...grouped.values()].sort((left, right) => {
+    if (left.sourceId === right.sourceId) {
+      return 0;
+    }
+
+    if (left.sourceId === null) {
+      return 1;
+    }
+
+    if (right.sourceId === null) {
+      return -1;
+    }
+
+    return byCodeUnit(left.sourceId, right.sourceId);
+  });
+};
+
 export const composePortfolio = ({
   events,
   prices,
-  preference,
-  seriesByCurrency,
+  fx,
   groups,
   sources,
 }: PortfolioInputs): PortfolioComposition => {
@@ -279,48 +334,24 @@ export const composePortfolio = ({
 
   const lots = summariseLots(state);
   const buckets = bucketLots(lots.lots, sources);
-
-  const struckRateOf = (currency: Currency): StruckRate | null => {
-    const series =
-      seriesByCurrency[currency] ??
-      (currency === prices.currency ? prices : undefined);
-    const seriesHead =
-      series === undefined ? null : headPrice(usablePrices(series.points));
-
-    return seriesHead === null
+  const headlineRate: StruckRate | null =
+    head === null
       ? null
-      : { currency, rateMinor: rateMinorOf(seriesHead.price, currency) };
-  };
-  const headlineRate = struckRateOf(prices.currency);
-  const sourceRates = new Map<string, StruckRate>();
-
-  for (const sourceId of buckets.sources.keys()) {
-    const currency = valuationCurrency(
-      events.filter((event) => event.sourceId === sourceId),
-      preference,
-    ).currency;
-    const sourceRate = struckRateOf(currency);
-
-    if (sourceRate !== null) {
-      sourceRates.set(sourceId, sourceRate);
-    }
-  }
-
-  const sourceRateOf = (sourceId: string): StruckRate => {
-    const sourceRate = sourceRates.get(sourceId);
-
-    if (sourceRate === undefined) {
-      throw new Error("a source row is struck only at a usable head rate");
-    }
-
-    return sourceRate;
-  };
+      : {
+          currency: prices.currency,
+          rateMinor: rateMinorOf(head.price, prices.currency),
+        };
+  const currencyByEventId = new Map(
+    events.map((event) => [event.id, event.settlementCurrency]),
+  );
+  const resolved = resolveEstimatedBasis(lots, prices, {
+    fx,
+    currencyByEventId,
+  });
 
   return {
-    breakdown:
-      headlineRate === null || sourceRates.size !== buckets.sources.size
-        ? []
-        : toBreakdown(buckets, headlineRate, sourceRateOf),
+    breakdown: headlineRate === null ? [] : toBreakdown(buckets, headlineRate),
+    estimatedBySource: toEstimatedBySource(lots.lots, resolved.lots, sources),
     warnings: toWarnings(
       buckets.unknownBasisCount,
       lots.pendingOutflowEventIds.length,

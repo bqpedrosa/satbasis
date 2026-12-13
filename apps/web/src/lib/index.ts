@@ -13,6 +13,7 @@ export {
   formatBtc,
   formatDate,
   formatFiat,
+  formatFxRate,
   formatList,
   formatMultiple,
   formatSats,
@@ -31,7 +32,6 @@ export { writeLocaleCookie } from "./locale-cookie";
 export {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
-  requiredPriceCurrencies,
 } from "./portfolio-snapshot";
 export {
   getPreferences,

@@ -3,8 +3,8 @@
 import type { RangeValue } from "@zk-sats/core";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { ScreenErrorCard } from "@/components/screen-error-card";
 import {
-  Button,
   buttonVariants,
   Card,
   CardContent,
@@ -30,8 +30,7 @@ export const PortfolioSection = ({
 }: Readonly<PortfolioSectionProps>) => {
   const t = useTranslations("Portfolio");
   const isOnline = useOnlineStatus();
-  const { data, valuation, isEmpty, isPending, isError, refetch } =
-    usePortfolio(currency);
+  const { data, isEmpty, isPending, isError, refetch } = usePortfolio(currency);
   const backupWarnings = useBackupWarnings();
   const sources = useSources();
 
@@ -59,48 +58,21 @@ export const PortfolioSection = ({
 
   if (isError || data === undefined) {
     return (
-      <Card data-testid="portfolio-error-card">
-        <CardHeader>
-          <CardTitle>{t("title")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3">
-          <p data-testid="portfolio-error" className="text-sm text-destructive">
-            {isOnline ? t("error") : t("offline")}
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void refetch()}
-          >
-            {t("retry")}
-          </Button>
-        </CardContent>
-      </Card>
+      <ScreenErrorCard
+        testId="portfolio-error-card"
+        errorTestId="portfolio-error"
+        title={t("title")}
+        message={isOnline ? t("error") : t("offline")}
+        retryLabel={t("retry")}
+        onRetry={refetch}
+      />
     );
   }
 
   const warnings = [...data.warnings, ...backupWarnings];
-  const recordsAnotherCurrency =
-    valuation?.kind === "ledger" && valuation.currency !== currency;
 
   return (
     <div className="flex flex-col gap-6">
-      {recordsAnotherCurrency ? (
-        <p
-          data-testid="portfolio-currency-caption"
-          className="text-sm text-muted-foreground"
-        >
-          {t.rich("currencyCaption", {
-            currency: valuation.currency,
-            settings: (chunks) => (
-              <Link href="/settings" className="underline">
-                {chunks}
-              </Link>
-            ),
-          })}
-        </p>
-      ) : null}
       <PortfolioCard snapshot={data} range={range} />
       <div className="grid gap-6 lg:grid-cols-2">
         <PortfolioBreakdown snapshot={data} />

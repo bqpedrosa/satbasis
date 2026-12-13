@@ -1,5 +1,6 @@
 const BTC_SATS_EXPONENT = 8;
 const PERCENT_FRACTION_DIGITS = 2;
+const FX_RATE_MAX_FRACTION_DIGITS = 6;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
@@ -108,6 +109,11 @@ export const formatPercent = (ratio: number, locale: string): string =>
 
 export const formatMultiple = (value: number, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+
+export const formatFxRate = (rate: number, locale: string): string =>
+  new Intl.NumberFormat(locale, {
+    maximumFractionDigits: FX_RATE_MAX_FRACTION_DIGITS,
+  }).format(rate);
 
 export type DeltaFormat =
   | { unit: "percent" }

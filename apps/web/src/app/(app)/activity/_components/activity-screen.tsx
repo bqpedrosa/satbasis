@@ -3,21 +3,19 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui";
+import { ScreenErrorCard } from "@/components/screen-error-card";
+import { Button } from "@/components/ui";
 import {
   useDeleteLedgerEvent,
+  useFxSeries,
   useLedgerGroups,
+  usePriceSeries,
   useSources,
   useUnderivedSpends,
 } from "@/hooks";
 import { useLedgerEvents } from "@/hooks/use-ledger-events";
 import { useOnlineStatus } from "@/hooks/use-online-status";
+import { usePreferences } from "@/hooks/use-preferences";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
 import { LedgerEventDetail } from "./ledger-event-detail";
@@ -52,6 +50,9 @@ export const ActivityScreen = () => {
     deleteMutation,
   } = useDeleteLedgerEvent();
   const storedSources = useSources().data ?? null;
+  const preferences = usePreferences();
+  const priceSeries = usePriceSeries(preferences.currency);
+  const fxSeries = useFxSeries();
 
   if (isPending) {
     return <LedgerTableSkeleton />;
@@ -59,24 +60,14 @@ export const ActivityScreen = () => {
 
   if (isError || data === undefined) {
     return (
-      <Card data-testid="activity-error-card">
-        <CardHeader>
-          <CardTitle>{t("title")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3">
-          <p data-testid="activity-error" className="text-sm text-destructive">
-            {isOnline ? t("error") : t("offline")}
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void refetch()}
-          >
-            {t("retry")}
-          </Button>
-        </CardContent>
-      </Card>
+      <ScreenErrorCard
+        testId="activity-error-card"
+        errorTestId="activity-error"
+        title={t("title")}
+        message={isOnline ? t("error") : t("offline")}
+        retryLabel={t("retry")}
+        onRetry={refetch}
+      />
     );
   }
 
@@ -176,6 +167,9 @@ export const ActivityScreen = () => {
         residue={
           selected === null ? null : residueOf(selected, underivedSpends)
         }
+        displayCurrency={preferences.currency}
+        prices={priceSeries.data}
+        fx={fxSeries.data ?? undefined}
         isDeletePending={deleteMutation.isPending}
         isDeleteError={deleteMutation.isError}
         onDelete={handleDelete}

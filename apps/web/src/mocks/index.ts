@@ -1,4 +1,5 @@
 export {
+  MOCK_FX_SERIES,
   makeDemoLedgerEvents,
   makeLedgerEvent,
   makePricePoint,

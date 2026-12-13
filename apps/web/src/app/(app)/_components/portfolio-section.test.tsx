@@ -356,7 +356,7 @@ describe("PortfolioSection", () => {
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("$0.00");
   });
 
-  it("renders only the display-currency basis when currencies differ", async () => {
+  it("renders a mixed-currency log converted in the preference currency", async () => {
     await ledgerRepository.upsertEvents([
       ...eurLog(),
       makeLedgerEvent({
@@ -381,46 +381,36 @@ describe("PortfolioSection", () => {
       "0.01500000 BTC",
     );
     expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "$150.00",
+      "$370.00",
     );
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
-      "Unavailable",
-    );
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$552.50");
+    expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
     expect(
-      screen.getByTestId("portfolio-gain").querySelector("svg"),
-    ).toBeNull();
-    expect(screen.getByTestId("portfolio-gain")).not.toHaveTextContent("%");
-    expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
-      "EUR and USD",
-    );
+      screen.queryByTestId("portfolio-currency-caption"),
+    ).not.toBeInTheDocument();
   });
 
-  it("values a log recorded in another currency in that currency and captions it", async () => {
+  it("values a log recorded in another currency in the preference and shows no caption", async () => {
     await ledgerRepository.upsertEvents(eurLog());
 
     renderSection();
 
     await waitFor(() => {
       expect(screen.getByTestId("portfolio-value")).toHaveTextContent(
-        "€553.50",
+        "$615.00",
       );
     });
 
     expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "€200.00",
+      "$220.00",
     );
-    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("€353.50");
+    expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$395.00");
     expect(screen.getByTestId("portfolio-breakdown")).toHaveTextContent(
-      "€553.50",
+      "$615.00",
     );
-
-    const caption = screen.getByTestId("portfolio-currency-caption");
-
-    expect(caption).toHaveTextContent("EUR");
-    expect(within(caption).getByRole("link")).toHaveAttribute(
-      "href",
-      "/settings",
-    );
+    expect(
+      screen.queryByTestId("portfolio-currency-caption"),
+    ).not.toBeInTheDocument();
   });
 
   it("renders no currency caption when the log's currency is the preference", async () => {
