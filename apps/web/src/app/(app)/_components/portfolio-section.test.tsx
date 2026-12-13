@@ -356,7 +356,7 @@ describe("PortfolioSection", () => {
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("$0.00");
   });
 
-  it("withholds only the cost basis and the gain when currencies differ", async () => {
+  it("renders only the display-currency basis when currencies differ", async () => {
     await ledgerRepository.upsertEvents([
       ...eurLog(),
       makeLedgerEvent({
@@ -381,7 +381,7 @@ describe("PortfolioSection", () => {
       "0.01500000 BTC",
     );
     expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "Unavailable",
+      "$150.00",
     );
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
       "Unavailable",

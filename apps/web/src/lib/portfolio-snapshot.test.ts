@@ -444,7 +444,7 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.costBasisMinor).toBe(snapshot.gain?.costBasisMinor);
   });
 
-  it("withholds the gain and its basis when the currencies differ", () => {
+  it("reports a gain over unknown coverage when the only lot is foreign and no FX series is supplied", () => {
     const events = [makeLedgerEvent({ occurredAt: JANUARY_10 })];
     const snapshot = deriveSnapshot({
       events,
@@ -454,8 +454,16 @@ describe("derivePortfolioSnapshot", () => {
     });
 
     expect(events[0]?.settlementCurrency).toBe("EUR");
-    expect(snapshot.gain).toBeNull();
-    expect(snapshot.costBasisMinor).toBeNull();
+    expect(snapshot.gain).toEqual({
+      valueMinor: 153_750,
+      costBasisMinor: 0,
+      estimatedBasisMinor: 0,
+      gainMinor: 153_750,
+      percent: 0,
+      btcComponentMinor: 0,
+      fxImpactMinor: 153_750,
+    });
+    expect(snapshot.costBasisMinor).toBe(0);
     expect(snapshot.comparability.kind).toBe("notComparable");
   });
 
@@ -1067,7 +1075,7 @@ describe("derivePortfolioSnapshot", () => {
     ).toEqual(snapshot.breakdown);
   });
 
-  it("values each source row in its own currency while the headline withholds the gain", () => {
+  it("values each source row in its own currency while the headline reports only the display-currency lot", () => {
     const snapshot = deriveSnapshot({
       events: [
         makeLedgerEvent({
@@ -1107,7 +1115,15 @@ describe("derivePortfolioSnapshot", () => {
 
     expect(snapshot.currency).toBe("USD");
     expect(snapshot.comparability.kind).toBe("notComparable");
-    expect(snapshot.gain).toBeNull();
+    expect(snapshot.gain).toEqual({
+      valueMinor: 12_300,
+      costBasisMinor: 6_000,
+      estimatedBasisMinor: 0,
+      gainMinor: 6_300,
+      percent: 1.05,
+      btcComponentMinor: 150,
+      fxImpactMinor: 6_150,
+    });
     expect(snapshot.realised).toEqual([]);
     expect(snapshot.breakdown).toEqual([
       {

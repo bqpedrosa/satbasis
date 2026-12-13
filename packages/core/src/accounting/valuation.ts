@@ -1,5 +1,6 @@
 import {
   type Currency,
+  type FxSeries,
   type LedgerEvent,
   type PortfolioValuePoint,
   type PortfolioValueSeries,
@@ -10,8 +11,9 @@ import type { TransferGroup } from "../ledger";
 import { computeValueChange } from "../portfolio";
 import { type Change, filterByRange, type RangeValue } from "../range";
 import { type BasisCoverage, resolveEstimatedBasis } from "./basis";
+import { fxFactorForRate, headFxPoint, usableFxPoints } from "./fx";
 import type { Lots } from "./lots";
-import { rateMinorOf, valueMinorOf } from "./money";
+import { convertMinorByFx, rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
@@ -49,6 +51,8 @@ export type GainFigure = {
   estimatedBasisMinor: number;
   gainMinor: number;
   percent: number;
+  btcComponentMinor: number;
+  fxImpactMinor: number;
 };
 
 export type UnrealisedGain = {
@@ -170,6 +174,7 @@ export const unrealisedGain = (
   events: readonly LedgerEvent[],
   prices: PriceSeries,
   groups: readonly TransferGroup[],
+  fx?: FxSeries,
 ): UnrealisedGain => {
   const comparability = compareCurrencies(events, prices.currency);
   const head = headPrice(usablePrices(prices.points));
@@ -184,7 +189,13 @@ export const unrealisedGain = (
   );
 
   const lots: Lots = summariseLots(state);
-  const { coverage } = resolveEstimatedBasis(lots, prices);
+  const currencyByEventId = new Map(
+    events.map((event) => [event.id, event.settlementCurrency]),
+  );
+  const { coverage, lots: resolvedLots } = resolveEstimatedBasis(lots, prices, {
+    fx,
+    currencyByEventId,
+  });
   const costBasisMinor =
     coverage.knownBasisMinor + coverage.estimatedBasisMinor;
   const valueMinor =
@@ -195,19 +206,82 @@ export const unrealisedGain = (
           rateMinorOf(head.price, prices.currency),
         );
 
-  const gain: GainFigure | null =
-    valueMinor === null || comparability.kind !== "comparable"
-      ? null
-      : {
-          valueMinor,
-          costBasisMinor,
-          estimatedBasisMinor: coverage.estimatedBasisMinor,
-          gainMinor: valueMinor - costBasisMinor,
-          percent:
-            costBasisMinor === 0
-              ? 0
-              : (valueMinor - costBasisMinor) / costBasisMinor,
-        };
+  let gain: GainFigure | null = null;
+
+  if (valueMinor !== null && head !== null) {
+    const headRateMinor = rateMinorOf(head.price, prices.currency);
+    const currentFxPoint =
+      fx === undefined ? null : headFxPoint(usableFxPoints(fx.points));
+    let btcComponentMinor = 0;
+
+    for (const lot of resolvedLots) {
+      if (lot.basis.kind === "unknown") {
+        continue;
+      }
+
+      const valueShareMinor = valueMinorOf(lot.satsRemaining, headRateMinor);
+
+      if (
+        lot.basis.kind !== "known" ||
+        lot.recordedCurrency === null ||
+        lot.recordedCurrency === prices.currency ||
+        lot.recordedBasisMinor === null ||
+        fx === undefined ||
+        currentFxPoint === null
+      ) {
+        btcComponentMinor += valueShareMinor - lot.basis.basisMinor;
+        continue;
+      }
+
+      const factor = fxFactorForRate(
+        currentFxPoint.rate,
+        fx,
+        lot.recordedCurrency,
+        prices.currency,
+      );
+
+      if (factor === null) {
+        btcComponentMinor += valueShareMinor - lot.basis.basisMinor;
+        continue;
+      }
+
+      const recordedCurrency = SUPPORTED_CURRENCIES.find(
+        (candidate): candidate is Currency =>
+          candidate === lot.recordedCurrency,
+      );
+
+      if (recordedCurrency === undefined) {
+        btcComponentMinor += valueShareMinor - lot.basis.basisMinor;
+        continue;
+      }
+
+      const priceInRecordedCurrency =
+        (head.price * factor.denominator) / factor.numerator;
+      const localValueMinor = valueMinorOf(
+        lot.satsRemaining,
+        rateMinorOf(priceInRecordedCurrency, recordedCurrency),
+      );
+      const localGainMinor = localValueMinor - lot.recordedBasisMinor;
+
+      btcComponentMinor += convertMinorByFx(
+        localGainMinor,
+        factor.numerator,
+        factor.denominator,
+      );
+    }
+
+    const gainMinor = valueMinor - costBasisMinor;
+
+    gain = {
+      valueMinor,
+      costBasisMinor,
+      estimatedBasisMinor: coverage.estimatedBasisMinor,
+      gainMinor,
+      percent: costBasisMinor === 0 ? 0 : gainMinor / costBasisMinor,
+      btcComponentMinor,
+      fxImpactMinor: gainMinor - btcComponentMinor,
+    };
+  }
 
   return {
     referenceTimestamp: head?.timestamp ?? null,

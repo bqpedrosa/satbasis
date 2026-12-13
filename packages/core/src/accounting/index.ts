@@ -3,6 +3,7 @@ export {
   type ResolvedBasis,
   type ResolvedLot,
   type ResolvedLotBasis,
+  type ResolveEstimatedBasisOptions,
   resolveEstimatedBasis,
 } from "./basis";
 export {
@@ -11,6 +12,14 @@ export {
   type PortfolioInputs,
 } from "./composition";
 export { computeLots } from "./compute-lots";
+export {
+  FX_RATE_SCALE,
+  type FxFactor,
+  fxFactorForRate,
+  fxPointAtOrBefore,
+  headFxPoint,
+  usableFxPoints,
+} from "./fx";
 export type { Lot, Lots, MovementSummary } from "./lots";
 export {
   headPrice,

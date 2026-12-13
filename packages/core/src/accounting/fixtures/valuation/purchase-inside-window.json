@@ -101,7 +101,9 @@
       "costBasisMinor": 2500000,
       "estimatedBasisMinor": 0,
       "gainMinor": 1100000,
-      "percent": 0.44
+      "percent": 0.44,
+      "btcComponentMinor": 1100000,
+      "fxImpactMinor": 0
     }
   }
 }

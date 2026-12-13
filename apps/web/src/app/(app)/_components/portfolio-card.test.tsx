@@ -213,14 +213,19 @@ describe("PortfolioCard", () => {
     expect(caption.children).toHaveLength(1);
   });
 
-  it("keeps the coverage caption when the gain is withheld", () => {
+  it("keeps the coverage caption when a foreign lot has no FX rate", () => {
     const { snapshot } = renderCard([
       recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
       unknownBasis(JANUARY_20, 200_000),
     ]);
 
     expect(snapshot.comparability.kind).toBe("notComparable");
-    expect(snapshot.gain).toBeNull();
+    expect(snapshot.gain?.valueMinor).toBe(73_800);
+    expect(snapshot.gain?.costBasisMinor).toBe(12_100);
+    expect(snapshot.gain?.gainMinor).toBe(61_700);
+    expect(snapshot.gain?.btcComponentMinor).toBe(200);
+    expect(snapshot.gain?.fxImpactMinor).toBe(61_500);
+    expect(snapshot.coverage.unknownSats).toBe(1_000_000);
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent(
       "Unavailable",
     );
@@ -320,7 +325,7 @@ describe("PortfolioCard", () => {
     expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
   });
 
-  it("withholds only the cost basis and the gain when currencies differ", () => {
+  it("renders only the remaining lots' basis when currencies differ", () => {
     const { snapshot } = renderCard([
       recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
       unknownBasis(JANUARY_20, 200_000),
@@ -340,7 +345,7 @@ describe("PortfolioCard", () => {
     expect(screen.getByTestId("portfolio-change")).toBeInTheDocument();
     expect(screen.getByTestId("portfolio-coverage")).toBeInTheDocument();
     expect(screen.getByTestId("portfolio-cost-basis")).toHaveTextContent(
-      "Unavailable",
+      "$121.00",
     );
   });
 
@@ -653,7 +658,7 @@ describe("PortfolioCard", () => {
 
     expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent("est");
     expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
-      "unk 400,000",
+      "unk 1,400,000",
     );
     expect(screen.getByTestId("portfolio-currency")).toHaveTextContent(
       "nc EUR and USD",

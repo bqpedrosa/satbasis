@@ -912,6 +912,8 @@ describe("recordWalletReceipts", () => {
         acquiredAt: BLOCK_TIME,
         satsRemaining: VALUE_SATS,
         basis: { kind: "estimated", basisMinor: 7_200 },
+        recordedBasisMinor: null,
+        recordedCurrency: null,
       },
     ]);
     expect(await listEvents()).toEqual(eventsBefore);

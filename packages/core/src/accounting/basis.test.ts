@@ -1,10 +1,17 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  type FxSeries,
   type LedgerEvent,
   ledgerEventSchema,
   type PriceSeries,
 } from "../contract";
-import { makeUnknownBasisAcquisition } from "../test/ledger-events";
+import {
+  makeAcquisition,
+  makeDisposal,
+  makeInflow,
+  makeOutflow,
+  makeUnknownBasisAcquisition,
+} from "../test/ledger-events";
 import { makeLotFixture } from "../test/lots";
 import { type ResolvedBasis, resolveEstimatedBasis } from "./basis";
 import { computeLots } from "./compute-lots";
@@ -197,7 +204,14 @@ describe("resolveEstimatedBasis", () => {
     expectTypeOf<Extract<ResolvedBasis, LedgerEvent>>().toBeNever();
 
     expect(result.lots.map((lot) => Object.keys(lot).sort())).toEqual([
-      ["acquiredAt", "acquisitionEventId", "basis", "satsRemaining"],
+      [
+        "acquiredAt",
+        "acquisitionEventId",
+        "basis",
+        "recordedBasisMinor",
+        "recordedCurrency",
+        "satsRemaining",
+      ],
     ]);
     expect(
       [result.lots[0], result.coverage].map(
@@ -237,5 +251,208 @@ describe("the estimate and the value share one rule", () => {
       kind: "estimated",
       basisMinor: point?.valueMinor,
     });
+  });
+});
+
+describe("resolveEstimatedBasis with FX", () => {
+  const eurPrices: PriceSeries = {
+    currency: "EUR",
+    points: [
+      { timestamp: T0, price: 20_000 },
+      { timestamp: T0 + 10 * DAY_MS, price: 50_000 },
+    ],
+  };
+  const eurUsd: FxSeries = {
+    baseCurrency: "EUR",
+    quoteCurrency: "USD",
+    points: [
+      { timestamp: T0, rate: 1.1 },
+      { timestamp: T0 + 10 * DAY_MS, rate: 1.2 },
+    ],
+  };
+  const usdLookup = new Map([["evt_buy", "USD"]]);
+
+  it("converts a recorded USD basis once at its acquisition rate", () => {
+    const result = resolveEstimatedBasis(
+      makeLots([
+        makeLotFixture({
+          acquiredAt: T0 + 2 * DAY_MS,
+          basisMinor: 1_100_000,
+        }),
+      ]),
+      eurPrices,
+      { fx: eurUsd, currencyByEventId: usdLookup },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "known",
+      basisMinor: 1_000_000,
+    });
+    expect(result.lots[0]?.recordedBasisMinor).toBe(1_100_000);
+    expect(result.lots[0]?.recordedCurrency).toBe("USD");
+    expect(result.coverage.knownBasisMinor).toBe(1_000_000);
+  });
+
+  it("keeps a display-currency lot known with an empty FX series", () => {
+    const result = resolveEstimatedBasis(
+      makeLots([makeLotFixture({ basisMinor: 5_000 })]),
+      eurPrices,
+      {
+        fx: { baseCurrency: "EUR", quoteCurrency: "USD", points: [] },
+        currencyByEventId: new Map([["evt_buy", "EUR"]]),
+      },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "known",
+      basisMinor: 5_000,
+    });
+  });
+
+  it("sends a lot with no rate at or before acquisition to unknown, never zeroed", () => {
+    const result = resolveEstimatedBasis(
+      makeLots([makeLotFixture({ acquiredAt: T0 - 1, basisMinor: 110_000 })]),
+      eurPrices,
+      { fx: eurUsd, currencyByEventId: usdLookup },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({ kind: "unknown" });
+    expect(result.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 0,
+      unknownSats: 1_000,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 0,
+    });
+  });
+
+  it("sends a lot in a currency outside SUPPORTED_CURRENCIES to unknown", () => {
+    const result = resolveEstimatedBasis(
+      makeLots([makeLotFixture({ basisMinor: 5_000 })]),
+      eurPrices,
+      {
+        fx: eurUsd,
+        currencyByEventId: new Map([["evt_buy", "GBP"]]),
+      },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({ kind: "unknown" });
+    expect(result.coverage.unknownSats).toBe(1_000);
+  });
+
+  it("never FX-converts an estimated-provenance lot", () => {
+    const result = resolveEstimatedBasis(
+      makeLots([
+        makeLotFixture({ basisMinor: 777, basisProvenance: "estimated" }),
+      ]),
+      eurPrices,
+      { fx: eurUsd, currencyByEventId: usdLookup },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 777,
+    });
+  });
+
+  it("keeps a recorded zero basis known at zero", () => {
+    const result = resolveEstimatedBasis(
+      makeLots([makeLotFixture({ basisMinor: 0 })]),
+      eurPrices,
+      { fx: eurUsd, currencyByEventId: usdLookup },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({ kind: "known", basisMinor: 0 });
+    expect(result.coverage.knownSats).toBe(1_000);
+  });
+
+  it("converts the remainder of a partially consumed lot at its origin date and currency", () => {
+    const events: LedgerEvent[] = [
+      makeAcquisition({
+        id: "evt_buy_usd",
+        occurredAt: T0 + 2 * DAY_MS,
+        sats: 200_000_000,
+        amountMinor: 2_200_000,
+        settlementCurrency: "USD",
+      }),
+      makeDisposal({
+        id: "evt_sell",
+        occurredAt: T0 + 3 * DAY_MS,
+        sats: 100_000_000,
+        amountMinor: 9_999_999,
+        settlementCurrency: "EUR",
+      }),
+    ];
+    const lookup = new Map(
+      events.map((event) => [event.id, event.settlementCurrency]),
+    );
+    const result = resolveEstimatedBasis(
+      computeLots(events, FIFO_LOT_STRATEGY, []),
+      eurPrices,
+      { fx: eurUsd, currencyByEventId: lookup },
+    );
+
+    expect(result.lots).toHaveLength(1);
+    expect(result.lots[0]?.acquisitionEventId).toBe("evt_buy_usd");
+    expect(result.lots[0]?.acquiredAt).toBe(T0 + 2 * DAY_MS);
+    expect(result.lots[0]?.satsRemaining).toBe(100_000_000);
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "known",
+      basisMinor: 1_000_000,
+    });
+    expect(result.lots[0]?.recordedCurrency).toBe("USD");
+  });
+
+  it("converts a paired lot in the currency its carried basis originated in", () => {
+    const events: LedgerEvent[] = [
+      makeAcquisition({
+        id: "evt_buy_usd",
+        occurredAt: T0 + 2 * DAY_MS,
+        sats: 100_000_000,
+        amountMinor: 1_100_000,
+        settlementCurrency: "USD",
+      }),
+      makeOutflow({
+        id: "evt_out",
+        occurredAt: T0 + 3 * DAY_MS,
+        sats: 100_000_000,
+        settlementCurrency: "USD",
+        pairingStatus: "paired",
+        pairedEventId: "evt_in",
+      }),
+      makeInflow({
+        id: "evt_in",
+        occurredAt: T0 + 4 * DAY_MS,
+        sats: 100_000_000,
+        settlementCurrency: "EUR",
+        pairingStatus: "paired",
+        pairedEventId: "evt_out",
+      }),
+    ];
+    const lookup = new Map(
+      events.map((event) => [event.id, event.settlementCurrency]),
+    );
+    const fxBetweenOriginAndInflow: FxSeries = {
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      points: [
+        { timestamp: T0, rate: 1.1 },
+        { timestamp: T0 + 3 * DAY_MS, rate: 2.2 },
+      ],
+    };
+    const result = resolveEstimatedBasis(
+      computeLots(events, FIFO_LOT_STRATEGY, []),
+      eurPrices,
+      { fx: fxBetweenOriginAndInflow, currencyByEventId: lookup },
+    );
+
+    expect(result.lots).toHaveLength(1);
+    expect(result.lots[0]?.acquisitionEventId).toBe("evt_buy_usd");
+    expect(result.lots[0]?.acquiredAt).toBe(T0 + 2 * DAY_MS);
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "known",
+      basisMinor: 1_000_000,
+    });
+    expect(result.lots[0]?.recordedCurrency).toBe("USD");
   });
 });

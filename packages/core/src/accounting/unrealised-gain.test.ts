@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LedgerEvent } from "../contract";
+import type { FxSeries, LedgerEvent } from "../contract";
 import {
   makeAcquisition,
   makeDisposal,
@@ -46,6 +46,8 @@ describe("the unrealised gain", () => {
       estimatedBasisMinor: 0,
       gainMinor: 800_000,
       percent: 0.2,
+      btcComponentMinor: 800_000,
+      fxImpactMinor: 0,
     });
   });
 
@@ -67,6 +69,8 @@ describe("the unrealised gain", () => {
         estimatedBasisMinor: 0,
         gainMinor: 30,
         percent: 0,
+        btcComponentMinor: 30,
+        fxImpactMinor: 0,
       },
     );
   });
@@ -78,6 +82,7 @@ describe("the unrealised gain", () => {
         occurredAt: T0,
         sats: 1_000_000,
         amountMinor: 10_000,
+        settlementCurrency: "USD",
       }),
     ];
     const prices = makePrices([
@@ -176,10 +181,18 @@ describe("the comparability verdict", () => {
     });
   });
 
-  it("refuses the gain and names the currencies present", () => {
+  it("still reports a gain for the open display-currency lot and names the currencies present", () => {
     const result = unrealisedGain(mixed, prices, []);
 
-    expect(result.gain).toBeNull();
+    expect(result.gain).toEqual({
+      valueMinor: 20_000,
+      costBasisMinor: 30_000,
+      estimatedBasisMinor: 0,
+      gainMinor: -10_000,
+      percent: -0.3333333333333333,
+      btcComponentMinor: -10_000,
+      fxImpactMinor: 0,
+    });
     expect(result.coverage.knownBasisMinor).toBe(30_000);
   });
 
@@ -216,7 +229,7 @@ describe("the comparability verdict", () => {
     ).toEqual({ kind: "comparable" });
   });
 
-  it("refuses a currency no price series can hold", () => {
+  it("names a currency no price series can hold and keeps its lot unknown", () => {
     const events = [
       makeAcquisition({
         id: "evt_buy",
@@ -226,16 +239,26 @@ describe("the comparability verdict", () => {
       }),
     ];
 
-    expect(
-      unrealisedGain(events, makePrices([[T0, 30_000]]), []).comparability,
-    ).toEqual({
+    const result = unrealisedGain(events, makePrices([[T0, 30_000]]), []);
+
+    expect(result.comparability).toEqual({
       kind: "notComparable",
       displayCurrency: "USD",
       currenciesPresent: ["GBP"],
     });
+    expect(result.coverage.unknownSats).toBe(1_000_000);
+    expect(result.gain).toEqual({
+      valueMinor: 30_000,
+      costBasisMinor: 0,
+      estimatedBasisMinor: 0,
+      gainMinor: 30_000,
+      percent: 0,
+      btcComponentMinor: 0,
+      fxImpactMinor: 30_000,
+    });
   });
 
-  it("strikes the estimate in the display currency even when it refuses the gain", () => {
+  it("strikes the estimate in the display currency and reports its gain", () => {
     const events = [
       makeUnknownBasisAcquisition({
         id: "evt_unknown",
@@ -256,7 +279,15 @@ describe("the comparability verdict", () => {
     const result = unrealisedGain(events, series, []);
 
     expect(result.comparability.kind).toBe("notComparable");
-    expect(result.gain).toBeNull();
+    expect(result.gain).toEqual({
+      valueMinor: 300_000,
+      costBasisMinor: 300_000,
+      estimatedBasisMinor: 300_000,
+      gainMinor: 0,
+      percent: 0,
+      btcComponentMinor: 0,
+      fxImpactMinor: 0,
+    });
     expect(result.coverage.estimatedBasisMinor).toBe(300_000);
   });
 });
@@ -296,7 +327,220 @@ describe("the two figures stay apart", () => {
       estimatedBasisMinor: 0,
       gainMinor: 1_100_000,
       percent: 0.44,
+      btcComponentMinor: 1_100_000,
+      fxImpactMinor: 0,
     });
     expect(gain?.gainMinor).not.toBe(valuation.change?.absolute);
+  });
+});
+
+describe("the BTC/FX split", () => {
+  const eurPrices = makePrices(
+    [
+      [T0, 20_000],
+      [T0 + 10 * DAY_MS, 50_000],
+    ],
+    "EUR",
+  );
+  const eurUsd: FxSeries = {
+    baseCurrency: "EUR",
+    quoteCurrency: "USD",
+    points: [
+      { timestamp: T0, rate: 1.1 },
+      { timestamp: T0 + 10 * DAY_MS, rate: 1.2 },
+    ],
+  };
+  const usdBuy = (overrides: Parameters<typeof makeAcquisition>[0] = {}) =>
+    makeAcquisition({
+      id: "evt_usd",
+      occurredAt: T0 + 2 * DAY_MS,
+      sats: 100_000_000,
+      amountMinor: 1_100_000,
+      settlementCurrency: "USD",
+      ...overrides,
+    });
+
+  it("splits the total gain on a mixed-currency log by construction", () => {
+    const result = unrealisedGain([usdBuy()], eurPrices, [], eurUsd);
+
+    expect(result.gain).toEqual({
+      valueMinor: 5_000_000,
+      costBasisMinor: 1_000_000,
+      estimatedBasisMinor: 0,
+      gainMinor: 4_000_000,
+      percent: 4,
+      btcComponentMinor: 4_083_333,
+      fxImpactMinor: -83_333,
+    });
+    expect(
+      (result.gain?.btcComponentMinor ?? 0) + (result.gain?.fxImpactMinor ?? 0),
+    ).toBe(result.gain?.gainMinor);
+  });
+
+  it("floors a loss-making foreign lot's BTC component", () => {
+    const result = unrealisedGain(
+      [usdBuy({ amountMinor: 6_600_001 })],
+      eurPrices,
+      [],
+      eurUsd,
+    );
+
+    expect(result.gain).toEqual({
+      valueMinor: 5_000_000,
+      costBasisMinor: 6_000_000,
+      estimatedBasisMinor: 0,
+      gainMinor: -1_000_000,
+      percent: -0.16666666666666666,
+      btcComponentMinor: -500_001,
+      fxImpactMinor: -499_999,
+    });
+  });
+
+  it("puts a lot with no acquisition rate in unknown and still reports the gain", () => {
+    const result = unrealisedGain(
+      [
+        usdBuy({
+          id: "evt_early_usd",
+          occurredAt: T0 - DAY_MS,
+          sats: 10_000_000,
+          amountMinor: 100_000,
+        }),
+        usdBuy({ id: "evt_usd" }),
+      ],
+      eurPrices,
+      [],
+      eurUsd,
+    );
+
+    expect(result.coverage).toEqual({
+      knownSats: 100_000_000,
+      estimatedSats: 0,
+      unknownSats: 10_000_000,
+      knownBasisMinor: 1_000_000,
+      estimatedBasisMinor: 0,
+    });
+    expect(result.gain).toEqual({
+      valueMinor: 5_500_000,
+      costBasisMinor: 1_000_000,
+      estimatedBasisMinor: 0,
+      gainMinor: 4_500_000,
+      percent: 4.5,
+      btcComponentMinor: 4_083_333,
+      fxImpactMinor: 416_667,
+    });
+  });
+
+  it("reports a display-currency lot with an empty FX series and zero FX impact", () => {
+    const result = unrealisedGain(
+      [
+        makeAcquisition({
+          id: "evt_eur",
+          occurredAt: T0 + 2 * DAY_MS,
+          sats: 100_000_000,
+          amountMinor: 1_000_000,
+          settlementCurrency: "EUR",
+        }),
+      ],
+      eurPrices,
+      [],
+      { baseCurrency: "EUR", quoteCurrency: "USD", points: [] },
+    );
+
+    expect(result.gain).toEqual({
+      valueMinor: 5_000_000,
+      costBasisMinor: 1_000_000,
+      estimatedBasisMinor: 0,
+      gainMinor: 4_000_000,
+      percent: 4,
+      btcComponentMinor: 4_000_000,
+      fxImpactMinor: 0,
+    });
+  });
+
+  it("strikes a null-basis estimate directly in the display currency with zero FX impact", () => {
+    const result = unrealisedGain(
+      [
+        makeUnknownBasisAcquisition({
+          id: "evt_unknown",
+          occurredAt: T0 + 2 * DAY_MS,
+          sats: 100_000_000,
+          amountMinor: null,
+          settlementCurrency: "USD",
+        }),
+      ],
+      eurPrices,
+      [],
+      eurUsd,
+    );
+
+    expect(result.gain).toEqual({
+      valueMinor: 5_000_000,
+      costBasisMinor: 2_000_000,
+      estimatedBasisMinor: 2_000_000,
+      gainMinor: 3_000_000,
+      percent: 1.5,
+      btcComponentMinor: 3_000_000,
+      fxImpactMinor: 0,
+    });
+  });
+
+  it("never FX-converts a stored estimated basis", () => {
+    const result = unrealisedGain(
+      [usdBuy({ amountMinor: 2_000_000, basisProvenance: "estimated" })],
+      eurPrices,
+      [],
+      eurUsd,
+    );
+
+    expect(result.gain?.estimatedBasisMinor).toBe(2_000_000);
+    expect(result.gain?.fxImpactMinor).toBe(0);
+    expect(result.gain?.btcComponentMinor).toBe(3_000_000);
+  });
+
+  it("classifies and converts coverage with no usable BTC price, but reports no gain", () => {
+    const result = unrealisedGain(
+      [usdBuy()],
+      makePrices(
+        [
+          [T0, 0],
+          [T0 + 10 * DAY_MS, -1],
+        ],
+        "EUR",
+      ),
+      [],
+      eurUsd,
+    );
+
+    expect(result.referenceTimestamp).toBeNull();
+    expect(result.gain).toBeNull();
+    expect(result.coverage.knownBasisMinor).toBe(1_000_000);
+    expect(result.coverage.knownSats).toBe(100_000_000);
+  });
+
+  it("recomputes from the same stored events under another display currency and back", () => {
+    const events = [usdBuy()];
+    const before = structuredClone(events);
+    const eurFirst = unrealisedGain(events, eurPrices, [], eurUsd).gain;
+    const usdPrices = makePrices(
+      [
+        [T0, 22_000],
+        [T0 + 10 * DAY_MS, 60_000],
+      ],
+      "USD",
+    );
+    const usd = unrealisedGain(events, usdPrices, [], eurUsd).gain;
+    const eurAgain = unrealisedGain(events, eurPrices, [], eurUsd).gain;
+
+    expect(usd).toEqual({
+      valueMinor: 6_000_000,
+      costBasisMinor: 1_100_000,
+      estimatedBasisMinor: 0,
+      gainMinor: 4_900_000,
+      percent: 4.454545454545454,
+      btcComponentMinor: 4_900_000,
+      fxImpactMinor: 0,
+    });
+    expect(eurAgain).toEqual(eurFirst);
+    expect(events).toEqual(before);
   });
 });

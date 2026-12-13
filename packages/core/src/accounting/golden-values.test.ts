@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ledgerEventSchema, priceSeriesSchema } from "../contract";
+import {
+  fxSeriesSchema,
+  ledgerEventSchema,
+  priceSeriesSchema,
+} from "../contract";
 import { parseRange } from "../range";
 import estimatedBasis from "./fixtures/valuation/estimated-basis.json";
+import fxMixed from "./fixtures/valuation/fx-mixed.json";
 import laggingHead from "./fixtures/valuation/lagging-head.json";
 import mixedCurrency from "./fixtures/valuation/mixed-currency.json";
 import moneyRules from "./fixtures/valuation/money-rules.json";
@@ -22,6 +27,10 @@ const GOLDEN_FIXTURES = [
   { name: "no usable price", fixture: noUsablePrice },
   { name: "a log whose currencies differ", fixture: mixedCurrency },
   { name: "a rate and a quotient that both round", fixture: moneyRules },
+  {
+    name: "a log whose currencies differ under FX conversion",
+    fixture: fxMixed,
+  },
 ];
 
 describe("golden valuation fixtures", () => {
@@ -29,9 +38,13 @@ describe("golden valuation fixtures", () => {
     it(`${name} matches its committed figures`, () => {
       const events = ledgerEventSchema.array().parse(fixture.events);
       const prices = priceSeriesSchema.parse(fixture.prices);
+      const fx =
+        "fx" in fixture && fixture.fx !== undefined
+          ? fxSeriesSchema.parse(fixture.fx)
+          : undefined;
       const range = parseRange(fixture.range);
       const valuation = valueSeries(events, prices, range, []);
-      const gain = unrealisedGain(events, prices, []);
+      const gain = unrealisedGain(events, prices, [], fx);
 
       expect({
         series: valuation.series,

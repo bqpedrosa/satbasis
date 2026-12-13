@@ -1,0 +1,137 @@
+{
+  "note": "Hand-computed under ADR-0107: EUR display; USD lots acquired 1700172800000 convert at EUR/USD 1.10 (published 1700000000000), converted at the head rate 1.20 for the BTC component; lot evt_usd_b loses 600001 USD cents locally, flooring to -500001 EUR cents; evt_usd_early predates the first FX point and falls in unknown coverage",
+  "events": [
+    {
+      "id": "evt_usd_early",
+      "type": "acquisition",
+      "occurredAt": 1699913600000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "USD",
+      "sats": 10000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_eur",
+      "txid": null,
+      "amountMinor": 100000,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_usd_a",
+      "type": "acquisition",
+      "occurredAt": 1700172800000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "USD",
+      "sats": 100000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_eur",
+      "txid": null,
+      "amountMinor": 1100000,
+      "basisProvenance": "recorded",
+      "classification": null
+    },
+    {
+      "id": "evt_usd_b",
+      "type": "acquisition",
+      "occurredAt": 1700172800000,
+      "updatedAt": 1700000000000,
+      "settlementCurrency": "USD",
+      "sats": 100000000,
+      "feeSats": null,
+      "description": null,
+      "note": null,
+      "sourceId": "src_strike",
+      "sourceLabel": "Strike",
+      "counterparty": null,
+      "externalId": "ext_evt_eur",
+      "txid": null,
+      "amountMinor": 6600001,
+      "basisProvenance": "recorded",
+      "classification": null
+    }
+  ],
+  "prices": {
+    "currency": "EUR",
+    "points": [
+      {
+        "timestamp": 1700000000000,
+        "price": 20000
+      },
+      {
+        "timestamp": 1700864000000,
+        "price": 50000
+      }
+    ]
+  },
+  "fx": {
+    "baseCurrency": "EUR",
+    "quoteCurrency": "USD",
+    "points": [
+      {
+        "timestamp": 1700000000000,
+        "rate": 1.1
+      },
+      {
+        "timestamp": 1700864000000,
+        "rate": 1.2
+      }
+    ]
+  },
+  "range": "ALL",
+  "now": 1700950400000,
+  "expectedReference": {
+    "timestamp": 1700864000000,
+    "ageMs": 86400000
+  },
+  "expected": {
+    "series": {
+      "currency": "EUR",
+      "points": [
+        {
+          "timestamp": 1700000000000,
+          "valueMinor": 200000
+        },
+        {
+          "timestamp": 1700864000000,
+          "valueMinor": 10500000
+        }
+      ]
+    },
+    "referenceTimestamp": 1700864000000,
+    "holdingsSats": 210000000,
+    "change": {
+      "absolute": 10300000,
+      "percent": 51.5
+    },
+    "comparability": {
+      "kind": "notComparable",
+      "displayCurrency": "EUR",
+      "currenciesPresent": ["USD"]
+    },
+    "coverage": {
+      "knownSats": 200000000,
+      "estimatedSats": 0,
+      "unknownSats": 10000000,
+      "knownBasisMinor": 7000000,
+      "estimatedBasisMinor": 0
+    },
+    "gain": {
+      "valueMinor": 10500000,
+      "costBasisMinor": 7000000,
+      "estimatedBasisMinor": 0,
+      "gainMinor": 3500000,
+      "percent": 0.5,
+      "btcComponentMinor": 3583332,
+      "fxImpactMinor": -83332
+    }
+  }
+}

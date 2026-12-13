@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  convertMinorByFx,
   MINOR_UNIT_BY_CURRENCY,
   rateMinorOf,
   SATS_PER_BITCOIN,
@@ -21,6 +22,24 @@ describe("rateMinorOf", () => {
   it("rounds the rate once, to the nearest minor unit", () => {
     expect(rateMinorOf(0.125, "USD")).toBe(13);
     expect(rateMinorOf(0.124, "USD")).toBe(12);
+  });
+});
+
+describe("convertMinorByFx", () => {
+  it("floors a positive amount converted at EUR/USD 1.10", () => {
+    expect(convertMinorByFx(11_001, 1_000_000, 1_100_000)).toBe(10_000);
+    expect(convertMinorByFx(1_100_000, 1_000_000, 1_100_000)).toBe(1_000_000);
+    expect(convertMinorByFx(0, 1_000_000, 1_100_000)).toBe(0);
+  });
+
+  it("floors a negative amount rather than truncating toward zero", () => {
+    expect(convertMinorByFx(-600_001, 1_000_000, 1_200_000)).toBe(-500_001);
+    expect(convertMinorByFx(-600_000, 1_000_000, 1_200_000)).toBe(-500_000);
+    expect(convertMinorByFx(-1, 1_000_000, 1_200_000)).toBe(-1);
+  });
+
+  it("applies a direct rate to a EUR amount", () => {
+    expect(convertMinorByFx(10_000, 1_100_000, 1_000_000)).toBe(11_000);
   });
 });
 

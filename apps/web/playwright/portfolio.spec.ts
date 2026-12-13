@@ -422,7 +422,7 @@ test.describe("portfolio card", () => {
     await expect(gainBox).not.toContainText("%");
     await expect(gainBox.locator("svg")).toHaveCount(0);
     await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
-      "Unavailable",
+      "$150.00",
     );
     await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
     await expect(page.getByTestId("portfolio-currency-caption")).toHaveCount(0);

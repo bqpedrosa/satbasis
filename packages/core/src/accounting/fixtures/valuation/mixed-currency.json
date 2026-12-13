@@ -116,6 +116,15 @@
       "knownBasisMinor": 30000,
       "estimatedBasisMinor": 0
     },
-    "gain": null
-  }
+    "gain": {
+      "valueMinor": 20000,
+      "costBasisMinor": 30000,
+      "estimatedBasisMinor": 0,
+      "gainMinor": -10000,
+      "percent": -0.3333333333333333,
+      "btcComponentMinor": -10000,
+      "fxImpactMinor": 0
+    }
+  },
+  "note": "ADR-0107: the mixed-currency log no longer withholds the gain; the open lot is USD (the display currency), so BTC component equals total gain and FX impact is 0"
 }

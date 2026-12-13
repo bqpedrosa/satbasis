@@ -412,6 +412,21 @@ export const priceSeriesSchema = z.object({
 
 export type PriceSeries = z.infer<typeof priceSeriesSchema>;
 
+export const fxPointSchema = z.object({
+  timestamp: z.number().int(),
+  rate: z.number(),
+});
+
+export type FxPoint = z.infer<typeof fxPointSchema>;
+
+export const fxSeriesSchema = z.object({
+  baseCurrency: z.enum(SUPPORTED_CURRENCIES),
+  quoteCurrency: z.enum(SUPPORTED_CURRENCIES),
+  points: z.array(fxPointSchema),
+});
+
+export type FxSeries = z.infer<typeof fxSeriesSchema>;
+
 export const portfolioValuePointSchema = z.object({
   timestamp: z.number().int(),
   valueMinor: z.number().int(),
