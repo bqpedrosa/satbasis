@@ -19,6 +19,7 @@ import { usePreferences } from "@/hooks/use-preferences";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
 import { ActivityPagination } from "./activity-pagination";
+import { LedgerDateFilter } from "./ledger-date-filter";
 import { LedgerEventDetail } from "./ledger-event-detail";
 import { LedgerSourceFilter } from "./ledger-source-filter";
 import { LedgerTable } from "./ledger-table";
@@ -33,8 +34,14 @@ export const ActivityScreen = () => {
     sourceId: rawSourceId,
     order,
     page,
+    from,
+    to,
+    fromMs,
+    toMs,
     setType,
     setSourceId,
+    setFrom,
+    setTo,
     toggleOrder,
     setPage,
   } = useActivityFilters();
@@ -50,6 +57,8 @@ export const ActivityScreen = () => {
   const { data, isPending, isError, refetch, totalPages } = useLedgerEvents({
     type,
     sourceId,
+    from: fromMs,
+    to: toMs,
     order,
     page,
   });
@@ -59,7 +68,7 @@ export const ActivityScreen = () => {
       return;
     }
 
-    const key = `${type ?? "all"}:${sourceId ?? "all"}:${order}:${page}:${totalPages}`;
+    const key = `${type ?? "all"}:${sourceId ?? "all"}:${fromMs ?? "all"}:${toMs ?? "all"}:${order}:${page}:${totalPages}`;
 
     if (clampedRef.current === key) {
       return;
@@ -67,7 +76,7 @@ export const ActivityScreen = () => {
 
     clampedRef.current = key;
     setPage(totalPages);
-  }, [data, order, page, setPage, sourceId, totalPages, type]);
+  }, [data, fromMs, order, page, setPage, sourceId, toMs, totalPages, type]);
 
   const handlePageChange = (next: number) => setPage(next);
   const { groups } = useLedgerGroups();
@@ -116,6 +125,18 @@ export const ActivityScreen = () => {
             value={sourceId}
             sources={storedSources}
             onChange={setSourceId}
+          />
+          <LedgerDateFilter
+            value={from}
+            ariaLabel={t("filter.fromLabel")}
+            testId="activity-from-filter"
+            onChange={setFrom}
+          />
+          <LedgerDateFilter
+            value={to}
+            ariaLabel={t("filter.toLabel")}
+            testId="activity-to-filter"
+            onChange={setTo}
           />
         </div>
         {movements.length === 0 ? (

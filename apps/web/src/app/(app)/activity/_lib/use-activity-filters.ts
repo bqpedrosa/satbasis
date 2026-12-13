@@ -12,6 +12,8 @@ const TYPE_PARAM = "type";
 const SOURCE_PARAM = "sourceId";
 const ORDER_PARAM = "order";
 const PAGE_PARAM = "page";
+const FROM_PARAM = "from";
+const TO_PARAM = "to";
 
 const parseType = (value: string | null): LedgerEventType | null =>
   LEDGER_EVENT_TYPES.find((candidate) => candidate === value) ?? null;
@@ -29,6 +31,32 @@ const parsePage = (value: string | null): number => {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
 };
 
+const parseCalendarDate = (value: string | null): Date | null => {
+  if (value === null) {
+    return null;
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+  if (match === null) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+
+  return date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+    ? date
+    : null;
+};
+
+const followingLocalMidnightMs = (date: Date): number =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+
 export const useActivityFilters = () => {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -37,6 +65,14 @@ export const useActivityFilters = () => {
   const sourceId = searchParams.get(SOURCE_PARAM);
   const order = parseOrder(searchParams.get(ORDER_PARAM));
   const page = parsePage(searchParams.get(PAGE_PARAM));
+  const fromRaw = searchParams.get(FROM_PARAM);
+  const toRaw = searchParams.get(TO_PARAM);
+  const fromDate = parseCalendarDate(fromRaw);
+  const toDate = parseCalendarDate(toRaw);
+  const from = fromDate === null ? null : fromRaw;
+  const to = toDate === null ? null : toRaw;
+  const fromMs = fromDate?.getTime() ?? null;
+  const toMs = toDate === null ? null : followingLocalMidnightMs(toDate);
 
   const replace = (params: URLSearchParams) => {
     const query = params.toString();
@@ -46,31 +82,29 @@ export const useActivityFilters = () => {
     });
   };
 
-  const setType = (next: LedgerEventType | null) => {
+  const setParamAndResetPage = (param: string, next: string | null) => {
     const params = new URLSearchParams(searchParams.toString());
 
     if (next === null) {
-      params.delete(TYPE_PARAM);
+      params.delete(param);
     } else {
-      params.set(TYPE_PARAM, next);
+      params.set(param, next);
     }
 
     params.delete(PAGE_PARAM);
     replace(params);
   };
 
-  const setSourceId = (next: string | null) => {
-    const params = new URLSearchParams(searchParams.toString());
+  const setType = (next: LedgerEventType | null) =>
+    setParamAndResetPage(TYPE_PARAM, next);
 
-    if (next === null) {
-      params.delete(SOURCE_PARAM);
-    } else {
-      params.set(SOURCE_PARAM, next);
-    }
+  const setSourceId = (next: string | null) =>
+    setParamAndResetPage(SOURCE_PARAM, next);
 
-    params.delete(PAGE_PARAM);
-    replace(params);
-  };
+  const setFrom = (next: string | null) =>
+    setParamAndResetPage(FROM_PARAM, next);
+
+  const setTo = (next: string | null) => setParamAndResetPage(TO_PARAM, next);
 
   const setOrder = (next: LedgerOrder) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -100,13 +134,19 @@ export const useActivityFilters = () => {
   };
 
   return {
+    setType,
+    setSourceId,
+    setFrom,
+    setTo,
+    toggleOrder,
+    setPage,
     type,
     sourceId,
     order,
     page,
-    setType,
-    setSourceId,
-    toggleOrder,
-    setPage,
+    from,
+    to,
+    fromMs,
+    toMs,
   };
 };

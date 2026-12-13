@@ -170,4 +170,58 @@ describe("useLedgerEvents", () => {
         .some((query) => JSON.stringify(query.queryKey).includes("src_cold")),
     ).toBe(true);
   });
+
+  it("filters conjunctively by from and to bounds", async () => {
+    const { result } = renderHook(
+      () =>
+        useLedgerEvents({
+          from: Date.UTC(2024, 8, 27),
+          to: Date.UTC(2024, 8, 28),
+        }),
+      { wrapper: createQueryWrapper() },
+    );
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(ids(result.current)).toEqual([
+      "evt_transfer_in_paired",
+      "evt_transfer_out_paired",
+      "evt_buy_3",
+    ]);
+    expect(result.current.total).toBe(3);
+  });
+
+  it("does not serve one range's page as another's", async () => {
+    const queryClient = createQueryClient();
+    const from = Date.UTC(2024, 8, 27);
+    const to = Date.UTC(2024, 8, 28);
+    const { result, rerender } = renderHook(
+      ({ range }: { range: { from: number; to: number } }) =>
+        useLedgerEvents(range),
+      {
+        wrapper: createQueryWrapper(queryClient),
+        initialProps: { range: { from, to } },
+      },
+    );
+
+    await waitFor(() => {
+      expect(ids(result.current)).toHaveLength(3);
+    });
+
+    rerender({
+      range: { from: Date.UTC(2024, 8, 28), to: Date.UTC(2024, 8, 29) },
+    });
+
+    await waitFor(() => {
+      expect(ids(result.current)).toEqual(["evt_buy_2"]);
+    });
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .some((query) => JSON.stringify(query.queryKey).includes(String(from))),
+    ).toBe(true);
+  });
 });

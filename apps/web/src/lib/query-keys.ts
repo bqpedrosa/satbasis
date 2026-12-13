@@ -31,18 +31,29 @@ const LEDGER_KEYS = {
   events: ({
     type,
     sourceId,
+    from,
+    to,
     order,
     page,
   }: {
     type: LedgerEventType | null;
     sourceId?: string | null;
+    from?: number | null;
+    to?: number | null;
     order: LedgerOrder;
     page: number;
   }) =>
     [
       ...LEDGER_KEYS.all,
       "events",
-      { type: type ?? "all", sourceId: sourceId ?? "all", order, page },
+      {
+        type: type ?? "all",
+        sourceId: sourceId ?? "all",
+        from: from ?? "all",
+        to: to ?? "all",
+        order,
+        page,
+      },
     ] as const,
 };
 

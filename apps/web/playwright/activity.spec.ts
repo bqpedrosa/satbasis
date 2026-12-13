@@ -141,6 +141,117 @@ test.describe("activity screen", () => {
     );
   });
 
+  test("filters by account and dates via the URL, jumps to the last page, and reloading restores the identical view", async ({
+    page,
+  }) => {
+    const inRange = (index: number): AcquisitionEvent => {
+      const occurredAt =
+        new Date(2026, 2, 10, 0, 30).getTime() + index * 1_800_000;
+
+      return {
+        ...eventBase,
+        id: `evt_range_${index}`,
+        type: "acquisition",
+        occurredAt,
+        updatedAt: occurredAt,
+        sats: 10_000 + index,
+        amountMinor: 1_000 + index,
+        description: `Range row ${index}`,
+        sourceId: "src_dest",
+        sourceLabel: "Wallet",
+      };
+    };
+    const dayStart = new Date(2026, 2, 10, 12).getTime();
+    const outOfRange: AcquisitionEvent[] = [
+      {
+        ...eventBase,
+        id: "evt_range_before",
+        type: "acquisition",
+        occurredAt: new Date(2026, 2, 9, 12).getTime(),
+        updatedAt: new Date(2026, 2, 9, 12).getTime(),
+        sats: 1,
+        amountMinor: 1,
+        description: "Before row",
+        sourceId: "src_dest",
+        sourceLabel: "Wallet",
+      },
+      {
+        ...eventBase,
+        id: "evt_range_after",
+        type: "acquisition",
+        occurredAt: new Date(2026, 2, 11, 12).getTime(),
+        updatedAt: new Date(2026, 2, 11, 12).getTime(),
+        sats: 2,
+        amountMinor: 2,
+        description: "After row",
+        sourceId: "src_dest",
+        sourceLabel: "Wallet",
+      },
+      {
+        ...eventBase,
+        id: "evt_range_other_source",
+        type: "acquisition",
+        occurredAt: dayStart,
+        updatedAt: dayStart,
+        sats: 3,
+        amountMinor: 3,
+        description: "Other source row",
+        sourceId: "src_origin",
+        sourceLabel: "Strike",
+      },
+    ];
+
+    await seedLedgerRows(page, {
+      sources: [
+        seededSource("src_origin", "Strike"),
+        seededSource("src_dest", "Wallet"),
+      ],
+      events: [
+        ...Array.from({ length: 25 }, (_, index) => inRange(index)),
+        ...outOfRange,
+      ],
+    });
+
+    await gotoSettled(
+      page,
+      "/activity?sourceId=src_dest&from=2026-03-10&to=2026-03-10",
+    );
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(20);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByLabel("From date")).toHaveValue("2026-03-10");
+    await expect(page.getByLabel("To date")).toHaveValue("2026-03-10");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Before row" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "After row" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Other source row" }),
+    ).toHaveCount(0);
+
+    await page.getByTestId("activity-last-page").click();
+
+    await expect(page).toHaveURL(
+      /\?sourceId=src_dest&from=2026-03-10&to=2026-03-10&page=2$/,
+    );
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("activity-row")).toHaveCount(5);
+
+    const lastPage = await page.getByTestId("activity-row").allTextContents();
+
+    await reloadSettled(page);
+
+    await expect(page).toHaveURL(
+      /\?sourceId=src_dest&from=2026-03-10&to=2026-03-10&page=2$/,
+    );
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
+      lastPage,
+    );
+  });
+
   test("jumps to the last page and reloading restores it", async ({ page }) => {
     await gotoSettled(page, "/activity");
 

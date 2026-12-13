@@ -151,7 +151,9 @@
       "label": "Filter by type",
       "all": "All types",
       "sourceLabel": "Filter by source",
-      "allSources": "All sources"
+      "allSources": "All sources",
+      "fromLabel": "From date",
+      "toLabel": "To date"
     },
     "columns": {
       "date": "Date",

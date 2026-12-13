@@ -521,3 +521,129 @@ describe("ActivityScreen source filter", () => {
     });
   });
 });
+
+describe("ActivityScreen date filters", () => {
+  const lastQuery = (): Record<string, unknown> =>
+    queryEventPage.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+
+  it("passes local-day bounds conjunctively and seeds both controls", async () => {
+    navigation.search =
+      "type=disposal&order=asc&page=2&sourceId=wallet_floor&from=2026-03-10&to=2026-03-12";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).toEqual(
+      expect.objectContaining({
+        type: "disposal",
+        order: "asc",
+        page: 2,
+        sourceId: "wallet_floor",
+        from: new Date(2026, 2, 10).getTime(),
+        to: new Date(2026, 2, 13).getTime(),
+      }),
+    );
+    expect(screen.getByLabelText("From date")).toHaveValue("2026-03-10");
+    expect(screen.getByLabelText("To date")).toHaveValue("2026-03-12");
+    expect(screen.getByTestId("activity-from-filter").tagName).toBe("INPUT");
+    expect(screen.getByTestId("activity-to-filter")).toHaveAttribute(
+      "type",
+      "date",
+    );
+  });
+
+  it("shows the empty state for an inverted range without rewriting bounds", async () => {
+    navigation.search = "from=2026-03-12&to=2026-03-10";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("activity-error-card")).not.toBeInTheDocument();
+    expect(lastQuery()).toEqual(
+      expect.objectContaining({
+        from: new Date(2026, 2, 12).getTime(),
+        to: new Date(2026, 2, 11).getTime(),
+      }),
+    );
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("ignores an unparseable from bound while the to bound still applies", async () => {
+    navigation.search = "from=not-a-date&to=2026-03-12";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).not.toHaveProperty("from");
+    expect(lastQuery().to).toBe(new Date(2026, 2, 13).getTime());
+    expect(screen.getByLabelText("From date")).toHaveValue("");
+  });
+
+  it("ignores a non-existent to date while the from bound still applies", async () => {
+    navigation.search = "from=2026-03-10&to=2026-02-30";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery().from).toBe(new Date(2026, 2, 10).getTime());
+    expect(lastQuery()).not.toHaveProperty("to");
+    expect(screen.getByLabelText("To date")).toHaveValue("");
+  });
+
+  it("applies a one-sided from range with no upper bound", async () => {
+    navigation.search = "from=2026-03-10";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery().from).toBe(new Date(2026, 2, 10).getTime());
+    expect(lastQuery()).not.toHaveProperty("to");
+  });
+
+  it("applies a one-sided to range with no lower bound", async () => {
+    navigation.search = "to=2026-03-12";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery().to).toBe(new Date(2026, 2, 13).getTime());
+    expect(lastQuery()).not.toHaveProperty("from");
+  });
+
+  it("changing a date removes the page param and seeds both controls from the URL", async () => {
+    navigation.search = "type=disposal&page=2&to=2026-03-12";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    const fromInput = await screen.findByLabelText("From date");
+    expect(screen.getByLabelText("To date")).toHaveValue("2026-03-12");
+    fireEvent.change(fromInput, { target: { value: "2026-03-10" } });
+
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?type=disposal&to=2026-03-12&from=2026-03-10",
+      { scroll: false },
+    );
+  });
+
+  it("clearing a date omits its param and removes the page param", async () => {
+    navigation.search = "page=3&from=2026-03-10";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    fireEvent.change(await screen.findByLabelText("From date"), {
+      target: { value: "" },
+    });
+
+    expect(navigation.replace).toHaveBeenCalledWith("/activity", {
+      scroll: false,
+    });
+  });
+});

@@ -22,8 +22,10 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | --- | --- | --- |
 | Type filter | `type` URL parameter, absent means all | user input |
 | Source filter | `sourceId` URL parameter, absent means all sources and the parameter is omitted. Selecting an account writes its id; selecting all sources removes it. A value naming no stored account falls back to all sources on its own, leaving `type`/`order`/`page` untouched | user input |
+| From date | `from` URL parameter (`YYYY-MM-DD`), omitted when unset or cleared. Choosing a date writes it and clearing removes it, leaving sibling parameters untouched. An unparseable value or a date that does not exist on the calendar is ignored on its own side (unbounded below), leaving the `to` bound and every other parameter untouched, and the URL is not rewritten on read. A valid date converts at read to its local midnight, inclusive, as the query's `from` bound | user input |
+| To date | `to` URL parameter (`YYYY-MM-DD`), omitted when unset or cleared. Choosing a date writes it and clearing removes it, leaving sibling parameters untouched. An unparseable value or a date that does not exist on the calendar is ignored on its own side (unbounded above), leaving the `from` bound and every other parameter untouched, and the URL is not rewritten on read. A valid date converts at read to the following local midnight, exclusive, as the query's `to` bound, so the chosen day is included whole in the table's local calendar. An inverted range (from-date after to-date) matches nothing and shows the empty state | user input |
 | Sort order | `order` URL parameter (`asc`/`desc`), default `desc` | user input |
-| Page | `page` URL parameter (1-based); absent or `1` is the first page and the parameter is omitted. A value that is not a positive integer falls back to page 1 on its own, leaving `type`/`order` untouched. Changing the type filter, changing the source filter or toggling the order removes the parameter, so the new filtered set starts at its first page (ADR-0108) | user input |
+| Page | `page` URL parameter (1-based); absent or `1` is the first page and the parameter is omitted. A value that is not a positive integer falls back to page 1 on its own, leaving `type`/`order` untouched. Changing the type filter, changing the source filter, changing either date or toggling the order removes the parameter, so the new filtered set starts at its first page (ADR-0108) | user input |
 
 ## Screen
 
@@ -40,6 +42,8 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Source filter: aria label | `Activity.filter.sourceLabel` | static copy |
 | Source filter: options | `all` + one option per stored source, beside the type filter in the same filters bar | derived (`sources` store) |
 | Source filter: option labels | `Activity.filter.allSources`, each stored source's current `Source.label`; no option exists for a null or removed `sourceId` | static copy + derived |
+| Date filters: controls | native date inputs in the same filters bar beside the type and Source filters, seeded from the validated `from`/`to` URL strings; clearing an input removes its parameter | user input |
+| Date filters: aria labels | `Activity.filter.fromLabel`, `Activity.filter.toLabel` | static copy |
 
 ### Table
 
@@ -98,7 +102,7 @@ because an unresolved read is not an absent source.
 | Numbered buttons | up to five pages in a window around the current page, clamped into `[1, totalPages]` so the window always holds five pages when at least five exist and always contains the current page; the current page carries `aria-current="page"` | user input |
 | Next button | writes `page + 1`; disabled on the last page | user input |
 | Last button | writes `totalPages`; disabled on the last page | user input |
-| Page label | `Activity.pagination.pageOf` with the current page and `totalPages` — `max(1, ceil(filtered total ÷ 20))` over ledger events at the fixed page size 20, so a rendered page may hold fewer movement rows when a pair collapses. A page past the end clamps with the URL replaced to the last page, or to page 1 (parameter omitted) with the empty state when the filtered total is zero; an invalid value reads as page 1 (§URL state). Changing the type filter, the source filter or the order resets the page to 1 | derived |
+| Page label | `Activity.pagination.pageOf` with the current page and `totalPages` — `max(1, ceil(filtered total ÷ 20))` over ledger events at the fixed page size 20, so a rendered page may hold fewer movement rows when a pair collapses. A page past the end clamps with the URL replaced to the last page, or to page 1 (parameter omitted) with the empty state when the filtered total is zero; an invalid value reads as page 1 (§URL state). Changing the type filter, the source filter, either date or the order resets the page to 1 | derived |
 | First/previous/next/last labels | `Activity.pagination.first`, `.previous`, `.next`, `.last` | static copy |
 
 ### Event detail sheet
@@ -383,9 +387,10 @@ answered by ADR-0092 (the pairing bands' widths).
   fixtures set `"Strike"`, which ADR-0017 makes demo data rather than a
   producer.
 - **Only the date column sorts, as this screen's scope.** The type filter, the
-  source filter (#609) and the date order are what this screen carries; no
-  specification line asks for a date range, so no date-range filter work is
-  deferred.
+  source filter (#609), the explicit from/to date range (#601, #610) and the
+  date order are what this screen carries. The date range lives only in URL
+  state (§URL state) and converts to half-open local-day bounds at read; no
+  further date-range filter work is deferred.
 - **`order` is the feed's own query parameter, not a §4.3 conflict.** §4.3's
   offset case enumerates `page` and `pageSize` and says nothing about a sort
   or a filter, and `type` sits outside that list the same way. `order` never
