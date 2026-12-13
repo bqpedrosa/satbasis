@@ -12,6 +12,7 @@ import {
   type Collection,
   db,
   OCCURRED_AT_ID_INDEX,
+  SOURCE_OCCURRED_AT_ID_INDEX,
   TYPE_OCCURRED_AT_ID_INDEX,
 } from "./client";
 
@@ -23,18 +24,29 @@ type LedgerCollection = Collection<LedgerEvent, string>;
 const clampLimit = (limit: number | undefined): number =>
   Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
 
-const collectionForType = (
+const collectionForSourceOrType = (
+  sourceId: string | undefined,
   type: LedgerEventType | undefined,
-): LedgerCollection =>
-  type === undefined
+): LedgerCollection => {
+  if (sourceId !== undefined) {
+    return db.events
+      .where(SOURCE_OCCURRED_AT_ID_INDEX)
+      .between([sourceId], [sourceId, []]);
+  }
+
+  return type === undefined
     ? db.events.orderBy(OCCURRED_AT_ID_INDEX)
     : db.events.where(TYPE_OCCURRED_AT_ID_INDEX).between([type], [type, []]);
+};
 
 const orderedCollection = (
+  sourceId: string | undefined,
   type: LedgerEventType | undefined,
   order: LedgerOrder,
 ): LedgerCollection =>
-  order === "asc" ? collectionForType(type) : collectionForType(type).reverse();
+  order === "asc"
+    ? collectionForSourceOrType(sourceId, type)
+    : collectionForSourceOrType(sourceId, type).reverse();
 export const upsertEvents = async (
   events: readonly LedgerEvent[],
 ): Promise<void> => {
@@ -117,13 +129,23 @@ export const queryEventPage = async ({
   const resolvedPage = Math.max(page ?? 1, 1);
   const offset = (resolvedPage - 1) * resolvedPageSize;
   const filteredCollection = (): LedgerCollection => {
-    const collection = orderedCollection(type, order);
+    const collection = orderedCollection(sourceId, type, order);
 
-    return sourceId === undefined && from === undefined && to === undefined
+    if (sourceId !== undefined) {
+      return type === undefined && from === undefined && to === undefined
+        ? collection
+        : collection.filter(
+            (event) =>
+              (type === undefined || event.type === type) &&
+              (from === undefined || event.occurredAt >= from) &&
+              (to === undefined || event.occurredAt < to),
+          );
+    }
+
+    return from === undefined && to === undefined
       ? collection
       : collection.filter(
           (event) =>
-            (sourceId === undefined || event.sourceId === sourceId) &&
             (from === undefined || event.occurredAt >= from) &&
             (to === undefined || event.occurredAt < to),
         );

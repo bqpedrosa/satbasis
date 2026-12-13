@@ -382,7 +382,7 @@ describe("restoreStoredLedgerEvent", () => {
       (await listEvents()).filter((event) => event.id === "evt_buy_1"),
     ).toEqual([before]);
     expect(await listDeletedEvents()).toEqual([]);
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(transaction).toHaveBeenCalledWith(
       "rw",

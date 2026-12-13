@@ -23,6 +23,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_SOURCE_INDEX = 13;
 const SCHEMA_VERSION_WITH_FX_SERIES = 12;
 const SCHEMA_VERSION_WITH_RECONCILIATIONS = 11;
 const SCHEMA_VERSION_WITH_COVERAGE = 10;
@@ -38,8 +39,10 @@ const SCHEMA_VERSION_WITHOUT_SOURCES = 1;
 
 export const OCCURRED_AT_ID_INDEX = "[occurredAt+id]";
 export const TYPE_OCCURRED_AT_ID_INDEX = "[type+occurredAt+id]";
+export const SOURCE_OCCURRED_AT_ID_INDEX = "[sourceId+occurredAt+id]";
 
 export const EVENTS_STORE = `id, ${OCCURRED_AT_ID_INDEX}, ${TYPE_OCCURRED_AT_ID_INDEX}, txid`;
+export const EVENTS_STORE_WITH_SOURCE_INDEX = `id, ${SOURCE_OCCURRED_AT_ID_INDEX}, ${OCCURRED_AT_ID_INDEX}, ${TYPE_OCCURRED_AT_ID_INDEX}, txid`;
 export const DEPOSITS_STORE = "transactionId";
 export const SOURCES_STORE = "id";
 export const STRIKE_KEYS_STORE = "sourceId";
@@ -183,6 +186,15 @@ class LedgerDatabase extends Dexie {
     });
     this.version(SCHEMA_VERSION_WITH_FX_SERIES).stores({
       ...STORES_SINCE_VERSION_7,
+      statements: STATEMENTS_STORE,
+      prices: PRICES_STORE,
+      coverage: COVERAGE_STORE,
+      reconciliations: RECONCILIATIONS_STORE,
+      "fx-series": FX_SERIES_STORE,
+    });
+    this.version(SCHEMA_VERSION_WITH_SOURCE_INDEX).stores({
+      ...STORES_SINCE_VERSION_7,
+      events: EVENTS_STORE_WITH_SOURCE_INDEX,
       statements: STATEMENTS_STORE,
       prices: PRICES_STORE,
       coverage: COVERAGE_STORE,

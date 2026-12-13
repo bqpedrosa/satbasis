@@ -16,6 +16,7 @@ import {
   DEPOSITS_STORE,
   db,
   EVENTS_STORE,
+  EVENTS_STORE_WITH_SOURCE_INDEX,
   FX_SERIES_STORE,
   PRICES_STORE,
   RECONCILIATIONS_STORE,
@@ -332,8 +333,8 @@ const expectEveryStoreSurvived = async (
 };
 
 describe("ledger database schema", () => {
-  it("declares version 12 with the events, deposits, sources, strike-keys, addresses, utxos, transfer-groups, deleted-events, statements, prices, coverage, reconciliations and fx-series stores", () => {
-    expect(db.verno).toBe(12);
+  it("declares version 13 with the events, deposits, sources, strike-keys, addresses, utxos, transfer-groups, deleted-events, statements, prices, coverage, reconciliations and fx-series stores", () => {
+    expect(db.verno).toBe(13);
     expect(db.events.schema.primKey.name).toBe("id");
     expect(db.deposits.schema.primKey.name).toBe("transactionId");
     expect(db.sources.schema.primKey.name).toBe("id");
@@ -357,11 +358,16 @@ describe("ledger database schema", () => {
     ]);
   });
 
-  it("indexes events by occurredAt then id, by type then occurredAt then id, and by txid", () => {
+  it("indexes events by sourceId then occurredAt then id, by occurredAt then id, by type then occurredAt then id, and by txid", () => {
     const indexes = db.events.schema.indexes.map((index) => index.name).sort();
 
     expect(indexes).toEqual(
-      ["[occurredAt+id]", "[type+occurredAt+id]", "txid"].sort(),
+      [
+        "[sourceId+occurredAt+id]",
+        "[occurredAt+id]",
+        "[type+occurredAt+id]",
+        "txid",
+      ].sort(),
     );
   });
 
@@ -404,6 +410,9 @@ describe("ledger database schema", () => {
   });
 
   it("declares the new stores with the strings the contract keys them by", () => {
+    expect(EVENTS_STORE_WITH_SOURCE_INDEX).toBe(
+      "id, [sourceId+occurredAt+id], [occurredAt+id], [type+occurredAt+id], txid",
+    );
     expect(ADDRESSES_STORE).toBe("id, walletId, address");
     expect(UTXOS_STORE).toBe("id, walletId, addressId, linkedEventId");
     expect(TRANSFER_GROUPS_STORE).toBe("id");
@@ -434,7 +443,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.toArray()).toEqual([]);
@@ -468,7 +477,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -495,7 +504,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -524,7 +533,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     expect(await db.events.get(event.id)).toEqual(event);
     expect(await db.deposits.get(deposit.transactionId)).toEqual(deposit);
     expect(await db.sources.get(source.id)).toEqual(source);
@@ -552,7 +561,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(db.table("transfer-groups")).toBeDefined();
     expect(await db["transfer-groups"].toArray()).toEqual([]);
@@ -637,7 +646,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db.events.get(outflow.id)).toEqual({
       ...outflow,
@@ -675,12 +684,12 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db["deleted-events"].toArray()).toEqual([]);
   });
 
-  it("opens a version-7 database at version 12 with every stored row preserved and empty statements, prices and coverage stores", async () => {
+  it("opens a version-7 database at version 13 with every stored row preserved and empty statements, prices and coverage stores", async () => {
     db.close();
     await Dexie.delete(DATABASE_NAME);
 
@@ -702,7 +711,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db.statements.toArray()).toEqual([]);
     expect(await db.prices.toArray()).toEqual([]);
@@ -732,7 +741,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db.prices.toArray()).toEqual([]);
     expect(await db.coverage.toArray()).toEqual([]);
@@ -762,7 +771,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db.coverage.toArray()).toEqual([]);
   });
@@ -792,7 +801,7 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db.reconciliations.toArray()).toEqual([]);
   });
@@ -823,8 +832,49 @@ describe("ledger database schema", () => {
 
     await db.open();
 
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     await expectEveryStoreSurvived(seeded);
     expect(await db.table("fx-series").toArray()).toEqual([]);
+  });
+
+  it("upgrades a version-12 database, keeping every stored row unchanged and declaring the source index on events", async () => {
+    db.close();
+    await Dexie.delete(DATABASE_NAME);
+
+    const versionTwelve = await openAtVersion(12);
+    const seeded = await seedEveryStore(versionTwelve, "version_twelve", [
+      "events",
+      "deposits",
+      "sources",
+      "strike-keys",
+      "addresses",
+      "utxos",
+      "transfer-groups",
+      "deleted-events",
+      "statements",
+      "prices",
+      "coverage",
+      "reconciliations",
+      "fx-series",
+    ]);
+
+    expect(versionTwelve.verno).toBe(12);
+
+    versionTwelve.close();
+
+    await db.open();
+
+    expect(db.verno).toBe(13);
+    await expectEveryStoreSurvived(seeded);
+    const indexes = db.events.schema.indexes.map((index) => index.name).sort();
+
+    expect(indexes).toEqual(
+      [
+        "[sourceId+occurredAt+id]",
+        "[occurredAt+id]",
+        "[type+occurredAt+id]",
+        "txid",
+      ].sort(),
+    );
   });
 });
