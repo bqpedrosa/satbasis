@@ -4,7 +4,6 @@ import type {
   DisposalEvent,
   LedgerEvent,
   LedgerEventPageQuery,
-  LedgerEventQuery,
   SelfTransferInEvent,
   SelfTransferOutEvent,
 } from "@zk-sats/core";
@@ -16,7 +15,6 @@ import {
   ledgerRepository,
   listEvents,
   queryEventPage,
-  queryEvents,
   upsertEvents,
 } from "./index";
 
@@ -197,7 +195,7 @@ const ids = (events: readonly LedgerEvent[]): string[] =>
   events.map((event) => event.id);
 
 const expectedIds = (
-  type: LedgerEventQuery["type"],
+  type: LedgerEventPageQuery["type"],
   order: "asc" | "desc",
 ): string[] => {
   const scope =
@@ -209,58 +207,6 @@ const expectedIds = (
   );
 
   return ids(sorted);
-};
-
-const walkForward = async (
-  query: LedgerEventQuery,
-  limit: number,
-): Promise<string[]> => {
-  const collected: string[] = [];
-  let cursor: string | null = null;
-
-  for (let page = 0; page < SEEDED.length + 1; page += 1) {
-    const result = await queryEvents({
-      ...query,
-      cursor,
-      limit,
-      direction: "forward",
-    });
-    collected.push(...ids(result.data));
-
-    if (result.pagination.nextCursor === null) {
-      break;
-    }
-
-    cursor = result.pagination.nextCursor;
-  }
-
-  return collected;
-};
-
-const walkBackward = async (
-  query: LedgerEventQuery,
-  limit: number,
-): Promise<string[]> => {
-  const collected: string[] = [];
-  let cursor: string | null = null;
-
-  for (let page = 0; page < SEEDED.length + 1; page += 1) {
-    const result = await queryEvents({
-      ...query,
-      cursor,
-      limit,
-      direction: "backward",
-    });
-    collected.unshift(...ids(result.data));
-
-    if (result.pagination.prevCursor === null) {
-      break;
-    }
-
-    cursor = result.pagination.prevCursor;
-  }
-
-  return collected;
 };
 
 const walkOffsetPages = async (
@@ -336,7 +282,7 @@ describe("a stored tombstone and the ledger's reads", () => {
     const before = {
       list: ids(await listEvents()).sort(),
       count: await countEvents(),
-      page: ids((await queryEvents({ limit: 100 })).data),
+      page: ids((await queryEventPage({ pageSize: 100 })).data),
     };
 
     await db["deleted-events"].bulkPut([
@@ -346,7 +292,7 @@ describe("a stored tombstone and the ledger's reads", () => {
     expect({
       list: ids(await listEvents()).sort(),
       count: await countEvents(),
-      page: ids((await queryEvents({ limit: 100 })).data),
+      page: ids((await queryEventPage({ pageSize: 100 })).data),
     }).toEqual(before);
     expect(await db["deleted-events"].toArray()).toEqual([
       { id: "evt_gone", deletedAt: 1_700_000_000_000 },
@@ -364,115 +310,6 @@ describe("a stored tombstone and the ledger's reads", () => {
     expect(await listEvents()).toEqual([]);
     expect(await db["transfer-groups"].toArray()).toEqual([]);
     expect(await db["deleted-events"].toArray()).toEqual([]);
-  });
-});
-
-describe("queryEvents", () => {
-  it("filters by type, orders by occurredAt, and limits the page", async () => {
-    await upsertEvents(SEEDED);
-
-    const result = await queryEvents({
-      type: "acquisition",
-      order: "asc",
-      limit: 2,
-    });
-
-    expect(ids(result.data)).toEqual(
-      expectedIds("acquisition", "asc").slice(0, 2),
-    );
-    expect(result.pagination.hasNextPage).toBe(true);
-  });
-
-  it("orders by occurredAt descending with id as the tie-break", async () => {
-    await upsertEvents([
-      makeAcquisition("evt_b", 100),
-      makeAcquisition("evt_a", 100),
-    ]);
-
-    const descending = await queryEvents({ order: "desc" });
-
-    expect(ids(descending.data)).toEqual(["evt_b", "evt_a"]);
-  });
-
-  it("orders by id ascending for equal occurredAt when ascending", async () => {
-    await upsertEvents([
-      makeAcquisition("evt_b", 100),
-      makeAcquisition("evt_a", 100),
-    ]);
-
-    const ascending = await queryEvents({ order: "asc" });
-
-    expect(ids(ascending.data)).toEqual(["evt_a", "evt_b"]);
-  });
-
-  it("shapes the page as the cursor envelope", async () => {
-    await upsertEvents(SEEDED);
-
-    const result = await queryEvents({ order: "asc", limit: 3 });
-
-    expect(Object.keys(result.pagination).sort()).toEqual([
-      "hasNextPage",
-      "nextCursor",
-      "prevCursor",
-    ]);
-    expect(result.data).toHaveLength(3);
-    expect(result.pagination.prevCursor).toBeNull();
-    expect(result.pagination.nextCursor).not.toBeNull();
-  });
-
-  it("encodes the occurredAt and id of the page edge in the cursor, not a page index", async () => {
-    await upsertEvents(SEEDED);
-
-    const result = await queryEvents({ order: "asc", limit: 3 });
-    const last = result.data[result.data.length - 1];
-    const nextCursor = result.pagination.nextCursor ?? "";
-
-    expect(JSON.parse(atob(nextCursor))).toEqual([last?.occurredAt, last?.id]);
-    expect(nextCursor).not.toMatch(/^\d+$/);
-  });
-
-  it("rejects a cursor that does not encode an occurredAt and id", async () => {
-    await upsertEvents(SEEDED);
-
-    await expect(
-      queryEvents({ cursor: btoa(JSON.stringify(["not", "valid"])) }),
-    ).rejects.toThrow();
-  });
-
-  for (const order of ["asc", "desc"] as const) {
-    for (const type of [undefined, "acquisition"] as const) {
-      it(`pages forward and back over every event in ${order} order (${type ?? "all"} types)`, async () => {
-        await upsertEvents(SEEDED);
-
-        const query = { order, type };
-        const forward = await walkForward(query, 3);
-        const backward = await walkBackward(query, 3);
-        const expected = expectedIds(type, order);
-
-        expect(forward).toEqual(expected);
-        expect(backward).toEqual(expected);
-        expect(new Set(forward).size).toBe(expected.length);
-      });
-    }
-  }
-
-  it("round-trips a page through the previous cursor", async () => {
-    await upsertEvents(SEEDED);
-
-    const first = await queryEvents({ order: "desc", limit: 3 });
-    const second = await queryEvents({
-      order: "desc",
-      limit: 3,
-      cursor: first.pagination.nextCursor,
-    });
-    const returned = await queryEvents({
-      order: "desc",
-      limit: 3,
-      direction: "backward",
-      cursor: second.pagination.prevCursor,
-    });
-
-    expect(ids(returned.data)).toEqual(ids(first.data));
   });
 });
 

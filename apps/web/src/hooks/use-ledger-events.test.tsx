@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import type { LedgerEventType } from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
 import { createQueryWrapper } from "../test/query-wrapper";
@@ -19,12 +19,14 @@ describe("useLedgerEvents", () => {
 
     expect(result.current.data?.data).toHaveLength(20);
     expect(ids(result.current)[0]).toBe("evt_buy_1");
-    expect(result.current.pageNumber).toBe(0);
+    expect(result.current.page).toBe(1);
+    expect(result.current.total).toBe(30);
+    expect(result.current.totalPages).toBe(2);
     expect(result.current.hasPreviousPage).toBe(false);
     expect(result.current.hasNextPage).toBe(true);
   });
 
-  it("filters by ledger taxonomy", async () => {
+  it("derives the page count from the filtered total, not the store count", async () => {
     const { result } = renderHook(() => useLedgerEvents({ type: "disposal" }), {
       wrapper: createQueryWrapper(),
     });
@@ -35,6 +37,8 @@ describe("useLedgerEvents", () => {
 
     expect(result.current.data?.data).toHaveLength(1);
     expect(result.current.data?.data[0]?.type).toBe("disposal");
+    expect(result.current.total).toBe(1);
+    expect(result.current.totalPages).toBe(1);
     expect(result.current.hasNextPage).toBe(false);
   });
 
@@ -50,86 +54,12 @@ describe("useLedgerEvents", () => {
     expect(result.current.data?.data[0]?.id).toBe("evt_buy_24");
   });
 
-  it("walks forward and back through cursor pages without repeats or gaps", async () => {
-    const { result } = renderHook(() => useLedgerEvents(), {
-      wrapper: createQueryWrapper(),
-    });
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-
-    const firstPage = ids(result.current);
-
-    act(() => {
-      result.current.goToNextPage();
-    });
-
-    await waitFor(() => {
-      expect(result.current.pageNumber).toBe(1);
-      expect(result.current.data?.data).toHaveLength(10);
-    });
-
-    const secondPage = ids(result.current);
-
-    expect(result.current.hasPreviousPage).toBe(true);
-    expect(result.current.hasNextPage).toBe(false);
-    expect(new Set([...firstPage, ...secondPage]).size).toBe(
-      firstPage.length + secondPage.length,
-    );
-
-    act(() => {
-      result.current.goToPreviousPage();
-    });
-
-    await waitFor(() => {
-      expect(result.current.pageNumber).toBe(0);
-      expect(result.current.data?.data).toHaveLength(20);
-    });
-
-    expect(ids(result.current)).toEqual(firstPage);
-  });
-
-  it("stays on the only page when no next cursor exists", async () => {
-    const { result } = renderHook(() => useLedgerEvents({ type: "disposal" }), {
-      wrapper: createQueryWrapper(),
-    });
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-
-    act(() => {
-      result.current.goToNextPage();
-    });
-
-    expect(result.current.pageNumber).toBe(0);
-    expect(result.current.data?.data).toHaveLength(1);
-  });
-
-  it("stays on the first page when no previous cursor exists", async () => {
-    const { result } = renderHook(() => useLedgerEvents(), {
-      wrapper: createQueryWrapper(),
-    });
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-
-    act(() => {
-      result.current.goToPreviousPage();
-    });
-
-    expect(result.current.pageNumber).toBe(0);
-    expect(result.current.data?.data).toHaveLength(20);
-  });
-
-  it("resets to the first page when the filter changes", async () => {
+  it("pages by offset without repeats or gaps", async () => {
     const { result, rerender } = renderHook(
-      ({ type }: { type: LedgerEventType | null }) => useLedgerEvents({ type }),
+      ({ page }: { page: number }) => useLedgerEvents({ page }),
       {
         wrapper: createQueryWrapper(),
-        initialProps: { type: null as LedgerEventType | null },
+        initialProps: { page: 1 },
       },
     );
 
@@ -137,21 +67,55 @@ describe("useLedgerEvents", () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    act(() => {
-      result.current.goToNextPage();
-    });
+    const firstPage = ids(result.current);
+
+    rerender({ page: 2 });
 
     await waitFor(() => {
-      expect(result.current.pageNumber).toBe(1);
+      expect(result.current.page).toBe(2);
+      expect(result.current.data?.data).toHaveLength(10);
     });
 
-    rerender({ type: "disposal" });
+    const secondPage = ids(result.current);
+
+    expect(result.current.hasPreviousPage).toBe(true);
+    expect(result.current.hasNextPage).toBe(false);
+    expect(result.current.totalPages).toBe(2);
+    expect(new Set([...firstPage, ...secondPage]).size).toBe(
+      firstPage.length + secondPage.length,
+    );
+
+    rerender({ page: 1 });
 
     await waitFor(() => {
-      expect(result.current.data?.data).toHaveLength(1);
+      expect(ids(result.current)).toEqual(firstPage);
+    });
+  });
+
+  it("reports the last page for a page past the end", async () => {
+    const { result, rerender } = renderHook(
+      ({ page, type }: { page: number; type: LedgerEventType | null }) =>
+        useLedgerEvents({ page, type }),
+      {
+        wrapper: createQueryWrapper(),
+        initialProps: { page: 99, type: null as LedgerEventType | null },
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
     });
 
-    expect(result.current.pageNumber).toBe(0);
-    expect(result.current.hasPreviousPage).toBe(false);
+    expect(result.current.data?.data).toHaveLength(0);
+    expect(result.current.total).toBe(30);
+    expect(result.current.totalPages).toBe(2);
+
+    rerender({ page: result.current.totalPages, type: null });
+
+    await waitFor(() => {
+      expect(result.current.data?.data).toHaveLength(10);
+    });
+
+    expect(result.current.page).toBe(2);
   });
 });

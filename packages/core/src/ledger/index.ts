@@ -8,11 +8,6 @@ import { readMovement } from "./group";
 import type { LedgerMergeOutcome } from "./merge";
 
 export {
-  decodeLedgerEventCursor,
-  encodeLedgerEventCursor,
-  type LedgerEventCursor,
-} from "./cursor";
-export {
   type DeletedEvent,
   deletedEventSchema,
 } from "./deletion";
@@ -49,7 +44,6 @@ export type {
   DepositRepository,
   LedgerEventPageQuery,
   LedgerEventPageResult,
-  LedgerEventQuery,
   LedgerRepository,
   StatementRepository,
 } from "./repository";

@@ -1,17 +1,12 @@
-import {
-  type CursorPaginatedResponse,
-  type DeletedEvent,
-  decodeLedgerEventCursor,
-  encodeLedgerEventCursor,
-  type LedgerEvent,
-  type LedgerEventCursor,
-  type LedgerEventPageQuery,
-  type LedgerEventPageResult,
-  type LedgerEventQuery,
-  type LedgerEventType,
-  type LedgerOrder,
-  type LedgerRepository,
-  type TransferGroup,
+import type {
+  DeletedEvent,
+  LedgerEvent,
+  LedgerEventPageQuery,
+  LedgerEventPageResult,
+  LedgerEventType,
+  LedgerOrder,
+  LedgerRepository,
+  TransferGroup,
 } from "@zk-sats/core";
 import {
   type Collection,
@@ -28,65 +23,18 @@ type LedgerCollection = Collection<LedgerEvent, string>;
 const clampLimit = (limit: number | undefined): number =>
   Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
 
-const encodeEventCursor = (event: LedgerEvent): string =>
-  encodeLedgerEventCursor([event.occurredAt, event.id]);
-
-const keysAfter = (
+const collectionForType = (
   type: LedgerEventType | undefined,
-  position: LedgerEventCursor | null,
-): LedgerCollection => {
-  if (type === undefined) {
-    return position === null
-      ? db.events.orderBy(OCCURRED_AT_ID_INDEX)
-      : db.events.where(OCCURRED_AT_ID_INDEX).above(position);
-  }
-
-  return position === null
-    ? db.events.where(TYPE_OCCURRED_AT_ID_INDEX).between([type], [type, []])
-    : db.events
-        .where(TYPE_OCCURRED_AT_ID_INDEX)
-        .between([type, ...position], [type, []], false, true);
-};
-
-const keysBefore = (
-  type: LedgerEventType | undefined,
-  position: LedgerEventCursor | null,
-): LedgerCollection => {
-  if (type === undefined) {
-    return position === null
-      ? db.events.orderBy(OCCURRED_AT_ID_INDEX)
-      : db.events.where(OCCURRED_AT_ID_INDEX).below(position);
-  }
-
-  return position === null
-    ? db.events.where(TYPE_OCCURRED_AT_ID_INDEX).between([type], [type, []])
-    : db.events
-        .where(TYPE_OCCURRED_AT_ID_INDEX)
-        .between([type], [type, ...position], true, false);
-};
-
-const collect = async (
-  type: LedgerEventType | undefined,
-  position: LedgerEventCursor | null,
-  order: LedgerOrder,
-  direction: "forward" | "backward",
-  limit: number,
-): Promise<LedgerEvent[]> => {
-  const forward = direction === "forward";
-  const ascending = order === "asc";
-  const useKeysAfter = forward === ascending;
-  const source = useKeysAfter
-    ? keysAfter(type, position)
-    : keysBefore(type, position).reverse();
-
-  return source.limit(limit + 1).toArray();
-};
+): LedgerCollection =>
+  type === undefined
+    ? db.events.orderBy(OCCURRED_AT_ID_INDEX)
+    : db.events.where(TYPE_OCCURRED_AT_ID_INDEX).between([type], [type, []]);
 
 const orderedCollection = (
   type: LedgerEventType | undefined,
   order: LedgerOrder,
 ): LedgerCollection =>
-  order === "asc" ? keysAfter(type, null) : keysBefore(type, null).reverse();
+  order === "asc" ? collectionForType(type) : collectionForType(type).reverse();
 export const upsertEvents = async (
   events: readonly LedgerEvent[],
 ): Promise<void> => {
@@ -153,47 +101,6 @@ export const clear = async (): Promise<void> => {
   );
 };
 
-export const queryEvents = async ({
-  cursor = null,
-  limit,
-  direction = "forward",
-  order = "desc",
-  type,
-}: LedgerEventQuery = {}): Promise<CursorPaginatedResponse<LedgerEvent>> => {
-  const pageSize = clampLimit(limit);
-  const position = cursor === null ? null : decodeLedgerEventCursor(cursor);
-  const rows = await collect(type, position, order, direction, pageSize);
-  const hasMore = rows.length > pageSize;
-  const page = rows.slice(0, pageSize);
-  const data = direction === "backward" ? [...page].reverse() : page;
-
-  if (direction === "backward") {
-    return {
-      data,
-      pagination: {
-        nextCursor:
-          cursor === null || data.length === 0
-            ? null
-            : encodeEventCursor(data[data.length - 1]),
-        prevCursor: hasMore ? encodeEventCursor(data[0]) : null,
-        hasNextPage: cursor !== null && data.length > 0,
-      },
-    };
-  }
-
-  return {
-    data,
-    pagination: {
-      nextCursor: hasMore ? encodeEventCursor(data[data.length - 1]) : null,
-      prevCursor:
-        cursor === null || data.length === 0
-          ? null
-          : encodeEventCursor(data[0]),
-      hasNextPage: hasMore,
-    },
-  };
-};
-
 export const queryEventPage = async ({
   from,
   order = "desc",
@@ -232,7 +139,6 @@ export const ledgerRepository: LedgerRepository = {
   deleteEvents,
   restoreEvent,
   listDeletedEvents,
-  queryEvents,
   queryEventPage,
   upsertGroups,
   listGroups,

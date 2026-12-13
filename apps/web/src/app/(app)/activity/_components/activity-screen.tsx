@@ -1,8 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScreenErrorCard } from "@/components/screen-error-card";
 import { Button } from "@/components/ui";
 import {
@@ -18,6 +17,7 @@ import { useOnlineStatus } from "@/hooks/use-online-status";
 import { usePreferences } from "@/hooks/use-preferences";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
+import { ActivityPagination } from "./activity-pagination";
 import { LedgerEventDetail } from "./ledger-event-detail";
 import { LedgerTable } from "./ledger-table";
 import { LedgerTableSkeleton } from "./ledger-table-skeleton";
@@ -26,19 +26,32 @@ import { LedgerTypeFilter } from "./ledger-type-filter";
 export const ActivityScreen = () => {
   const t = useTranslations("Activity");
   const isOnline = useOnlineStatus();
-  const { type, order, setType, toggleOrder } = useActivityFilters();
+  const { type, order, page, setType, toggleOrder, setPage } =
+    useActivityFilters();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const {
-    data,
-    isPending,
-    isError,
-    refetch,
-    pageNumber,
-    hasNextPage,
-    hasPreviousPage,
-    goToNextPage,
-    goToPreviousPage,
-  } = useLedgerEvents({ type, order });
+  const clampedRef = useRef<string | null>(null);
+  const { data, isPending, isError, refetch, totalPages } = useLedgerEvents({
+    type,
+    order,
+    page,
+  });
+
+  useEffect(() => {
+    if (data === undefined || page <= totalPages) {
+      return;
+    }
+
+    const key = `${type ?? "all"}:${order}:${page}:${totalPages}`;
+
+    if (clampedRef.current === key) {
+      return;
+    }
+
+    clampedRef.current = key;
+    setPage(totalPages);
+  }, [data, order, page, setPage, totalPages, type]);
+
+  const handlePageChange = (next: number) => setPage(next);
   const { groups } = useLedgerGroups();
   const underivedSpends = useUnderivedSpends();
   const {
@@ -71,6 +84,7 @@ export const ActivityScreen = () => {
     );
   }
 
+  const displayedPage = Math.min(page, totalPages);
   const events = data.data;
   const movements = buildLedgerMovements(events, groups);
   const selected = events.find((event) => event.id === selectedId) ?? null;
@@ -97,36 +111,11 @@ export const ActivityScreen = () => {
             onSelect={setSelectedId}
           />
         )}
-        <div className="flex items-center justify-between gap-2 border-t p-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="activity-previous-page"
-            disabled={!hasPreviousPage}
-            onClick={goToPreviousPage}
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-            {t("pagination.previous")}
-          </Button>
-          <span
-            data-testid="activity-page"
-            className="text-sm text-muted-foreground"
-          >
-            {t("pagination.page", { page: pageNumber + 1 })}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="activity-next-page"
-            disabled={!hasNextPage}
-            onClick={goToNextPage}
-          >
-            {t("pagination.next")}
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+        <ActivityPagination
+          page={displayedPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+        />
       </div>
 
       {deletedEvent !== null ? (

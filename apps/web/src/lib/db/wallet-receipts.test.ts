@@ -40,7 +40,7 @@ import {
   listGroups,
   listSources,
   listUtxos,
-  queryEvents,
+  queryEventPage,
   recordUtxos,
   recordWalletReceipts,
   upsertEvents,
@@ -748,29 +748,18 @@ describe("recordWalletReceipts", () => {
       )
       .map((event) => event.id);
 
-    const walk = async (
-      direction: "forward" | "backward",
-    ): Promise<string[]> => {
+    const walk = async (): Promise<string[]> => {
       const collected: string[] = [];
-      let cursor: string | null = null;
 
-      for (let page = 0; page < expected.length; page += 1) {
-        const result = await queryEvents({
+      for (let page = 1; page <= expected.length; page += 1) {
+        const result = await queryEventPage({
           order: "asc",
-          limit: 5,
-          direction,
-          cursor,
+          page,
+          pageSize: 5,
         });
+        collected.push(...result.data.map((event) => event.id));
 
-        if (direction === "forward") {
-          collected.push(...result.data.map((event) => event.id));
-          cursor = result.pagination.nextCursor;
-        } else {
-          collected.unshift(...result.data.map((event) => event.id));
-          cursor = result.pagination.prevCursor;
-        }
-
-        if (cursor === null) {
+        if (result.data.length === 0) {
           break;
         }
       }
@@ -778,17 +767,17 @@ describe("recordWalletReceipts", () => {
       return collected;
     };
 
-    expect(await walk("forward")).toEqual(expected);
-    expect(await walk("backward")).toEqual(expected);
+    expect(await walk()).toEqual(expected);
 
-    const second = await queryEvents({ order: "asc", limit: 10 });
-    const third = await queryEvents({
+    const secondPage = await queryEventPage({
       order: "asc",
-      limit: 10,
-      cursor: second.pagination.nextCursor,
+      page: 2,
+      pageSize: 10,
     });
 
-    expect(third.data.map((event) => event.id)).toContain(receiptIdFor(output));
+    expect(secondPage.data.map((event) => event.id)).toContain(
+      receiptIdFor(output),
+    );
   });
 
   it("C28 — an outflow claimed by the earlier output never pairs a second time", async () => {

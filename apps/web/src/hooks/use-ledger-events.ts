@@ -2,87 +2,47 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { LedgerEventType, LedgerOrder } from "@zk-sats/core";
-import { useState } from "react";
 import { QUERY_KEYS } from "@/lib";
-import { queryEvents } from "@/lib/db";
+import { queryEventPage } from "@/lib/db";
 
 const PAGE_LIMIT = 20;
 
 type UseLedgerEventsParams = {
   type?: LedgerEventType | null;
   order?: LedgerOrder;
-};
-
-type PagePosition = {
-  cursor: string | null;
-  direction: "forward" | "backward";
-};
-
-const INITIAL_POSITION: PagePosition = {
-  cursor: null,
-  direction: "forward",
+  page?: number;
 };
 
 export const useLedgerEvents = ({
   type = null,
   order = "desc",
+  page = 1,
 }: UseLedgerEventsParams = {}) => {
-  const filterKey = `${type ?? "all"}:${order}`;
-  const [activeFilterKey, setActiveFilterKey] = useState(filterKey);
-  const [position, setPosition] = useState<PagePosition>(INITIAL_POSITION);
-  const [pageNumber, setPageNumber] = useState(0);
-
-  if (filterKey !== activeFilterKey) {
-    setActiveFilterKey(filterKey);
-    setPosition(INITIAL_POSITION);
-    setPageNumber(0);
-  }
-
   const query = useQuery({
     queryKey: QUERY_KEYS.ledger.events({
       type,
       order,
-      cursor: position.cursor,
-      direction: position.direction,
+      page,
     }),
     queryFn: () =>
-      queryEvents({
-        cursor: position.cursor,
-        direction: position.direction,
+      queryEventPage({
+        page,
+        pageSize: PAGE_LIMIT,
         order,
         ...(type === null ? {} : { type }),
-        limit: PAGE_LIMIT,
       }),
     placeholderData: keepPreviousData,
   });
 
-  const nextCursor = query.data?.pagination.nextCursor ?? null;
-  const prevCursor = query.data?.pagination.prevCursor ?? null;
-
-  const goToNextPage = () => {
-    if (nextCursor === null) {
-      return;
-    }
-
-    setPosition({ cursor: nextCursor, direction: "forward" });
-    setPageNumber((number) => number + 1);
-  };
-
-  const goToPreviousPage = () => {
-    if (prevCursor === null) {
-      return;
-    }
-
-    setPosition({ cursor: prevCursor, direction: "backward" });
-    setPageNumber((number) => Math.max(number - 1, 0));
-  };
+  const total = query.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 
   return {
     ...query,
-    pageNumber,
-    hasNextPage: nextCursor !== null,
-    hasPreviousPage: prevCursor !== null,
-    goToNextPage,
-    goToPreviousPage,
+    page,
+    total,
+    totalPages,
+    hasNextPage: page < totalPages,
+    hasPreviousPage: page > 1,
   };
 };

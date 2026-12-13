@@ -22,7 +22,7 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | --- | --- | --- |
 | Type filter | `type` URL parameter, absent means all | user input |
 | Sort order | `order` URL parameter (`asc`/`desc`), default `desc` | user input |
-| Page | local component state, reset when the filter changes | internal |
+| Page | `page` URL parameter (1-based); absent or `1` is the first page and the parameter is omitted. A value that is not a positive integer falls back to page 1 on its own, leaving `type`/`order` untouched. Changing the type filter or toggling the order removes the parameter, so the new filtered set starts at its first page (ADR-0108) | user input |
 
 ## Screen
 
@@ -89,10 +89,13 @@ because an unresolved read is not an absent source.
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Previous button | enabled by `hasPreviousPage`, which `useLedgerEvents` derives as `pagination.prevCursor !== null`; going back re-queries with that cursor and `direction: "backward"`. The first page carries no `prevCursor`, so the button is disabled there (ADR-0018) | fetched + internal |
-| Next button | enabled by `hasNextPage`, which the hook derives as `pagination.nextCursor !== null`; advancing sends that cursor with `direction: "forward"` | fetched + internal |
-| Page label | `Activity.pagination.page` with the hook's `pageNumber + 1`; the position returns to the first page when the type filter or the order changes | internal |
-| Previous/next labels | `Activity.pagination.previous`, `.next` | static copy |
+| First button | writes page 1 (the `page` parameter is omitted); disabled on page 1 | user input |
+| Previous button | writes `page - 1` (omitted from page 2, landing on page 1); disabled on page 1 | user input |
+| Numbered buttons | up to five pages in a window around the current page, clamped into `[1, totalPages]` so the window always holds five pages when at least five exist and always contains the current page; the current page carries `aria-current="page"` | user input |
+| Next button | writes `page + 1`; disabled on the last page | user input |
+| Last button | writes `totalPages`; disabled on the last page | user input |
+| Page label | `Activity.pagination.pageOf` with the current page and `totalPages` — `max(1, ceil(filtered total ÷ 20))` over ledger events at the fixed page size 20, so a rendered page may hold fewer movement rows when a pair collapses. A page past the end clamps with the URL replaced to the last page, or to page 1 (parameter omitted) with the empty state when the filtered total is zero; an invalid value reads as page 1 (§URL state). Changing the type filter or the order resets the page to 1 | derived |
+| First/previous/next/last labels | `Activity.pagination.first`, `.previous`, `.next`, `.last` | static copy |
 
 ### Event detail sheet
 
@@ -260,7 +263,7 @@ limit.
 
 | Addition | Why | Confidence |
 | --- | --- | --- |
-| `LedgerEventQuery` (`cursor`, `limit`, `direction`, `order`, `type`) and `CursorPaginatedResponse<LedgerEvent>`, both declared in `packages/core` | The feed is cursor-paginated per §4.3, filterable by type and sortable by date. The port declares the query and the envelope (ADR-0018), and the screen pages the local store through `queryEvents` rather than an HTTP route. | The pagination envelope is **§4.3 fact**, owned by `packages/core` per ADR-0018. `prevCursor` is read and `direction` is sent (§Pagination). `order` is the feed's own query parameter and never replaces `direction` — every query sends both (see Unknowns). `type` filters the port query. |
+| `LedgerEventPageQuery` (`page`, `pageSize`, `order`, `type`, `sourceId`, `from`, `to`) and `LedgerEventPageResult` (`data`, `total`), both declared in `packages/core` | The feed is offset-paginated per §4.3's offset case: a static local table where direct page jumping is required. The port declares the query and its filtered `total` (ADR-0108, superseding ADR-0018's cursor clause), and the screen pages the local store through `queryEventPage` rather than an HTTP route. | `page` is 1-based and `pageSize` defaults to 20 and caps at 100 (§4.3); this screen fixes the size at 20 and derives its page count from `total` under the current type filter (§Pagination). `order` is the feed's own query parameter and never replaces `page` (see Unknowns). `type` filters the port query. |
 | `POST /ledger/events/:id/pair` with `PairLedgerEventRequestBody` | Manual pairing must be overridable (#30), and a persisted link stops a later import re-pairing a corrected movement. | Design decision. |
 | `DELETE /ledger/events/:id/pair` | Unpairing is the other half of an overridable link. | Design decision. |
 | `PATCH /ledger/events/:id/classification` with `ClassifyLedgerEventRequestBody` | An unknown-basis acquisition needs a user-supplied reason and basis (#30, #39). | Design decision. |
@@ -337,7 +340,8 @@ every event.
 
 None of the seven unknowns this section used to carry is open. **#287**
 decided each: four are answered by a decision record or by the tree —
-`prevCursor`, `direction`, the date-only sort and `order` — two are shipped by
+`page` (and the cursor it replaced, ADR-0108), the date-only sort and
+`order` — two are shipped by
 this change (the `note` and `counterparty` producers below), and one is
 answered by ADR-0092 (the pairing bands' widths).
 
@@ -355,14 +359,16 @@ answered by ADR-0092 (the pairing bands' widths).
   `outflow.occurredAt + withholdWindowMs`, which `wallet-receipts.ts` derives as
   a whole multiple of `WALLET_PAIRING_WINDOW_MS` — 14 times in this change
   (ADR-0090) — so a different window moves both.
-- **`prevCursor` is read.** `useLedgerEvents` derives `hasPreviousPage` from
-  `pagination.prevCursor !== null`, and going back re-queries with that cursor and
-  `direction: "backward"`. `queryEvents` returns a non-null `prevCursor` for a
-  cursor-requested forward page and `null` on the first page. It stays in the
-  envelope (ADR-0018).
-- **`direction` is sent on every query.** The first page and Next send `forward`,
-  Previous sends `backward`, and the store reverses a backward page before
-  returning it. It stays on `LedgerEventQuery` (ADR-0018).
+- **The page position is offset, and the ledger port carries no cursor.**
+  `useLedgerEvents` derives `hasPreviousPage`/`hasNextPage` from the page and
+  `totalPages`, and moving writes the `page` parameter (§Pagination).
+  `queryEvents`, `LedgerEventQuery` and their `(occurredAt, id)` codec are
+  removed (ADR-0108, superseding ADR-0018's cursor clause). `prevCursor`
+  survives only on the §4.3 envelope the chain-history relay reads
+  (ADR-0079), which this screen does not use.
+- **No `direction` is sent.** An offset page carries `page` and `pageSize`;
+  going back is a write of `page - 1`, not a backward cursor walk. There is
+  no `direction` on `LedgerEventPageQuery` (ADR-0108).
 - **`note` is kept, and its producer is the edit affordance on this sheet
   (#329).** ADR-0012 retains it pending a producer; it is local-owned
   (ADR-0014), so a re-import and a wallet re-decision leave a stored value
@@ -375,11 +381,12 @@ answered by ADR-0092 (the pairing bands' widths).
 - **Only the date column sorts, as this screen's scope.** The type filter and the
   date order are what #39 required; no specification line asks for a date range or
   a source filter, so no filter work is deferred.
-- **`order` is the feed's own query parameter, not a §4.3 conflict.** §4.3
-  enumerates `cursor`, `limit`, `direction` and the `CursorPaginatedResponse`
-  envelope and says nothing about a sort or a filter, and `type` sits outside
-  that list the same way. `order` never replaces `direction` — every query sends
-  both — and neither the standard nor the query changes for it (ADR-0018).
+- **`order` is the feed's own query parameter, not a §4.3 conflict.** §4.3's
+  offset case enumerates `page` and `pageSize` and says nothing about a sort
+  or a filter, and `type` sits outside that list the same way. `order` never
+  replaces `page` — every query sends both — and changing it removes the
+  `page` parameter (§URL state), and neither the standard nor the query
+  changes for it (ADR-0108).
 
 ## Removal candidates — fields no element renders
 
@@ -387,5 +394,6 @@ answered by ADR-0092 (the pairing bands' widths).
   rendered here or on Sources.
 - `activityMutations` are covered by their local-ledger writes; no other field is unread.
 
-The cursor envelope's `prevCursor` and the query's `direction` are read
-(§Pagination), so neither is a removal candidate.
+The ledger port's cursor query and its codec are removed (ADR-0108);
+`prevCursor` and `direction` survive only on the §4.3 cursor envelope the
+chain-history relay reads, which this screen does not use.

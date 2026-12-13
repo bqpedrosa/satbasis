@@ -10,6 +10,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 const TYPE_PARAM = "type";
 const ORDER_PARAM = "order";
+const PAGE_PARAM = "page";
 
 const parseType = (value: string | null): LedgerEventType | null =>
   LEDGER_EVENT_TYPES.find((candidate) => candidate === value) ?? null;
@@ -17,12 +18,23 @@ const parseType = (value: string | null): LedgerEventType | null =>
 const parseOrder = (value: string | null): LedgerOrder =>
   LEDGER_ORDERS.find((candidate) => candidate === value) ?? "desc";
 
+const parsePage = (value: string | null): number => {
+  if (value === null) {
+    return 1;
+  }
+
+  const parsed = Number(value);
+
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+};
+
 export const useActivityFilters = () => {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const type = parseType(searchParams.get(TYPE_PARAM));
   const order = parseOrder(searchParams.get(ORDER_PARAM));
+  const page = parsePage(searchParams.get(PAGE_PARAM));
 
   const replace = (params: URLSearchParams) => {
     const query = params.toString();
@@ -41,6 +53,7 @@ export const useActivityFilters = () => {
       params.set(TYPE_PARAM, next);
     }
 
+    params.delete(PAGE_PARAM);
     replace(params);
   };
 
@@ -53,10 +66,23 @@ export const useActivityFilters = () => {
       params.set(ORDER_PARAM, next);
     }
 
+    params.delete(PAGE_PARAM);
     replace(params);
   };
 
   const toggleOrder = () => setOrder(order === "desc" ? "asc" : "desc");
 
-  return { type, order, setType, toggleOrder };
+  const setPage = (next: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+
+    if (next <= 1) {
+      params.delete(PAGE_PARAM);
+    } else {
+      params.set(PAGE_PARAM, String(next));
+    }
+
+    replace(params);
+  };
+
+  return { type, order, page, setType, toggleOrder, setPage };
 };

@@ -53,7 +53,6 @@ export {
   listEvents,
   listGroups,
   queryEventPage,
-  queryEvents,
   upsertEvents,
 } from "./ledger-repository";
 export {

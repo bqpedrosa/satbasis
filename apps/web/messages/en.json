@@ -196,7 +196,9 @@
     "pagination": {
       "previous": "Previous",
       "next": "Next",
-      "page": "Page {page}"
+      "pageOf": "Page {page} of {totalPages}",
+      "first": "First",
+      "last": "Last"
     },
     "empty": "No transactions match this filter.",
     "error": "Couldn't load your activity.",

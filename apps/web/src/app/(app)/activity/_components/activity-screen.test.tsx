@@ -20,7 +20,11 @@ import { ActivityScreen } from "./activity-screen";
 
 const CHAIN_STATE_KEY = QUERY_KEYS.wallets.chainState(["wallet_floor"]);
 
-const { queryEvents } = vi.hoisted(() => ({ queryEvents: vi.fn() }));
+const { queryEventPage } = vi.hoisted(() => ({ queryEventPage: vi.fn() }));
+const navigation = vi.hoisted(() => ({
+  search: "",
+  replace: vi.fn<(url: string, options: { scroll: boolean }) => void>(),
+}));
 const { useOnlineStatus } = vi.hoisted(() => ({ useOnlineStatus: vi.fn() }));
 const chainStateRead = vi.hoisted(() => ({
   failure: null as null | "error" | "pending",
@@ -46,7 +50,7 @@ const storedWallet = vi.hoisted(
 
 vi.mock("@/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db")>()),
-  queryEvents,
+  queryEventPage,
   listUtxos: () => {
     if (chainStateRead.failure === "error") {
       return Promise.reject(new Error("CHAIN_STATE_UNAVAILABLE"));
@@ -76,13 +80,13 @@ vi.mock("@/lib/sources-store", async (importOriginal) => ({
 vi.mock("@/hooks/use-online-status", () => ({ useOnlineStatus }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/activity",
-  useRouter: () => ({ replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: navigation.replace }),
+  useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 
-const pageOf = (data: unknown[]) => ({
+const pageOf = (data: unknown[], total: number = data.length) => ({
   data,
-  pagination: { nextCursor: null, prevCursor: null, hasNextPage: false },
+  total,
 });
 
 const flooredChainState = (): ChainStateUtxo[] => [
@@ -150,6 +154,10 @@ const expectSheetWithoutResidue = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  navigation.search = "";
+  navigation.replace.mockImplementation((url) => {
+    navigation.search = url.split("?")[1] ?? "";
+  });
   useOnlineStatus.mockReturnValue(true);
   chainStateRead.failure = null;
   chainStateRead.rows = [];
@@ -158,7 +166,7 @@ beforeEach(() => {
 
 describe("ActivityScreen states", () => {
   it("renders the table skeleton while the store read is pending", () => {
-    queryEvents.mockReturnValue(new Promise(() => undefined));
+    queryEventPage.mockReturnValue(new Promise(() => undefined));
 
     renderScreen();
 
@@ -166,7 +174,7 @@ describe("ActivityScreen states", () => {
   });
 
   it("renders the error card when the store read fails", async () => {
-    queryEvents.mockRejectedValue(new Error("store unavailable"));
+    queryEventPage.mockRejectedValue(new Error("store unavailable"));
 
     renderScreen();
 
@@ -177,7 +185,7 @@ describe("ActivityScreen states", () => {
 
   it("renders the offline message when the store read fails offline", async () => {
     useOnlineStatus.mockReturnValue(false);
-    queryEvents.mockRejectedValue(new Error("store unavailable"));
+    queryEventPage.mockRejectedValue(new Error("store unavailable"));
 
     renderScreen();
 
@@ -187,7 +195,7 @@ describe("ActivityScreen states", () => {
   });
 
   it("renders the empty state when the store has no matching events", async () => {
-    queryEvents.mockResolvedValue(pageOf([]));
+    queryEventPage.mockResolvedValue(pageOf([]));
 
     renderScreen();
 
@@ -200,7 +208,7 @@ describe("ActivityScreen states", () => {
 
     await upsertSources([storedWallet]);
     await upsertEvents([event]);
-    queryEvents.mockResolvedValue(pageOf([event]));
+    queryEventPage.mockResolvedValue(pageOf([event]));
 
     renderScreen();
     await openTheOnlyRow();
@@ -223,7 +231,7 @@ describe("ActivityScreen states", () => {
 describe("ActivityScreen while the chain-state read is unresolved", () => {
   it("renders the table and the sheet without a residue line while it is pending", async () => {
     chainStateRead.failure = "pending";
-    queryEvents.mockResolvedValue(pageOf([flooredOutflowEvent()]));
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()]));
 
     renderScreen();
     await openTheOnlyRow();
@@ -233,7 +241,7 @@ describe("ActivityScreen while the chain-state read is unresolved", () => {
 
   it("renders the table and the sheet without a residue line while it fails", async () => {
     chainStateRead.failure = "error";
-    queryEvents.mockResolvedValue(pageOf([flooredOutflowEvent()]));
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()]));
 
     renderScreen();
     await openTheOnlyRow();
@@ -245,7 +253,7 @@ describe("ActivityScreen while the chain-state read is unresolved", () => {
 describe("ActivityScreen while the sources read is unresolved", () => {
   it("leaves a source the stored set cannot confirm unqualified while it is pending", async () => {
     sourcesRead.failure = "pending";
-    queryEvents.mockResolvedValue(
+    queryEventPage.mockResolvedValue(
       pageOf([flooredOutflowEvent({ sourceId: "src_gone" })]),
     );
 
@@ -258,7 +266,7 @@ describe("ActivityScreen while the sources read is unresolved", () => {
 
   it("leaves a source the stored set cannot confirm unqualified when the read fails", async () => {
     sourcesRead.failure = "error";
-    queryEvents.mockResolvedValue(
+    queryEventPage.mockResolvedValue(
       pageOf([flooredOutflowEvent({ sourceId: "src_gone" })]),
     );
 
@@ -270,7 +278,7 @@ describe("ActivityScreen while the sources read is unresolved", () => {
   });
 
   it("marks that source once the read settles without it", async () => {
-    queryEvents.mockResolvedValue(
+    queryEventPage.mockResolvedValue(
       pageOf([flooredOutflowEvent({ sourceId: "src_gone" })]),
     );
 
@@ -287,7 +295,7 @@ describe("ActivityScreen while the sources read is unresolved", () => {
 describe("ActivityScreen over a stored chain state", () => {
   it("renders the residue for the floored outflow the chain state carries", async () => {
     chainStateRead.rows = flooredChainState();
-    queryEvents.mockResolvedValue(pageOf([flooredOutflowEvent()]));
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()]));
 
     renderScreen();
     await openTheOnlyRow();
@@ -300,7 +308,7 @@ describe("ActivityScreen over a stored chain state", () => {
   });
 
   it("renders the sheet without a residue line when a restore left the chain state empty", async () => {
-    queryEvents.mockResolvedValue(pageOf([flooredOutflowEvent()]));
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()]));
     const queryClient = renderScreen();
     await openTheOnlyRow();
 
@@ -310,5 +318,100 @@ describe("ActivityScreen over a stored chain state", () => {
       );
     });
     expectSheetWithoutResidue();
+  });
+});
+
+describe("ActivityScreen URL paging", () => {
+  it("drives the offset query from the page param beside type and order", async () => {
+    navigation.search = "type=disposal&page=2";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      "Page 2 of 2",
+    );
+    expect(queryEventPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 2,
+        pageSize: 20,
+        order: "desc",
+        type: "disposal",
+      }),
+    );
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  for (const invalid of ["abc", "0", "-1", "1.5"]) {
+    it(`falls back to page 1 for an invalid page value (${invalid})`, async () => {
+      navigation.search = `type=disposal&order=asc&page=${invalid}`;
+      queryEventPage.mockResolvedValue(pageOf([], 0));
+
+      renderScreen();
+
+      expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+      expect(screen.getByTestId("activity-page")).toHaveTextContent(
+        "Page 1 of 1",
+      );
+      expect(queryEventPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          pageSize: 20,
+          order: "asc",
+          type: "disposal",
+        }),
+      );
+      expect(navigation.replace).not.toHaveBeenCalled();
+    });
+  }
+
+  it("clamps a page past the end to the last page with the URL replaced", async () => {
+    navigation.search = "type=disposal&page=99";
+    queryEventPage.mockImplementation(async (query: { page?: number }) =>
+      query.page === 2 ? pageOf([flooredOutflowEvent()], 25) : pageOf([], 25),
+    );
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-row")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      "Page 2 of 2",
+    );
+    expect(navigation.replace).toHaveBeenCalledTimes(1);
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?type=disposal&page=2",
+      { scroll: false },
+    );
+  });
+
+  it("clamps to page 1 with the empty state when the filtered total is zero", async () => {
+    navigation.search = "page=5";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      "Page 1 of 1",
+    );
+    expect(navigation.replace).toHaveBeenCalledWith("/activity", {
+      scroll: false,
+    });
+  });
+
+  it("removes the page param when the order is toggled", async () => {
+    navigation.search = "page=2";
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()], 25));
+
+    renderScreen();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Toggle sort direction" }),
+    );
+
+    expect(navigation.replace).toHaveBeenCalledWith("/activity?order=asc", {
+      scroll: false,
+    });
   });
 });

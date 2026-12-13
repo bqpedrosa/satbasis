@@ -57,29 +57,54 @@ test.describe("activity screen", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(1);
   });
 
-  test("pages forward and back through cursors", async ({ page }) => {
+  test("jumps to the last page and reloading restores it", async ({ page }) => {
     await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1");
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("activity-first-page")).toBeDisabled();
     await expect(page.getByTestId("activity-previous-page")).toBeDisabled();
     await expect(page.getByTestId("activity-next-page")).toBeEnabled();
+    await expect(page.getByTestId("activity-last-page")).toBeEnabled();
+    await expect(page.getByTestId("activity-page-number-1")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     const firstPage = await page.getByTestId("activity-row").allTextContents();
 
-    await page.getByTestId("activity-next-page").click();
+    await page.getByTestId("activity-last-page").click();
 
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2");
+    await expect(page).toHaveURL(/\?page=2$/);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
     await expect(page.getByTestId("activity-row")).toHaveCount(10);
     await expect(page.getByTestId("activity-next-page")).toBeDisabled();
+    await expect(page.getByTestId("activity-last-page")).toBeDisabled();
+    await expect(page.getByTestId("activity-first-page")).toBeEnabled();
+    await expect(page.getByTestId("activity-previous-page")).toBeEnabled();
 
-    await page.getByTestId("activity-previous-page").click();
+    const lastPage = await page.getByTestId("activity-row").allTextContents();
 
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1");
-    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+    await reloadSettled(page);
+
+    await expect(page).toHaveURL(/\?page=2$/);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
+      lastPage,
+    );
+
+    await page.getByTestId("activity-first-page").click();
+
+    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
     expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
       firstPage,
     );
+
+    await page.getByTestId("activity-page-number-2").click();
+
+    await expect(page).toHaveURL(/\?page=2$/);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
   });
 
   test("keeps rendering the local feed when the browser goes offline", async ({

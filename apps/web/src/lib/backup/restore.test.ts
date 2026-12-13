@@ -933,14 +933,6 @@ describe("restoreBackup side effects", () => {
               listEvents: async () => {
                 throw new Error("storage unavailable");
               },
-              queryEvents: async () => ({
-                data: [],
-                pagination: {
-                  nextCursor: null,
-                  prevCursor: null,
-                  hasNextPage: false,
-                },
-              }),
               queryEventPage: async () => ({ data: [], total: 0 }),
               deleteEvents: async () => {},
               restoreEvent: async () => {},

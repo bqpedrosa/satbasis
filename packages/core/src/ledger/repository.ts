@@ -1,5 +1,4 @@
 import type {
-  CursorPaginatedResponse,
   LedgerEvent,
   LedgerEventType,
   LedgerOrder,
@@ -8,14 +7,6 @@ import type {
 import type { DeletedEvent } from "./deletion";
 import type { TransferGroup } from "./group";
 import type { StatementRecord } from "./statement";
-
-export type LedgerEventQuery = {
-  cursor?: string | null;
-  limit?: number;
-  direction?: "forward" | "backward";
-  order?: LedgerOrder;
-  type?: LedgerEventType;
-};
 
 export type LedgerEventPageQuery = {
   from?: number;
@@ -38,9 +29,6 @@ export type LedgerRepository = {
   deleteEvents: (ids: readonly string[], deletedAt: number) => Promise<void>;
   restoreEvent: (event: LedgerEvent) => Promise<void>;
   listDeletedEvents: () => Promise<readonly DeletedEvent[]>;
-  queryEvents: (
-    query?: LedgerEventQuery,
-  ) => Promise<CursorPaginatedResponse<LedgerEvent>>;
   queryEventPage: (
     query?: LedgerEventPageQuery,
   ) => Promise<LedgerEventPageResult>;
