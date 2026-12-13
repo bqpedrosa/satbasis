@@ -33,6 +33,7 @@ export {
 export { type Realisation, realisedPnl } from "./realised-pnl";
 export {
   matchStatementLag,
+  type StatementLagCorrection,
   type StatementLagInputs,
   type StatementLagMatch,
 } from "./statement-lag";

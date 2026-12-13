@@ -13,9 +13,12 @@ import { resolveEstimatedBasis } from "./basis";
 import type { Lot } from "./lots";
 import { rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
+import {
+  advanceWithStatementLagCorrection,
+  type StatementLagCorrection,
+} from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
-  advanceTo,
   createLotState,
   initialMovements,
   orderLog,
@@ -28,6 +31,7 @@ export type PortfolioInputs = {
   fx?: FxSeries;
   groups: readonly TransferGroup[];
   sources: readonly Source[];
+  statementLag?: StatementLagCorrection;
 };
 
 export type EstimatedBasisBySource = {
@@ -325,12 +329,20 @@ export const composePortfolio = ({
   fx,
   groups,
   sources,
+  statementLag,
 }: PortfolioInputs): PortfolioComposition => {
   const head = headPrice(usablePrices(prices.points));
   const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
   const state = createLotState(initialMovements(walk));
 
-  advanceTo(state, walk, 0, head?.timestamp ?? Number.POSITIVE_INFINITY);
+  advanceWithStatementLagCorrection(
+    state,
+    walk,
+    head?.timestamp ?? Number.POSITIVE_INFINITY,
+    events,
+    groups,
+    statementLag,
+  );
 
   const lots = summariseLots(state);
   const buckets = bucketLots(lots.lots, sources);

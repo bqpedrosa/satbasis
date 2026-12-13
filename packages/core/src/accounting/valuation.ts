@@ -15,9 +15,14 @@ import { fxFactorForRate, headFxPoint, usableFxPoints } from "./fx";
 import type { Lots } from "./lots";
 import { convertMinorByFx, rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
+import {
+  advanceWithStatementLagCorrection,
+  advanceWithVirtualOutflow,
+  resolveStatementLagCorrection,
+  type StatementLagCorrection,
+} from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
-  advanceTo,
   createLotState,
   holdingsSats,
   initialMovements,
@@ -119,6 +124,7 @@ export const valueSeries = (
   prices: PriceSeries,
   range: RangeValue,
   groups: readonly TransferGroup[],
+  statementLag?: StatementLagCorrection,
 ): PortfolioValuation => {
   const comparability = compareCurrencies(events, prices.currency);
   const points = usablePrices(prices.points);
@@ -137,6 +143,11 @@ export const valueSeries = (
   }
 
   const state = createLotState(initialMovements(walk));
+  const virtualOutflow = resolveStatementLagCorrection(
+    events,
+    groups,
+    statementLag,
+  );
   const window = filterByRange(points, range, head.timestamp).filter(
     (point) => point.timestamp >= firstEvent.occurredAt,
   );
@@ -144,7 +155,13 @@ export const valueSeries = (
   let index = 0;
 
   for (const point of window) {
-    index = advanceTo(state, walk, index, point.timestamp);
+    index = advanceWithVirtualOutflow(
+      state,
+      walk,
+      index,
+      point.timestamp,
+      virtualOutflow,
+    );
     valuePoints.push({
       timestamp: point.timestamp,
       valueMinor: valueMinorOf(
@@ -154,7 +171,7 @@ export const valueSeries = (
     });
   }
 
-  advanceTo(state, walk, index, head.timestamp);
+  advanceWithVirtualOutflow(state, walk, index, head.timestamp, virtualOutflow);
 
   const series: PortfolioValueSeries = {
     currency: prices.currency,
@@ -175,17 +192,20 @@ export const unrealisedGain = (
   prices: PriceSeries,
   groups: readonly TransferGroup[],
   fx?: FxSeries,
+  statementLag?: StatementLagCorrection,
 ): UnrealisedGain => {
   const comparability = compareCurrencies(events, prices.currency);
   const head = headPrice(usablePrices(prices.points));
   const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
   const state = createLotState(initialMovements(walk));
 
-  advanceTo(
+  advanceWithStatementLagCorrection(
     state,
     walk,
-    0,
     head === null ? Number.POSITIVE_INFINITY : head.timestamp,
+    events,
+    groups,
+    statementLag,
   );
 
   const lots: Lots = summariseLots(state);

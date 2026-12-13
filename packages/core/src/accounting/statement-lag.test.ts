@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { makeLotFixture } from "../test/lots";
+import type { Source } from "../contract";
 import {
+  makeAcquisition,
+  makeUnknownBasisAcquisition,
+} from "../test/ledger-events";
+import { makeLotFixture } from "../test/lots";
+import { makePrices } from "../test/prices";
+import {
+  composePortfolio,
   type Lot,
   matchStatementLag,
+  realisedPnl,
+  type StatementLagCorrection,
   type StatementLagInputs,
   type StatementLagMatch,
+  unrealisedGain,
+  valueSeries,
 } from "./index";
 
 const PERIOD_END = 10_000;
@@ -200,5 +211,405 @@ describe("matchStatementLag", () => {
     expect(
       matchStatementLag(inputsFor([lot], 500_000, { latestPeriodEnd: null })),
     ).toBeNull();
+  });
+});
+
+describe("the statement-lag correction in the portfolio readings", () => {
+  const lagPrices = () =>
+    makePrices([
+      [1_000, 60_000],
+      [10_000, 60_000],
+    ]);
+
+  const lagSources = (): Source[] => [
+    {
+      id: "src_strike",
+      kind: "strike",
+      label: "Strike",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 1_000,
+      updatedAt: 1_000,
+    },
+    {
+      id: "src_wallet",
+      kind: "wallet",
+      label: "Wallet",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 1_000,
+      updatedAt: 1_000,
+    },
+  ];
+
+  const walletReceipts = () => [
+    makeUnknownBasisAcquisition({
+      id: "evt_receipt_one",
+      occurredAt: 3_000,
+      sats: 300_000,
+      amountMinor: null,
+      settlementCurrency: "USD",
+      sourceId: "src_wallet",
+      sourceLabel: "Wallet",
+    }),
+    makeUnknownBasisAcquisition({
+      id: "evt_receipt_two",
+      occurredAt: 3_500,
+      sats: 400_000,
+      amountMinor: null,
+      settlementCurrency: "USD",
+      sourceId: "src_wallet",
+      sourceLabel: "Wallet",
+    }),
+  ];
+
+  const lagLog = () => [
+    makeAcquisition({
+      id: "evt_buy_old",
+      occurredAt: 1_000,
+      sats: 1_000_000,
+      amountMinor: 20_000,
+      settlementCurrency: "USD",
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    }),
+    makeAcquisition({
+      id: "evt_buy_new",
+      occurredAt: 1_500,
+      sats: 500_000,
+      amountMinor: 10_000,
+      settlementCurrency: "USD",
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    }),
+    ...walletReceipts(),
+    makeAcquisition({
+      id: "evt_buy_after",
+      occurredAt: 4_500,
+      sats: 400_000,
+      amountMinor: 8_000,
+      settlementCurrency: "USD",
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    }),
+  ];
+
+  const candidateLotsFor = (): Lot[] => [
+    makeLotFixture({
+      acquisitionEventId: "evt_receipt_one",
+      acquiredAt: 3_000,
+      sourceId: "src_wallet",
+      sourceLabel: "Wallet",
+      sats: 300_000,
+      satsRemaining: 300_000,
+      basisMinor: null,
+      basisProvenance: "unknown",
+    }),
+    makeLotFixture({
+      acquisitionEventId: "evt_receipt_two",
+      acquiredAt: 3_500,
+      sourceId: "src_wallet",
+      sourceLabel: "Wallet",
+      sats: 400_000,
+      satsRemaining: 400_000,
+      basisMinor: null,
+      basisProvenance: "unknown",
+    }),
+  ];
+
+  const correctionFor = (
+    overrides: Partial<StatementLagCorrection> = {},
+  ): StatementLagCorrection => ({
+    match: { explainedSats: 700_000, candidateLots: candidateLotsFor() },
+    sourceId: "src_strike",
+    checkedAt: 5_000,
+    ledgerSats: 1_900_000,
+    statementLandedAt: [4_000],
+    ...overrides,
+  });
+
+  const composeLag = (
+    events: ReturnType<typeof lagLog>,
+    correction?: StatementLagCorrection,
+    sources: readonly Source[] = lagSources(),
+  ) =>
+    composePortfolio({
+      events,
+      prices: lagPrices(),
+      groups: [],
+      sources,
+      statementLag: correction,
+    });
+
+  const rowFor = (
+    breakdown: ReturnType<typeof composePortfolio>["breakdown"],
+    sourceId: string,
+  ) => breakdown.find((row) => row.sourceId === sourceId);
+
+  it("consumes the oldest Strike lots first, as the stored Send will", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_old",
+        occurredAt: 1_000,
+        sats: 1_000_000,
+        amountMinor: 20_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      makeUnknownBasisAcquisition({
+        id: "evt_buy_unknown_newer",
+        occurredAt: 1_500,
+        sats: 500_000,
+        amountMinor: null,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+
+    const { breakdown } = composeLag(
+      events,
+      correctionFor({ ledgerSats: 1_500_000 }),
+    );
+
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 800_000,
+      valueMinor: 48_000,
+      unknownBasisSats: 500_000,
+    });
+    expect(rowFor(breakdown, "src_wallet")?.sats).toBe(700_000);
+  });
+
+  it("applies the virtual outflow at the latest candidate receipt time and not before", () => {
+    const prices = makePrices([
+      [1_000, 60_000],
+      [3_000, 60_000],
+      [3_499, 60_000],
+      [3_500, 60_000],
+      [4_500, 60_000],
+      [10_000, 60_000],
+    ]);
+
+    const result = valueSeries(lagLog(), prices, "ALL", [], correctionFor());
+
+    expect(result.series.points).toEqual([
+      { timestamp: 1_000, valueMinor: 60_000 },
+      { timestamp: 3_000, valueMinor: 108_000 },
+      { timestamp: 3_499, valueMinor: 108_000 },
+      { timestamp: 3_500, valueMinor: 90_000 },
+      { timestamp: 4_500, valueMinor: 114_000 },
+      { timestamp: 10_000, valueMinor: 114_000 },
+    ]);
+  });
+
+  it("draws a strike lot acquired exactly at the latest candidate receipt time", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_old",
+        occurredAt: 1_000,
+        sats: 200_000,
+        amountMinor: 4_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+      makeAcquisition({
+        id: "evt_buy_at_receipt",
+        occurredAt: 3_500,
+        sats: 300_000,
+        amountMinor: 6_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      makeAcquisition({
+        id: "evt_buy_after",
+        occurredAt: 4_500,
+        sats: 400_000,
+        amountMinor: 8_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+    ];
+
+    const { breakdown } = composeLag(
+      events,
+      correctionFor({ ledgerSats: 900_000 }),
+    );
+
+    expect(rowFor(breakdown, "src_strike")?.sats).toBe(400_000);
+  });
+
+  it("headline, gain coverage and breakdown all read the corrected Strike lots", () => {
+    const events = lagLog();
+    const prices = lagPrices();
+    const correction = correctionFor();
+
+    const series = valueSeries(events, prices, "ALL", [], correction);
+    const gain = unrealisedGain(events, prices, [], undefined, correction);
+    const { breakdown } = composeLag(events, correction);
+
+    expect(series.holdingsSats).toBe(1_900_000);
+    expect(series.referenceTimestamp).toBe(10_000);
+    expect(gain.coverage).toEqual({
+      knownSats: 1_200_000,
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      knownBasisMinor: 24_000,
+      estimatedBasisMinor: 42_000,
+    });
+    expect(gain.gain).toMatchObject({
+      valueMinor: 114_000,
+      costBasisMinor: 66_000,
+      estimatedBasisMinor: 42_000,
+      gainMinor: 48_000,
+      btcComponentMinor: 48_000,
+      fxImpactMinor: 0,
+    });
+    expect(gain.gain?.percent).toBeCloseTo(0.7272727272727273, 10);
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 1_200_000,
+      valueMinor: 72_000,
+    });
+    expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(
+      1_900_000,
+    );
+  });
+
+  it("applies nothing when a statement landed after the check", () => {
+    const dormant = composeLag(
+      lagLog(),
+      correctionFor({ statementLandedAt: [4_000, 5_001] }),
+    );
+    const atCheck = composeLag(
+      lagLog(),
+      correctionFor({ statementLandedAt: [5_000] }),
+    );
+
+    expect(rowFor(dormant.breakdown, "src_strike")?.sats).toBe(1_900_000);
+    expect(rowFor(atCheck.breakdown, "src_strike")?.sats).toBe(1_200_000);
+  });
+
+  it("applies nothing when the stored ledger figure no longer matches the log", () => {
+    for (const ledgerSats of [1_899_999, 1_900_001]) {
+      const { breakdown } = composeLag(lagLog(), correctionFor({ ledgerSats }));
+
+      expect(rowFor(breakdown, "src_strike")?.sats).toBe(1_900_000);
+    }
+
+    const { breakdown } = composeLag(lagLog(), correctionFor());
+
+    expect(rowFor(breakdown, "src_strike")?.sats).toBe(1_200_000);
+  });
+
+  it("fires no pending-outflow warning, persists nothing and realises nothing", () => {
+    const events = lagLog();
+    const before = JSON.parse(JSON.stringify(events)) as unknown;
+
+    const { breakdown, estimatedBySource, warnings, pendingOutflowEventIds } =
+      composeLag(events, correctionFor());
+
+    expect(warnings.map((warning) => warning.kind)).toEqual(["unknownBasis"]);
+    expect(pendingOutflowEventIds).toEqual([]);
+    expect(rowFor(breakdown, "src_wallet")).toMatchObject({
+      sats: 700_000,
+      unknownBasisSats: 700_000,
+    });
+    expect(estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 700_000,
+        basisMinor: 42_000,
+      },
+    ]);
+    expect(events).toEqual(before);
+    expect(events).toHaveLength(5);
+    expect(realisedPnl(events, lagPrices(), [])).toEqual([]);
+  });
+
+  it("draws only from the exchange source named by the correction", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_other",
+        occurredAt: 500,
+        sats: 250_000,
+        amountMinor: 5_000,
+        settlementCurrency: "USD",
+        sourceId: "src_other",
+        sourceLabel: "Other",
+      }),
+      makeAcquisition({
+        id: "evt_buy_old",
+        occurredAt: 1_000,
+        sats: 1_000_000,
+        amountMinor: 20_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const sources = [
+      ...lagSources(),
+      {
+        id: "src_other",
+        kind: "wallet" as const,
+        label: "Other",
+        status: "active" as const,
+        lastSyncedAt: null,
+        lastError: null,
+        createdAt: 500,
+        updatedAt: 500,
+      },
+    ];
+
+    const { breakdown } = composeLag(
+      events,
+      correctionFor({ ledgerSats: 1_000_000 }),
+      sources,
+    );
+
+    expect(rowFor(breakdown, "src_other")?.sats).toBe(250_000);
+    expect(rowFor(breakdown, "src_strike")?.sats).toBe(300_000);
+    expect(rowFor(breakdown, "src_wallet")?.sats).toBe(700_000);
+  });
+
+  it("reads today's figures with no matching input", () => {
+    const events = lagLog();
+    const prices = lagPrices();
+
+    expect(valueSeries(events, prices, "ALL", []).holdingsSats).toBe(2_600_000);
+    expect(unrealisedGain(events, prices, []).gain).toMatchObject({
+      valueMinor: 156_000,
+      costBasisMinor: 80_000,
+      gainMinor: 76_000,
+    });
+    expect(rowFor(composeLag(events).breakdown, "src_strike")?.sats).toBe(
+      1_900_000,
+    );
+  });
+
+  it("treats a dormant correction exactly as no correction", () => {
+    const events = lagLog();
+    const prices = lagPrices();
+    const dormant = correctionFor({ statementLandedAt: [9_999] });
+
+    expect(composeLag(events, dormant)).toEqual(composeLag(events));
+    expect(valueSeries(events, prices, "ALL", [], dormant)).toEqual(
+      valueSeries(events, prices, "ALL", []),
+    );
+    expect(unrealisedGain(events, prices, [], undefined, dormant)).toEqual(
+      unrealisedGain(events, prices, []),
+    );
+    expect(valueSeries(events, prices, "ALL", [], dormant).holdingsSats).toBe(
+      2_600_000,
+    );
   });
 });

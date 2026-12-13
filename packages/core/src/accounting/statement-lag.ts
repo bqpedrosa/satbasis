@@ -1,4 +1,15 @@
+import type { LedgerEvent } from "../contract";
+import type { TransferGroup } from "../ledger";
+import { computeLots } from "./compute-lots";
+import { drawLots, openLotsOnly } from "./consume";
 import type { Lot } from "./lots";
+import { FIFO_LOT_STRATEGY } from "./strategy";
+import {
+  advanceTo,
+  type LogWalk,
+  type LotState,
+  type VirtualOutflow,
+} from "./walk";
 
 export type StatementLagInputs = {
   lots: readonly Lot[];
@@ -12,6 +23,109 @@ export type StatementLagMatch = {
   explainedSats: number;
   candidateLots: Lot[];
 };
+
+export type StatementLagCorrection = {
+  match: StatementLagMatch;
+  sourceId: string;
+  checkedAt: number;
+  ledgerSats: number;
+  statementLandedAt: readonly number[];
+};
+
+export const resolveStatementLagCorrection = (
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+  correction: StatementLagCorrection | undefined,
+): VirtualOutflow | null => {
+  if (
+    correction === undefined ||
+    correction.match.explainedSats <= 0 ||
+    correction.match.candidateLots.length === 0
+  ) {
+    return null;
+  }
+
+  if (
+    correction.statementLandedAt.some(
+      (landedAt) => landedAt > correction.checkedAt,
+    )
+  ) {
+    return null;
+  }
+
+  const currentSats = computeLots(events, FIFO_LOT_STRATEGY, groups)
+    .lots.filter(
+      (lot) => lot.sourceId === correction.sourceId && lot.satsRemaining > 0,
+    )
+    .reduce((sum, lot) => sum + lot.satsRemaining, 0);
+
+  if (currentSats !== correction.ledgerSats) {
+    return null;
+  }
+
+  const latestCandidateReceiptAt = correction.match.candidateLots.reduce(
+    (latest, lot) => Math.max(latest, lot.acquiredAt),
+    Number.NEGATIVE_INFINITY,
+  );
+
+  return {
+    sourceId: correction.sourceId,
+    sats: correction.match.explainedSats,
+    latestCandidateReceiptAt,
+  };
+};
+
+export const advanceWithVirtualOutflow = (
+  state: LotState,
+  walk: LogWalk,
+  from: number,
+  through: number,
+  virtualOutflow: VirtualOutflow | null,
+): number => {
+  if (
+    virtualOutflow === null ||
+    state.virtualOutflowApplied ||
+    through < virtualOutflow.latestCandidateReceiptAt
+  ) {
+    return advanceTo(state, walk, from, through);
+  }
+
+  const index = advanceTo(
+    state,
+    walk,
+    from,
+    virtualOutflow.latestCandidateReceiptAt,
+  );
+  state.virtualOutflowApplied = true;
+  const atSource = state.lots
+    .filter((lot) => lot.sourceId === virtualOutflow.sourceId)
+    .sort((left, right) => left.acquiredAt - right.acquiredAt);
+  const { unbackedSats } = drawLots(
+    atSource,
+    virtualOutflow.sats,
+    walk.strategy,
+  );
+  state.unbackedSats += unbackedSats;
+  state.lots = openLotsOnly(state.lots);
+
+  return advanceTo(state, walk, index, through);
+};
+
+export const advanceWithStatementLagCorrection = (
+  state: LotState,
+  walk: LogWalk,
+  through: number,
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+  correction: StatementLagCorrection | undefined,
+): number =>
+  advanceWithVirtualOutflow(
+    state,
+    walk,
+    0,
+    through,
+    resolveStatementLagCorrection(events, groups, correction),
+  );
 
 const ALLOWANCE_FLOOR_SATS = 10_000;
 const ALLOWANCE_CAP_SATS = 250_000;
