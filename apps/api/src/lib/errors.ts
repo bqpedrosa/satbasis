@@ -34,6 +34,16 @@ export class PriceProviderInvalidResponseError extends AppError {
   readonly status = 502;
 }
 
+export class FxProviderError extends AppError {
+  readonly code = "FX_PROVIDER_ERROR";
+  readonly status = 502;
+}
+
+export class FxProviderInvalidResponseError extends AppError {
+  readonly code = "FX_PROVIDER_INVALID_RESPONSE";
+  readonly status = 502;
+}
+
 export class ChainUpstreamNotAllowedError extends AppError {
   readonly code = "CHAIN_UPSTREAM_NOT_ALLOWED";
   readonly status = 502;

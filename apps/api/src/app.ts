@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import {
   createChainConfig,
   createChainRoutes,
+  fxRoutes,
   healthRoutes,
   priceRoutes,
 } from "./features";
@@ -46,6 +47,7 @@ export const createApp = ({
     .use(cors({ origin: config.CORS_ORIGIN }))
     .route("/", healthRoutes)
     .route("/price", priceRoutes)
+    .route("/fx", fxRoutes)
     .route("/chain", createChainRoutes(createChainConfig(config), limiter))
     .notFound((c) =>
       c.json(

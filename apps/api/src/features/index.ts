@@ -14,6 +14,7 @@ export {
   createChainConfig,
   createChainRoutes,
 } from "./chain";
+export { type FxQuery, type FxSeriesResponse, fxRoutes } from "./fx";
 export {
   type HealthQuery,
   type HealthResponse,

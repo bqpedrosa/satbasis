@@ -148,6 +148,41 @@ const getCurrency = (request: Request): Currency => {
   );
 };
 
+const getFxCurrency = (
+  request: Request,
+  name: string,
+  fallback: Currency,
+): Currency => {
+  const value = new URL(request.url).searchParams.get(name);
+
+  return (
+    SUPPORTED_CURRENCIES.find((currency) => currency === value) ?? fallback
+  );
+};
+
+const fxSeriesFor = (request: Request) => {
+  const params = new URL(request.url).searchParams;
+  const baseCurrency = getFxCurrency(request, "baseCurrency", "EUR");
+  const quoteCurrency = getFxCurrency(request, "quoteCurrency", "USD");
+  const startMs = Date.parse(params.get("startDate") ?? "");
+  const endMs = Date.parse(params.get("endDate") ?? "");
+  const inverted = baseCurrency === "USD" && quoteCurrency === "EUR";
+
+  return {
+    baseCurrency,
+    quoteCurrency,
+    points: MOCK_FX_SERIES.points
+      .filter(
+        (point) =>
+          (!Number.isFinite(startMs) || point.timestamp >= startMs) &&
+          (!Number.isFinite(endMs) || point.timestamp <= endMs),
+      )
+      .map((point) =>
+        inverted ? { timestamp: point.timestamp, rate: 1 / point.rate } : point,
+      ),
+  };
+};
+
 const MS_PER_SECOND = 1000;
 
 const toUtxoResponse = (utxo: DemoChainUtxo) => ({
@@ -384,10 +419,10 @@ export const HANDLERS = [
       data: MOCK_HEALTH,
     });
   }),
-  http.get("*/api/v1/fx/series", () => {
+  http.get("*/api/v1/fx/series", ({ request }) => {
     return HttpResponse.json({
       success: true,
-      data: MOCK_FX_SERIES,
+      data: fxSeriesFor(request),
     });
   }),
   http.get("*/api/v1/price/series", ({ request }) => {

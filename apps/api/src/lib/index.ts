@@ -19,6 +19,8 @@ export {
   ChainUpstreamTimeoutError,
   ChainUpstreamUnreachableError,
   ChainUtxoLimitExceededError,
+  FxProviderError,
+  FxProviderInvalidResponseError,
   PriceProviderError,
   PriceProviderInvalidResponseError,
 } from "./errors";

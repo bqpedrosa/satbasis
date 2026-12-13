@@ -10,6 +10,7 @@ export const envSchema = z.object({
     .enum(["fatal", "error", "warn", "info", "debug", "trace"])
     .default("info"),
   PRICE_PROVIDER_BASE_URL: z.url().default("https://mempool.space"),
+  FX_PROVIDER_BASE_URL: z.url().default("https://api.frankfurter.dev/v1"),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
   CHAIN_UPSTREAM_BASE_URL: z.url().default("https://mempool.space"),
   CHAIN_UPSTREAM_ALLOWED_HOSTS: z.string().default("mempool.space"),
