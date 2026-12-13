@@ -180,7 +180,8 @@ Not in the contract yet, listed for #30 when it defines them:
 The listing does not mean delete on sight. `createdAt`/`updatedAt` and the
 conflict metadata are entangled with #30's multi-device decision, and
 `PortfolioSnapshot.currency` and `PriceSeries.currency` are load-bearing: they
-are what the card renders, in the ledger's valuation currency (ADR-0087).
+are what the card renders, in the display currency (ADR-0107 supersedes
+ADR-0087's display rule; its writer stamping stands).
 
 ## Unknowns handed to #30
 
@@ -210,10 +211,11 @@ are what the card renders, in the ledger's valuation currency (ADR-0087).
    edge to an integer minor-unit rate, and `PortfolioValuePoint.valueMinor` is
    floored in `BigInt`. A price is read in major units and a value in minor
    units, so the two scales are the rule and not a standing ambiguity.
-   [ADR-0087](adr/0087-a-single-currency-log-is-valued-in-its-own-currency.md)
-   decides the currency: a single-currency log is valued in its own currency, and
-   only an empty, mixed or unsupported-currency log falls back to the
-   preference.
+   [ADR-0107](adr/0107-home-is-valued-in-the-display-currency.md) decides the
+   currency: Home is valued in the display preference, each recorded basis
+   converted once at its acquisition-date rate, and a mixed log is no longer
+   refused for display (superseding ADR-0087's display rule, whose writer
+   stamping stands).
 8. **`points.at(-1)` is treated as "now".** Resolved by ADR-0034's reference
    time: the right edge of every window is the head — the last usable price
    point — and never the caller's clock, and `referenceTime` reports the head's
@@ -253,9 +255,10 @@ and 13 (`Address` and `Utxo`).
 [ADR-0034](adr/0034-a-stack-is-valued-from-the-log-in-minor-units.md) closes the
 portfolio and price unknowns — 7 (one money rule) and 8 (the reference time) —
 with **#285** rendering the freshness line the snapshot's `reference` carries,
-and [ADR-0087](adr/0087-a-single-currency-log-is-valued-in-its-own-currency.md)
-the currency: a single-currency log is valued in its own currency and only an
-undecided one falls back to the preference. `txid` vs
+and [ADR-0107](adr/0107-home-is-valued-in-the-display-currency.md)
+the currency: Home is valued in the display preference, with recorded bases
+converted at acquisition-date rates and a lot with no usable rate falling into
+unknown coverage. `txid` vs
 `vout` (3) stays with transfer pairing, the only consumer the `txid` row is
 retained for; the `note`/`counterparty` producers (4) ship with the detail
 sheet's edit affordance (**#329**); and the envelope unknowns (11, 12) are

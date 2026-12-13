@@ -17,10 +17,11 @@ stored sources and that series with the accounting engine in `packages/core`
 the sources store, plus the range and currency inputs.
 
 `range` is a URL parameter shared with the rest of the app; `currency` is a user
-preference read from local storage. It is the display currency, and the
-portfolio's own currency is the ledger's valuation currency
-(ADR-0087): the log's one supported `settlementCurrency` when it has one, the
-preference otherwise.
+preference read from local storage. It is the display currency, and since
+ADR-0107 it is the currency the whole portfolio is struck in: headline value,
+cost basis, gain, breakdown rows and realised figures all read in the
+preference, each recorded basis converted once at its acquisition-date rate.
+No figure is struck in the log's own currency for display.
 
 ## Screen
 
@@ -42,7 +43,7 @@ preference otherwise.
 | Empty title | `Portfolio.emptyTitle` | static copy |
 | Empty description | `Portfolio.emptyDescription` | static copy |
 | Empty "add source" link | `Portfolio.addSource`, target `/sources` | static copy |
-| Currency caption | `Portfolio.currencyCaption` with the ledger's valuation currency as `{currency}` and its `<settings>` link targeting `/settings`; renders only while the ledger's valuation currency differs from the display preference (ADR-0087) | static copy + derived (`valuationCurrency`) |
+| Currency caption | none: `Portfolio.currencyCaption` does not render. There is no ledger-versus-preference caption, because every figure is struck in the display preference (ADR-0107 supersedes ADR-0087's display rule); the writer-side `readValuationCurrency` stamping is not a caption and renders nothing here | static copy + derived |
 
 ### Portfolio card
 
@@ -52,18 +53,21 @@ preference otherwise.
 | Total value | `DerivedPortfolioSnapshot.points.at(-1).valueMinor`, formatted fiat; `Portfolio.unavailable` when there is no usable price point | derived (`valueSeries`) |
 | Holdings (BTC and sats) | `DerivedPortfolioSnapshot.sats`; `Portfolio.unavailable` when the engine reports none | derived (`valueSeries`) |
 | Freshness line | `Portfolio.freshness` with `DerivedPortfolioSnapshot.reference.timestamp` formatted (`dateStyle: "medium"`, `timeStyle: "short"`) and `reference.ageMs` formatted as a past age at the largest whole unit the distance reaches — `minute` under an hour, `hour` under a day, `day` from a day on, rounded to that unit, so a zero distance reads as zero minutes rather than a relative label — which is the unit convention `sources.md` states for a wallet's age; renders only while `reference` is non-null, which includes a head earlier than the ledger's first event, where the value beside it is `Portfolio.unavailable` | derived (`referenceTime`) |
-| Cost basis | `DerivedPortfolioSnapshot.costBasisMinor`, the gain figure's own basis; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
-| Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`; `Portfolio.unavailable` when the gain is withheld | derived (`unrealisedGain`) |
+| Cost basis | `DerivedPortfolioSnapshot.costBasisMinor`, the gain figure's own basis: the converted basis in the display preference — each lot's recorded basis converted once at its acquisition-date rate and frozen for that reading, the known/estimated split retained beside it; `Portfolio.unavailable` only when no usable price point exists, never for mixed currencies (ADR-0107; ADR-0034's money rule stands) | derived (`unrealisedGain`) |
+| Unrealised gain: absolute | `DerivedPortfolioSnapshot.gain.gainMinor`, the total gain in the display currency; `Portfolio.unavailable` only when no usable price point exists, never for mixed currencies | derived (`unrealisedGain`) |
+| Unrealised gain: BTC component | the price component of the split: the local-currency price gain (value at the head BTC price in each lot's recorded currency minus its recorded basis) converted at the current FX rate, the head of the FX series; a separate figure in the display currency (ADR-0107) | derived (`unrealisedGain`) |
+| Unrealised gain: FX impact | the residual component on the recorded basis — total gain minus the BTC component — a separate figure in the display currency, so BTC component + FX impact = total gain exactly; €0 for lots already in the display currency and for estimated lots, which are struck directly and never converted | derived (`unrealisedGain`) |
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
 | Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
-| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the portfolio's currency at minor scale and `coverage.estimatedSats` formatted sats; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats, struck directly in the display currency and never FX-converted; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Estimated basis by source | per source, the estimated basis amount and estimated sats, named beside the known/estimated split wherever cost basis or gain appears; the per-source figures sum to the total estimated basis in coverage, so the single untraceable aggregate is not the reading (ADR-0107) | derived (`unrealisedGain` → `resolveEstimatedBasis`, `composePortfolio`) |
 | Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
-| Not-comparable message | `Portfolio.notComparable` with `comparability.currenciesPresent`, rendered in the gain box in place of a gain figure when `comparability.kind === "notComparable"` | derived (`unrealisedGain` → `Comparability`) |
-| Realised P&L: figure | the sum of `DerivedPortfolioSnapshot.realised`'s `gainMinor` over the rows whose `proceedsMinor` is non-null and whose `currency` is the portfolio's currency, formatted as a signed fiat delta in that currency at minor scale; renders only while every such row strikes a gain | derived (`realisedPnl`) |
-| Realised P&L: cost caption | `Portfolio.realisedCost` with the summed `basisMinor` of the rows that record no proceeds and whose `currency` is the portfolio's, formatted as an unsigned fiat figure in that currency at minor scale; renders only while no row in that currency records proceeds and none of those rows draws lots in another (ADR-0097) | derived (`realisedPnl` → `Realisation.basisMinor`) |
+| Not-comparable message | none: `Portfolio.notComparable` does not render. The log-wide comparability verdict is retired (ADR-0107 supersedes ADR-0034 §"Comparability is one log-wide verdict"); a lot with no usable FX rate at or before its date falls into the unknown coverage population (`Portfolio.coverageUnknown`) instead of withholding the gain, and no figure renders `Portfolio.unavailable` for currency-mixing reasons | derived (`unrealisedGain` → coverage) |
+| Realised P&L: figure | the sum of `DerivedPortfolioSnapshot.realised`'s `gainMinor` over the rows whose `proceedsMinor` is non-null, struck in the display currency: each row's proceeds converted at the disposal event's date rate and each drawn lot's basis at that lot's acquisition-date rate, formatted as a signed fiat delta at minor scale; currency mismatch converts rather than withholding (ADR-0107 supersedes ADR-0088's per-realisation verdict and card-currency aggregate) | derived (`realisedPnl`) |
+| Realised P&L: cost caption | `Portfolio.realisedCost` with the summed converted `basisMinor` of the rows that record no proceeds, in the display currency at minor scale, unsigned; renders while no row records proceeds, and is not withheld for drawing lots in another currency (ADR-0107 supersedes ADR-0097 §2's currency gating; ADR-0097 §§3–4 stand) | derived (`realisedPnl` → `Realisation.basisMinor`) |
 | Realised P&L: unbacked sats | `Portfolio.realisedUnbacked` with the same rows' summed `unbackedSats`, formatted sats; renders beside the cost caption and only while that sum is greater than zero (ADR-0097) | derived (`realisedPnl` → `Realisation.unbackedSats`) |
-| Realised P&L: no-disposal caption | `Portfolio.notComputed`; renders when no row in the portfolio's currency records proceeds and no such row draws its lots in that currency | static copy |
-| Realised P&L: withheld caption | `Portfolio.realisedWithheld` with the union of those rows' `currenciesPresent`, rendered when the deciding rows report a null `gainMinor` or span another currency — a recorded-proceeds row whose drawn lots are denominated in another currency, or a no-proceeds row whose drawn lots are (ADR-0088, ADR-0097) | derived (`realisedPnl` → `Realisation.currenciesPresent`) |
+| Realised P&L: no-disposal caption | `Portfolio.notComputed`; renders when no row records proceeds and no no-proceeds row carries a drawn basis to show as cost | static copy |
+| Realised P&L: withheld caption | none for currency reasons: `Portfolio.realisedWithheld` does not render over a currency mismatch, a recorded-proceeds row drawing lots in another currency, or a no-proceeds row drawing lots in another (ADR-0107); `proceedsMinor`/`gainMinor` remain `null` only for rows recording no proceeds — no consideration is invented (ADR-0088, ADR-0043 stand) | derived (`realisedPnl`) |
 | Range change: absolute | `buildPortfolioRangeView(snapshot, range, snapshot.reference.timestamp).change.absolute`: the right edge is the snapshot's reference timestamp, and with `reference` null the view is empty with no clock-derived edge | derived (`referenceTime`) |
 | Range change: percent | the same view's `change.percent` | derived (`referenceTime`) |
 | Range change: direction icon | sign of `change.absolute` | derived |
@@ -82,23 +86,24 @@ preference otherwise.
 | Title | `Portfolio.breakdownTitle` | static copy |
 | Source row label | the stored `Source.label` of the source the row groups; the store wins over the lot's remembered `sourceLabel` | derived (event log + sources store) |
 | Source row kind | the stored `Source.kind`; one row per stored source holding open sats, basis-known and basis-less alike | derived (event log + sources store) |
-| Per-row basis-less portion | `PortfolioSourceBreakdown.unknownBasisSats` (sats) and `PortfolioSourceBreakdown.unknownBasisValueMinor` (the same portion at that row's own currency's head rate for a source row, the headline series' head rate for the two unknown kinds; ADR-0034, ADR-0106): for a source row, the summed `satsRemaining` of that source's open lots with `basisMinor === null` (`0` when none; a recorded zero basis counts as known); `0` on an `unknownSource` row; equal to `sats` on the residual `unknownBasis` row | derived (`composePortfolio`) |
+| Per-row basis-less portion | `PortfolioSourceBreakdown.unknownBasisSats` (sats) and `PortfolioSourceBreakdown.unknownBasisValueMinor` (the same portion at the display currency's head rate, for every row kind including the unknown kinds; ADR-0107): for a source row, the summed `satsRemaining` of that source's open lots with `basisMinor === null` (`0` when none; a recorded zero basis counts as known); `0` on an `unknownSource` row; equal to `sats` on the residual `unknownBasis` row | derived (`composePortfolio`) |
 | `unknownBasis` row label | `Portfolio.breakdownUnknownBasis`; one residual row for the open lots with no recorded basis and no stored source (`sourceId` null or stale), labelled `null` | static copy + derived |
 | `unknownSource` row label, null group | `Portfolio.breakdownUnknownSource` | static copy |
 | `unknownSource` row label, stale source | `Portfolio.breakdownRemovedSource` with the lot's remembered `sourceLabel` as `{label}`, rendering "`<label>` (removed source)"; the qualification never enters `label` | static copy + derived (event log) |
 | Per-row sats | `PortfolioSourceBreakdown.sats` | derived (`composePortfolio`: the open lots at the head price point) |
-| Per-row value | `PortfolioSourceBreakdown.valueMinor`, formatted fiat | derived (`composePortfolio`: the row's sats at its own currency's head rate for a source row, the headline series' head rate for the two unknown kinds, ADR-0034/ADR-0106) |
-| Per-row currency | `PortfolioSourceBreakdown.currency`: a stored-source row's currency is `valuationCurrency` over that source's events (`sourceId` equal to the row's source) with the display preference as the fallback for an empty, mixed or unsupported set (ADR-0087's rule scoped per source, ADR-0106); the `unknownSource` rows and the residual `unknownBasis` row carry the headline snapshot currency | derived (`composePortfolio`) |
+| Per-row value | `PortfolioSourceBreakdown.valueMinor`, formatted fiat in the display currency | derived (`composePortfolio`: the row's sats at the display currency's head rate, every row kind, ADR-0107; ADR-0034's money rule stands) |
+| Per-row currency | `PortfolioSourceBreakdown.currency`: the display preference, for every row kind — stored sources, the `unknownSource` rows and the residual `unknownBasis` row alike (ADR-0107 supersedes ADR-0106's per-source currency) | derived (`composePortfolio`) |
 | Row order | source rows ascending by `sourceId`, then the `unknownSource` rows (the null group first, then stale ids ascending), then the residual `unknownBasis` row last | derived |
-| Rows sum | `Σ PortfolioSourceBreakdown.sats` equals `DerivedPortfolioSnapshot.sats` (`holdingsSats`), asserted over the derivation | derived |
+| Rows sum | `Σ PortfolioSourceBreakdown.sats` equals `DerivedPortfolioSnapshot.sats` (`holdingsSats`), and `Σ PortfolioSourceBreakdown.valueMinor` equals the headline value, both asserted over the derivation (ADR-0107) | derived |
 
 The breakdown is read at the same reference time as the card's holdings — the
 head price point, ADR-0034 — so no event after the head sits in a row and not in
-the headline. With no usable price point in any required currency — the headline's or a
-source row's own — the breakdown is empty rather than a row with a fabricated
-or zeroed value, and the warnings are still produced. A source row is struck
-at its own currency's head rate; no per-source figure is summed, converted or
-cross-rated into the headline (ADR-0106).
+the headline. With no usable price point in the display currency the breakdown
+is empty rather than a row with a fabricated or zeroed value, and the warnings
+are still produced. Every row is struck at the display currency's head rate,
+including the `unknownBasisValueMinor` portion, and the rows' `valueMinor`
+sum to the headline value alongside the sats sum (ADR-0107 supersedes
+ADR-0106).
 
 ### Portfolio warnings
 
@@ -214,9 +219,9 @@ the screen reads and the decision that fixed the shape.
 
 | Shape | What the screen reads from it | Settled by |
 | --- | --- | --- |
-| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `realised`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning), ADR-0052 (the `underivedSpend` warning), ADR-0088 (the realised rows) and ADR-0097 (the cost reading and the no-proceeds rows) |
+| `DerivedPortfolioSnapshot` (`apps/web/src/lib/portfolio-snapshot.ts`: `currency`, `sats`, `costBasisMinor`, `points`, `reference`, `gain`, `realised`, `coverage`, `comparability`, `breakdown`, `warnings`) | The card's inputs, the breakdown's rows and the warning list. It is derived in the browser from the event log, the stored sources, the transfer groups, the stored chain-state rows and the injected price series — never fetched as a response, and no element reads `PortfolioSnapshot` itself. `reference` is ADR-0034's head point: its timestamp and its age at the derivation, `null` when the series has no usable head or the log is empty. Since ADR-0107 the figures are struck in the display preference with recorded bases converted at acquisition-date rates; a lot with no usable rate falls into unknown coverage. The comparability member is a shape the later epic tickets revisit — no element reads it as a withholding verdict. | ADR-0034 (the valuation, the gain, the coverage and the reference), ADR-0041 (the breakdown and the two lot warnings), ADR-0044 (the per-source `syncError` warning), ADR-0052 (the `underivedSpend` warning), ADR-0088 (the realised rows), ADR-0097 (the cost reading and the no-proceeds rows) and ADR-0107 (display-currency conversion) |
 | `PortfolioValuePoint`, `PortfolioValueSeries` | The card and the chart consume the same series; the head point is both the total value and the value the change is measured from at the reference time. | The core contract, read at ADR-0034's reference time |
-| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `currency`, `sats`, `valueMinor`, `unknownBasisSats`, `unknownBasisValueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets; each row also carries its currency, its basis-less portion in sats and at that row's head rate. | ADR-0041, ADR-0102, ADR-0106 |
+| `PortfolioSourceBreakdown` (`sourceId`, `label`, `kind`, `currency`, `sats`, `valueMinor`, `unknownBasisSats`, `unknownBasisValueMinor`) | The breakdown groups by source kind and needs a label plus the two unknown buckets; each row also carries its currency — the display preference for every kind — its basis-less portion in sats and at the display currency's head rate. | ADR-0041, ADR-0102, ADR-0106, ADR-0107 |
 | `PortfolioWarning` (`id`, `kind`, `sourceId`, `label`, `count`, `sats`) | Eight warnings rendered as links, each to the screen that owns the failure it names. `sats` is the figure at stake for `walletUnlinkedOutput` and `null` for every other kind. | ADR-0041, ADR-0044, ADR-0052, ADR-0077, ADR-0084, ADR-0099, plus the web-side `backupAge` producer in `use-backup-warnings.ts` |
 | `PORTFOLIO_BUCKET_KINDS` = `SOURCE_KINDS` + `unknownBasis` + `unknownSource` | The breakdown's buckets are the source kinds plus the residual bucket for sourceless lots with no recorded basis and a bucket for basis-known lots no stored source claims; the enum itself is unchanged by ADR-0102. | ADR-0041, ADR-0102 |
 | `buildPortfolioRangeView`, `buildRangeView`, `downsampleValuePointsLttb`, `downsamplePricePointsLttb` | Pure selectors the screen calls; the range change and the chart must agree on endpoints. | The range selectors in `packages/core`, with the right edge at ADR-0034's head |
@@ -226,16 +231,19 @@ the screen reads and the decision that fixed the shape.
 The card renders **unrealised gain** (value minus basis), **range change**
 (`value(T) - value(T - window)`) and **realised P&L** (a disposal's recorded
 proceeds minus the basis its drawn lots carried) in separate boxes with separate
-labels. #32 requires the first two and the screen satisfies it. The realised
-element is the figure ADR-0088 defines: it sums only the disposals whose proceeds
-are recorded and whose currency is the card's, withholds that figure whole with
-`Portfolio.realisedWithheld` when one of them draws lots in another currency, and
-falls back to the cost reading ADR-0097 states — the summed `basisMinor` of the
-rows that record no proceeds and draw their lots in the card's currency, with
-their summed `unbackedSats` beside it — when no row in that currency records
-proceeds. `Portfolio.notComputed` remains only while the log holds neither class
-in the card's currency. It is never a zero standing in for an absent figure, and a
-fee or an unpaired outflow realises a row that carries a cost, never a gain.
+labels. #32 requires the first two and the screen satisfies it. The unrealised
+gain is value minus converted basis in the display currency, shown with its BTC
+component and FX impact as separate figures summing to the total exactly. The
+realised element is the figure ADR-0088 defines, converted as ADR-0107 states:
+it sums the disposals whose proceeds are recorded — proceeds at the disposal
+date's rate, each drawn lot's basis at its acquisition-date rate — with no
+currency withholding, and falls back to the cost reading ADR-0097 states — the
+summed converted `basisMinor` of the rows that record no proceeds, with their
+summed `unbackedSats` beside it — when no row records proceeds.
+`Portfolio.notComputed` remains only while the log holds neither class. It is
+never a zero standing in for an absent figure, and a fee or an unpaired outflow
+realises a row that carries a cost, never a gain. Every converted figure is a
+display valuation, not tax-grade, and is labelled as such.
 
 ## Readings this screen records
 
@@ -249,28 +257,31 @@ readings that make the ticket's requirements agree, and the code obeys them:
   basis is unknown and has no usable price point has no estimate, yet its sats
   are uncovered, so the block names them with `Portfolio.coverageUnknown` rather
   than counting them as zero (ADR-0034).
-- **The coverage block survives a withheld gain.** Its presence is decided by
-  `DerivedPortfolioSnapshot.coverage` and never by `gain`: ADR-0034 withholds the
-  gain and "the estimated-basis total" on a `notComparable` verdict, while "the
-  coverage pair still report".
-- **The not-comparable message names the recorded currency codes.** It renders
-  every string in `comparability.currenciesPresent` — the `settlementCurrency`
-  values the ledger records — joined through `formatList` in `@/lib`. It names
-  no localised currency and not the portfolio's currency, which every fiat
-  figure on the card already uses.
+- **The coverage block is decided by coverage, never by the gain.** Its
+  presence is decided by `DerivedPortfolioSnapshot.coverage` and never by
+  `gain`. Since ADR-0107 there is no withheld gain for it to survive: a lot with
+  no usable FX rate at or before its acquisition date falls into the unknown
+  population, and its sats are named there rather than withholding the whole
+  reading.
+- **There is no not-comparable message.** `Portfolio.notComparable` renders
+  nothing: the log-wide verdict ADR-0034 stated is retired for display, and a
+  mixed-currency log reports its gain converted. The recorded currency codes
+  remain on the events themselves (Activity), where a converted lot's detail
+  names the recorded amount and currency beside the rate used.
 - **The realised element reads recorded proceeds first and cost second.** It
   sums the `gainMinor` of `DerivedPortfolioSnapshot.realised`'s rows whose
-  `proceedsMinor` is non-null and whose `currency` is the portfolio's, and a row
-  whose drawn lots are denominated in another currency withholds that figure
-  rather than contributing a converted one (ADR-0088). A no-proceeds row — a
-  fee, an unpaired outflow or a `disposed` outflow — neither adds to that figure
-  nor withholds it; when no row in the portfolio's currency records proceeds,
-  the element reads the cost those rows carry instead: their summed
-  `basisMinor` under `Portfolio.realisedCost`, and their summed `unbackedSats`
-  under `Portfolio.realisedUnbacked` while it is greater than zero, withheld
-  whole with `Portfolio.realisedWithheld` when one of them draws lots in another
-  currency. A no-proceeds row whose every lot is unknown carries no basis
-  currency and stays the coverage block's (ADR-0097).
+  `proceedsMinor` is non-null, each converted at its own dates — proceeds at
+  the disposal event's rate, each drawn lot's basis at its acquisition-date
+  rate — and a row whose drawn lots are denominated in another currency
+  contributes its converted figure rather than withholding (ADR-0107
+  supersedes ADR-0088's verdict). A no-proceeds row — a fee, an unpaired
+  outflow or a `disposed` outflow — neither adds to that figure nor withholds
+  it; when no row records proceeds, the element reads the cost those rows
+  carry instead: their summed converted `basisMinor` under
+  `Portfolio.realisedCost`, and their summed `unbackedSats` under
+  `Portfolio.realisedUnbacked` while it is greater than zero — never withheld
+  for drawing lots in another currency. A no-proceeds row whose every lot is
+  unknown has no basis to convert and stays the coverage block's (ADR-0097).
 
 ## Former unknowns, and where each is decided
 
@@ -294,21 +305,18 @@ none is left asking its question.
   reports the same head as `referenceTimestamp`, the value series is read at it,
   and `composePortfolio` composes the breakdown at it, so the card, its rows and
   the warning populations name one time.
-- **The snapshot's `currency` and `PriceSeries.currency` are rendered.** Closed
-  by [ADR-0087](../adr/0087-a-single-currency-log-is-valued-in-its-own-currency.md):
-  the card reads `snapshot.currency`, which is the headline series'
-  currency, and that series is requested for the ledger's valuation currency
-  rather than for the preference; breakdown source rows instead read their
-  own `currency` — `valuationCurrency` scoped to the source, struck at that
-  currency's head rate (ADR-0106) — while the `unknownSource` and residual
-  rows keep `snapshot.currency`. A log whose events all record one supported
-  currency is therefore valued in that currency, and only a log that leaves the
-  currency undecided — empty, mixed, or naming a currency no price series holds —
-  is valued in the preference. The comparability verdict is unchanged:
-  `{ kind: "notComparable", currenciesPresent }` withholds the gain and the
-  estimated-basis total and renders `Portfolio.notComparable`, and one
-  `Portfolio.currencyCaption` renders only when the ledger's currency differs
-  from the preference, naming it and linking to `/settings`.
+- **The snapshot's `currency` and `PriceSeries.currency` are rendered.**
+  Superseded for display by
+  [ADR-0107](../adr/0107-home-is-valued-in-the-display-currency.md): the card
+  reads `snapshot.currency`, which is the display preference, and that series
+  is requested for the preference; breakdown rows of every kind read their
+  `currency` as the display preference, struck at that currency's head rate.
+  A log recorded entirely in another currency is converted lot by lot at
+  acquisition-date rates, not valued in its own currency, and a mixed log is
+  no longer refused. The comparability verdict no longer withholds the gain,
+  the estimated-basis total still reports, `Portfolio.notComparable` and
+  `Portfolio.currencyCaption` render nothing, and a lot with no usable rate
+  at or before its date falls into unknown coverage.
 - **No "last updated" time — closed by #285.** ADR-0034 reports the reference
   time's age (`referenceTime(prices, now).ageMs`), and `valueSeries` reports the
   same head as `referenceTimestamp`. `DerivedPortfolioSnapshot` now carries that

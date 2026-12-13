@@ -113,31 +113,52 @@ in (`EUR`, `USD`, ...). It is a property of the event, not a display setting,
 because cost basis is fixed in the currency paid (#30). For a receipt whose basis
 is estimated, it names the currency the estimate is denominated in, because no
 fiat was paid at receipt; the value is chosen once, at creation, and a later
-preference change rewrites no past receipt (ADR-0027).
+preference change rewrites no past receipt (ADR-0027). Display conversion reads
+it and never rewrites it: the stored amount stays in this currency, and any
+figure shown in the display currency is derived from it at read time (ADR-0107).
 
-**Display currency** — the currency the price card and its chart use, read from
-the saved preference. It selects their price pair and never rewrites basis. Every
-other fiat figure is struck in the currency its own record names: the portfolio in
-the ledger's valuation currency (ADR-0087), a recorded event in its
-`settlementCurrency` (ADR-0043).
+**Display currency** — the currency read from the saved preference, the one
+currency Home's headline figures are struck in: the price card and its chart, the
+portfolio's value, cost basis and gain, every breakdown row and the realised
+figure (ADR-0107). It is a preference, not a record: choosing it never rewrites a
+stored basis, which stays in its event's `settlementCurrency` (ADR-0043,
+ADR-0027); a recorded figure in another currency reaches the screen only as a
+converted basis or converted proceeds, derived at read. An event's own amount
+line (Activity) still reads in its `settlementCurrency`.
 
-**Ledger valuation currency** — the currency the portfolio, its cost basis and
-its gain are struck in. It is the log's one `settlementCurrency` when every event
-names that value and `SUPPORTED_CURRENCIES` holds it, and the display currency
-otherwise: for an empty log, for a log carrying two currencies, and for one
-naming a currency no price series can hold. A log whose valuation currency
-differs from the display currency is captioned on Home, and the currency is read
-from the events at render and stored nowhere (ADR-0087).
+**Ledger valuation currency** — retired as a display reading (ADR-0107): no
+figure on Home is struck in the log's own currency any more, and a log whose
+valuation currency differed from the preference is no longer captioned for that
+difference. The term survives only as scoped to wallet-writer stamping: the
+writer still reads the log and the preference to stamp a new wallet event's
+`settlementCurrency` in the ledger-or-preference currency (ADR-0087's write
+path, which stands). It chooses no displayed figure.
 
-**Per-source valuation currency** — the currency a stored-source breakdown
-row is struck in: `valuationCurrency` over the events carrying that row's
-`sourceId`, with the display currency as the fallback for an empty, mixed or
-unsupported set (ADR-0087's rule scoped per source, ADR-0106). A wallet
-source reads its events' recorded `settlementCurrency` by the same rule. The
-`unknownSource` rows and the residual `unknownBasis` row are not sources and
-carry the ledger valuation currency instead. Per-source figures are never
-summed, converted or cross-rated into the headline, whose currency stays the
-ledger valuation currency above.
+**Per-source valuation currency** — retired as a display reading (ADR-0107):
+every breakdown row, stored-source and unknown alike, is struck in the display
+currency, so no row carries a currency of its own and the rows' values sum to
+the headline. The term survives only in the writer-stamping sense above; it
+names no row currency (ADR-0106's per-source reading is superseded).
+
+**Converted basis** — a lot's recorded basis expressed in the display
+currency at the FX rate for the lot's acquisition date, derived at read time
+for that reading and frozen there — never reconverted at today's rate. The
+stored amount is unchanged and stays in its `settlementCurrency`; no converted
+amount is stored (ADR-0107, ADR-0046). A lot already denominated in the display
+currency needs no conversion, and an estimated lot has no recorded basis to
+convert: it is struck directly in the display currency.
+
+**FX impact** — the component of the unrealised gain attributable to currency
+movement since acquisition: the residual of the total gain once the BTC
+component is taken, so BTC component + FX impact = total gain by construction.
+It is €0 when no conversion happened — a lot already in the display currency,
+or an estimated lot struck directly in it (ADR-0107).
+
+**BTC component** — the price component of the unrealised gain split: the
+local-currency price gain (value at the head BTC price in the lot's recorded
+currency, minus its recorded basis) converted at the current FX rate, the head
+of the FX series. With FX impact it sums to the total gain in the display
+currency (ADR-0107).
 
 **Reference time** — the head usable price point: the last point whose price is
 finite and greater than zero. It is the right edge of every window and never the
@@ -159,7 +180,8 @@ unrealised gain, which compares value with basis rather than two values.
 ## Basis and confidence
 
 **Cost basis** — the fiat amount attributed to a lot of sats, carried in minor
-units.
+units. On Home it is the converted basis sum in the display currency, with the
+known/estimated split retained beside it (ADR-0107).
 
 **Basis provenance** — how the basis is known: `recorded` (the source stated
 it), `paired` (carried across a self-transfer), `estimated` (fair-market value
@@ -168,7 +190,9 @@ never silently promotes an estimated basis to a known one (#30, #32).
 
 **Derived estimate** — fair-market value the valuation strikes at read time for
 a lot with no recorded basis: the nearest usable price-series point at or before
-the lot's receipt, applied to its remaining sats, in the series' currency. It is
+the lot's receipt, applied to its remaining sats, in the display currency. It is
+struck directly in that currency and is never FX-converted, so its FX impact is
+€0 (ADR-0107). It is
 a value and never a provenance — no `LedgerEvent` is produced, no field on an
 event is written, and nothing is persisted — so a receipt the producer wrote
 keeps its `unknown` provenance and stays re-decidable, and a later pairing still
@@ -205,8 +229,11 @@ realisation drew for its own `coverage` — and `knownBasisMinor` plus
 **known** when its non-null basis comes from `recorded`, `user` or `paired`;
 **estimated** when its non-null basis has the `estimated`
 provenance, or when a null basis has a usable price point at or before its
-`acquiredAt` (the **derived estimate**); and **unknown** when its basis is null and
-no such point exists. Coverage is resolved at read time by
+`acquiredAt` (the **derived estimate**; struck directly in the display currency,
+never FX-converted); and **unknown** when its basis is null and no such point
+exists, or when a recorded basis in another currency has no usable FX rate at
+or before its acquisition date — that lot falls into the unknown population
+rather than withholding the whole reading (ADR-0107). Coverage is resolved at read time by
 `resolveEstimatedBasis`: the estimate is a value, so no provenance is written and
 no event is produced. A genuine zero basis (`basisMinor: 0`) keeps its own
 provenance and stays inside the known total; `0` and `null` are never conflated
@@ -214,10 +241,13 @@ provenance and stays inside the known total; `0` and `null` are never conflated
 
 **Unrealised gain** — the stack valued at the reference time minus its cost basis,
 carried by `GainFigure`: `valueMinor`, `costBasisMinor` (known plus estimated),
-`estimatedBasisMinor`, `gainMinor` and `percent`. It is withheld whole as
-`gain: null` — never `−basis` and never a zero — when the log is not comparable or
-no usable price point exists, and it is a different figure from the range change
-(ADR-0034 §"Comparability is one log-wide verdict").
+`estimatedBasisMinor`, `gainMinor` and `percent`. Since ADR-0107 it is struck in
+the display currency — value minus converted basis — and splits into its BTC
+component and FX impact, which sum to the total exactly; a mixed-currency log
+no longer withholds it. It is absent as `gain: null` — never `−basis` and never
+a zero — only when no usable price point exists, and it is a different figure
+from the range change. Every converted figure in it is a display valuation, not
+tax-grade.
 
 **Realised P&L** — what a realising event's proceeds exceed, or fall short of, the
 basis its drawn lots carried, carried by `Realisation`: `eventId`, `occurredAt`,
@@ -231,14 +261,19 @@ which is the tail of its gross draw; an acquisition, a pending outflow, an
 unresolved inflow and a broken pair realise nothing. The basis is drawn through
 `FIFO_LOT_STRATEGY` and ADR-0033's partial-consumption arithmetic — never a second
 division — and a drawn lot with no recorded basis is estimated at ADR-0034's
-derived estimate for the sats it gave up, in the price series' currency. Coverage
+derived estimate for the sats it gave up, struck directly in the display
+currency. Since ADR-0107 the figure is struck in the display currency:
+proceeds convert at the disposal event's date rate and each drawn lot's basis
+at that lot's acquisition-date rate, so a currency mismatch between proceeds
+and lots converts rather than withholding. Coverage
 partitions the sats drawn, not the event's `sats`, so `knownSats +
 estimatedSats + unknownSats` is the drawn figure and `knownBasisMinor +
 estimatedBasisMinor` is the basis the gain subtracts; sats no lot explains are
 carried as `unbackedSats` and no lot or basis is invented for them. `gainMinor`
-is `null` — never a zero — when the event records no proceeds, and when its
-proceeds and its drawn lots are denominated in more than one currency:
-`currenciesPresent` names them and no conversion exists. A `0` basis keeps its
+is `null` — never a zero — when the event records no proceeds: no consideration
+is invented for a fee, an unpaired outflow or a disposed outflow, and currency
+mismatch no longer withholds the gain (ADR-0107 supersedes ADR-0088's
+per-realisation verdict). A `0` basis keeps its
 provenance and stays known, and a recorded `0` proceeds stays a figure (ADR-0088,
 ADR-0033, ADR-0034, ADR-0043).
 
@@ -411,6 +446,12 @@ reported backup age is the file header's export time (ADR-0021, ADR-0026).
 row per currency: the points, the instant they were fetched and the timestamp of
 the spot head the relay appended (`null` when it appended none). It is excluded
 from a backup, emptied by delete-all, and left in place by a restore.
+
+**FX cache** — the ECB daily reference rates (via Frankfurter) held on this
+device, append-only: a refresh appends new business days and never rewrites a
+cached date, so a rate an earlier reading froze an acquisition-date conversion
+at cannot change under it. Like the price cache it is left in place by a restore
+(ADR-0080, ADR-0107).
 
 ## Ingestion
 

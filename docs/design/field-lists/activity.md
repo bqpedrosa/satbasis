@@ -110,6 +110,9 @@ because an unresolved read is not an absent source.
 | Fee | event `feeSats`, formatted sats with the literal ` sats` suffix; `Activity.notProvided` when null | fetched |
 | Classification | event `classification` translated, read only on an `acquisition` or `unknownBasisAcquisition`; `Activity.notProvided` when null | fetched |
 | Basis provenance | event `basisProvenance` translated; a transfer carries none (ADR-0012, ADR-0007), so the row reads `Activity.notProvided` there | fetched |
+| Estimated receipt inputs | shown for an estimated lot, so the estimate is reproducible from the sheet: its sats, its receipt date (the event's date), the BTC price used for the estimate, and the estimated amount, struck directly in the display currency and never FX-converted (ADR-0107) | derived |
+| Converted lot inputs | shown for a lot whose recorded currency differs from the display preference, so the translation is reproducible from the sheet: the recorded amount and its currency, the FX rate used, and that rate's ECB date (the nearest published rate at or before the lot's acquisition date) (ADR-0107) | derived |
+| FX inputs absent | a lot already denominated in the display currency names no FX rate — no conversion happened, and its FX impact is €0; a lot with no usable rate at or before its date names no rate either and falls into Home's unknown coverage, never a fabricated rate or figure | derived |
 | Close control | `Activity.close` | static copy |
 | Edit control | `Activity.edit.open`; opens the two inputs and the save and cancel controls below, on the entry the sheet was opened for | static copy |
 | Note input | `Activity.detail.note` for its accessible name and its placeholder, seeded from the stored `note` each time the panel opens, so a refetch that lands while the panel is open leaves the typed draft in place; the Note row above keeps rendering the stored value while a draft is typed | static copy + user input |
@@ -117,6 +120,12 @@ because an unresolved read is not an absent source.
 | Edit save | `Activity.edit.save`; writes `note` and `counterparty` and no other field through `setStoredLedgerEventText` (**#329**, ADR-0014), trimming each and storing `null` for an empty one; disabled while the write is pending, and the panel closes once the write lands | static copy + user input |
 | Edit cancel | `Activity.edit.cancel`; closes the panel and writes nothing | static copy |
 | Edit failure | `StorageWriteError` beside the save control, so a refused write leaves the panel open and both rows reading the stored values | static copy |
+
+The two input rows above are derived at read and stored nowhere (ADR-0046):
+the sheet names the recorded amount as stored, the rate and ECB date the
+conversion froze at, or — for an estimated receipt — the sats, date, BTC price
+and estimated amount the estimate was struck from, so either figure can be
+recomputed from the sheet alone (ADR-0107).
 
 The amount line is the copy #233 asks for — "Add the one line of detail-sheet
 copy that explains the empty cell" — so this field list states the line the
