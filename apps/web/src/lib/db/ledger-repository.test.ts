@@ -162,6 +162,24 @@ const SOURCE_SEEDED: LedgerEvent[] = [
 const ALPHA_IDS_ASC = ["evt_a1", "evt_a2", "evt_a3", "evt_a4"];
 const ALPHA_IDS_DESC = ["evt_a4", "evt_a3", "evt_a2", "evt_a1"];
 const BETA_IDS_ASC = ["evt_b1", "evt_b2", "evt_b3"];
+const IN_RANGE_ASC = [
+  "evt_b1",
+  "evt_null1",
+  "evt_a2",
+  "evt_removed1",
+  "evt_a3",
+  "evt_a4",
+  "evt_b2",
+];
+const IN_RANGE_DESC = [
+  "evt_b2",
+  "evt_a4",
+  "evt_a3",
+  "evt_removed1",
+  "evt_a2",
+  "evt_null1",
+  "evt_b1",
+];
 const SOURCE_SEEDED_ASC = [
   "evt_a1",
   "evt_b1",
@@ -737,6 +755,140 @@ describe("queryEventPage source filter", () => {
     expect(pastEnd.total).toBe(4);
     expect(pastEndFiltered.data).toEqual([]);
     expect(pastEndFiltered.total).toBe(3);
+  });
+
+  it("includes an entry at from and excludes an entry at to under a date range", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    for (const [order, expected] of [
+      ["asc", IN_RANGE_ASC],
+      ["desc", IN_RANGE_DESC],
+    ] as const) {
+      const result = await queryEventPage({ from: 105, to: 130, order });
+
+      expect(ids(result.data)).toEqual(expected);
+      expect(result.total).toBe(7);
+      expect(ids(result.data)).toContain("evt_b1");
+      expect(ids(result.data)).not.toContain("evt_a1");
+      expect(ids(result.data)).not.toContain("evt_null2");
+      expect(ids(result.data)).not.toContain("evt_b3");
+    }
+  });
+
+  it("breaks occurredAt ties by id within a date range in both directions", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    for (const [order, expected] of [
+      ["asc", ["evt_a3", "evt_a4"]],
+      ["desc", ["evt_a4", "evt_a3"]],
+    ] as const) {
+      const result = await queryEventPage({ from: 120, to: 125, order });
+
+      expect(ids(result.data)).toEqual(expected);
+      expect(result.total).toBe(2);
+    }
+  });
+
+  it("matches nothing for an inverted or equal date bound", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    for (const [from, to] of [
+      [130, 105],
+      [120, 120],
+    ] as const) {
+      const result = await queryEventPage({ from, to, order: "asc" });
+
+      expect(result.data).toEqual([]);
+      expect(result.total).toBe(0);
+    }
+  });
+
+  it("applies each date bound independently and omitting both is unfiltered", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const fromOnly = await queryEventPage({ from: 125, order: "asc" });
+    const toOnly = await queryEventPage({ to: 110, order: "asc" });
+    const unbounded = await queryEventPage({ order: "asc" });
+
+    expect(ids(fromOnly.data)).toEqual(["evt_b2", "evt_null2", "evt_b3"]);
+    expect(fromOnly.total).toBe(3);
+    expect(ids(toOnly.data)).toEqual(["evt_a1", "evt_b1", "evt_null1"]);
+    expect(toOnly.total).toBe(3);
+    expect(ids(unbounded.data)).toEqual(SOURCE_SEEDED_ASC);
+    expect(unbounded.total).toBe(10);
+  });
+
+  it("intersects type, source and date predicates and counts the intersected set", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const alphaAcquisitions = await queryEventPage({
+      sourceId: "src_alpha",
+      type: "acquisition",
+      from: 105,
+      to: 130,
+      order: "asc",
+      pageSize: 1,
+    });
+    const alphaAnyType = await queryEventPage({
+      sourceId: "src_alpha",
+      from: 110,
+      to: 131,
+      order: "asc",
+      pageSize: 2,
+    });
+    const alphaDisposalsLate = await queryEventPage({
+      sourceId: "src_alpha",
+      type: "disposal",
+      from: 115,
+      to: 130,
+      order: "asc",
+    });
+
+    expect(ids(alphaAcquisitions.data)).toEqual(["evt_a3"]);
+    expect(alphaAcquisitions.total).toBe(2);
+    expect(ids(alphaAnyType.data)).toEqual(["evt_a2", "evt_a3"]);
+    expect(alphaAnyType.total).toBe(3);
+    expect(alphaDisposalsLate.data).toEqual([]);
+    expect(alphaDisposalsLate.total).toBe(0);
+  });
+
+  it("walking offset pages under a date range partitions the in-range entries", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    for (const [order, expected] of [
+      ["asc", IN_RANGE_ASC],
+      ["desc", IN_RANGE_DESC],
+    ] as const) {
+      const walked = await walkOffsetPages({ from: 105, to: 130, order }, 3);
+
+      expect(walked).toEqual(expected);
+      expect(new Set(walked).size).toBe(expected.length);
+    }
+  });
+
+  it("returns no rows with the date-filtered total intact for a page past the end", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const pastEnd = await queryEventPage({
+      from: 105,
+      to: 130,
+      order: "asc",
+      page: 99,
+      pageSize: 2,
+    });
+    const pastEndTyped = await queryEventPage({
+      from: 105,
+      to: 130,
+      type: "acquisition",
+      order: "asc",
+      page: 99,
+      pageSize: 2,
+    });
+
+    expect(pastEnd.data).toEqual([]);
+    expect(pastEnd.total).toBe(7);
+    expect(pastEndTyped.data).toEqual([]);
+    expect(pastEndTyped.total).toBe(4);
   });
 });
 

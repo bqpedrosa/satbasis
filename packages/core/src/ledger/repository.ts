@@ -18,10 +18,12 @@ export type LedgerEventQuery = {
 };
 
 export type LedgerEventPageQuery = {
+  from?: number;
   order?: LedgerOrder;
   page?: number;
   pageSize?: number;
   sourceId?: string;
+  to?: number;
   type?: LedgerEventType;
 };
 

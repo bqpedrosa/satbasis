@@ -195,10 +195,12 @@ export const queryEvents = async ({
 };
 
 export const queryEventPage = async ({
+  from,
   order = "desc",
   page,
   pageSize,
   sourceId,
+  to,
   type,
 }: LedgerEventPageQuery = {}): Promise<LedgerEventPageResult> => {
   const resolvedPageSize = clampLimit(pageSize);
@@ -207,9 +209,14 @@ export const queryEventPage = async ({
   const filteredCollection = (): LedgerCollection => {
     const collection = orderedCollection(type, order);
 
-    return sourceId === undefined
+    return sourceId === undefined && from === undefined && to === undefined
       ? collection
-      : collection.filter((event) => event.sourceId === sourceId);
+      : collection.filter(
+          (event) =>
+            (sourceId === undefined || event.sourceId === sourceId) &&
+            (from === undefined || event.occurredAt >= from) &&
+            (to === undefined || event.occurredAt < to),
+        );
   };
   const [data, total] = await Promise.all([
     filteredCollection().offset(offset).limit(resolvedPageSize).toArray(),
