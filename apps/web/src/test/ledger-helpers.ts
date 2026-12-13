@@ -52,6 +52,19 @@ export const transferAt = (
   return event !== undefined && isTransfer(event) ? event : null;
 };
 
+export const pairedDemoTransfer = (
+  events: readonly LedgerEvent[],
+): { outflow: TransferEvent; inflow: TransferEvent } => {
+  const outflow = transferAt(events, "evt_transfer_out_paired");
+  const inflow = transferAt(events, "evt_transfer_in_paired");
+
+  if (outflow === null || inflow === null) {
+    throw new Error("the fixture must carry the paired transfer");
+  }
+
+  return { outflow, inflow };
+};
+
 export const groupMovement = (movement: {
   events: readonly LedgerEvent[];
   outflows: readonly TransferEvent[];

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui";
 import {
   useDeleteLedgerEvent,
   useFxSeries,
+  useLedgerCounterparts,
   useLedgerGroups,
   usePriceSeries,
   useSources,
@@ -19,6 +20,7 @@ import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
 import { ActivityPagination } from "./activity-pagination";
 import { LedgerEventDetail } from "./ledger-event-detail";
+import { LedgerSourceFilter } from "./ledger-source-filter";
 import { LedgerTable } from "./ledger-table";
 import { LedgerTableSkeleton } from "./ledger-table-skeleton";
 import { LedgerTypeFilter } from "./ledger-type-filter";
@@ -26,12 +28,28 @@ import { LedgerTypeFilter } from "./ledger-type-filter";
 export const ActivityScreen = () => {
   const t = useTranslations("Activity");
   const isOnline = useOnlineStatus();
-  const { type, order, page, setType, toggleOrder, setPage } =
-    useActivityFilters();
+  const {
+    type,
+    sourceId: rawSourceId,
+    order,
+    page,
+    setType,
+    setSourceId,
+    toggleOrder,
+    setPage,
+  } = useActivityFilters();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const clampedRef = useRef<string | null>(null);
+  const storedSources = useSources().data ?? null;
+  const sourceId =
+    rawSourceId === null ||
+    storedSources === null ||
+    storedSources.some((source) => source.id === rawSourceId)
+      ? rawSourceId
+      : null;
   const { data, isPending, isError, refetch, totalPages } = useLedgerEvents({
     type,
+    sourceId,
     order,
     page,
   });
@@ -41,7 +59,7 @@ export const ActivityScreen = () => {
       return;
     }
 
-    const key = `${type ?? "all"}:${order}:${page}:${totalPages}`;
+    const key = `${type ?? "all"}:${sourceId ?? "all"}:${order}:${page}:${totalPages}`;
 
     if (clampedRef.current === key) {
       return;
@@ -49,10 +67,11 @@ export const ActivityScreen = () => {
 
     clampedRef.current = key;
     setPage(totalPages);
-  }, [data, order, page, setPage, totalPages, type]);
+  }, [data, order, page, setPage, sourceId, totalPages, type]);
 
   const handlePageChange = (next: number) => setPage(next);
   const { groups } = useLedgerGroups();
+  const counterparts = useLedgerCounterparts(data?.data ?? [], groups);
   const underivedSpends = useUnderivedSpends();
   const {
     deletedEvent,
@@ -62,7 +81,6 @@ export const ActivityScreen = () => {
     isUndoPending,
     deleteMutation,
   } = useDeleteLedgerEvent();
-  const storedSources = useSources().data ?? null;
   const preferences = usePreferences();
   const priceSeries = usePriceSeries(preferences.currency);
   const fxSeries = useFxSeries();
@@ -86,14 +104,19 @@ export const ActivityScreen = () => {
 
   const displayedPage = Math.min(page, totalPages);
   const events = data.data;
-  const movements = buildLedgerMovements(events, groups);
+  const movements = buildLedgerMovements(events, groups, counterparts);
   const selected = events.find((event) => event.id === selectedId) ?? null;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center justify-between gap-4 border-b p-3">
+        <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <LedgerTypeFilter value={type} onChange={setType} />
+          <LedgerSourceFilter
+            value={sourceId}
+            sources={storedSources}
+            onChange={setSourceId}
+          />
         </div>
         {movements.length === 0 ? (
           <p

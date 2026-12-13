@@ -72,6 +72,43 @@ describe("useActivityFilters page", () => {
     );
   });
 
+  it("reads the sourceId param beside type, order and page", () => {
+    navigation.search = "type=disposal&order=asc&page=4&sourceId=src_strike";
+    const { result } = renderFilters();
+
+    expect(result.current.sourceId).toBe("src_strike");
+    expect(result.current.type).toBe("disposal");
+    expect(result.current.order).toBe("asc");
+    expect(result.current.page).toBe(4);
+  });
+
+  it("writes sourceId and removes the page param on a source change", () => {
+    navigation.search = "type=disposal&order=asc&page=4";
+    const { result } = renderFilters();
+
+    act(() => {
+      result.current.setSourceId("src_strike");
+    });
+
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?type=disposal&order=asc&sourceId=src_strike",
+      { scroll: false },
+    );
+  });
+
+  it("omits sourceId for all sources and removes the page param", () => {
+    navigation.search = "type=disposal&sourceId=src_strike&page=4";
+    const { result } = renderFilters();
+
+    act(() => {
+      result.current.setSourceId(null);
+    });
+
+    expect(navigation.replace).toHaveBeenCalledWith("/activity?type=disposal", {
+      scroll: false,
+    });
+  });
+
   it("removes the page param when the order is toggled", () => {
     navigation.search = "page=4";
     const { result } = renderFilters();

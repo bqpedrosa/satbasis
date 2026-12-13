@@ -60,6 +60,7 @@ export const groupMembership = (
 export const buildLedgerMovements = (
   events: LedgerEvent[],
   groups: readonly TransferGroup[] = [],
+  counterparts: ReadonlyMap<string, LedgerEvent> = new Map(),
 ): LedgerMovement[] => {
   const byId = new Map(events.map((event) => [event.id, event]));
   const membership = groupMembership(groups);
@@ -80,7 +81,11 @@ export const buildLedgerMovements = (
         key: event.id,
         event,
         counterpart:
-          pairedEventId === null ? null : (byId.get(pairedEventId) ?? null),
+          pairedEventId === null || membership.has(event.id)
+            ? null
+            : (byId.get(pairedEventId) ??
+              counterparts.get(pairedEventId) ??
+              null),
         pairingStatus: isTransfer(event) ? event.pairingStatus : null,
         group: membership.get(event.id) ?? null,
       };

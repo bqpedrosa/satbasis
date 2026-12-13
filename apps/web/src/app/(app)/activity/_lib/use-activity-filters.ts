@@ -9,6 +9,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 const TYPE_PARAM = "type";
+const SOURCE_PARAM = "sourceId";
 const ORDER_PARAM = "order";
 const PAGE_PARAM = "page";
 
@@ -33,6 +34,7 @@ export const useActivityFilters = () => {
   const router = useRouter();
   const pathname = usePathname();
   const type = parseType(searchParams.get(TYPE_PARAM));
+  const sourceId = searchParams.get(SOURCE_PARAM);
   const order = parseOrder(searchParams.get(ORDER_PARAM));
   const page = parsePage(searchParams.get(PAGE_PARAM));
 
@@ -51,6 +53,19 @@ export const useActivityFilters = () => {
       params.delete(TYPE_PARAM);
     } else {
       params.set(TYPE_PARAM, next);
+    }
+
+    params.delete(PAGE_PARAM);
+    replace(params);
+  };
+
+  const setSourceId = (next: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+
+    if (next === null) {
+      params.delete(SOURCE_PARAM);
+    } else {
+      params.set(SOURCE_PARAM, next);
     }
 
     params.delete(PAGE_PARAM);
@@ -84,5 +99,14 @@ export const useActivityFilters = () => {
     replace(params);
   };
 
-  return { type, order, page, setType, toggleOrder, setPage };
+  return {
+    type,
+    sourceId,
+    order,
+    page,
+    setType,
+    setSourceId,
+    toggleOrder,
+    setPage,
+  };
 };

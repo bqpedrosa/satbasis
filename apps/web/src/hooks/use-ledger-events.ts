@@ -9,18 +9,21 @@ const PAGE_LIMIT = 20;
 
 type UseLedgerEventsParams = {
   type?: LedgerEventType | null;
+  sourceId?: string | null;
   order?: LedgerOrder;
   page?: number;
 };
 
 export const useLedgerEvents = ({
   type = null,
+  sourceId = null,
   order = "desc",
   page = 1,
 }: UseLedgerEventsParams = {}) => {
   const query = useQuery({
     queryKey: QUERY_KEYS.ledger.events({
       type,
+      sourceId,
       order,
       page,
     }),
@@ -30,6 +33,7 @@ export const useLedgerEvents = ({
         pageSize: PAGE_LIMIT,
         order,
         ...(type === null ? {} : { type }),
+        ...(sourceId === null ? {} : { sourceId }),
       }),
     placeholderData: keepPreviousData,
   });

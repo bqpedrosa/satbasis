@@ -57,6 +57,90 @@ test.describe("activity screen", () => {
     await expect(page.getByTestId("activity-row")).toHaveCount(1);
   });
 
+  test("filters by source via the URL and keeps the counterpart after a reload", async ({
+    page,
+  }) => {
+    const outflow: SelfTransferOutEvent = {
+      ...eventBase,
+      id: "evt_source_out",
+      type: "selfTransferOut",
+      occurredAt: SEED_AT,
+      updatedAt: SEED_AT,
+      sats: 250_000,
+      description: "Transfer row",
+      sourceId: "src_origin",
+      sourceLabel: "Strike",
+      pairingStatus: "paired",
+      pairedEventId: "evt_source_in",
+    };
+    const inflow: SelfTransferInEvent = {
+      ...eventBase,
+      id: "evt_source_in",
+      type: "selfTransferIn",
+      occurredAt: SEED_AT + HOUR_MS,
+      updatedAt: SEED_AT + HOUR_MS,
+      sats: 250_000,
+      description: null,
+      sourceId: "src_dest",
+      sourceLabel: "Wallet",
+      pairingStatus: "paired",
+      pairedEventId: "evt_source_out",
+    };
+    const walletRow: AcquisitionEvent = {
+      ...eventBase,
+      id: "evt_source_wallet_row",
+      type: "acquisition",
+      occurredAt: SEED_AT + 2 * HOUR_MS,
+      updatedAt: SEED_AT + 2 * HOUR_MS,
+      sats: 50_000,
+      amountMinor: 3_250,
+      description: "Wallet row",
+      sourceId: "src_dest",
+      sourceLabel: "Wallet",
+    };
+    const strikeRow: AcquisitionEvent = {
+      ...eventBase,
+      id: "evt_source_strike_row",
+      type: "acquisition",
+      occurredAt: SEED_AT + 3 * HOUR_MS,
+      updatedAt: SEED_AT + 3 * HOUR_MS,
+      sats: 100_000,
+      amountMinor: 6_500,
+      description: "Strike row",
+      sourceId: "src_origin",
+      sourceLabel: "Strike",
+    };
+
+    await seedLedgerRows(page, {
+      sources: [
+        seededSource("src_origin", "Strike"),
+        seededSource("src_dest", "Wallet"),
+      ],
+      events: [outflow, inflow, walletRow, strikeRow],
+    });
+
+    await gotoSettled(page, "/activity?sourceId=src_dest");
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(2);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Wallet row" }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Strike row" }),
+    ).toHaveCount(0);
+    await expect(sourceCellOf(page, "Transfer row")).toHaveText(
+      "Strike → Wallet",
+    );
+
+    await reloadSettled(page);
+
+    await expect(page).toHaveURL(/\?sourceId=src_dest$/);
+    await expect(page.getByTestId("activity-row")).toHaveCount(2);
+    await expect(sourceCellOf(page, "Transfer row")).toHaveText(
+      "Strike → Wallet",
+    );
+  });
+
   test("jumps to the last page and reloading restores it", async ({ page }) => {
     await gotoSettled(page, "/activity");
 

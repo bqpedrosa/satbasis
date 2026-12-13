@@ -250,6 +250,7 @@ export const makeBackupDeps = (
 ): BackupDeps => ({
   ledger: {
     upsertEvents: async () => {},
+    getEvent: async () => undefined,
     listEvents: async () => [],
     deleteEvents: async () => {},
     restoreEvent: async () => {},

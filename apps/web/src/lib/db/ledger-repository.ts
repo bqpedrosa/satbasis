@@ -44,6 +44,9 @@ export const upsertEvents = async (
 export const listEvents = async (): Promise<readonly LedgerEvent[]> =>
   db.events.toArray();
 
+export const getEvent = async (id: string): Promise<LedgerEvent | undefined> =>
+  db.events.get(id);
+
 const deleteEvents = async (
   ids: readonly string[],
   deletedAt: number,
@@ -135,6 +138,7 @@ export const queryEventPage = async ({
 
 export const ledgerRepository: LedgerRepository = {
   upsertEvents,
+  getEvent,
   listEvents,
   deleteEvents,
   restoreEvent,

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ChainStateUtxo, Source } from "@zk-sats/core";
+import { makeDemoSources } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QUERY_KEYS } from "@/lib";
@@ -11,9 +12,11 @@ import {
   upsertSources,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
+import { makeDemoLedgerEvents } from "@/mocks";
 import messages from "../../../../../messages/en.json";
 import {
   flooredOutflowEvent,
+  pairedDemoTransfer,
   WALLET_SPEND_TXID,
 } from "../../../../test/ledger-helpers";
 import { ActivityScreen } from "./activity-screen";
@@ -34,6 +37,7 @@ const chainStateRead = vi.hoisted(() => ({
 const sourcesRead = vi.hoisted(() => ({
   failure: null as null | "error" | "pending",
   pending: new Promise<never>(() => undefined),
+  rows: null as Source[] | null,
 }));
 const storedWallet = vi.hoisted(
   (): Source => ({
@@ -74,7 +78,7 @@ vi.mock("@/lib/sources-store", async (importOriginal) => ({
       return sourcesRead.pending;
     }
 
-    return Promise.resolve([storedWallet]);
+    return Promise.resolve(sourcesRead.rows ?? [storedWallet]);
   },
 }));
 vi.mock("@/hooks/use-online-status", () => ({ useOnlineStatus }));
@@ -162,6 +166,7 @@ beforeEach(() => {
   chainStateRead.failure = null;
   chainStateRead.rows = [];
   sourcesRead.failure = null;
+  sourcesRead.rows = null;
 });
 
 describe("ActivityScreen states", () => {
@@ -412,6 +417,107 @@ describe("ActivityScreen URL paging", () => {
 
     expect(navigation.replace).toHaveBeenCalledWith("/activity?order=asc", {
       scroll: false,
+    });
+  });
+});
+
+describe("ActivityScreen source filter", () => {
+  const twoStoredSources = (): Source[] => [
+    storedWallet,
+    { ...storedWallet, id: "src_other", label: "Other account" },
+  ];
+
+  it("passes the URL sourceId to the page query and shows it in the selector", async () => {
+    navigation.search = "sourceId=wallet_floor&page=2";
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-row")).toBeInTheDocument();
+    expect(queryEventPage).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceId: "wallet_floor", page: 2 }),
+    );
+    expect(screen.getByTestId("activity-source-filter")).toHaveTextContent(
+      "Ledger",
+    );
+    expect(screen.getByTestId("activity-type-filter")).toHaveTextContent(
+      "All types",
+    );
+  });
+
+  it("lists stored sources only beside all sources", async () => {
+    sourcesRead.rows = twoStoredSources();
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()]));
+
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId("activity-source-filter"));
+
+    expect(
+      (await screen.findAllByRole("option")).map(
+        (option) => option.textContent,
+      ),
+    ).toEqual(["All sources", "Ledger", "Other account"]);
+  });
+
+  it("writes the chosen sourceId to the URL and removes the page param", async () => {
+    sourcesRead.rows = twoStoredSources();
+    navigation.search = "page=2";
+    queryEventPage.mockResolvedValue(pageOf([flooredOutflowEvent()], 25));
+
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId("activity-source-filter"));
+    const option = await screen.findByRole("option", { name: "Other account" });
+    fireEvent.pointerDown(option, { pointerType: "mouse", button: 0 });
+    fireEvent.click(option);
+
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?sourceId=src_other",
+      { scroll: false },
+    );
+  });
+
+  it("falls back to all sources for a stale sourceId, leaving other params alone", async () => {
+    navigation.search = "type=disposal&order=asc&page=2&sourceId=src_gone";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      "Page 2 of 2",
+    );
+    expect(queryEventPage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "disposal", order: "asc", page: 2 }),
+    );
+    await waitFor(() => {
+      expect(
+        queryEventPage.mock.calls.some(
+          (call) => call[0] !== undefined && !("sourceId" in call[0]),
+        ),
+      ).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("activity-source-filter")).toHaveTextContent(
+        "All sources",
+      );
+    });
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("names a by-id counterpart absent from the fetched page", async () => {
+    sourcesRead.rows = makeDemoSources();
+    const { inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+
+    queryEventPage.mockResolvedValue(pageOf([inflow]));
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("activity-row")).toHaveTextContent(
+        "Strike → Cold storage",
+      );
     });
   });
 });

@@ -24,21 +24,25 @@ const LEDGER_KEYS = {
   sourceEventCount: (sourceId: string) =>
     [...LEDGER_KEYS.all, "source-event-count", sourceId] as const,
   groups: ["ledger", "groups"] as const,
+  counterparts: (ids: readonly string[]) =>
+    [...LEDGER_KEYS.all, "counterparts", [...ids].sort()] as const,
   groupSummary: (groupId: string) =>
     [...LEDGER_KEYS.all, "group-summary", groupId] as const,
   events: ({
     type,
+    sourceId,
     order,
     page,
   }: {
     type: LedgerEventType | null;
+    sourceId?: string | null;
     order: LedgerOrder;
     page: number;
   }) =>
     [
       ...LEDGER_KEYS.all,
       "events",
-      { type: type ?? "all", order, page },
+      { type: type ?? "all", sourceId: sourceId ?? "all", order, page },
     ] as const,
 };
 

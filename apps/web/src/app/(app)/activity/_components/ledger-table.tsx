@@ -81,6 +81,12 @@ export const LedgerTable = ({
           const { event, counterpart } = movement;
           const fiatMinor = getFiatAmountMinor(event);
           const incoming = isIncoming(event);
+          const fromEvent =
+            event.type === "selfTransferIn" &&
+            counterpart?.type === "selfTransferOut"
+              ? counterpart
+              : event;
+          const toEvent = fromEvent === event ? counterpart : event;
 
           return (
             <TableRow
@@ -157,10 +163,13 @@ export const LedgerTable = ({
                   ? t("notProvided")
                   : counterpart?.sourceLabel
                     ? t("pairedSource", {
-                        from: qualify(event.sourceLabel, event.sourceId),
+                        from: qualify(
+                          fromEvent.sourceLabel ?? "",
+                          fromEvent.sourceId,
+                        ),
                         to: qualify(
-                          counterpart.sourceLabel,
-                          counterpart.sourceId,
+                          toEvent?.sourceLabel ?? "",
+                          toEvent?.sourceId ?? null,
                         ),
                       })
                     : qualify(event.sourceLabel, event.sourceId)}

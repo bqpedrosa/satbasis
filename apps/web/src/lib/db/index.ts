@@ -48,6 +48,7 @@ export {
 export {
   clear,
   countEvents,
+  getEvent,
   ledgerRepository,
   listDeletedEvents,
   listEvents,

@@ -149,7 +149,9 @@
     "title": "Activity",
     "filter": {
       "label": "Filter by type",
-      "all": "All types"
+      "all": "All types",
+      "sourceLabel": "Filter by source",
+      "allSources": "All sources"
     },
     "columns": {
       "date": "Date",

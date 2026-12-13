@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import type { LedgerEventType } from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
-import { createQueryWrapper } from "../test/query-wrapper";
+import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
 import { useLedgerEvents } from "./use-ledger-events";
 
 const ids = (result: ReturnType<typeof useLedgerEvents>): string[] =>
@@ -117,5 +117,57 @@ describe("useLedgerEvents", () => {
     });
 
     expect(result.current.page).toBe(2);
+  });
+
+  it("filters conjunctively by sourceId and type", async () => {
+    const { result } = renderHook(
+      () => useLedgerEvents({ sourceId: "src_cold", type: "selfTransferIn" }),
+      { wrapper: createQueryWrapper() },
+    );
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(ids(result.current)).toEqual([
+      "evt_transfer_in_paired",
+      "evt_transfer_in_unpaired",
+    ]);
+    expect(result.current.data?.data[0]?.sourceId).toBe("src_cold");
+    expect(result.current.total).toBe(2);
+  });
+
+  it("does not serve one source's page as another's", async () => {
+    const queryClient = createQueryClient();
+    const { result, rerender } = renderHook(
+      ({ sourceId }: { sourceId: string | null }) =>
+        useLedgerEvents({ sourceId }),
+      {
+        wrapper: createQueryWrapper(queryClient),
+        initialProps: { sourceId: "src_cold" as string | null },
+      },
+    );
+
+    await waitFor(() => {
+      expect(ids(result.current)).toHaveLength(3);
+      expect(
+        result.current.data?.data.every(
+          (event) => event.sourceId === "src_cold",
+        ),
+      ).toBe(true);
+    });
+
+    rerender({ sourceId: "src_strike" });
+
+    await waitFor(() => {
+      expect(result.current.data?.data[0]?.sourceId).toBe("src_strike");
+    });
+    expect(ids(result.current)).not.toContain("evt_transfer_in_paired");
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .some((query) => JSON.stringify(query.queryKey).includes("src_cold")),
+    ).toBe(true);
   });
 });

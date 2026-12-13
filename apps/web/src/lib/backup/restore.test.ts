@@ -930,6 +930,7 @@ describe("restoreBackup side effects", () => {
           backupDeps: {
             ledger: {
               upsertEvents: async () => {},
+              getEvent: async () => undefined,
               listEvents: async () => {
                 throw new Error("storage unavailable");
               },

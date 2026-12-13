@@ -7,6 +7,7 @@ export { useFxSeries } from "./use-fx-series";
 export { useGroupLedgerEvents } from "./use-group-ledger-events";
 export { useGroupSummary } from "./use-group-summary";
 export { useHealth } from "./use-health";
+export { useLedgerCounterparts } from "./use-ledger-counterparts";
 export { useLedgerGroups } from "./use-ledger-groups";
 export {
   useClassifyLedgerEvent,

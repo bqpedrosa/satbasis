@@ -21,8 +21,9 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Element | Value | Source |
 | --- | --- | --- |
 | Type filter | `type` URL parameter, absent means all | user input |
+| Source filter | `sourceId` URL parameter, absent means all sources and the parameter is omitted. Selecting an account writes its id; selecting all sources removes it. A value naming no stored account falls back to all sources on its own, leaving `type`/`order`/`page` untouched | user input |
 | Sort order | `order` URL parameter (`asc`/`desc`), default `desc` | user input |
-| Page | `page` URL parameter (1-based); absent or `1` is the first page and the parameter is omitted. A value that is not a positive integer falls back to page 1 on its own, leaving `type`/`order` untouched. Changing the type filter or toggling the order removes the parameter, so the new filtered set starts at its first page (ADR-0108) | user input |
+| Page | `page` URL parameter (1-based); absent or `1` is the first page and the parameter is omitted. A value that is not a positive integer falls back to page 1 on its own, leaving `type`/`order` untouched. Changing the type filter, changing the source filter or toggling the order removes the parameter, so the new filtered set starts at its first page (ADR-0108) | user input |
 
 ## Screen
 
@@ -36,6 +37,9 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Filter: aria label | `Activity.filter.label` | static copy |
 | Filter: options | `all` + `LEDGER_EVENT_TYPES` | static list (`packages/core`) |
 | Filter: option labels | `Activity.filter.all`, `Activity.types.*` | static copy |
+| Source filter: aria label | `Activity.filter.sourceLabel` | static copy |
+| Source filter: options | `all` + one option per stored source, beside the type filter in the same filters bar | derived (`sources` store) |
+| Source filter: option labels | `Activity.filter.allSources`, each stored source's current `Source.label`; no option exists for a null or removed `sourceId` | static copy + derived |
 
 ### Table
 
@@ -53,8 +57,8 @@ renders as one row, and a transfer that belongs to a **transfer group**
 | Disposed badge | `movement.pairingStatus === "disposed"`; `Activity.disposed` ("Disposed") — a person's declaration, never a search's verdict (ADR-0091) | derived |
 | Amount cell | `getFiatAmountMinor(event)`, formatted signed fiat, wherever the guard gives a number — a recorded `0` renders as a zero in the settlement currency's minor scale (`€0.00`), never as an absent amount (**#286**, ADR-0043); `Activity.noAmount` ("—") where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt (`makeReceipt` writes `amountMinor: null`) | derived |
 | BTC cell | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |
-| Description cell | event `description`, else counterpart `description`, else `Activity.notProvided` | fetched |
-| Source cell | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) when the event's `sourceId` is non-null and matches no stored source (**#166**, ADR-0023); for a pair, `Activity.pairedSource` with both labels, each qualified on its own, so a pair across a removed and a live source marks only the removed operand; `Activity.notProvided` when `sourceLabel` is null; no qualification while the stored sources are unknown (the read is pending or failed) | fetched + derived |
+| Description cell | event `description`, else counterpart `description` (the counterpart on the page, or read by id when absent from it), else `Activity.notProvided` | fetched |
+| Source cell | event `sourceLabel`, qualified as `<label> (removed source)` (`Activity.removedSource`) when the event's `sourceId` is non-null and matches no stored source (**#166**, ADR-0023); for a pair, `Activity.pairedSource` with both labels ordered origin → destination, each qualified on its own, so a pair across a removed and a live source marks only the removed operand and a counterpart whose source was removed is still named; `Activity.notProvided` when the entry's own `sourceLabel` is null; a counterpart with a null `sourceLabel` contributes no second operand; no qualification while the stored sources are unknown (the read is pending or failed); a deleted counterpart (no stored event by that id) leaves the entry's own qualified label alone | fetched + derived |
 | Row open button | selects the event id | internal |
 
 A row claimed by a stored group shows both badges: `Grouped`, and the member's
@@ -77,9 +81,9 @@ because an unresolved read is not an absent source.
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Rows | events filtered so a paired `selfTransferIn` and a group-member `selfTransferIn` are hidden, then mapped to a movement | derived (`_lib/activity.ts`) |
+| Rows | events filtered so a paired `selfTransferIn` and a group-member `selfTransferIn` **on the fetched page** are hidden, then mapped to a movement; a visible inflow whose outflow is absent from the page stays, with its counterpart read by id | derived (`_lib/activity.ts`) |
 | Row key | event `id` | derived |
-| Counterpart | the event whose id is this event's `pairedEventId`, or null | derived |
+| Counterpart | the event whose id is this event's `pairedEventId` — on the fetched page when present there, otherwise read by id from the local store (`getEvent`) — or null when no stored event has that id, which is the deleted-counterpart case; a transfer-group member names no counterpart and keeps the group badge with its own label only | fetched + derived |
 | Pairing status | the event's own `pairingStatus` (ADR-0007, ADR-0089, ADR-0091), or null for a row that is not a transfer | derived |
 | Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
 | Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, `dismissed`, `disposed`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance — `windowMs = 86_400_000` (24 hours) and `toleranceSats = 10_000` sats — whose widths are chosen rather than measured (ADR-0092) | derived |
@@ -94,7 +98,7 @@ because an unresolved read is not an absent source.
 | Numbered buttons | up to five pages in a window around the current page, clamped into `[1, totalPages]` so the window always holds five pages when at least five exist and always contains the current page; the current page carries `aria-current="page"` | user input |
 | Next button | writes `page + 1`; disabled on the last page | user input |
 | Last button | writes `totalPages`; disabled on the last page | user input |
-| Page label | `Activity.pagination.pageOf` with the current page and `totalPages` — `max(1, ceil(filtered total ÷ 20))` over ledger events at the fixed page size 20, so a rendered page may hold fewer movement rows when a pair collapses. A page past the end clamps with the URL replaced to the last page, or to page 1 (parameter omitted) with the empty state when the filtered total is zero; an invalid value reads as page 1 (§URL state). Changing the type filter or the order resets the page to 1 | derived |
+| Page label | `Activity.pagination.pageOf` with the current page and `totalPages` — `max(1, ceil(filtered total ÷ 20))` over ledger events at the fixed page size 20, so a rendered page may hold fewer movement rows when a pair collapses. A page past the end clamps with the URL replaced to the last page, or to page 1 (parameter omitted) with the empty state when the filtered total is zero; an invalid value reads as page 1 (§URL state). Changing the type filter, the source filter or the order resets the page to 1 | derived |
 | First/previous/next/last labels | `Activity.pagination.first`, `.previous`, `.next`, `.last` | static copy |
 
 ### Event detail sheet
@@ -378,9 +382,10 @@ answered by ADR-0092 (the pairing bands' widths).
   (#329).** It carries `note`'s reading. The parser writes `null` and the demo
   fixtures set `"Strike"`, which ADR-0017 makes demo data rather than a
   producer.
-- **Only the date column sorts, as this screen's scope.** The type filter and the
-  date order are what #39 required; no specification line asks for a date range or
-  a source filter, so no filter work is deferred.
+- **Only the date column sorts, as this screen's scope.** The type filter, the
+  source filter (#609) and the date order are what this screen carries; no
+  specification line asks for a date range, so no date-range filter work is
+  deferred.
 - **`order` is the feed's own query parameter, not a §4.3 conflict.** §4.3's
   offset case enumerates `page` and `pageSize` and says nothing about a sort
   or a filter, and `type` sits outside that list the same way. `order` never

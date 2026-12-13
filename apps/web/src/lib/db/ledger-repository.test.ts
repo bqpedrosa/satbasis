@@ -12,6 +12,7 @@ import { db } from "./client";
 import {
   clear,
   countEvents,
+  getEvent,
   ledgerRepository,
   listEvents,
   queryEventPage,
@@ -726,6 +727,28 @@ describe("queryEventPage source filter", () => {
     expect(pastEnd.total).toBe(7);
     expect(pastEndTyped.data).toEqual([]);
     expect(pastEndTyped.total).toBe(4);
+  });
+});
+
+describe("getEvent", () => {
+  it("returns the stored event by id and undefined for an unknown id", async () => {
+    const stored = makeAcquisition("evt_by_id", 100);
+    await upsertEvents([stored]);
+
+    expect(await getEvent("evt_by_id")).toEqual(stored);
+    expect(await ledgerRepository.getEvent("evt_by_id")).toEqual(stored);
+    expect(await getEvent("evt_missing")).toBeUndefined();
+  });
+
+  it("returns undefined for a deleted event", async () => {
+    await upsertEvents([makeAcquisition("evt_deleted_by_id", 100)]);
+    await ledgerRepository.deleteEvents(
+      ["evt_deleted_by_id"],
+      1_700_000_000_000,
+    );
+
+    expect(await getEvent("evt_deleted_by_id")).toBeUndefined();
+    expect(await listEvents()).toHaveLength(0);
   });
 });
 

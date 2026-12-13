@@ -10,6 +10,7 @@ import { makeDemoLedgerEvents, makeLedgerEvent } from "@/mocks";
 import messages from "../../../../../messages/en.json";
 import {
   groupMovement,
+  pairedDemoTransfer,
   pendingInflowEvent,
   pendingOutflowEvent,
   receiptWithoutAmount,
@@ -23,8 +24,9 @@ const renderTable = (
   groups: Parameters<typeof buildLedgerMovements>[1] = [],
   onSelect = vi.fn(),
   storedSources: readonly Source[] | null = makeDemoSources(),
+  counterparts: ReadonlyMap<string, LedgerEvent> = new Map(),
 ) => {
-  const movements = buildLedgerMovements(events, groups);
+  const movements = buildLedgerMovements(events, groups, counterparts);
 
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -287,6 +289,134 @@ describe("LedgerTable source cell", () => {
     expect(
       sourceCellOf(rowOf(movements, "evt_transfer_out_paired")),
     ).toHaveTextContent("Strike → Cold storage");
+  });
+});
+
+describe("LedgerTable by-id counterpart", () => {
+  it("points origin to destination when the destination is filtered on", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const { movements } = renderTable(
+      [inflow],
+      [],
+      vi.fn(),
+      makeDemoSources(),
+      new Map([[outflow.id, outflow]]),
+    );
+
+    expect(sourceCellOf(rowOf(movements, inflow.id))).toHaveTextContent(
+      "Strike → Cold storage",
+    );
+  });
+
+  it("points origin to destination when the origin is filtered on", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const { movements } = renderTable(
+      [outflow],
+      [],
+      vi.fn(),
+      makeDemoSources(),
+      new Map([[inflow.id, inflow]]),
+    );
+
+    expect(sourceCellOf(rowOf(movements, outflow.id))).toHaveTextContent(
+      "Strike → Cold storage",
+    );
+  });
+
+  it("falls back to the entry's qualified own label when the counterpart is deleted", () => {
+    const { outflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const gone = { ...outflow, sourceId: "src_gone" };
+    const { movements } = renderTable([gone]);
+
+    expect(sourceCellOf(rowOf(movements, gone.id))).toHaveTextContent(
+      "Strike (removed source)",
+    );
+    expect(sourceCellOf(rowOf(movements, gone.id))).not.toHaveTextContent("→");
+  });
+
+  it("qualifies only the counterpart operand when its source was removed", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const removedOutflow = { ...outflow, sourceId: "src_gone" };
+    const { movements } = renderTable(
+      [inflow],
+      [],
+      vi.fn(),
+      makeDemoSources(),
+      new Map([[removedOutflow.id, removedOutflow]]),
+    );
+
+    expect(sourceCellOf(rowOf(movements, inflow.id))).toHaveTextContent(
+      "Strike (removed source) → Cold storage",
+    );
+  });
+
+  it("names no counterpart for a group member", () => {
+    const { events, group } = groupMovement(makeConsolidationChain());
+    const { movements } = renderTable(events, [group]);
+    const outflowId = group.outflowEventIds[0];
+
+    if (outflowId === undefined) {
+      throw new Error("the group must carry an outflow");
+    }
+
+    const row = rowOf(movements, outflowId);
+
+    expect(row).toHaveTextContent("Grouped");
+    expect(sourceCellOf(row)).not.toHaveTextContent("→");
+  });
+
+  it("reads not provided when the entry's own label is null", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const unlabelled = { ...inflow, sourceLabel: null };
+    const { movements } = renderTable(
+      [unlabelled],
+      [],
+      vi.fn(),
+      makeDemoSources(),
+      new Map([[outflow.id, outflow]]),
+    );
+
+    expect(sourceCellOf(rowOf(movements, unlabelled.id))).toHaveTextContent(
+      "Not provided",
+    );
+    expect(sourceCellOf(rowOf(movements, unlabelled.id))).not.toHaveTextContent(
+      "→",
+    );
+  });
+
+  it("contributes no second operand when the counterpart's label is null", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const unlabelled = { ...inflow, sourceLabel: null };
+    const { movements } = renderTable(
+      [outflow],
+      [],
+      vi.fn(),
+      makeDemoSources(),
+      new Map([[unlabelled.id, unlabelled]]),
+    );
+
+    expect(sourceCellOf(rowOf(movements, outflow.id))).toHaveTextContent(
+      "Strike",
+    );
+    expect(sourceCellOf(rowOf(movements, outflow.id))).not.toHaveTextContent(
+      "→",
+    );
+  });
+
+  it("reads the description from the by-id counterpart", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+    const described = { ...outflow, description: "Counterpart description" };
+    const { movements } = renderTable(
+      [inflow],
+      [],
+      vi.fn(),
+      makeDemoSources(),
+      new Map([[described.id, described]]),
+    );
+
+    expect(rowOf(movements, inflow.id)).toHaveTextContent(
+      "Counterpart description",
+    );
   });
 });
 

@@ -13,6 +13,7 @@ import { makeDemoLedgerEvents } from "@/mocks";
 import {
   flooredOutflowEvent,
   groupMovement,
+  pairedDemoTransfer,
   receiptWithoutAmount,
   transferAt,
   WALLET_SPEND_TXID,
@@ -44,6 +45,33 @@ describe("buildLedgerMovements", () => {
         (movement) => movement.event.id === "evt_transfer_in_paired",
       ),
     ).toBe(false);
+  });
+
+  it("keeps a visible inflow whose outflow is supplied by id", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+
+    const movements = buildLedgerMovements(
+      [inflow],
+      [],
+      new Map([[outflow.id, outflow]]),
+    );
+
+    expect(movements).toHaveLength(1);
+    expect(movements[0]?.event.id).toBe("evt_transfer_in_paired");
+    expect(movements[0]?.counterpart?.id).toBe("evt_transfer_out_paired");
+  });
+
+  it("names a counterpart on another page for a visible outflow", () => {
+    const { outflow, inflow } = pairedDemoTransfer(makeDemoLedgerEvents());
+
+    const movements = buildLedgerMovements(
+      [outflow],
+      [],
+      new Map([[inflow.id, inflow]]),
+    );
+
+    expect(movements).toHaveLength(1);
+    expect(movements[0]?.counterpart?.id).toBe("evt_transfer_in_paired");
   });
 });
 
