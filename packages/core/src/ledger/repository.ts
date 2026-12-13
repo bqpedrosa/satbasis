@@ -21,6 +21,7 @@ export type LedgerEventPageQuery = {
   order?: LedgerOrder;
   page?: number;
   pageSize?: number;
+  sourceId?: string;
   type?: LedgerEventType;
 };
 

@@ -111,6 +111,70 @@ const DISPOSALS = Array.from({ length: 5 }, (_, index) =>
 );
 const SEEDED = [...ACQUISITIONS, ...DISPOSALS];
 
+const SOURCE_SEEDED: LedgerEvent[] = [
+  {
+    ...makeAcquisition("evt_a1", 100),
+    sourceId: "src_alpha",
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeAcquisition("evt_b1", 105),
+    sourceId: "src_beta",
+    sourceLabel: "Beta",
+  },
+  { ...makeDisposal("evt_null1", 108) },
+  {
+    ...makeDisposal("evt_a2", 110),
+    sourceId: "src_alpha",
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeAcquisition("evt_removed1", 115),
+    sourceId: "src_removed",
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeAcquisition("evt_a3", 120),
+    sourceId: "src_alpha",
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeDisposal("evt_b2", 125),
+    sourceId: "src_beta",
+    sourceLabel: "Beta",
+  },
+  {
+    ...makeAcquisition("evt_a4", 120),
+    sourceId: "src_alpha",
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeAcquisition("evt_null2", 130),
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeAcquisition("evt_b3", 135),
+    sourceId: "src_beta",
+    sourceLabel: "Alpha",
+  },
+];
+
+const ALPHA_IDS_ASC = ["evt_a1", "evt_a2", "evt_a3", "evt_a4"];
+const ALPHA_IDS_DESC = ["evt_a4", "evt_a3", "evt_a2", "evt_a1"];
+const BETA_IDS_ASC = ["evt_b1", "evt_b2", "evt_b3"];
+const SOURCE_SEEDED_ASC = [
+  "evt_a1",
+  "evt_b1",
+  "evt_null1",
+  "evt_a2",
+  "evt_removed1",
+  "evt_a3",
+  "evt_a4",
+  "evt_b2",
+  "evt_null2",
+  "evt_b3",
+];
+
 const ids = (events: readonly LedgerEvent[]): string[] =>
   events.map((event) => event.id);
 
@@ -542,6 +606,137 @@ describe("queryEventPage", () => {
     expect(
       afterClassification.data.find((event) => event.id === pairIn.id),
     ).toMatchObject({ pairingStatus: "paired", pairedEventId: pairOut.id });
+  });
+});
+
+describe("queryEventPage source filter", () => {
+  it("filters by sourceId in occurredAt order with id tie-break in both directions", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const ascending = await queryEventPage({
+      sourceId: "src_alpha",
+      order: "asc",
+    });
+    const descending = await queryEventPage({
+      sourceId: "src_alpha",
+      order: "desc",
+    });
+
+    expect(ids(ascending.data)).toEqual(ALPHA_IDS_ASC);
+    expect(ascending.total).toBe(4);
+    expect(ids(descending.data)).toEqual(ALPHA_IDS_DESC);
+    expect(descending.total).toBe(4);
+  });
+
+  it("intersects source and type predicates and counts the intersected set", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const alphaAcquisitions = await queryEventPage({
+      sourceId: "src_alpha",
+      type: "acquisition",
+      order: "asc",
+    });
+    const alphaDisposals = await queryEventPage({
+      sourceId: "src_alpha",
+      type: "disposal",
+      order: "asc",
+    });
+    const betaAcquisitions = await queryEventPage({
+      sourceId: "src_beta",
+      type: "acquisition",
+      order: "asc",
+    });
+
+    expect(ids(alphaAcquisitions.data)).toEqual(["evt_a1", "evt_a3", "evt_a4"]);
+    expect(alphaAcquisitions.total).toBe(3);
+    expect(ids(alphaDisposals.data)).toEqual(["evt_a2"]);
+    expect(alphaDisposals.total).toBe(1);
+    expect(ids(betaAcquisitions.data)).toEqual(["evt_b1", "evt_b3"]);
+    expect(betaAcquisitions.total).toBe(2);
+  });
+
+  it("matches no source selection for null or removed sourceId entries", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    for (const [sourceId, expected, total] of [
+      ["src_alpha", ALPHA_IDS_ASC, 4],
+      ["src_beta", BETA_IDS_ASC, 3],
+    ] as const) {
+      const result = await queryEventPage({ sourceId, order: "asc" });
+
+      expect(ids(result.data)).toEqual(expected);
+      expect(result.total).toBe(total);
+      expect(ids(result.data)).not.toContain("evt_null1");
+      expect(ids(result.data)).not.toContain("evt_null2");
+      expect(ids(result.data)).not.toContain("evt_removed1");
+    }
+  });
+
+  it("never consults sourceLabel when matching", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const result = await queryEventPage({
+      sourceId: "src_alpha",
+      order: "asc",
+    });
+
+    expect(ids(result.data)).toEqual(ALPHA_IDS_ASC);
+    expect(ids(result.data)).not.toContain("evt_b3");
+    expect(ids(result.data)).not.toContain("evt_removed1");
+    expect(ids(result.data)).not.toContain("evt_null2");
+  });
+
+  it("keeps null and removed entries reachable when sourceId is omitted", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const unfiltered = await queryEventPage({ order: "asc" });
+    const acquisitions = await queryEventPage({
+      type: "acquisition",
+      order: "asc",
+    });
+
+    expect(ids(unfiltered.data)).toEqual(SOURCE_SEEDED_ASC);
+    expect(unfiltered.total).toBe(10);
+    expect(ids(acquisitions.data)).toContain("evt_null2");
+    expect(ids(acquisitions.data)).toContain("evt_removed1");
+    expect(acquisitions.total).toBe(7);
+  });
+
+  it("walking offset pages under a source filter partitions that account's entries", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    for (const [order, expected] of [
+      ["asc", ALPHA_IDS_ASC],
+      ["desc", ALPHA_IDS_DESC],
+    ] as const) {
+      const walked = await walkOffsetPages({ sourceId: "src_alpha", order }, 2);
+
+      expect(walked).toEqual(expected);
+      expect(new Set(walked).size).toBe(expected.length);
+    }
+  });
+
+  it("returns no rows with the source-filtered total intact for a page past the end", async () => {
+    await upsertEvents(SOURCE_SEEDED);
+
+    const pastEnd = await queryEventPage({
+      sourceId: "src_alpha",
+      order: "asc",
+      page: 99,
+      pageSize: 2,
+    });
+    const pastEndFiltered = await queryEventPage({
+      sourceId: "src_alpha",
+      type: "acquisition",
+      order: "asc",
+      page: 99,
+      pageSize: 2,
+    });
+
+    expect(pastEnd.data).toEqual([]);
+    expect(pastEnd.total).toBe(4);
+    expect(pastEndFiltered.data).toEqual([]);
+    expect(pastEndFiltered.total).toBe(3);
   });
 });
 

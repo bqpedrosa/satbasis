@@ -198,17 +198,22 @@ export const queryEventPage = async ({
   order = "desc",
   page,
   pageSize,
+  sourceId,
   type,
 }: LedgerEventPageQuery = {}): Promise<LedgerEventPageResult> => {
   const resolvedPageSize = clampLimit(pageSize);
   const resolvedPage = Math.max(page ?? 1, 1);
   const offset = (resolvedPage - 1) * resolvedPageSize;
+  const filteredCollection = (): LedgerCollection => {
+    const collection = orderedCollection(type, order);
+
+    return sourceId === undefined
+      ? collection
+      : collection.filter((event) => event.sourceId === sourceId);
+  };
   const [data, total] = await Promise.all([
-    orderedCollection(type, order)
-      .offset(offset)
-      .limit(resolvedPageSize)
-      .toArray(),
-    orderedCollection(type, order).count(),
+    filteredCollection().offset(offset).limit(resolvedPageSize).toArray(),
+    filteredCollection().count(),
   ]);
 
   return { data, total };
