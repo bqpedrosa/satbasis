@@ -62,43 +62,31 @@ type RealisedReading =
 const realisedReading = (
   snapshot: DerivedPortfolioSnapshot,
 ): RealisedReading => {
-  const rowCurrencies = [
-    ...new Set(snapshot.realised.map((row) => row.currency)),
-  ];
-  const readingCurrency =
-    rowCurrencies.length === 1
-      ? (rowCurrencies[0] as string)
-      : snapshot.currency;
-  const rows = snapshot.realised.filter(
-    (row) => row.currency === readingCurrency,
+  const withProceeds = snapshot.realised.filter(
+    (row) => row.proceedsMinor !== null,
   );
-  const withProceeds = rows.filter((row) => row.proceedsMinor !== null);
 
   if (withProceeds.length > 0) {
     const gainMinor = realisedTotal(withProceeds);
 
     return gainMinor === null
       ? { kind: "withheld", currencies: realisedCurrencies(withProceeds) }
-      : { kind: "gain", gainMinor, currency: readingCurrency };
+      : { kind: "gain", gainMinor, currency: snapshot.currency };
   }
 
-  const costRows = rows.filter((row) => row.currenciesPresent.length > 0);
+  const costRows = snapshot.realised.filter(
+    (row) => row.currenciesPresent.length > 0,
+  );
 
   if (costRows.length === 0) {
     return { kind: "absent" };
-  }
-
-  const currencies = realisedCurrencies(costRows);
-
-  if (currencies.some((currency) => currency !== readingCurrency)) {
-    return { kind: "withheld", currencies };
   }
 
   return {
     kind: "cost",
     basisMinor: costRows.reduce((total, row) => total + row.basisMinor, 0),
     unbackedSats: costRows.reduce((total, row) => total + row.unbackedSats, 0),
-    currency: readingCurrency,
+    currency: snapshot.currency,
   };
 };
 

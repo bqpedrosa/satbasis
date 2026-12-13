@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
+  FxPoint,
+  FxSeries,
   LedgerEvent,
   SelfTransferInEvent,
   SelfTransferOutEvent,
@@ -656,7 +658,7 @@ describe("the basis a realisation reports", () => {
         occurredAt: T0,
         sats: 100_000,
         amountMinor: null,
-        settlementCurrency: "EUR",
+        settlementCurrency: "USD",
       }),
       makeDisposal({
         id: "evt_sale",
@@ -666,8 +668,13 @@ describe("the basis a realisation reports", () => {
         settlementCurrency: "EUR",
       }),
     ];
+    const fx: FxSeries = {
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      points: [{ timestamp: T0, rate: 1.25 }],
+    };
 
-    const rows = realisedPnl(events, eurPrices(), []);
+    const rows = realisedPnl(events, eurPrices(), [], fx);
 
     expect(rows[0]?.coverage).toEqual({
       knownSats: 0,
@@ -678,6 +685,7 @@ describe("the basis a realisation reports", () => {
     });
     expect(rows[0]?.basisMinor).toBe(1_500);
     expect(rows[0]?.gainMinor).toBe(18_500);
+    expect(rows[0]?.currenciesPresent).toEqual(["EUR"]);
   });
 
   it("counts a draw with no usable point as unknown, not zero", () => {
@@ -880,8 +888,126 @@ describe("the basis a realisation reports", () => {
   });
 });
 
-describe("the currency verdict", () => {
-  it("withholds the gain of a log recorded in two currencies", () => {
+describe("conversion into the display currency", () => {
+  const eurUsd = (points: FxPoint[]): FxSeries => ({
+    baseCurrency: "EUR",
+    quoteCurrency: "USD",
+    points,
+  });
+
+  it("converts a USD-basis disposal into EUR at acquisition and disposal date rates", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0 + 4 * DAY_MS,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + 10 * DAY_MS,
+        sats: 50_000,
+        amountMinor: 15_000,
+        settlementCurrency: "USD",
+      }),
+    ];
+    const fx = eurUsd([
+      { timestamp: T0 + 3 * DAY_MS, rate: 1.25 },
+      { timestamp: T0 + 10 * DAY_MS, rate: 1.5 },
+      { timestamp: T0 + 20 * DAY_MS, rate: 2 },
+    ]);
+
+    const rows = realisedPnl(events, eurPrices(), [], fx);
+
+    expect(rows[0]?.proceedsMinor).toBe(10_000);
+    expect(rows[0]?.basisMinor).toBe(4_000);
+    expect(rows[0]?.gainMinor).toBe(6_000);
+    expect(rows[0]?.currency).toBe("EUR");
+    expect(rows[0]?.currenciesPresent).toEqual(["USD"]);
+    expect(rows[0]?.coverage).toEqual({
+      knownSats: 50_000,
+      estimatedSats: 0,
+      unknownSats: 0,
+      knownBasisMinor: 4_000,
+      estimatedBasisMinor: 0,
+    });
+  });
+
+  it("resolves a Saturday acquisition to Friday's published rate", () => {
+    const friday = Date.UTC(2024, 0, 5, 12);
+    const saturday = Date.UTC(2024, 0, 6, 12);
+    const monday = Date.UTC(2024, 0, 8, 12);
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: saturday,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: monday,
+        sats: 50_000,
+        amountMinor: 15_000,
+        settlementCurrency: "USD",
+      }),
+    ];
+    const fx = eurUsd([
+      { timestamp: Date.UTC(2024, 0, 4, 12), rate: 2 },
+      { timestamp: friday, rate: 1.25 },
+      { timestamp: monday, rate: 1.5 },
+      { timestamp: Date.UTC(2024, 0, 10, 12), rate: 2.5 },
+    ]);
+
+    const rows = realisedPnl(events, eurPrices(), [], fx);
+
+    expect(rows[0]?.basisMinor).toBe(4_000);
+    expect(rows[0]?.proceedsMinor).toBe(10_000);
+    expect(rows[0]?.gainMinor).toBe(6_000);
+    expect(rows[0]?.currenciesPresent).toEqual(["USD"]);
+  });
+
+  it("keeps eventId, occurredAt, sats and unbackedSats identical to the pre-change reading", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0,
+        sats: 50_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 100_000,
+        amountMinor: 15_000,
+        settlementCurrency: "USD",
+      }),
+    ];
+    const fx = eurUsd([
+      { timestamp: T0, rate: 1.25 },
+      { timestamp: T0 + DAY_MS, rate: 1.5 },
+    ]);
+
+    const converted = realisedPnl(events, eurPrices(), [], fx);
+    const preChangeReading = realisedPnl(events, eurPrices(), []);
+
+    expect(converted[0]?.eventId).toBe("evt_sale");
+    expect(converted[0]?.occurredAt).toBe(T0 + DAY_MS);
+    expect(converted[0]?.sats).toBe(100_000);
+    expect(converted[0]?.unbackedSats).toBe(50_000);
+    expect(preChangeReading[0]?.eventId).toBe("evt_sale");
+    expect(preChangeReading[0]?.occurredAt).toBe(T0 + DAY_MS);
+    expect(preChangeReading[0]?.sats).toBe(100_000);
+    expect(preChangeReading[0]?.unbackedSats).toBe(50_000);
+    expect(converted[0]?.proceedsMinor).toBe(10_000);
+    expect(converted[0]?.basisMinor).toBe(8_000);
+    expect(preChangeReading[0]?.gainMinor).toBeNull();
+  });
+
+  it("converts the basis of a mixed-currency log whose proceeds are in the display currency", () => {
     const events = [
       makeAcquisition({
         id: "evt_usd",
@@ -898,13 +1024,269 @@ describe("the currency verdict", () => {
         settlementCurrency: "EUR",
       }),
     ];
+    const fx = eurUsd([
+      { timestamp: T0, rate: 1.25 },
+      { timestamp: T0 + DAY_MS, rate: 1 },
+    ]);
+
+    const rows = realisedPnl(events, eurPrices(), [], fx);
+
+    expect(rows[0]?.proceedsMinor).toBe(6_000);
+    expect(rows[0]?.basisMinor).toBe(4_000);
+    expect(rows[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+    expect(rows[0]?.currency).toBe("EUR");
+    expect(rows[0]?.gainMinor).toBe(2_000);
+  });
+
+  it("keeps a recorded zero proceeds amount as a figure in a foreign currency", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_eur",
+        occurredAt: T0,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "EUR",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 50_000,
+        amountMinor: 0,
+        settlementCurrency: "USD",
+      }),
+    ];
 
     const rows = realisedPnl(events, eurPrices(), []);
 
-    expect(rows[0]?.proceedsMinor).toBe(6_000);
-    expect(rows[0]?.basisMinor).toBe(5_000);
+    expect(rows[0]?.proceedsMinor).toBe(0);
+    expect(rows[0]?.gainMinor).toBe(-5_000);
     expect(rows[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+  });
+
+  it("withholds the gain when no FX rate is usable at the disposal date", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_eur",
+        occurredAt: T0,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "EUR",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 50_000,
+        amountMinor: 6_000,
+        settlementCurrency: "USD",
+      }),
+    ];
+    const lateFx = eurUsd([{ timestamp: T0 + 2 * DAY_MS, rate: 1.1 }]);
+
+    const rows = realisedPnl(events, eurPrices(), [], lateFx);
+    const withoutFx = realisedPnl(events, eurPrices(), []);
+
+    expect(rows[0]?.proceedsMinor).toBe(6_000);
     expect(rows[0]?.gainMinor).toBeNull();
+    expect(rows[0]?.basisMinor).toBe(5_000);
+    expect(rows[0]?.currency).toBe("EUR");
+    expect(rows[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+    expect(withoutFx[0]?.gainMinor).toBeNull();
+    expect(withoutFx[0]?.proceedsMinor).toBe(6_000);
+  });
+
+  it("sends a foreign slice with no usable rate to unknown coverage", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 50_000,
+        amountMinor: 6_000,
+        settlementCurrency: "EUR",
+      }),
+    ];
+    const lateFx = eurUsd([{ timestamp: T0 + 2 * DAY_MS, rate: 1.1 }]);
+
+    const rows = realisedPnl(events, eurPrices(), [], lateFx);
+
+    expect(rows[0]?.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 0,
+      unknownSats: 50_000,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 0,
+    });
+    expect(rows[0]?.basisMinor).toBe(0);
+    expect(rows[0]?.gainMinor).toBe(6_000);
+    expect(rows[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+    expect(realisedPnl(events, eurPrices(), [])[0]?.coverage.unknownSats).toBe(
+      50_000,
+    );
+  });
+
+  it("keeps a recorded zero foreign basis known without a rate", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0,
+        sats: 100_000,
+        amountMinor: 0,
+        settlementCurrency: "USD",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 50_000,
+        amountMinor: 6_000,
+        settlementCurrency: "EUR",
+      }),
+    ];
+
+    const rows = realisedPnl(events, eurPrices(), []);
+
+    expect(rows[0]?.coverage.knownSats).toBe(50_000);
+    expect(rows[0]?.coverage.knownBasisMinor).toBe(0);
+    expect(rows[0]?.coverage.unknownSats).toBe(0);
+    expect(rows[0]?.gainMinor).toBe(6_000);
+  });
+
+  it("never converts a stored estimated slice", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+        basisProvenance: "estimated",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 50_000,
+        amountMinor: 6_000,
+        settlementCurrency: "EUR",
+      }),
+    ];
+    const fx = eurUsd([{ timestamp: T0, rate: 1.25 }]);
+
+    const rows = realisedPnl(events, eurPrices(), [], fx);
+
+    expect(rows[0]?.coverage.estimatedBasisMinor).toBe(5_000);
+    expect(rows[0]?.basisMinor).toBe(5_000);
+    expect(rows[0]?.gainMinor).toBe(1_000);
+    expect(rows[0]?.currenciesPresent).toEqual(["EUR"]);
+  });
+
+  it("shows the converted drawn basis of a no-proceeds row", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0,
+        sats: 200_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+      }),
+      makeOutflow({
+        id: "evt_send",
+        occurredAt: T0 + DAY_MS,
+        sats: 100_000,
+        feeSats: 500,
+        settlementCurrency: "EUR",
+        pairingStatus: "unpaired",
+      }),
+    ];
+    const fx = eurUsd([{ timestamp: T0, rate: 1.25 }]);
+
+    const rows = realisedPnl(events, eurPrices(), [], fx);
+
+    expect(rows[0]?.proceedsMinor).toBeNull();
+    expect(rows[0]?.gainMinor).toBeNull();
+    expect(rows[0]?.basisMinor).toBe(4_000);
+    expect(rows[0]?.unbackedSats).toBe(0);
+    expect(rows[0]?.currency).toBe("EUR");
+    expect(rows[0]?.currenciesPresent).toEqual(["USD"]);
+  });
+
+  it("shows the converted drawn basis of a paired fee tail", () => {
+    const [outflow, inflow] = pair(
+      makeOutflow({
+        id: "evt_out",
+        occurredAt: T0 + DAY_MS,
+        sats: 100_000,
+        feeSats: 500,
+        settlementCurrency: "EUR",
+      }),
+      makeInflow({
+        id: "evt_in",
+        occurredAt: T0 + DAY_MS + HOUR_MS,
+        sats: 99_500,
+        settlementCurrency: "EUR",
+      }),
+    );
+    const fx = eurUsd([{ timestamp: T0, rate: 1.25 }]);
+
+    const rows = realisedPnl(
+      [
+        makeAcquisition({
+          id: "evt_usd",
+          occurredAt: T0,
+          sats: 100_000,
+          amountMinor: 10_000,
+          settlementCurrency: "USD",
+        }),
+        outflow,
+        inflow,
+      ],
+      eurPrices(),
+      [],
+      fx,
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.eventId).toBe("evt_out");
+    expect(rows[0]?.sats).toBe(500);
+    expect(rows[0]?.proceedsMinor).toBeNull();
+    expect(rows[0]?.gainMinor).toBeNull();
+    expect(rows[0]?.basisMinor).toBe(40);
+    expect(rows[0]?.currenciesPresent).toEqual(["USD"]);
+  });
+
+  it("shows the converted drawn basis of a disposed outflow", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_usd",
+        occurredAt: T0,
+        sats: 200_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+      }),
+      makeOutflow({
+        id: "evt_declared",
+        occurredAt: T0 + DAY_MS,
+        sats: 100_000,
+        feeSats: 500,
+        settlementCurrency: "EUR",
+        pairingStatus: "disposed",
+      }),
+    ];
+    const fx = eurUsd([{ timestamp: T0, rate: 1.25 }]);
+
+    const rows = realisedPnl(events, eurPrices(), [], fx);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.eventId).toBe("evt_declared");
+    expect(rows[0]?.proceedsMinor).toBeNull();
+    expect(rows[0]?.gainMinor).toBeNull();
+    expect(rows[0]?.basisMinor).toBe(4_000);
+    expect(rows[0]?.unbackedSats).toBe(0);
+    expect(rows[0]?.currenciesPresent).toEqual(["USD"]);
   });
 
   it("strikes a disposal whose lots share its currency in a mixed log", () => {

@@ -169,7 +169,7 @@ export const derivePortfolioSnapshot = (
 ): DerivedPortfolioSnapshot => {
   const valuation = valueSeries(events, prices, "ALL", groups);
   const result = unrealisedGain(events, prices, groups, fx);
-  const realised = realisedPnl(events, prices, groups);
+  const realised = realisedPnl(events, prices, groups, fx);
   const composition = composePortfolio({
     events,
     prices,

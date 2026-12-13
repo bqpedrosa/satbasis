@@ -1125,6 +1125,48 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.realised).toEqual([]);
   });
 
+  it("passes fx to the realised reading so a foreign basis converts at its acquisition rate", () => {
+    const snapshot = deriveSnapshot({
+      events: [
+        makeLedgerEvent({
+          id: "evt_eur_buy",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "EUR",
+          sats: 100_000,
+          amountMinor: 5_500,
+        }),
+        {
+          ...makeLedgerEvent({
+            id: "evt_sale",
+            occurredAt: FEBRUARY_20,
+            settlementCurrency: "USD",
+            sats: 50_000,
+            amountMinor: 6_000,
+          }),
+          type: "disposal" as const,
+        },
+      ],
+      prices: makePriceSeries(),
+      fx: {
+        baseCurrency: "EUR",
+        quoteCurrency: "USD",
+        points: [
+          { timestamp: JANUARY_10, rate: 1.1 },
+          { timestamp: FEBRUARY_29, rate: 1.2 },
+        ],
+      },
+      groups: [],
+      sources: NO_SOURCES,
+    });
+
+    expect(snapshot.realised).toHaveLength(1);
+    expect(snapshot.realised[0]?.currency).toBe("USD");
+    expect(snapshot.realised[0]?.basisMinor).toBe(3_025);
+    expect(snapshot.realised[0]?.proceedsMinor).toBe(6_000);
+    expect(snapshot.realised[0]?.gainMinor).toBe(2_975);
+    expect(snapshot.realised[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+  });
+
   it("sends a foreign lot with no usable FX rate to unknown coverage without withholding the gain", () => {
     const snapshot = deriveSnapshot({
       events: [

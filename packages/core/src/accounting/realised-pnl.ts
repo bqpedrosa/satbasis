@@ -1,12 +1,9 @@
-import type { LedgerEvent, PricePoint, PriceSeries } from "../contract";
+import type { FxPoint, FxSeries, LedgerEvent, PriceSeries } from "../contract";
 import type { TransferGroup } from "../ledger";
-import {
-  type BasisCoverage,
-  emptyCoverage,
-  estimateBasisAt,
-  type ResolvedLotBasis,
-} from "./basis";
-import { usablePrices } from "./prices";
+import { type BasisCoverage, resolveEstimatedBasis } from "./basis";
+import { fxFactorForRate, fxPointAtOrBefore, usableFxPoints } from "./fx";
+import type { Lot, Lots } from "./lots";
+import { convertMinorByFx } from "./money";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
   advanceTo,
@@ -30,100 +27,124 @@ export type Realisation = {
   gainMinor: number | null;
 };
 
-type ResolvedSlice = {
-  basis: ResolvedLotBasis;
-  currency: string | null;
-};
-
 const byCodeUnit = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
-const resolveSlice = (
-  slice: LotConsumptionSlice,
-  acquisitionCurrency: string | null,
-  points: readonly PricePoint[],
+const sliceLot = (slice: LotConsumptionSlice): Lot => ({
+  acquisitionEventId: slice.acquisitionEventId,
+  acquiredAt: slice.acquiredAt,
+  sourceId: null,
+  sourceLabel: null,
+  sats: slice.sats,
+  satsRemaining: slice.sats,
+  basisMinor: slice.basis,
+  basisProvenance: slice.basisProvenance,
+});
+
+const sliceLots = (record: LotConsumption): Lots => ({
+  lots: record.slices.map(sliceLot),
+  totalBasisMinor: 0,
+  unknownBasisSats: 0,
+  pendingOutflowSats: 0,
+  pendingOutflowEventIds: [],
+  brokenPairEventIds: [],
+  unbackedSats: record.unbackedSats,
+  movements: [],
+});
+
+type ProceedsReading = {
+  proceedsMinor: number | null;
+  converted: boolean;
+};
+
+const proceedsReading = (
+  event: LedgerEvent,
   prices: PriceSeries,
-): ResolvedSlice => {
-  if (slice.basis !== null) {
-    return {
-      basis: {
-        kind: slice.basisProvenance === "estimated" ? "estimated" : "known",
-        basisMinor: slice.basis,
-      },
-      currency: acquisitionCurrency,
-    };
+  fx: FxSeries | undefined,
+  fxPoints: readonly FxPoint[],
+): ProceedsReading => {
+  if (event.type !== "disposal") {
+    return { proceedsMinor: null, converted: false };
   }
 
-  const basis = estimateBasisAt(
-    slice.sats,
-    slice.acquiredAt,
-    points,
-    prices.currency,
-  );
+  const recorded = event.amountMinor;
+
+  if (recorded === 0 || event.settlementCurrency === prices.currency) {
+    return { proceedsMinor: recorded, converted: true };
+  }
+
+  if (fx === undefined) {
+    return { proceedsMinor: recorded, converted: false };
+  }
+
+  const point = fxPointAtOrBefore(fxPoints, event.occurredAt);
+  const factor =
+    point === null
+      ? null
+      : fxFactorForRate(
+          point.rate,
+          fx,
+          event.settlementCurrency,
+          prices.currency,
+        );
+
+  if (factor === null) {
+    return { proceedsMinor: recorded, converted: false };
+  }
 
   return {
-    basis,
-    currency: basis.kind === "estimated" ? prices.currency : null,
+    proceedsMinor: convertMinorByFx(
+      recorded,
+      factor.numerator,
+      factor.denominator,
+    ),
+    converted: true,
   };
 };
 
 const toRealisation = (
   record: LotConsumption,
   event: LedgerEvent,
-  byId: ReadonlyMap<string, LedgerEvent>,
-  points: readonly PricePoint[],
+  currencyByEventId: ReadonlyMap<string, string>,
   prices: PriceSeries,
+  fx: FxSeries | undefined,
+  fxPoints: readonly FxPoint[],
 ): Realisation => {
-  const coverage = emptyCoverage();
   const currencies = new Set<string>();
-  const proceedsMinor = event.type === "disposal" ? event.amountMinor : null;
+  const proceeds = proceedsReading(event, prices, fx, fxPoints);
+  const { coverage, lots } = resolveEstimatedBasis(sliceLots(record), prices, {
+    fx,
+    currencyByEventId,
+  });
 
-  if (proceedsMinor !== null) {
+  if (proceeds.proceedsMinor !== null) {
     currencies.add(event.settlementCurrency);
   }
 
-  for (const slice of record.slices) {
-    const acquisition = byId.get(slice.acquisitionEventId);
-    const resolved = resolveSlice(
-      slice,
-      acquisition?.settlementCurrency ?? null,
-      points,
-      prices,
-    );
-
-    if (resolved.currency !== null) {
-      currencies.add(resolved.currency);
-    }
-
-    if (resolved.basis.kind === "known") {
-      coverage.knownSats += slice.sats;
-      coverage.knownBasisMinor += resolved.basis.basisMinor;
-    } else if (resolved.basis.kind === "estimated") {
-      coverage.estimatedSats += slice.sats;
-      coverage.estimatedBasisMinor += resolved.basis.basisMinor;
-    } else {
-      coverage.unknownSats += slice.sats;
+  for (const lot of lots) {
+    if (lot.basis.kind === "estimated") {
+      currencies.add(prices.currency);
+    } else if (lot.recordedCurrency !== null) {
+      currencies.add(lot.recordedCurrency);
     }
   }
 
   const basisMinor = coverage.knownBasisMinor + coverage.estimatedBasisMinor;
-  const currenciesPresent = [...currencies].sort(byCodeUnit);
-  const gainMinor =
-    proceedsMinor === null || currenciesPresent.length > 1
-      ? null
-      : proceedsMinor - basisMinor;
 
   return {
     eventId: record.eventId,
     occurredAt: event.occurredAt,
     sats: record.sats,
     unbackedSats: record.unbackedSats,
-    proceedsMinor,
-    currency: event.settlementCurrency,
+    proceedsMinor: proceeds.proceedsMinor,
+    currency: prices.currency,
     basisMinor,
     coverage,
-    currenciesPresent,
-    gainMinor,
+    currenciesPresent: [...currencies].sort(byCodeUnit),
+    gainMinor:
+      proceeds.proceedsMinor === null || !proceeds.converted
+        ? null
+        : proceeds.proceedsMinor - basisMinor,
   };
 };
 
@@ -131,10 +152,14 @@ export const realisedPnl = (
   events: readonly LedgerEvent[],
   prices: PriceSeries,
   groups: readonly TransferGroup[],
+  fx?: FxSeries,
 ): Realisation[] => {
   const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
   const state = createLotState(initialMovements(walk));
-  const points = usablePrices(prices.points);
+  const currencyByEventId = new Map(
+    events.map((event) => [event.id, event.settlementCurrency] as const),
+  );
+  const fxPoints = fx === undefined ? [] : usableFxPoints(fx.points);
 
   advanceTo(state, walk, 0, Number.POSITIVE_INFINITY);
 
@@ -144,7 +169,9 @@ export const realisedPnl = (
     const event = walk.byId.get(record.eventId);
 
     if (event !== undefined) {
-      rows.push(toRealisation(record, event, walk.byId, points, prices));
+      rows.push(
+        toRealisation(record, event, currencyByEventId, prices, fx, fxPoints),
+      );
     }
   }
 

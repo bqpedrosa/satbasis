@@ -251,7 +251,7 @@ test.describe("portfolio card", () => {
     const realised = page.getByTestId("portfolio-realised");
 
     await expect(realised).toBeVisible();
-    await expect(realised).toContainText("-€11.33");
+    await expect(realised).toContainText("-$13.59");
     await expect(realised.locator("..")).toContainText("Realised P&L");
     await expect(page.getByTestId("portfolio-realised-absent")).toHaveCount(0);
   });

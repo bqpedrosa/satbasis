@@ -364,25 +364,37 @@ describe("PortfolioCard", () => {
   });
 
   it("keeps the realised figure of a single-currency log in its own currency", () => {
-    const { snapshot } = renderCard([
-      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
-      disposal(FEBRUARY_20, 400_000, 30_000, "EUR"),
-    ]);
+    const { snapshot } = renderCard(
+      [
+        recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+        disposal(FEBRUARY_20, 400_000, 30_000, "EUR"),
+      ],
+      { prices: makePriceSeries({ currency: "EUR" }) },
+    );
 
-    expect(snapshot.currency).toBe("USD");
+    expect(snapshot.currency).toBe("EUR");
     expect(screen.getByTestId("portfolio-realised")).toHaveTextContent(
       "+€220.00",
     );
   });
 
-  it("sums the recorded-proceeds rows of the card's currency", () => {
-    const { snapshot } = renderCard([
-      recorded(JANUARY_10, 200_000, 4_000),
-      recorded(JANUARY_20, 500_000, 10_000, "EUR"),
-      disposal(FEBRUARY_20, 100_000, 6_000),
-      disposal(FEBRUARY_29, 100_000, 6_000),
-      disposal(MARCH_5, 100_000, 4_000, "EUR"),
-    ]);
+  it("sums the realised figure over proceeds rows of every recorded currency", () => {
+    const { snapshot } = renderCard(
+      [
+        recorded(JANUARY_10, 200_000, 4_000),
+        recorded(JANUARY_20, 500_000, 10_000, "EUR"),
+        disposal(FEBRUARY_20, 100_000, 6_000),
+        disposal(FEBRUARY_29, 100_000, 6_000),
+        disposal(MARCH_5, 100_000, 4_000, "EUR"),
+      ],
+      {
+        fx: {
+          baseCurrency: "EUR",
+          quoteCurrency: "USD",
+          points: [{ timestamp: JANUARY_1, rate: 1 }],
+        },
+      },
+    );
 
     expect(
       snapshot.realised.map((row) => ({
@@ -392,10 +404,10 @@ describe("PortfolioCard", () => {
     ).toEqual([
       { currency: "USD", gainMinor: 4_000 },
       { currency: "USD", gainMinor: 4_000 },
-      { currency: "EUR", gainMinor: 2_000 },
+      { currency: "USD", gainMinor: 2_000 },
     ]);
     expect(screen.getByTestId("portfolio-realised")).toHaveTextContent(
-      "+$80.00",
+      "+$100.00",
     );
   });
 
@@ -429,29 +441,57 @@ describe("PortfolioCard", () => {
     );
   });
 
-  it("withholds the realised figure when the disposal draws another currency", () => {
+  it("converts a disposal that draws lots in another currency", () => {
+    const { snapshot } = renderCard(
+      [
+        recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
+        disposal(FEBRUARY_20, 400_000, 30_000, "USD"),
+      ],
+      {
+        fx: {
+          baseCurrency: "EUR",
+          quoteCurrency: "USD",
+          points: [{ timestamp: JANUARY_1, rate: 1 }],
+        },
+      },
+    );
+
+    expect(snapshot.realised[0]?.currency).toBe("USD");
+    expect(snapshot.realised[0]?.gainMinor).toBe(22_000);
+    expect(screen.getByTestId("portfolio-realised")).toHaveTextContent(
+      "+$220.00",
+    );
+    expect(
+      screen.queryByTestId("portfolio-realised-absent"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("withholds the realised figure when a foreign disposal has no usable rate", () => {
     renderCard([
-      recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
-      disposal(FEBRUARY_20, 400_000, 30_000, "USD"),
+      recorded(JANUARY_10, 1_000_000, 20_000),
+      disposal(FEBRUARY_20, 400_000, 30_000, "EUR"),
     ]);
 
     expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
       "EUR and USD",
     );
     expect(screen.queryByTestId("portfolio-realised")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("portfolio-realised-cost"),
+    ).not.toBeInTheDocument();
   });
 
   it("reads the realised captions from the message catalogue", () => {
     renderCard(
       [
         recorded(JANUARY_10, 1_000_000, 20_000, "EUR"),
-        disposal(FEBRUARY_20, 400_000, 30_000),
+        disposal(FEBRUARY_20, 400_000, 30_000, "EUR"),
       ],
       { catalogue: realisedCatalogue },
     );
 
     expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
-      "realised-held EUR and USD",
+      "realised-held EUR",
     );
     expect(
       screen.getByTestId("portfolio-realised-absent").parentElement,
@@ -506,22 +546,32 @@ describe("PortfolioCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("withholds the cost reading when a no-proceeds row draws another currency", () => {
-    const { snapshot } = renderCard([
-      recorded(JANUARY_1, 500_000, 10_000, "EUR"),
-      recorded(JANUARY_10, 500_000, 10_000),
-      unpairedOutflow(FEBRUARY_20, 600_000),
-    ]);
+  it("renders the converted cost reading when a no-proceeds row draws another currency", () => {
+    const { snapshot } = renderCard(
+      [
+        recorded(JANUARY_1, 500_000, 10_000, "EUR"),
+        recorded(JANUARY_10, 500_000, 10_000),
+        unpairedOutflow(FEBRUARY_20, 600_000),
+      ],
+      {
+        fx: {
+          baseCurrency: "EUR",
+          quoteCurrency: "USD",
+          points: [{ timestamp: JANUARY_1, rate: 1 }],
+        },
+      },
+    );
 
     expect(snapshot.currency).toBe("USD");
     expect(snapshot.realised[0]?.proceedsMinor).toBeNull();
     expect(snapshot.realised[0]?.currenciesPresent).toEqual(["EUR", "USD"]);
+    expect(snapshot.realised[0]?.basisMinor).toBe(12_000);
 
-    expect(screen.getByTestId("portfolio-realised-absent")).toHaveTextContent(
-      "EUR and USD",
+    expect(screen.getByTestId("portfolio-realised-cost")).toHaveTextContent(
+      "$120.00",
     );
     expect(
-      screen.queryByTestId("portfolio-realised-cost"),
+      screen.queryByTestId("portfolio-realised-absent"),
     ).not.toBeInTheDocument();
   });
 

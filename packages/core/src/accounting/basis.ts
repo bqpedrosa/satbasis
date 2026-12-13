@@ -42,7 +42,7 @@ export type ResolveEstimatedBasisOptions = {
   currencyByEventId?: ReadonlyMap<string, string>;
 };
 
-export const emptyCoverage = (): BasisCoverage => ({
+const emptyCoverage = (): BasisCoverage => ({
   knownSats: 0,
   estimatedSats: 0,
   unknownSats: 0,
