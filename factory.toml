@@ -101,6 +101,11 @@ verify = "bash scripts/factory-verify.sh {id}"
 # `change.md` carries — and a change with no ticket falls back to the description
 # (docs/design/adr/0064, CONTRIBUTING.md 3.1).
 validate = "pnpm check:commits && pnpm check:pr --run {id}"
+# Run at implement, against the commit message as written: a refusal is
+# an ordinary implement failure carrying the checker's own words
+# (dark-factory ADR-0319), before verify and before any commit carries
+# the refused subject.
+commitCheck = "node scripts/check-commits.mjs --stdin < {file}"
 
 [agent]
 command = "pi"
