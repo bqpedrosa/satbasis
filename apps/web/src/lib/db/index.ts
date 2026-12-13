@@ -45,6 +45,7 @@ export {
   listDeletedEvents,
   listEvents,
   listGroups,
+  queryEventPage,
   queryEvents,
   upsertEvents,
 } from "./ledger-repository";

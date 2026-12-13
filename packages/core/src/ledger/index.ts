@@ -47,6 +47,8 @@ export {
 } from "./merge";
 export type {
   DepositRepository,
+  LedgerEventPageQuery,
+  LedgerEventPageResult,
   LedgerEventQuery,
   LedgerRepository,
   StatementRepository,

@@ -183,6 +183,8 @@ export type {
   DepositRepository,
   LedgerEventCursor,
   LedgerEventIdNamespace,
+  LedgerEventPageQuery,
+  LedgerEventPageResult,
   LedgerEventQuery,
   LedgerMergeOutcome,
   LedgerMergeResult,

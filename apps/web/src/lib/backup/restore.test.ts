@@ -941,6 +941,7 @@ describe("restoreBackup side effects", () => {
                   hasNextPage: false,
                 },
               }),
+              queryEventPage: async () => ({ data: [], total: 0 }),
               deleteEvents: async () => {},
               restoreEvent: async () => {},
               listDeletedEvents: async () => [],

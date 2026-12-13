@@ -5,6 +5,8 @@ import {
   encodeLedgerEventCursor,
   type LedgerEvent,
   type LedgerEventCursor,
+  type LedgerEventPageQuery,
+  type LedgerEventPageResult,
   type LedgerEventQuery,
   type LedgerEventType,
   type LedgerOrder,
@@ -79,6 +81,12 @@ const collect = async (
 
   return source.limit(limit + 1).toArray();
 };
+
+const orderedCollection = (
+  type: LedgerEventType | undefined,
+  order: LedgerOrder,
+): LedgerCollection =>
+  order === "asc" ? keysAfter(type, null) : keysBefore(type, null).reverse();
 export const upsertEvents = async (
   events: readonly LedgerEvent[],
 ): Promise<void> => {
@@ -186,6 +194,26 @@ export const queryEvents = async ({
   };
 };
 
+export const queryEventPage = async ({
+  order = "desc",
+  page,
+  pageSize,
+  type,
+}: LedgerEventPageQuery = {}): Promise<LedgerEventPageResult> => {
+  const resolvedPageSize = clampLimit(pageSize);
+  const resolvedPage = Math.max(page ?? 1, 1);
+  const offset = (resolvedPage - 1) * resolvedPageSize;
+  const [data, total] = await Promise.all([
+    orderedCollection(type, order)
+      .offset(offset)
+      .limit(resolvedPageSize)
+      .toArray(),
+    orderedCollection(type, order).count(),
+  ]);
+
+  return { data, total };
+};
+
 export const ledgerRepository: LedgerRepository = {
   upsertEvents,
   listEvents,
@@ -193,6 +221,7 @@ export const ledgerRepository: LedgerRepository = {
   restoreEvent,
   listDeletedEvents,
   queryEvents,
+  queryEventPage,
   upsertGroups,
   listGroups,
   deleteGroups,

@@ -3,7 +3,10 @@ import type {
   AcquisitionEvent,
   DisposalEvent,
   LedgerEvent,
+  LedgerEventPageQuery,
   LedgerEventQuery,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
 } from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
@@ -12,6 +15,7 @@ import {
   countEvents,
   ledgerRepository,
   listEvents,
+  queryEventPage,
   queryEvents,
   upsertEvents,
 } from "./index";
@@ -53,6 +57,50 @@ const makeDisposal = (id: string, occurredAt: number): DisposalEvent => ({
   txid: null,
   amountMinor: 1_000,
   basisProvenance: "recorded",
+});
+
+const makeTransferOut = (
+  id: string,
+  occurredAt: number,
+): SelfTransferOutEvent => ({
+  id,
+  type: "selfTransferOut",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats: 1_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+});
+
+const makeTransferIn = (
+  id: string,
+  occurredAt: number,
+): SelfTransferInEvent => ({
+  id,
+  type: "selfTransferIn",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats: 1_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
 });
 
 const ACQUISITIONS = Array.from({ length: 7 }, (_, index) =>
@@ -128,6 +176,24 @@ const walkBackward = async (
     }
 
     cursor = result.pagination.prevCursor;
+  }
+
+  return collected;
+};
+
+const walkOffsetPages = async (
+  query: LedgerEventPageQuery,
+  pageSize: number,
+): Promise<string[]> => {
+  const collected: string[] = [];
+
+  for (let page = 1; page <= SEEDED.length + 1; page += 1) {
+    const result = await queryEventPage({ ...query, page, pageSize });
+    collected.push(...ids(result.data));
+
+    if (result.data.length === 0) {
+      break;
+    }
   }
 
   return collected;
@@ -325,6 +391,157 @@ describe("queryEvents", () => {
     });
 
     expect(ids(returned.data)).toEqual(ids(first.data));
+  });
+});
+
+describe("queryEventPage", () => {
+  it("walking offset pages under a type filter partitions the filtered set", async () => {
+    await upsertEvents(SEEDED);
+
+    for (const order of ["asc", "desc"] as const) {
+      for (const type of [undefined, "acquisition"] as const) {
+        const walked = await walkOffsetPages({ order, type }, 3);
+        const expected = expectedIds(type, order);
+
+        expect(walked).toEqual(expected);
+        expect(new Set(walked).size).toBe(expected.length);
+      }
+    }
+  });
+
+  it("counts the filtered set, not the store", async () => {
+    await upsertEvents(SEEDED);
+
+    const filtered = await queryEventPage({
+      type: "acquisition",
+      page: 1,
+      pageSize: 2,
+    });
+    const disposals = await queryEventPage({ type: "disposal" });
+    const unfiltered = await queryEventPage({ page: 1, pageSize: 2 });
+
+    expect(filtered.total).toBe(7);
+    expect(disposals.total).toBe(5);
+    expect(unfiltered.total).toBe(12);
+  });
+
+  it("returns no rows with the filtered total intact for a page past the end", async () => {
+    await upsertEvents(SEEDED);
+
+    for (const page of [1, 2, 3]) {
+      const result = await queryEventPage({
+        type: "acquisition",
+        order: "asc",
+        page,
+        pageSize: 3,
+      });
+
+      expect(ids(result.data)).toEqual(
+        expectedIds("acquisition", "asc").slice((page - 1) * 3, page * 3),
+      );
+      expect(result.data.length).toBeLessThanOrEqual(3);
+      expect(result.total).toBe(7);
+    }
+
+    const pastEnd = await queryEventPage({
+      type: "acquisition",
+      order: "asc",
+      page: 99,
+      pageSize: 3,
+    });
+
+    expect(pastEnd.data).toEqual([]);
+    expect(pastEnd.total).toBe(7);
+  });
+
+  it("defaults page to 1 and pageSize to 20 and bounds pageSize at 100", async () => {
+    const extra = Array.from({ length: 13 }, (_, index) =>
+      makeAcquisition(`evt_extra${index}`, 300 + index),
+    );
+    await upsertEvents([...SEEDED, ...extra]);
+
+    const defaulted = await queryEventPage();
+    const secondDefaultPage = await queryEventPage({ page: 2 });
+
+    expect(defaulted.data).toHaveLength(20);
+    expect(defaulted.total).toBe(25);
+    expect(ids(defaulted.data)[0]).toBe("evt_extra12");
+    expect(ids(defaulted.data)[19]).toBe("evt_a5");
+    expect(ids(secondDefaultPage.data)).toEqual([
+      "evt_a4",
+      "evt_a3",
+      "evt_a2",
+      "evt_a1",
+      "evt_a0",
+    ]);
+    expect(secondDefaultPage.total).toBe(25);
+
+    const large = Array.from({ length: 105 }, (_, index) =>
+      makeAcquisition(`evt_large${index}`, 1_000 + index),
+    );
+    await upsertEvents(large);
+
+    const first = await queryEventPage({ pageSize: 101 });
+    const second = await queryEventPage({ page: 2, pageSize: 101 });
+
+    expect(first.data).toHaveLength(100);
+    expect(first.total).toBe(130);
+    expect(second.data).toHaveLength(30);
+    expect(second.total).toBe(130);
+  });
+
+  it("orders by occurredAt with id as the tie-break in both directions", async () => {
+    const pairOut = makeTransferOut("evt_pair_out", 100);
+    const pairIn = makeTransferIn("evt_pair_in", 100);
+    await upsertEvents([
+      pairOut,
+      makeAcquisition("evt_b", 100),
+      pairIn,
+      makeAcquisition("evt_a", 100),
+      makeAcquisition("evt_c", 99),
+    ]);
+
+    const ascending = await queryEventPage({ order: "asc" });
+    const descending = await queryEventPage({ order: "desc" });
+    const expectedAscending = [
+      "evt_c",
+      "evt_a",
+      "evt_b",
+      "evt_pair_in",
+      "evt_pair_out",
+    ];
+    const expectedDescending = [
+      "evt_pair_out",
+      "evt_pair_in",
+      "evt_b",
+      "evt_a",
+      "evt_c",
+    ];
+
+    expect(ids(ascending.data)).toEqual(expectedAscending);
+    expect(ids(descending.data)).toEqual(expectedDescending);
+
+    await upsertEvents([
+      {
+        ...makeAcquisition("evt_a", 100),
+        classification: "salary",
+        description: "classified",
+      },
+      { ...pairOut, pairingStatus: "paired", pairedEventId: pairIn.id },
+      { ...pairIn, pairingStatus: "paired", pairedEventId: pairOut.id },
+    ]);
+
+    const afterClassification = await queryEventPage({ order: "asc" });
+    const afterPairingDescending = await queryEventPage({ order: "desc" });
+
+    expect(ids(afterClassification.data)).toEqual(expectedAscending);
+    expect(ids(afterPairingDescending.data)).toEqual(expectedDescending);
+    expect(
+      afterClassification.data.find((event) => event.id === pairOut.id),
+    ).toMatchObject({ pairingStatus: "paired", pairedEventId: pairIn.id });
+    expect(
+      afterClassification.data.find((event) => event.id === pairIn.id),
+    ).toMatchObject({ pairingStatus: "paired", pairedEventId: pairOut.id });
   });
 });
 

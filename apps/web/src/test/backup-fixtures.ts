@@ -258,6 +258,7 @@ export const makeBackupDeps = (
       data: [],
       pagination: { nextCursor: null, prevCursor: null, hasNextPage: false },
     }),
+    queryEventPage: async () => ({ data: [], total: 0 }),
     upsertGroups: async () => {},
     listGroups: async () => [],
     deleteGroups: async () => {},

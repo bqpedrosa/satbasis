@@ -17,6 +17,18 @@ export type LedgerEventQuery = {
   type?: LedgerEventType;
 };
 
+export type LedgerEventPageQuery = {
+  order?: LedgerOrder;
+  page?: number;
+  pageSize?: number;
+  type?: LedgerEventType;
+};
+
+export type LedgerEventPageResult = {
+  data: LedgerEvent[];
+  total: number;
+};
+
 export type LedgerRepository = {
   upsertEvents: (events: readonly LedgerEvent[]) => Promise<void>;
   listEvents: () => Promise<readonly LedgerEvent[]>;
@@ -26,6 +38,9 @@ export type LedgerRepository = {
   queryEvents: (
     query?: LedgerEventQuery,
   ) => Promise<CursorPaginatedResponse<LedgerEvent>>;
+  queryEventPage: (
+    query?: LedgerEventPageQuery,
+  ) => Promise<LedgerEventPageResult>;
   upsertGroups: (groups: readonly TransferGroup[]) => Promise<void>;
   listGroups: () => Promise<readonly TransferGroup[]>;
   deleteGroups: (ids: readonly string[]) => Promise<void>;
