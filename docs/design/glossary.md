@@ -198,6 +198,15 @@ event is written, and nothing is persisted — so a receipt the producer wrote
 keeps its `unknown` provenance and stays re-decidable, and a later pairing still
 replaces it (ADR-0034, ADR-0027, #232).
 
+**Statement lag** — the interim state between a movement leaving a source and
+the statement of record recording it: the log momentarily still shows the sats
+at the sending source while the receiving wallet shows them again as a lot with
+no known basis, so holdings double-count and per-source figures disagree until
+the statement arrives. The statement-lag reading assumes the explained
+difference is that movement and labels it statement-pending, with the check
+date the label belongs to — without promoting the wallet lot's estimated basis
+to known and without writing any provenance (ADR-0109).
+
 **Lot** — a parcel of sats with a single basis, and the unit the engine computes
 holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the
 latter with `basisMinor: null` when its `amountMinor` is null — and a
