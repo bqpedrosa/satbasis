@@ -14,13 +14,16 @@ import {
   noteStorageWrite,
 } from "@/lib";
 import {
+  appendFxSeries,
   clearChainState,
   clearDeposits,
+  clearFxSeries,
   ledgerRepository,
   listAddresses,
   listDeposits,
   listStatements,
   listUtxos,
+  readFxSeries,
   readPriceSeries,
   recordAddresses,
   recordUtxos,
@@ -43,6 +46,12 @@ const DEPOSIT = {
   occurredAt: 1_685_620_800_000,
   settlementCurrency: "EUR",
   amountMinor: 10_000,
+};
+
+const FX_SERIES = {
+  baseCurrency: "EUR" as const,
+  quoteCurrency: "USD" as const,
+  points: [{ timestamp: 1_700_000_000_000, rate: 1.1 }],
 };
 
 const PRICE_ROW = {
@@ -94,6 +103,7 @@ beforeEach(async () => {
   await clearDeposits();
   await clearChainState();
   await db.statements.clear();
+  await clearFxSeries();
 });
 
 afterEach(() => {
@@ -330,6 +340,30 @@ describe("LocalStoreProvider", () => {
     await db.open();
 
     expect(await readPriceSeries("USD")).toBeNull();
+  });
+
+  it("C8 — clears the FX cache on delete-all so the next read is cold, and keeps it cleared after a reopen", async () => {
+    await appendFxSeries(FX_SERIES, 1_700_000_000_000);
+
+    renderProvider(false);
+
+    await waitFor(() => {
+      expect(screen.getByText("ready")).toBeInTheDocument();
+    });
+
+    expect(await readFxSeries("EUR", "USD")).toEqual({
+      ...FX_SERIES,
+      fetchedAt: 1_700_000_000_000,
+    });
+
+    await clearLocalData();
+
+    expect(await readFxSeries("EUR", "USD")).toBeNull();
+
+    db.close();
+    await db.open();
+
+    expect(await readFxSeries("EUR", "USD")).toBeNull();
   });
 
   it("keeps the chain state cleared after a reload", async () => {

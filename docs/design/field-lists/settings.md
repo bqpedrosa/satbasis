@@ -38,7 +38,8 @@ repository. Four consequences worth carrying into #43:
   ([ADR-0075](../adr/0075-a-statement-record-is-carried-not-derived.md)), the
   derived chain state
   ([ADR-0026](../adr/0026-chain-state-is-derived.md)), the cached price series
-  through `clearPriceSeries`, the Strike reconciliation records
+  through `clearPriceSeries`, the cached FX series through `clearFxSeries`, the
+  Strike reconciliation records
   ([ADR-0085](../adr/0085-a-strike-account-is-reconciled-from-the-browser.md)),
   and the persistence-request flag, so the next write asks the browser again
   (#100). A completed clear also returns the theme to
@@ -46,7 +47,7 @@ repository. Four consequences worth carrying into #43:
   store clearers through `registerLocalDataClearer`, each with its id, so §8.3.2 is
   kept and the ledger seam is in one place. The deletions survive a full page
   reload; `mocks/ledger-store.ts` resets the same Dexie ledger for the test
-  composition and is not a store of its own. The registry holds those eleven
+  composition and is not a store of its own. The registry holds those twelve
   clearers.
 
 ## Screen
@@ -121,9 +122,9 @@ add-source flow (#96). This control forgets it without touching the source.
 | Confirm title, description | `Settings.danger.confirmTitle`, `.confirmDescription` | static copy |
 | Confirm, cancel | `Settings.danger.confirmAction`, `.confirmCancel` | static copy |
 | Pending confirm | `Settings.danger.confirmPending` replaces `Settings.danger.confirmAction` on the confirm while the deletion runs | static copy |
-| Deletion | runs `clearLocalData`'s clearers in order: the preference reset (currency and backup age), the locale cookie, the Dexie `events` ledger, its transfer groups and its `deleted-events` tombstones, the Dexie `deposits` rows a Strike statement's import wrote through `clearDeposits`, the sources, the stored exchange keys, the statement records ([ADR-0075](../adr/0075-a-statement-record-is-carried-not-derived.md)), the derived chain state ([ADR-0026](../adr/0026-chain-state-is-derived.md)), the cached price series, the Strike reconciliation records ([ADR-0085](../adr/0085-a-strike-account-is-reconciled-from-the-browser.md)) and the persistence-request flag; a completed clear also returns the theme to `system` and clears the query cache, while a refusal drops the cache of the stores it emptied and leaves the rest ([ADR-0054](../adr/0054-a-query-is-invalidated-when-the-store-it-reads-changed.md)) | derived |
+| Deletion | runs `clearLocalData`'s clearers in order: the preference reset (currency and backup age), the locale cookie, the Dexie `events` ledger, its transfer groups and its `deleted-events` tombstones, the Dexie `deposits` rows a Strike statement's import wrote through `clearDeposits`, the sources, the stored exchange keys, the statement records ([ADR-0075](../adr/0075-a-statement-record-is-carried-not-derived.md)), the derived chain state ([ADR-0026](../adr/0026-chain-state-is-derived.md)), the cached price series, the cached FX series, the Strike reconciliation records ([ADR-0085](../adr/0085-a-strike-account-is-reconciled-from-the-browser.md)) and the persistence-request flag; a completed clear also returns the theme to `system` and clears the query cache, while a refusal drops the cache of the stores it emptied and leaves the rest ([ADR-0054](../adr/0054-a-query-is-invalidated-when-the-store-it-reads-changed.md)) | derived |
 | Partial-clear message | `Settings.danger.partial` with one `{removed}` placeholder, shown when the clear refused after completing a clearer | static copy |
-| Parts named as removed | the `Settings.danger.removed.*` labels of the parts the report names, joined with `Intl.ListFormat`: `preferences`, `locale`, `ledger`, `deposits`, `sources`, `statements`, `strikeKeys`, `chainState`, `prices`, `reconciliations`, `persistence` | derived (`LocalDataClearError.removed`) |
+| Parts named as removed | the `Settings.danger.removed.*` labels of the parts the report names, joined with `Intl.ListFormat`: `preferences`, `locale`, `ledger`, `deposits`, `sources`, `statements`, `strikeKeys`, `chainState`, `prices`, `fxSeries`, `reconciliations`, `persistence` | derived (`LocalDataClearError.removed`) |
 | Refusal with nothing removed | `Errors.storageWrite`, the shared message, shown only when the report is empty or absent | static copy |
 
 ### Trust statement
@@ -181,7 +182,7 @@ both.
   preference existing and grows automatically, but it cannot do anything until a
   second message file ships.
 - **Resolved — delete-all clears the `deposits` and `reconciliations` stores.**
-  The registry holds the eleven clearers §Scope enumerates, and the `reconciliations`
+  The registry holds the twelve clearers §Scope enumerates, and the `reconciliations`
   one runs `reconciliationRepository.clear` from
   `apps/web/src/lib/db/reconciliation-repository.ts` beside the `deposits` one's
   `clearDeposits`, so neither a Strike statement's reconciliation rows nor a

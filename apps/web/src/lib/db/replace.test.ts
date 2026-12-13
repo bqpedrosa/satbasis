@@ -290,13 +290,14 @@ describe("replaceStores", () => {
   });
 
   it("declares no schema version of its own", () => {
-    expect(db.verno).toBe(11);
+    expect(db.verno).toBe(12);
     expect(db.tables.map((table) => table.name).sort()).toEqual([
       "addresses",
       "coverage",
       "deleted-events",
       "deposits",
       "events",
+      "fx-series",
       "prices",
       "reconciliations",
       "sources",

@@ -102,6 +102,7 @@
         "strikeKeys": "the stored exchange keys",
         "chainState": "the derived chain state",
         "prices": "the cached prices",
+        "fxSeries": "the cached exchange rates",
         "persistence": "the request to keep storage on this device",
         "reconciliations": "the reconciliation records"
       }

@@ -450,8 +450,8 @@ from a backup, emptied by delete-all, and left in place by a restore.
 **FX cache** — the ECB daily reference rates (via Frankfurter) held on this
 device, append-only: a refresh appends new business days and never rewrites a
 cached date, so a rate an earlier reading froze an acquisition-date conversion
-at cannot change under it. Like the price cache it is left in place by a restore
-(ADR-0080, ADR-0107).
+at cannot change under it. Like the price cache it is emptied by delete-all and
+left in place by a restore (ADR-0080, ADR-0107).
 
 ## Ingestion
 

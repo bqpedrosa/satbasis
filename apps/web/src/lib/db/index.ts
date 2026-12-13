@@ -11,7 +11,7 @@ export {
   recordUtxos,
   removeWalletChainState,
 } from "./chain-state-repository";
-export type { StoredPriceSeries } from "./client";
+export type { StoredFxSeries, StoredPriceSeries } from "./client";
 export {
   type CsvImportFile,
   importCoinbaseCsv,
@@ -24,6 +24,13 @@ export {
   listDeposits,
   upsertDeposits,
 } from "./deposit-repository";
+export {
+  appendFxSeries,
+  clearFxSeries,
+  FX_CACHE_STALE_MS,
+  isFxCacheFresh,
+  readFxSeries,
+} from "./fx-repository";
 export {
   classifyStoredLedgerEvent,
   declareDisposalStoredLedgerEvent,

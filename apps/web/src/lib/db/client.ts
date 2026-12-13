@@ -4,6 +4,7 @@ import type {
   ChainStateUtxo,
   Currency,
   DeletedEvent,
+  FxPoint,
   LedgerEvent,
   PricePoint,
   ReconciliationRecord,
@@ -22,6 +23,7 @@ export type { Collection } from "dexie";
 
 export const DATABASE_NAME = "zk-sats";
 
+const SCHEMA_VERSION_WITH_FX_SERIES = 12;
 const SCHEMA_VERSION_WITH_RECONCILIATIONS = 11;
 const SCHEMA_VERSION_WITH_COVERAGE = 10;
 const SCHEMA_VERSION_WITH_PRICES = 9;
@@ -49,6 +51,7 @@ export const STATEMENTS_STORE = "[sourceId+fileName]";
 export const PRICES_STORE = "currency";
 export const COVERAGE_STORE = "id, walletId";
 export const RECONCILIATIONS_STORE = "sourceId";
+export const FX_SERIES_STORE = "[baseCurrency+quoteCurrency]";
 
 const STORES_SINCE_VERSION_7 = {
   events: EVENTS_STORE,
@@ -66,6 +69,12 @@ export type StoredSource = Omit<Source, "kind"> & {
   descriptor?: string;
 };
 export type StoredStrikeKey = { sourceId: string; key: string };
+export type StoredFxSeries = {
+  baseCurrency: Currency;
+  quoteCurrency: Currency;
+  points: FxPoint[];
+  fetchedAt: number;
+};
 export type StoredPriceSeries = {
   currency: Currency;
   points: PricePoint[];
@@ -86,6 +95,7 @@ class LedgerDatabase extends Dexie {
   declare prices: Table<StoredPriceSeries, string>;
   declare coverage: Table<WalletCoverage, string>;
   declare reconciliations: Table<ReconciliationRecord, string>;
+  declare "fx-series": Table<StoredFxSeries, [Currency, Currency]>;
 
   constructor() {
     super(DATABASE_NAME);
@@ -170,6 +180,14 @@ class LedgerDatabase extends Dexie {
       prices: PRICES_STORE,
       coverage: COVERAGE_STORE,
       reconciliations: RECONCILIATIONS_STORE,
+    });
+    this.version(SCHEMA_VERSION_WITH_FX_SERIES).stores({
+      ...STORES_SINCE_VERSION_7,
+      statements: STATEMENTS_STORE,
+      prices: PRICES_STORE,
+      coverage: COVERAGE_STORE,
+      reconciliations: RECONCILIATIONS_STORE,
+      "fx-series": FX_SERIES_STORE,
     });
   }
 }

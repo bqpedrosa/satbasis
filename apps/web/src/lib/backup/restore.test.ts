@@ -1075,7 +1075,7 @@ describe("restoreBackup side effects", () => {
     expect(window.localStorage.getItem(THEME_KEY)).toBe(THEME_VALUE);
   });
 
-  it("takes no schema version and leaves the price store in place", async () => {
+  it("C7 — takes no schema version and leaves the price and FX stores in place", async () => {
     await seedStores();
     const bytes = await exportSeeded();
     const payload = await decryptBackup(bytes, PASSPHRASE);
@@ -1087,13 +1087,25 @@ describe("restoreBackup side effects", () => {
       spotTimestamp: 1_700_000_000_000,
     };
 
+    const fxRow = {
+      baseCurrency: "EUR" as const,
+      quoteCurrency: "USD" as const,
+      points: [{ timestamp: 1_700_000_000_000, rate: 1.1 }],
+      fetchedAt: 1_700_000_000_000,
+    };
+
     await db.prices.put(priceRow);
+    await db.table("fx-series").put(fxRow);
     await restoreFile(bytes);
 
     expect(db.verno).toBe(verno);
     expect(db.tables.map((table) => table.name)).toContain("prices");
     expect(await db.prices.get("USD")).toEqual(priceRow);
     expect(Object.hasOwn(payload, "prices")).toBe(false);
+    expect(db.tables.map((table) => table.name)).toContain("fx-series");
+    expect(await db.table("fx-series").get(["EUR", "USD"])).toEqual(fxRow);
+    expect(Object.hasOwn(payload, "fxSeries")).toBe(false);
+    expect(Object.hasOwn(payload, "fx-series")).toBe(false);
   });
 });
 
