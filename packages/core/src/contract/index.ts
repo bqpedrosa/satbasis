@@ -459,6 +459,7 @@ export const portfolioSourceBreakdownSchema = z
     valueMinor: z.number().int(),
     unknownBasisSats: z.number().int(),
     unknownBasisValueMinor: z.number().int(),
+    uncountedSats: z.number().int(),
     observedSats: z.number().int().nullable(),
     checkedAt: z.number().int().nullable(),
   })
@@ -480,6 +481,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "walletShortWalk",
   "estimatedBasisOutflow",
   "statementLag",
+  "statementLagUnexplained",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

@@ -48,13 +48,17 @@ export const PortfolioBreakdown = ({
               <div className="flex flex-col">
                 <span className="text-sm font-medium">{labelOf(entry)}</span>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {entry.observedSats === null || entry.checkedAt === null
-                    ? t("breakdownSats", {
+                  {entry.uncountedSats > 0
+                    ? t("breakdownSatsCounted", {
                         sats: formatSats(entry.sats, locale),
                       })
-                    : t("breakdownSatsCanonical", {
-                        sats: formatSats(entry.sats, locale),
-                      })}
+                    : entry.observedSats === null || entry.checkedAt === null
+                      ? t("breakdownSats", {
+                          sats: formatSats(entry.sats, locale),
+                        })
+                      : t("breakdownSatsCanonical", {
+                          sats: formatSats(entry.sats, locale),
+                        })}
                 </span>
                 {entry.observedSats !== null && entry.checkedAt !== null && (
                   <span className="text-xs text-muted-foreground tabular-nums">
@@ -67,6 +71,13 @@ export const PortfolioBreakdown = ({
                         hour: "2-digit",
                         minute: "2-digit",
                       }),
+                    })}
+                  </span>
+                )}
+                {entry.uncountedSats > 0 && (
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {t("breakdownUncountedSats", {
+                      sats: formatSats(entry.uncountedSats, locale),
                     })}
                   </span>
                 )}

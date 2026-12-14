@@ -205,7 +205,11 @@ no known basis, so holdings double-count and per-source figures disagree until
 the statement arrives. The statement-lag reading assumes the explained
 difference is that movement and labels it statement-pending, with the check
 date the label belongs to — without promoting the wallet lot's estimated basis
-to known and without writing any provenance (ADR-0109).
+to known and without writing any provenance (ADR-0109). A difference no
+explained subset accounts for is instead not counted: the source is counted
+at the figure the exchange reported from the check onward, and the warning
+names the uncounted sats until a statement or a fresh check explains them
+(ADR-0112).
 
 **Lot** — a parcel of sats with a single basis, and the unit the engine computes
 holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the

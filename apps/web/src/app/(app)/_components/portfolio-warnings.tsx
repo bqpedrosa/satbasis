@@ -20,6 +20,7 @@ const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   walletShortWalk: "/sources",
   estimatedBasisOutflow: "/activity",
   statementLag: "/sources",
+  statementLagUnexplained: "/sources",
 };
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
@@ -40,10 +41,6 @@ const messageKey = (
 ): string => {
   if (warning.kind === "backupAge" && warning.count === null) {
     return "warnings.backupAgeNever";
-  }
-
-  if (warning.kind === "statementLag" && warning.sats === null) {
-    return "warnings.statementLagUnexplained";
   }
 
   if (warning.kind === "walletUnlinkedOutput" && lastSyncedAt === null) {

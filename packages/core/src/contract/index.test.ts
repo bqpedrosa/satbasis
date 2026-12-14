@@ -23,6 +23,7 @@ const breakdownRow = (kind: string) => ({
   valueMinor: 1,
   unknownBasisSats: 0,
   unknownBasisValueMinor: 0,
+  uncountedSats: 0,
   observedSats: null,
   checkedAt: null,
 });
@@ -106,6 +107,7 @@ describe("portfolio contract kinds", () => {
       "walletShortWalk",
       "estimatedBasisOutflow",
       "statementLag",
+      "statementLagUnexplained",
     ]);
   });
 

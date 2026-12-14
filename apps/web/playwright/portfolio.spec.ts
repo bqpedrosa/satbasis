@@ -874,6 +874,92 @@ test.describe("portfolio card", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("renders the unexplained statement-lag warning, counted headline and no held Strike value together", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_unexplained_buy_one",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        acquisition(
+          "evt_unexplained_buy_two",
+          JANUARY_10,
+          500_000,
+          10_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        unknownBasis(
+          "evt_unexplained_receipt",
+          FEBRUARY_20 + HOUR_MS,
+          100_000,
+          "src_cold",
+          "Cold storage",
+        ),
+      ],
+      {
+        sources: [STRIKE_ACCOUNT, COLD_STORAGE],
+        reconciliations: [
+          {
+            sourceId: "src_kept",
+            checkedAt: FEBRUARY_29,
+            ledgerSats: 1_500_000,
+            currentSats: 0,
+            pendingSats: 0,
+            reservedSats: 0,
+            outgoingSats: 0,
+            availableSats: 0,
+            stacks: [],
+            exchangeDeposits: [],
+          },
+        ],
+      },
+    );
+
+    const checkedWarning = new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(FEBRUARY_29);
+
+    const warning = page.getByRole("link", {
+      name: `Strike: 1,500,000 sats checked ${checkedWarning} are not counted in the totals until a statement or a fresh check explains them`,
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/sources");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "100,000 sats",
+    );
+    await expect(page.getByTestId("portfolio-holdings")).not.toContainText(
+      "1,600,000 sats",
+    );
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(
+      breakdown.locator("li").filter({ hasText: "Strike" }),
+    ).toHaveCount(0);
+    await expect(
+      breakdown.locator("li").filter({ hasText: "Cold storage" }),
+    ).toContainText("100,000 sats");
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
   test("renders the portfolio failure state when the price request fails", async ({
     page,
   }) => {

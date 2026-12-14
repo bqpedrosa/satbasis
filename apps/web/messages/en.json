@@ -649,6 +649,8 @@
     "breakdownRemovedSource": "{label} (removed source)",
     "breakdownSats": "{sats} sats",
     "breakdownSatsCanonical": "{sats} sats (canonical)",
+    "breakdownSatsCounted": "{sats} sats (counted)",
+    "breakdownUncountedSats": "{sats} sats not counted",
     "breakdownObservedSats": "Observed {sats} sats · checked {date}",
     "breakdownUnknownBasisPortion": "{sats} sats with no recorded basis · {value}",
     "warningsTitle": "Warnings",
@@ -664,7 +666,7 @@
       "walletShortWalk": "{count, plural, one {# wallet walked short of its gap} other {# wallets walked short of their gaps}} — search further in Sources",
       "estimatedBasisOutflow": "{label}: {count, plural, one {# outgoing transfer cannot be paired while an estimated basis is stored — you can record it as disposed in Activity} other {# outgoing transfers cannot be paired while an estimated basis is stored — you can record them as disposed in Activity}}",
       "statementLag": "{label}: {sats} sats checked {checkedAt} are assumed to be a statement-lagged movement",
-      "statementLagUnexplained": "{label} differs from its statement as of {checkedAt}, with no explanation yet"
+      "statementLagUnexplained": "{label}: {sats} sats checked {checkedAt} are not counted in the totals until a statement or a fresh check explains them"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",

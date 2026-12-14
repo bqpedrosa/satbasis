@@ -153,7 +153,7 @@ describe("PortfolioWarnings", () => {
     expect(screen.queryByText(/no explanation yet/)).toBeNull();
   });
 
-  it("renders the unexplained statement-lag copy claiming no explanation", () => {
+  it("renders the unexplained statement-lag copy naming the uncounted sats and check date", () => {
     const checkedAt = Date.UTC(2024, 1, 29, 12, 30);
     const stamp = new Intl.DateTimeFormat("en", SYNCED_FORMAT).format(
       checkedAt,
@@ -161,18 +161,18 @@ describe("PortfolioWarnings", () => {
 
     renderWarnings([
       warning(
-        "statementLag",
+        "statementLagUnexplained",
         null,
-        "Coinbase",
-        null,
-        "src_coinbase",
+        "Strike",
+        700_000,
+        "src_strike",
         checkedAt,
       ),
     ]);
 
     expect(
       screen.getByRole("link", {
-        name: `Coinbase differs from its statement as of ${stamp}, with no explanation yet`,
+        name: `Strike: 700,000 sats checked ${stamp} are not counted in the totals until a statement or a fresh check explains them`,
       }),
     ).toHaveAttribute("href", "/sources");
   });

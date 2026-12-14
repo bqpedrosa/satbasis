@@ -18,6 +18,7 @@ import {
   advanceWithVirtualOutflows,
   resolveStatementLagCorrections,
   type StatementLagCorrection,
+  type StatementLagExclusion,
 } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
@@ -34,6 +35,7 @@ export type PortfolioInputs = {
   groups: readonly TransferGroup[];
   sources: readonly Source[];
   statementLag?: readonly StatementLagCorrection[];
+  statementLagExclusions?: readonly StatementLagExclusion[];
   reconciliations?: readonly ReconciliationRecord[];
 };
 
@@ -159,6 +161,7 @@ const row = ({
   currency,
   sats,
   unknownBasisSats,
+  uncountedSats,
   observedSats,
   checkedAt,
   rateMinor,
@@ -171,6 +174,7 @@ const row = ({
   valueMinor: valueMinorOf(sats, rateMinor),
   unknownBasisSats,
   unknownBasisValueMinor: valueMinorOf(unknownBasisSats, rateMinor),
+  uncountedSats,
   observedSats,
   checkedAt,
 });
@@ -210,6 +214,7 @@ const toBreakdown = (
   buckets: Buckets,
   headlineRate: StruckRate,
   reconciliationsBySourceId: ReadonlyMap<string, ReconciliationRecord>,
+  uncountedBySourceId: ReadonlyMap<string, number>,
 ): PortfolioSourceBreakdown[] => {
   const rows: PortfolioSourceBreakdown[] = [];
 
@@ -224,6 +229,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: bucket.unknownBasisSats,
+        uncountedSats: uncountedBySourceId.get(sourceId) ?? 0,
         ...observedOf(reconciliationsBySourceId.get(sourceId)),
         rateMinor: headlineRate.rateMinor,
       }),
@@ -241,6 +247,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: 0,
+        uncountedSats: 0,
         observedSats: null,
         checkedAt: null,
         rateMinor: headlineRate.rateMinor,
@@ -257,6 +264,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: buckets.residualUnknownBasisSats,
         unknownBasisSats: buckets.residualUnknownBasisSats,
+        uncountedSats: 0,
         observedSats: null,
         checkedAt: null,
         rateMinor: headlineRate.rateMinor,
@@ -363,6 +371,7 @@ export const composePortfolio = ({
   groups,
   sources,
   statementLag,
+  statementLagExclusions,
   reconciliations,
 }: PortfolioInputs): PortfolioComposition => {
   const head = headPrice(usablePrices(prices.points));
@@ -373,6 +382,7 @@ export const composePortfolio = ({
     events,
     groups,
     statementLag ?? [],
+    statementLagExclusions ?? [],
   );
   advanceWithVirtualOutflows(
     state,
@@ -410,6 +420,12 @@ export const composePortfolio = ({
               (reconciliations ?? []).map((record) => [
                 record.sourceId,
                 record,
+              ]),
+            ),
+            new Map(
+              resolvedLag.appliedExclusions.map((exclusion) => [
+                exclusion.sourceId,
+                exclusion.sats,
               ]),
             ),
           ),

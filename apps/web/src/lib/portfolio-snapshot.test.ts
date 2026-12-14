@@ -646,6 +646,7 @@ describe("derivePortfolioSnapshot", () => {
         currency: "USD",
         unknownBasisSats: 200_000,
         unknownBasisValueMinor: 12_300,
+        uncountedSats: 0,
         observedSats: null,
         checkedAt: null,
       },
@@ -658,6 +659,7 @@ describe("derivePortfolioSnapshot", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        uncountedSats: 0,
         observedSats: null,
         checkedAt: null,
       },
@@ -1343,11 +1345,6 @@ describe("derivePortfolioSnapshot", () => {
       withoutInput.breakdown.find((row) => row.sourceId === "src_kept")?.sats,
     ).toBe(1_500_000);
     expect(
-      deriveLag({ statements: [] }).warnings.filter(
-        (warning) => warning.kind === "statementLag",
-      ),
-    ).toEqual([]);
-    expect(
       deriveLag({
         reconciliations: [
           makeReconciliationRecord({
@@ -1362,7 +1359,7 @@ describe("derivePortfolioSnapshot", () => {
     ).toEqual([]);
   });
 
-  it("warns unexplained with no figure change when no subset explains the difference", () => {
+  it("excludes the unexplained difference from every figure and carries the uncounted sats on the warning", () => {
     const events = [
       ...lagEvents().slice(0, 2),
       lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 100_000),
@@ -1370,25 +1367,121 @@ describe("derivePortfolioSnapshot", () => {
     const snapshot = deriveLag({ events });
 
     expect(
-      snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "statementLagUnexplained",
+      ),
     ).toEqual([
       {
         id: "statement-lag-src_kept",
-        kind: "statementLag",
+        kind: "statementLagUnexplained",
         sourceId: "src_kept",
         label: "Strike",
         count: null,
-        sats: null,
+        sats: 700_000,
         checkedAt: FEBRUARY_29,
       },
     ]);
-    expect(snapshot.sats).toBe(1_600_000);
     expect(
-      snapshot.breakdown.find((row) => row.sourceId === "src_kept")?.sats,
-    ).toBe(1_500_000);
+      snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([]);
+    expect(snapshot.sats).toBe(900_000);
+    expect(snapshot.coverage.knownSats).toBe(800_000);
+    expect(snapshot.coverage.knownBasisMinor).toBe(16_000);
+    expect(snapshot.coverage.estimatedSats).toBe(100_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({
+      sats: 800_000,
+      uncountedSats: 700_000,
+      observedSats: 800_000,
+      checkedAt: FEBRUARY_29,
+    });
+    expect(snapshot.estimatedBySource).toEqual([
+      expect.objectContaining({
+        sourceId: "src_cold",
+        sats: 100_000,
+        statementPendingSats: 0,
+      }),
+    ]);
+    expect(snapshot.realised).toEqual([]);
+    expect(snapshot.breakdown.reduce((total, row) => total + row.sats, 0)).toBe(
+      snapshot.sats,
+    );
+    expect(
+      snapshot.breakdown.reduce((total, row) => total + row.valueMinor, 0),
+    ).toBe(snapshot.gain?.valueMinor);
   });
 
-  it("stays silent and uncorrected for a dormant record", () => {
+  it("excludes the difference with no statement period end on record", () => {
+    const snapshot = deriveLag({ statements: [] });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "statementLagUnexplained",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        id: "statement-lag-src_kept",
+        sats: 700_000,
+        checkedAt: FEBRUARY_29,
+      }),
+    ]);
+    expect(snapshot.sats).toBe(1_500_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({
+      sats: 800_000,
+      uncountedSats: 700_000,
+    });
+    expect(snapshot.breakdown.reduce((total, row) => total + row.sats, 0)).toBe(
+      snapshot.sats,
+    );
+    expect(
+      snapshot.breakdown.reduce((total, row) => total + row.valueMinor, 0),
+    ).toBe(snapshot.gain?.valueMinor);
+  });
+
+  it("observed above the ledger changes no figure", () => {
+    const above = deriveLag({
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_500_000,
+          currentSats: 1_600_000,
+          availableSats: 1_600_000,
+        }),
+      ],
+    });
+    const exact = deriveLag({
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_500_000,
+          currentSats: 1_500_000,
+          availableSats: 1_500_000,
+        }),
+      ],
+    });
+
+    for (const snapshot of [above, exact]) {
+      expect(
+        snapshot.warnings.filter((warning) =>
+          warning.kind.startsWith("statementLag"),
+        ),
+      ).toEqual([]);
+      expect(snapshot.sats).toBe(2_200_000);
+      expect(
+        snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+      ).toMatchObject({
+        sats: 1_500_000,
+        uncountedSats: 0,
+      });
+    }
+  });
+
+  it("reads today's figures when the unexplained record is dormant", () => {
     const landedLate = deriveLag({
       statements: [lagStatement({ importedAt: FEBRUARY_29 + HOUR_MS })],
     });
@@ -1406,10 +1499,190 @@ describe("derivePortfolioSnapshot", () => {
 
     for (const snapshot of [landedLate, mismatched]) {
       expect(
-        snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+        snapshot.warnings.filter((warning) =>
+          warning.kind.startsWith("statementLag"),
+        ),
       ).toEqual([]);
       expect(snapshot.sats).toBe(2_200_000);
+      expect(
+        snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+      ).toMatchObject({
+        sats: 1_500_000,
+        uncountedSats: 0,
+        observedSats: 800_000,
+        checkedAt: FEBRUARY_29,
+      });
     }
+  });
+
+  it("excludes a coinbase-kind source through the identical unexplained path", () => {
+    const coinbase = source({
+      id: "src_coin",
+      kind: "coinbase",
+      label: "Coinbase",
+    });
+    const snapshot = deriveLag({
+      events: [
+        ...lagEvents("src_coin").slice(0, 2),
+        lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 100_000),
+      ],
+      sources: [coinbase, coldWallet()],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_coin",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_500_000,
+          currentSats: 800_000,
+          availableSats: 800_000,
+        }),
+      ],
+      statements: [lagStatement({ sourceId: "src_coin", format: "coinbase" })],
+    });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "statementLagUnexplained",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        id: "statement-lag-src_coin",
+        label: "Coinbase",
+        sats: 700_000,
+      }),
+    ]);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_coin"),
+    ).toMatchObject({
+      sats: 800_000,
+      uncountedSats: 700_000,
+    });
+  });
+
+  it("excludes both overlap-refused sources from their own lots", () => {
+    const coinbase = source({
+      id: "src_coin",
+      kind: "coinbase",
+      label: "Coinbase",
+    });
+    const snapshot = deriveLag({
+      events: [
+        ...lagEvents().slice(0, 2),
+        makeLedgerEvent({
+          id: "evt_coin_buy_one",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "USD",
+          sats: 800_000,
+          amountMinor: 16_000,
+          sourceId: "src_coin",
+          sourceLabel: "Coinbase",
+        }),
+        makeLedgerEvent({
+          id: "evt_coin_buy_two",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "USD",
+          sats: 400_000,
+          amountMinor: 8_000,
+          sourceId: "src_coin",
+          sourceLabel: "Coinbase",
+        }),
+        lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 300_000),
+        lagReceipt("evt_lag_receipt_two", FEBRUARY_20 + 2 * HOUR_MS, 400_000),
+      ],
+      sources: [source(), coinbase, coldWallet()],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_500_000,
+          currentSats: 800_000,
+          availableSats: 800_000,
+        }),
+        makeReconciliationRecord({
+          sourceId: "src_coin",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_200_000,
+          currentSats: 900_000,
+          availableSats: 900_000,
+        }),
+      ],
+      statements: [
+        lagStatement(),
+        lagStatement({ sourceId: "src_coin", format: "coinbase" }),
+      ],
+    });
+
+    expect(
+      snapshot.warnings
+        .filter((warning) => warning.kind === "statementLagUnexplained")
+        .map((warning) => [warning.sourceId, warning.sats]),
+    ).toEqual([
+      ["src_kept", 700_000],
+      ["src_coin", 300_000],
+    ]);
+    expect(snapshot.sats).toBe(2_400_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept")?.sats,
+    ).toBe(800_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_coin")?.sats,
+    ).toBe(900_000);
+    expect(snapshot.estimatedBySource[0]).toMatchObject({
+      sourceId: "src_cold",
+      statementPendingSats: 0,
+    });
+  });
+
+  it("stays silent and uncorrected for wallet, manual and record-less sources", () => {
+    const manual = source({
+      id: "src_manual",
+      kind: "manual",
+      label: "Manual",
+    });
+    const snapshot = deriveLag({
+      events: [
+        lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 300_000),
+        makeLedgerEvent({
+          id: "evt_manual_buy",
+          occurredAt: JANUARY_10,
+          settlementCurrency: "USD",
+          sats: 500_000,
+          amountMinor: 10_000,
+          sourceId: "src_manual",
+          sourceLabel: "Manual",
+        }),
+      ],
+      sources: [coldWallet(), manual],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_cold",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 300_000,
+          currentSats: 0,
+          availableSats: 0,
+        }),
+        makeReconciliationRecord({
+          sourceId: "src_manual",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 500_000,
+          currentSats: 0,
+          availableSats: 0,
+        }),
+      ],
+      statements: [],
+    });
+
+    expect(
+      snapshot.warnings.filter((warning) =>
+        warning.kind.startsWith("statementLag"),
+      ),
+    ).toEqual([]);
+    expect(snapshot.sats).toBe(800_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_manual"),
+    ).toMatchObject({
+      sats: 500_000,
+      uncountedSats: 0,
+    });
   });
 
   it("flows a coinbase-kind source through the same statement-lag path", () => {
@@ -1517,7 +1790,7 @@ describe("derivePortfolioSnapshot", () => {
     ).toBeUndefined();
   });
 
-  it("a record observing zero sats shows zero, not absence", () => {
+  it("a dormant record observing zero sats shows zero, not absence", () => {
     const snapshot = deriveSnapshot({
       events: bucketLog(),
       prices: makePriceSeries(),
@@ -1527,7 +1800,7 @@ describe("derivePortfolioSnapshot", () => {
         makeReconciliationRecord({
           sourceId: "src_kept",
           checkedAt: CHECKED_AT,
-          ledgerSats: 1_200_000,
+          ledgerSats: 1_199_999,
           currentSats: 0,
           availableSats: 0,
         }),
@@ -1536,7 +1809,12 @@ describe("derivePortfolioSnapshot", () => {
 
     expect(
       snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
-    ).toMatchObject({ observedSats: 0, checkedAt: CHECKED_AT });
+    ).toMatchObject({
+      sats: 1_200_000,
+      uncountedSats: 0,
+      observedSats: 0,
+      checkedAt: CHECKED_AT,
+    });
   });
 
   it("rows with no record keep today's breakdown exactly", () => {

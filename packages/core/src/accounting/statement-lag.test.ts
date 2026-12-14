@@ -14,6 +14,7 @@ import {
   matchStatementLag,
   realisedPnl,
   type StatementLagCorrection,
+  type StatementLagExclusion,
   type StatementLagInputs,
   type StatementLagMatch,
   unrealisedGain,
@@ -326,6 +327,17 @@ describe("the statement-lag correction in the portfolio readings", () => {
   ): StatementLagCorrection => ({
     match: { explainedSats: 700_000, candidateLots: candidateLotsFor() },
     sourceId: "src_strike",
+    checkedAt: 5_000,
+    ledgerSats: 1_900_000,
+    statementLandedAt: [4_000],
+    ...overrides,
+  });
+
+  const exclusionFor = (
+    overrides: Partial<StatementLagExclusion> = {},
+  ): StatementLagExclusion => ({
+    sourceId: "src_strike",
+    sats: 700_000,
     checkedAt: 5_000,
     ledgerSats: 1_900_000,
     statementLandedAt: [4_000],
@@ -799,5 +811,169 @@ describe("the statement-lag correction in the portfolio readings", () => {
       900_000,
     );
     expect(rowFor(read([coinbase, strike]), "src_strike")?.sats).toBe(800_000);
+  });
+
+  it("headline, gain coverage and breakdown all read the counted Strike lots when the difference is unexplained", () => {
+    const events = lagLog();
+    const prices = makePrices([
+      [1_000, 60_000],
+      [3_000, 60_000],
+      [4_500, 60_000],
+      [5_000, 60_000],
+      [10_000, 60_000],
+    ]);
+    const exclusion = exclusionFor();
+    const series = valueSeries(events, prices, "ALL", [], undefined, [
+      exclusion,
+    ]);
+    const gain = unrealisedGain(events, lagPrices(), [], undefined, undefined, [
+      exclusion,
+    ]);
+    const { breakdown, estimatedBySource } = composePortfolio({
+      events,
+      prices: lagPrices(),
+      groups: [],
+      sources: lagSources(),
+      statementLagExclusions: [exclusion],
+    });
+
+    expect(series.series.points).toEqual([
+      { timestamp: 1_000, valueMinor: 60_000 },
+      { timestamp: 3_000, valueMinor: 108_000 },
+      { timestamp: 4_500, valueMinor: 156_000 },
+      { timestamp: 5_000, valueMinor: 114_000 },
+      { timestamp: 10_000, valueMinor: 114_000 },
+    ]);
+    expect(series.holdingsSats).toBe(1_900_000);
+    expect(gain.coverage).toEqual({
+      knownSats: 1_200_000,
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      knownBasisMinor: 24_000,
+      estimatedBasisMinor: 42_000,
+    });
+    expect(gain.gain).toMatchObject({
+      valueMinor: 114_000,
+      costBasisMinor: 66_000,
+      gainMinor: 48_000,
+    });
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 1_200_000,
+      valueMinor: 72_000,
+      uncountedSats: 700_000,
+    });
+    expect(rowFor(breakdown, "src_wallet")).toMatchObject({
+      sats: 700_000,
+      unknownBasisSats: 700_000,
+      uncountedSats: 0,
+    });
+    expect(estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 700_000,
+        basisMinor: 42_000,
+        statementPendingSats: 0,
+      },
+    ]);
+    expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(
+      1_900_000,
+    );
+    expect(breakdown.reduce((total, row) => total + row.valueMinor, 0)).toBe(
+      114_000,
+    );
+  });
+
+  it("applies no exclusion on top of an applied explained correction for the same source", () => {
+    const events = lagLog();
+    const correction = correctionFor();
+    const exclusion = exclusionFor({ sats: 200_000 });
+
+    expect(
+      valueSeries(events, lagPrices(), "ALL", [], [correction], [exclusion]),
+    ).toEqual(valueSeries(events, lagPrices(), "ALL", [], [correction]));
+    expect(
+      unrealisedGain(
+        events,
+        lagPrices(),
+        [],
+        undefined,
+        [correction],
+        [exclusion],
+      ),
+    ).toEqual(unrealisedGain(events, lagPrices(), [], undefined, [correction]));
+    expect(
+      composePortfolio({
+        events,
+        prices: lagPrices(),
+        groups: [],
+        sources: lagSources(),
+        statementLag: [correction],
+        statementLagExclusions: [exclusion],
+      }),
+    ).toEqual(composeLag(events, correction));
+  });
+
+  it("the unexplained exclusion fires no pending-outflow warning, persists nothing and realises nothing", () => {
+    const events = lagLog();
+    const before = JSON.parse(JSON.stringify(events)) as unknown;
+    const { breakdown, warnings, pendingOutflowEventIds } = composePortfolio({
+      events,
+      prices: lagPrices(),
+      groups: [],
+      sources: lagSources(),
+      statementLagExclusions: [exclusionFor()],
+    });
+
+    expect(warnings.map((warning) => warning.kind)).toEqual(["unknownBasis"]);
+    expect(pendingOutflowEventIds).toEqual([]);
+    expect(rowFor(breakdown, "src_strike")?.sats).toBe(1_200_000);
+    expect(events).toEqual(before);
+    expect(realisedPnl(events, lagPrices(), [])).toEqual([]);
+  });
+
+  it("counts two unexplained sources each at their own observed figure", () => {
+    const events = twoExchangeLog();
+    const { breakdown } = composePortfolio({
+      events,
+      prices: lagPrices(),
+      groups: [],
+      sources: [...lagSources(), coinbaseSource],
+      statementLagExclusions: [
+        exclusionFor({ ledgerSats: 1_500_000 }),
+        exclusionFor({
+          sourceId: "src_coinbase",
+          sats: 300_000,
+          ledgerSats: 1_200_000,
+        }),
+      ],
+    });
+
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 800_000,
+      uncountedSats: 700_000,
+    });
+    expect(rowFor(breakdown, "src_coinbase")).toMatchObject({
+      sats: 900_000,
+      uncountedSats: 300_000,
+    });
+    expect(rowFor(breakdown, "src_wallet")?.sats).toBe(1_000_000);
+  });
+
+  it("applies no unexplained exclusion when the record is dormant", () => {
+    const { breakdown } = composePortfolio({
+      events: lagLog(),
+      prices: lagPrices(),
+      groups: [],
+      sources: lagSources(),
+      statementLagExclusions: [
+        exclusionFor({ statementLandedAt: [4_000, 5_001] }),
+      ],
+    });
+
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 1_900_000,
+      uncountedSats: 0,
+    });
   });
 });

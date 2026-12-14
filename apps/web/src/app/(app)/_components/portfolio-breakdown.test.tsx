@@ -16,6 +16,7 @@ const row = (
   valueMinor: 0,
   unknownBasisSats: 0,
   unknownBasisValueMinor: 0,
+  uncountedSats: 0,
   observedSats: null,
   checkedAt: null,
   ...overrides,
@@ -193,6 +194,38 @@ describe("PortfolioBreakdown", () => {
     expect(
       screen.getByText("Cold storage").closest("li"),
     ).not.toHaveTextContent("Observed");
+  });
+
+  it("breakdown row primary figure is the counted amount", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 800_000,
+        valueMinor: 48_000,
+        uncountedSats: 700_000,
+        observedSats: 800_000,
+        checkedAt: CHECKED_AT,
+      }),
+      row({
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 700_000,
+        valueMinor: 42_000,
+      }),
+    ]);
+
+    expect(screen.getByText("800,000 sats (counted)")).toBeInTheDocument();
+    expect(screen.getByText("$480.00")).toBeInTheDocument();
+    expect(screen.getByText("$420.00")).toBeInTheDocument();
+    expect(screen.getByText("700,000 sats not counted")).toBeInTheDocument();
+    expect(screen.getByText(/Observed 800,000 sats/)).toBeInTheDocument();
+    expect(screen.queryByText(/canonical/)).toBeNull();
+    expect(
+      screen.getByText("Strike").closest("li")?.textContent?.match(/\$/g),
+    ).toHaveLength(1);
   });
 
   it("breakdown row without a reconciliation shows derived only", () => {

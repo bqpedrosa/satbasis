@@ -15,11 +15,14 @@ import { fxFactorForRate, headFxPoint, usableFxPoints } from "./fx";
 import type { Lots } from "./lots";
 import { convertMinorByFx, rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
+import type {
+  StatementLagCorrection,
+  StatementLagExclusion,
+} from "./statement-lag";
 import {
   advanceWithStatementLagCorrections,
   advanceWithVirtualOutflows,
   resolveStatementLagCorrections,
-  type StatementLagCorrection,
 } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
@@ -125,6 +128,7 @@ export const valueSeries = (
   range: RangeValue,
   groups: readonly TransferGroup[],
   statementLag?: readonly StatementLagCorrection[],
+  statementLagExclusions?: readonly StatementLagExclusion[],
 ): PortfolioValuation => {
   const comparability = compareCurrencies(events, prices.currency);
   const points = usablePrices(prices.points);
@@ -147,6 +151,7 @@ export const valueSeries = (
     events,
     groups,
     statementLag ?? [],
+    statementLagExclusions ?? [],
   ).outflows;
   const window = filterByRange(points, range, head.timestamp).filter(
     (point) => point.timestamp >= firstEvent.occurredAt,
@@ -199,6 +204,7 @@ export const unrealisedGain = (
   groups: readonly TransferGroup[],
   fx?: FxSeries,
   statementLag?: readonly StatementLagCorrection[],
+  statementLagExclusions?: readonly StatementLagExclusion[],
 ): UnrealisedGain => {
   const comparability = compareCurrencies(events, prices.currency);
   const head = headPrice(usablePrices(prices.points));
@@ -212,6 +218,7 @@ export const unrealisedGain = (
     events,
     groups,
     statementLag ?? [],
+    statementLagExclusions ?? [],
   );
 
   const lots: Lots = summariseLots(state);

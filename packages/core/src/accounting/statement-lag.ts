@@ -32,6 +32,14 @@ export type StatementLagCorrection = {
   statementLandedAt: readonly number[];
 };
 
+export type StatementLagExclusion = {
+  sourceId: string;
+  sats: number;
+  checkedAt: number;
+  ledgerSats: number;
+  statementLandedAt: readonly number[];
+};
+
 export type StatementLagDormancyInputs = {
   sourceId: string;
   checkedAt: number;
@@ -66,12 +74,14 @@ export type ResolvedStatementLagCorrections = {
   applied: StatementLagCorrection[];
   refused: StatementLagCorrection[];
   dormant: StatementLagCorrection[];
+  appliedExclusions: StatementLagExclusion[];
 };
 
 export const resolveStatementLagCorrections = (
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
   corrections: readonly StatementLagCorrection[] = [],
+  exclusions: readonly StatementLagExclusion[] = [],
 ): ResolvedStatementLagCorrections => {
   const candidates = corrections.filter(
     (correction) =>
@@ -101,11 +111,26 @@ export const resolveStatementLagCorrections = (
     );
   const applied = eligible.filter((correction) => !overlaps(correction));
   const refused = eligible.filter(overlaps);
-  const outflows = applied.map((correction, index) => ({
+  const appliedSourceIds = new Set(
+    applied.map((correction) => correction.sourceId),
+  );
+  const exclusionSourceIds = new Set<string>();
+  const appliedExclusions = exclusions.filter((exclusion) => {
+    if (
+      exclusion.sats <= 0 ||
+      appliedSourceIds.has(exclusion.sourceId) ||
+      exclusionSourceIds.has(exclusion.sourceId)
+    ) {
+      return false;
+    }
+    exclusionSourceIds.add(exclusion.sourceId);
+    return !isDormantStatementLagCorrection(events, groups, exclusion);
+  });
+  const correctionOutflows = applied.map((correction, index) => ({
     id: `${correction.sourceId}:${correction.checkedAt}:${index}`,
     sourceId: correction.sourceId,
     sats: correction.match.explainedSats,
-    latestCandidateReceiptAt: correction.match.candidateLots.reduce(
+    appliedAt: correction.match.candidateLots.reduce(
       (latest, lot) => Math.max(latest, lot.acquiredAt),
       Number.NEGATIVE_INFINITY,
     ),
@@ -113,8 +138,21 @@ export const resolveStatementLagCorrections = (
       (lot) => lot.acquisitionEventId,
     ),
   }));
+  const exclusionOutflows = appliedExclusions.map((exclusion, index) => ({
+    id: `${exclusion.sourceId}:${exclusion.checkedAt}:exclusion:${index}`,
+    sourceId: exclusion.sourceId,
+    sats: exclusion.sats,
+    appliedAt: exclusion.checkedAt,
+    candidateAcquisitionEventIds: [] as readonly string[],
+  }));
 
-  return { outflows, applied, refused, dormant };
+  return {
+    outflows: [...correctionOutflows, ...exclusionOutflows],
+    applied,
+    refused,
+    dormant,
+    appliedExclusions,
+  };
 };
 
 const byCodeUnit = (left: string, right: string): number =>
@@ -129,25 +167,19 @@ export const advanceWithVirtualOutflows = (
 ): number => {
   const ordered = [...virtualOutflows].sort(
     (left, right) =>
-      left.latestCandidateReceiptAt - right.latestCandidateReceiptAt ||
-      byCodeUnit(left.id, right.id),
+      left.appliedAt - right.appliedAt || byCodeUnit(left.id, right.id),
   );
   let index = from;
 
   for (const virtualOutflow of ordered) {
     if (
       state.appliedVirtualOutflowIds.has(virtualOutflow.id) ||
-      through < virtualOutflow.latestCandidateReceiptAt
+      through < virtualOutflow.appliedAt
     ) {
       continue;
     }
 
-    index = advanceTo(
-      state,
-      walk,
-      index,
-      virtualOutflow.latestCandidateReceiptAt,
-    );
+    index = advanceTo(state, walk, index, virtualOutflow.appliedAt);
     state.appliedVirtualOutflowIds.add(virtualOutflow.id);
     const atSource = state.lots
       .filter((lot) => lot.sourceId === virtualOutflow.sourceId)
@@ -171,13 +203,15 @@ export const advanceWithStatementLagCorrections = (
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
   corrections: readonly StatementLagCorrection[] = [],
+  exclusions: readonly StatementLagExclusion[] = [],
 ): number =>
   advanceWithVirtualOutflows(
     state,
     walk,
     0,
     through,
-    resolveStatementLagCorrections(events, groups, corrections).outflows,
+    resolveStatementLagCorrections(events, groups, corrections, exclusions)
+      .outflows,
   );
 
 const ALLOWANCE_FLOOR_SATS = 10_000;

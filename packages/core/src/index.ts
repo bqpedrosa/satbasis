@@ -37,6 +37,7 @@ export {
   resolveStatementLagCorrections,
   type StatementLagCorrection,
   type StatementLagDormancyInputs,
+  type StatementLagExclusion,
   type StatementLagInputs,
   type StatementLagMatch,
   type UnrealisedGain,
