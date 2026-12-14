@@ -1,3 +1,9 @@
+#!/usr/bin/env node
+// Shipped by `factory init` (ADR-0327). The commit-message check a fresh
+// project's `commands.commitCheck` wires at the implement gate (ADR-0319):
+// `--stdin` judges one subject the way that gate hands it over, and a range
+// argument judges the commits in `<base>..<head>` — the base branch
+// `factory.toml` names, `main` until the project states one.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { checkMessage, DEPENDENCY_BOT } from "./lib/commit-message.mjs";
@@ -17,11 +23,20 @@ if (arg === "--stdin") {
   if (hard.length > 0) {
     process.exit(1);
   }
-  console.log("Commit message conforms to CONTRIBUTING.md 2.2.");
+  console.log("Commit message conforms to the commit-message contract.");
   process.exit(0);
 }
 
-const range = arg ?? "origin/master..HEAD";
+const baseBranch = () => {
+  try {
+    const config = readFileSync("factory.toml", "utf8");
+    return /^baseBranch\s*=\s*"([^"]+)"/m.exec(config)?.[1] ?? "main";
+  } catch {
+    return "main";
+  }
+};
+
+const range = arg ?? `origin/${baseBranch()}..HEAD`;
 
 let log;
 try {
@@ -96,7 +111,7 @@ if (failures.length > 0) {
     failures.length +
       " of " +
       checked +
-      " commit(s) do not follow CONTRIBUTING.md 2.2. Amend them, or squash them into conforming ones.",
+      " commit(s) do not follow the commit-message contract. Amend them, or squash them into conforming ones.",
   );
   process.exit(1);
 }
@@ -108,5 +123,5 @@ console.log(
     skipped +
     ", " +
     warnings +
-    " body-wrap warning(s). No commit breaches CONTRIBUTING.md 2.2.",
+    " body-wrap warning(s). No commit breaches the commit-message contract.",
 );

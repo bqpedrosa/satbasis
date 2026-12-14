@@ -84,7 +84,7 @@ after(() => {
 });
 
 describe("oracleIsKnown", () => {
-  it("reads `review` however the sentence it was written in continues", () => {
+  it("reads `review` however the sentence it was written in continues (#586)", () => {
     for (const value of [
       "review",
       "review.",
@@ -96,11 +96,11 @@ describe("oracleIsKnown", () => {
     }
   });
 
-  it("reads `—` as the rule nothing decides but a person", () => {
+  it("reads `—` as the rule nothing decides but a person (#586)", () => {
     assert.equal(oracleIsKnown("—", context), true);
   });
 
-  it("reads each tool a gate in this repository runs", () => {
+  it("reads each tool a gate in this repository runs (#586)", () => {
     for (const value of [
       "Biome `style/noEnum`.",
       'Biome `style/useConsistentTypeDefinitions` (`style: "type"`).',
@@ -114,12 +114,12 @@ describe("oracleIsKnown", () => {
     }
   });
 
-  it("reads a `pnpm <script>` the root package.json declares", () => {
+  it("reads a `pnpm <script>` the root package.json declares (#586)", () => {
     assert.equal(oracleIsKnown("`pnpm lint`.", context), true);
     assert.equal(oracleIsKnown("`pnpm test:unit`.", context), true);
   });
 
-  it("reads a `node scripts/<file>.mjs` that is on disk", () => {
+  it("reads a `node scripts/<file>.mjs` that is on disk (#586)", () => {
     const withScript = {
       scripts: new Set(),
       exists: (path) => path === "scripts/check-commits.mjs",
@@ -139,7 +139,7 @@ describe("oracleIsKnown", () => {
     );
   });
 
-  it("reads a bare scripts path the way it reads the command that runs it", () => {
+  it("reads a bare scripts path the way it reads the command that runs it (#586)", () => {
     assert.equal(
       oracleIsKnown(
         "`scripts/check-boundaries.mjs`, run by `pnpm lint`.",
@@ -150,7 +150,7 @@ describe("oracleIsKnown", () => {
     assert.equal(oracleIsKnown("`scripts/gone.mjs`", context), false);
   });
 
-  it("refuses a value that names nothing", () => {
+  it("refuses a value that names nothing (#586)", () => {
     for (const value of [
       "process.",
       "process; the AI review gate.",
@@ -161,11 +161,11 @@ describe("oracleIsKnown", () => {
     }
   });
 
-  it("refuses a script the root package.json does not declare", () => {
+  it("refuses a script the root package.json does not declare (#586)", () => {
     assert.equal(oracleIsKnown("`pnpm check:nonexistent`.", context), false);
   });
 
-  it("reads the tool by name, and not the word a rule id happens to carry", () => {
+  it("reads the tool by name, and not the word a rule id happens to carry (#586)", () => {
     assert.equal(
       oracleIsKnown(
         "Semgrep (`zk-sats.no-raw-process-env`) — a rule id carrying `process`",
@@ -178,17 +178,17 @@ describe("oracleIsKnown", () => {
 });
 
 describe("scanDocument", () => {
-  it("names the section a value the vocabulary does not know sits under", () => {
+  it("names the section a value the vocabulary does not know sits under (#586)", () => {
     const { findings, oracles, markers } = scanDocument(
       "CONTRIBUTING.md",
       document([
         "# Standard",
         "",
-        "## 1. Branch Naming Convention",
+        "## Branch Naming Convention",
         "",
         "Oracle: process.",
         "",
-        "## 2. Commits",
+        "## Commits",
         "",
         "Oracle: review.",
       ]),
@@ -200,29 +200,29 @@ describe("scanDocument", () => {
     assert.equal(findings.length, 1);
     assert.match(
       findings[0],
-      /CONTRIBUTING\.md, section "1\. Branch Naming Convention", declares `Oracle: process\.`/,
+      /CONTRIBUTING\.md, section "Branch Naming Convention", declares `Oracle: process\.`/,
     );
   });
 
-  it("reports a value written before the first heading as the opening", () => {
+  it("reports a value written before the first heading as the opening (#586)", () => {
     const { findings } = scanDocument(
       "CONTRIBUTING.md",
-      document(["Oracle: process.", "", "## 1. Commits"]),
+      document(["Oracle: process.", "", "## Commits"]),
       context,
     );
 
     assert.match(findings[0], /section "the lines before its first heading"/);
   });
 
-  it("reads a `held by:` marker on a heading by the same rule", () => {
+  it("reads a `held by:` marker on a heading by the same rule (#586)", () => {
     const { findings, markers } = scanDocument(
       "CONTRIBUTING.md",
       document([
-        "## 4.5 Enums — held by: Biome style/noEnum",
+        "## Enums — held by: Biome style/noEnum",
         "",
         "Oracle: Biome `style/noEnum`.",
         "",
-        "## 4.6 Named Exports",
+        "## Named Exports",
         "",
         "Oracle: `pnpm lint`.",
       ]),
@@ -233,11 +233,11 @@ describe("scanDocument", () => {
     assert.deepEqual(findings, []);
   });
 
-  it("reads the tool a marker names, and not the rule id beside it", () => {
+  it("reads the tool a marker names, and not the rule id beside it (#586)", () => {
     const { findings, markers } = scanDocument(
       "CONTRIBUTING.md",
       document([
-        "## 5.2 Workspace Imports — held by: Semgrep `zk-sats.boundaries`",
+        "## Workspace Imports — held by: Semgrep `zk-sats.boundaries`",
       ]),
       context,
     );
@@ -246,31 +246,31 @@ describe("scanDocument", () => {
     assert.deepEqual(findings, []);
   });
 
-  it("fails a marker that names nothing at all", () => {
+  it("fails a marker that names nothing at all (#586)", () => {
     const { findings } = scanDocument(
       "CONTRIBUTING.md",
-      document(["## 5.5 Environment — held by: process"]),
+      document(["## Environment — held by: process"]),
       context,
     );
 
     assert.equal(findings.length, 1);
-    assert.match(findings[0], /section "5\.5 Environment", marks its heading/);
+    assert.match(findings[0], /section "Environment", marks its heading/);
     assert.match(findings[0], /held by: process`/);
   });
 });
 
 describe("check-standards-oracles", () => {
-  it("fails on a seeded `Oracle: process`, naming the file, the section and the value", () => {
+  it("fails on a seeded `Oracle: process`, naming the file, the section and the value (#586)", () => {
     const root = rootFor({
       config: config(),
       manifest: SCRIPTS,
       documents: {
         "CONTRIBUTING.md": document([
-          "## 4.5 Enums — held by: Biome style/noEnum",
+          "## Enums — held by: Biome style/noEnum",
           "",
           "Oracle: Biome `style/noEnum`.",
           "",
-          "## 5.5 Environment Variable Validation",
+          "## Environment Variable Validation",
           "",
           "Oracle: process.",
         ]),
@@ -282,23 +282,23 @@ describe("check-standards-oracles", () => {
     assert.equal(result.status, 1);
     assert.match(
       result.output,
-      /::error::CONTRIBUTING\.md, section "5\.5 Environment Variable Validation", declares `Oracle: process\.`/,
+      /::error::CONTRIBUTING\.md, section "Environment Variable Validation", declares `Oracle: process\.`/,
     );
     assert.match(result.output, /name `review`, `—`, a `pnpm <script>`/);
     assert.match(result.output, /Biome, Semgrep, Playwright, Vitest, knip/);
   });
 
-  it("passes once that line is removed", () => {
+  it("passes once that line is removed (#586)", () => {
     const root = rootFor({
       config: config(),
       manifest: SCRIPTS,
       documents: {
         "CONTRIBUTING.md": document([
-          "## 4.5 Enums — held by: Biome style/noEnum",
+          "## Enums — held by: Biome style/noEnum",
           "",
           "Oracle: Biome `style/noEnum`.",
           "",
-          "## 5.5 Environment Variable Validation",
+          "## Environment Variable Validation",
           "",
           "Oracle: review.",
         ]),
@@ -314,7 +314,7 @@ describe("check-standards-oracles", () => {
     );
   });
 
-  it("passes a document that declares no oracle at all", () => {
+  it("passes a document that declares no oracle at all (#586)", () => {
     const root = rootFor({
       config: config(),
       manifest: SCRIPTS,
@@ -330,18 +330,18 @@ describe("check-standards-oracles", () => {
     );
   });
 
-  it("reads a `node scripts/<file>.mjs` against the tree it runs in", () => {
+  it("reads a `node scripts/<file>.mjs` against the tree it runs in (#586)", () => {
     const root = rootFor({
       config: config(),
       manifest: SCRIPTS,
       files: ["scripts/check-commits.mjs"],
       documents: {
         "CONTRIBUTING.md": document([
-          "## 2.2 Commit Messages",
+          "## Commit Messages",
           "",
           "Oracle: `node scripts/check-commits.mjs <base>..<head>`.",
           "",
-          "## 2.3 Gone",
+          "## Gone",
           "",
           "Oracle: `node scripts/gone.mjs`.",
         ]),
@@ -353,12 +353,12 @@ describe("check-standards-oracles", () => {
     assert.equal(result.status, 1);
     assert.match(
       result.output,
-      /section "2\.3 Gone", declares `Oracle: `node scripts\/gone\.mjs`\.`/,
+      /section "Gone", declares `Oracle: `node scripts\/gone\.mjs`\.`/,
     );
-    assert.doesNotMatch(result.output, /section "2\.2 Commit Messages"/);
+    assert.doesNotMatch(result.output, /section "Commit Messages"/);
   });
 
-  it("fails closed when a document [standards] names cannot be read", () => {
+  it("fails closed when a document [standards] names cannot be read (#586)", () => {
     const root = rootFor({ config: config(), manifest: SCRIPTS });
 
     const result = run(root);
@@ -370,7 +370,7 @@ describe("check-standards-oracles", () => {
     );
   });
 
-  it("fails closed when factory.toml declares no [standards] table", () => {
+  it("fails closed when factory.toml declares no [standards] table (#586)", () => {
     const root = rootFor({
       config: "[policy]\nautoApprove = true\n",
       manifest: SCRIPTS,
@@ -383,7 +383,7 @@ describe("check-standards-oracles", () => {
     assert.match(result.output, /no \[standards\] table/);
   });
 
-  it("fails closed when the root package.json cannot be read", () => {
+  it("fails closed when the root package.json cannot be read (#586)", () => {
     const root = rootFor({
       config: config(),
       documents: { "CONTRIBUTING.md": document(["# Standard"]) },

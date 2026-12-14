@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The factory's verify stage for zk-sats.
+# The factory's verify runner, shipped by `factory init` (ADR-0327).
 #
 # The engine's contract is small: exit zero when the change is good, and print
 # one line per gate —
@@ -8,93 +8,138 @@
 #     PASS <gate>
 #     FAIL <signature>
 #
-# The failure lines carry the signatures: the engine counts them, and the same one
-# on three attempts stops the run and calls the approach unsound, so a signature
-# is a stable, specific key: a file and a test name, or the name of a check that
-# has no test name. Never a line number or an error message, which change without
-# the failure changing. A failing scenario then names its cause beneath the
-# signature — the report's own error text, one `cause: ` line at a time — which
-# docs/agents/adr/0022 records. The cause is inert text beside the counted lines:
-# every cause line carries the `cause: ` prefix, so no cause line matches `PASS `
-# or `FAIL ` and the signature set is the whole of what the engine counts. The
-# pass lines carry the gate the same signature names, so
-# a green verify leaves a record of what it ran: without them a passed run could
-# not say which checks were green, and the review re-ran them (dark-factory #91).
+# The failure lines carry the signatures: the engine counts them, and the same
+# one on three attempts stops the run, so a signature is a stable, specific
+# key — a file and a test name, or the name of a check that has no test name.
+# Never a line number or an error message, which change without the failure
+# changing. A failing gate's own output is printed beneath its FAIL line, one
+# `cause: ` line at a time: every cause line carries that prefix, so no cause
+# line matches `PASS ` or `FAIL ` and the signature set is the whole of what
+# the engine counts. A gate that passes prints one PASS line and a gate that
+# fails prints its FAIL lines, never both.
 #
-# A cause line answers only the question its own error text answers, so a red
-# integration run keeps the bytes behind it: the JSON report and the gate's
-# stderr are written to `.factory/verify/<run-id>/<attempt>/` — `report.json` and
-# `stderr.log` — where `<attempt>` is one more than the highest integer that run's
-# directory already holds, so the newest attempt is always the highest and the
-# oldest removed on write can never be the one just written, and that directory is
-# printed as one `  retained: ` line after the FAIL lines. Retention is bounded:
-# the last five attempts per run id, the oldest removed on write, so repeated red
-# rounds cannot grow the tree without limit. A green run creates no directory and
-# leaves nothing behind. `.factory/` is
-# gitignored, so a red run cannot dirty the tree it judged, and nothing is written
-# under `.factory/runs/<id>/`, which is the engine's own record and must not have
-# a second one to disagree with. The report itself is never printed: it is large,
-# and a stage's context is what pays for it.
+# A red gate keeps its bytes: the captured output is retained under
+# `.factory/verify/<run-id>/<attempt>/stderr.log`, where `<attempt>` is one
+# more than the highest integer that run's directory already holds, so the
+# newest attempt is always the highest and the oldest removed on write can
+# never be the one just written, and that directory is printed as one
+# `  retained: ` line after the FAIL lines. Retention is bounded: the last
+# five attempts per run id, the oldest removed on write, so repeated red
+# rounds cannot grow the tree without limit. A green run creates no
+# directory and leaves nothing behind. `.factory/` is gitignored, so a red
+# run cannot dirty the tree it judged.
 #
-# A gate that passes prints one PASS line and a gate that fails prints its FAIL
-# lines, never both.
+# The run id is `$1` (`{id}` in factory.toml's verify command), falling back
+# to `no-run-id` when a person runs this script by hand.
 #
-# The changed-lines coverage gate runs here, last: `scripts/coverage-changed.mjs`
-# reads the unit suites' istanbul report for the changed source files under the
-# package roots `scripts/lib/coverage-packages.json` names, and fails a changed
-# line no test executes — one `FAIL coverage-changed:<file>:<line>` per line.
-# docs/agents/adr/0020 records the decision, the numbers behind it, and the reach
-# below.
-#
-# Unlike every other signature here, the line number is this gate's stable key: the
-# defect is that line, and nothing about it changes between attempts while the
-# file does. What the gate cannot see is written where its rule is stated: the unit
-# reports instrument neither `apps/web/src/app/**` (where a route's own components
-# are Playwright's), nor barrels, nor `apps/api/src/server.ts` and
-# `src/lib/types.ts`, and a judged file the report does not carry is silent rather
-# than a failure. This gate is the run's: `pnpm verify`, CI's `checks` job and
-# `.githooks/pre-push` do not run it.
-#
-# It runs only when the unit gate passed: a red suite would otherwise be paid for
-# twice, and one fault would print two signatures. A gate that did not run prints
-# nothing.
-#
-# A docs-only delivery runs lint alone: `scripts/docs-only-change.mjs` classifies
-# the changed paths against the merge-base with `origin/master` — the committed
-# diff `base..HEAD` union the uncommitted `git diff --name-only HEAD` — and when
-# every path is markdown, the typecheck, build, unit, integration and coverage
-# gates do not run and print nothing, as the coverage gate above already does
-# when it does not run. Lint stays: it carries the standards-oracle, boundary
-# and catalogue checks a docs diff can fail. A changed set that cannot be
-# determined — no merge-base, a failed diff — is not docs-only, and neither is
-# an empty one, so any failure in the determination runs the full sequence
-# below (docs/agents/adr/0029).
-#
-# Scenario tests are here: a criterion labelled (scenario) is verified by the
-# Playwright suite, so verify runs it. The browsers must be installed once with
-# `pnpm test:integration:setup`.
-#
-# That suite binds a port derived from the run id the engine hands us as `$1`
-# (`{id}` in factory.toml's verify command), not a fixed one. Two `factory run`s
-# execute at once, each in its own worktree, and the suite reuses a server it
-# finds answering, so one shared port would have the second verify reuse the
-# first run's server and report a green integration gate for a tree it never
-# built. The digits leading the id decide the port — 3111 plus those digits
-# modulo 40, an id with no leading digits falling back to 3111 — so it stays in
-# 3111..3150: clear of the 3000 a dev server takes, and of every privileged port.
-# That is what keeps the dedicated port's promise true: a run is off any dev
-# server on 3000 and off any other run's build, so a stale one is never reused.
-#
-# The build is a gate of its own, beside lint and typecheck. After
-# docs/design/adr/0064 the only thing CI runs on a push to master is the setup
-# action and `pnpm build`, so a tree that does not build is a red trunk the run
-# that landed has to repair. A build failure costs this run one line and one
-# attempt; the same failure found after the landing costs a repair round.
+# Everything above the project-gates marker is the engine's contract and is
+# judged as such by `factory check` (ADR-0327): a change there is drift from
+# the shipped runner. The project's own gates live below the marker.
 set -uo pipefail
 
 failed=0
+run_id="${1:-no-run-id}"
+
+# The attempts a run id has already kept, lowest first: the integers its own
+# directory holds, because an interrupted attempt leaves a name that is not one.
+attempts_of() {
+  ls -1 "$1" 2>/dev/null | grep -E '^[0-9]+$' | sort -n
+}
+
+# Keep one red gate's captured output and print the directory, pruning the
+# run id's older attempts so at most five remain. Prints nothing when the
+# directory cannot be written: the FAIL lines are the verdict and stay as
+# they are.
+retain_output() {
+  local base=".factory/verify/$run_id"
+  local attempt dir oldest highest
+
+  # One more than the highest attempt this run id holds: the prune below
+  # takes the lowest, so a monotonic attempt is the one number it can never
+  # reach.
+  highest="$(attempts_of "$base" | tail -n 1)"
+  attempt=$((${highest:-0} + 1))
+  dir="$base/$attempt"
+
+  if ! mkdir -p "$dir" || ! cp "$1" "$dir/stderr.log"; then
+    rm -rf -- "$dir"
+    return 0
+  fi
+
+  while [ "$(attempts_of "$base" | wc -l | tr -d ' ')" -gt 5 ]; do
+    oldest="$(attempts_of "$base" | head -n 1)"
+    [ -n "$oldest" ] || break
+    rm -rf -- "$base/$oldest"
+  done
+
+  printf '  retained: %s\n' "$dir"
+}
+
+# Run one gate: PASS on success; on failure, FAIL with the gate's signature,
+# its output as inert cause lines, and the retained directory. The output is
+# captured rather than streamed so a failing gate's lines cannot read as
+# PASS or FAIL lines of their own.
+check() {
+  local signature="$1"
+  shift
+  local log
+  log="$(mktemp)"
+  if "$@" >"$log" 2>&1; then
+    printf 'PASS %s\n' "$signature"
+    rm -f "$log"
+    return 0
+  fi
+  printf 'FAIL %s\n' "$signature"
+  while IFS= read -r line; do
+    printf 'cause: %s\n' "$line"
+  done <"$log"
+  retain_output "$log"
+  rm -f "$log"
+  failed=1
+}
+
+# BEGIN:project-gates
+# This project's gates, preserved from its pre-template runner with
+# their exact behaviour and PASS/FAIL signatures. The template helpers above
+# the marker are reused only where they behave identically — `attempts_of`,
+# and the `failed` and `run_id` initialisation (with no argument `run_id`
+# falls back to `no-run-id` here exactly as the local runner's
+# `retain_artifacts` defaulted it, and an empty argument reads the same).
+# Everything else stays a local implementation below the marker, because
+# the template's `check` captures a gate's output, prefixes it with
+# `cause: ` and retains a `stderr.log`, where this project's `check`
+# streams the gate's output and prints only PASS/FAIL; and the template's
+# `retain_output` keeps only `stderr.log`, where the integration gate below
+# retains the Playwright `report.json` beside it.
+#
+# The lint gate already runs the shipped standards-window and
+# standards-oracles checks (`pnpm lint` carries both), so the template's
+# default mechanism gates are not repeated here: adding them would print
+# new PASS/FAIL signatures and run those checks twice.
+#
+# A docs-only delivery runs lint alone (docs/agents/adr/0029): when every
+# changed path is markdown the gates below do not run and print nothing.
+# The changed set is the committed diff against the merge-base with
+# `origin/master` unioned with the uncommitted diff against HEAD; any
+# failure in determining it reads as not docs-only. Lint stays: it carries
+# the standards-oracle, boundary and catalogue checks a docs diff can fail.
+#
+# Scenario tests are verified by the Playwright suite, which binds a port
+# derived from the run id (3111 plus its leading digits modulo 40, clear of
+# the 3000 a dev server takes), so two concurrent runs never reuse each
+# other's server. The browsers must be installed once with
+# `pnpm test:integration:setup`.
+#
+# The coverage gate runs last, and only when the unit gate passed: a red
+# suite would otherwise be paid for twice, and one fault would print two
+# signatures. It prints one `FAIL coverage-changed:<file>:<line>` per
+# changed line no test executes — the line number is this gate's stable
+# key — and `docs/agents/adr/0020` records the decision and its reach.
 unit_ok=0
 
+# This project's simple gates stream their output, as they always
+# have: the local `check` below overrides the template's capturing one
+# for lint, typecheck and build only.
 check() {
   local signature="$1"
   shift
@@ -152,12 +197,6 @@ else
 fi
 rm -f "$log"
 
-# The attempts a run id has already kept, lowest first: the integers its own
-# directory holds, because an interrupted attempt leaves a name that is not one.
-attempts_of() {
-  ls -1 "$1" 2>/dev/null | grep -E '^[0-9]+$' | sort -n
-}
-
 # Keep one red attempt's report and stderr, print the directory, and prune the
 # run id's older attempts so at most five remain. Prints nothing when the
 # directory cannot be written: the FAIL lines are the verdict and stay as they are.
@@ -192,7 +231,6 @@ retain_artifacts() {
 # title, so a signature carries no line number. The port comes from the run id,
 # as the header says: it keeps the run off any dev server already on 3000 and off
 # the server a concurrent run started, so it never reuses a stale build.
-run_id="${1:-}"
 digits="${run_id%%[!0-9]*}"
 port=$((3111 + (${digits:-0} % 40)))
 log="$(mktemp)"

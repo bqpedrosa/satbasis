@@ -1,3 +1,9 @@
+// Shipped by `factory init` (ADR-0327). The subject grammar is the contract
+// a project's `commands.commitCheck` enforces at the implement gate, where a
+// refused subject can still be reworded (ADR-0319): `<type>[optional scope]:
+// <description>`, lower case, no trailing period, no generated-by trailers —
+// and a body wrapped at 72 columns, which warns rather than refuses because
+// the subject is what the gate can still move.
 const ALLOWED_TYPES = [
   "feat",
   "fix",
@@ -78,7 +84,7 @@ export const checkMessage = (message) => {
         position +
           " is " +
           line.length +
-          " characters; CONTRIBUTING.md 2.2 wraps the body at " +
+          " characters; the commit-message contract wraps the body at " +
           BODY_LIMIT,
       );
     }

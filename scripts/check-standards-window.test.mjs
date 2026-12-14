@@ -65,7 +65,7 @@ after(() => {
 });
 
 describe("parseStandardsConfig", () => {
-  it("reads an inline documents array and the lines beside it", () => {
+  it("reads an inline documents array and the lines beside it (#586)", () => {
     const config = parseStandardsConfig(
       standards('documents = ["CONTRIBUTING.md"]\nlines = 640'),
     );
@@ -73,7 +73,7 @@ describe("parseStandardsConfig", () => {
     assert.deepEqual(config, { documents: ["CONTRIBUTING.md"], lines: 640 });
   });
 
-  it("reads a documents array written over several lines, with its comments", () => {
+  it("reads a documents array written over several lines, with its comments (#586)", () => {
     const config = parseStandardsConfig(
       standards(
         [
@@ -92,7 +92,7 @@ describe("parseStandardsConfig", () => {
     ]);
   });
 
-  it("defaults the window to 500 lines when the table states none", () => {
+  it("defaults the window to 500 lines when the table states none (#586)", () => {
     const config = parseStandardsConfig(
       standards('documents = ["CONTRIBUTING.md"]'),
     );
@@ -100,7 +100,7 @@ describe("parseStandardsConfig", () => {
     assert.equal(config.lines, 500);
   });
 
-  it("reads only the [standards] table when another table declares documents", () => {
+  it("reads only the [standards] table when another table declares documents (#586)", () => {
     const config = parseStandardsConfig(
       [
         "[review]",
@@ -117,13 +117,13 @@ describe("parseStandardsConfig", () => {
     assert.deepEqual(config, { documents: ["CONTRIBUTING.md"], lines: 12 });
   });
 
-  it("fails closed when there is no [standards] table", () => {
+  it("fails closed when there is no [standards] table (#586)", () => {
     const config = parseStandardsConfig("[policy]\nautoApprove = true\n");
 
     assert.match(config.error, /no \[standards\] table/);
   });
 
-  it("fails closed when lines is not a whole number of lines", () => {
+  it("fails closed when lines is not a whole number of lines (#586)", () => {
     const config = parseStandardsConfig(
       standards('documents = ["CONTRIBUTING.md"]\nlines = "500"'),
     );
@@ -131,7 +131,7 @@ describe("parseStandardsConfig", () => {
     assert.match(config.error, /lines is not a whole number/);
   });
 
-  it("fails closed when documents names no document", () => {
+  it("fails closed when documents names no document (#586)", () => {
     const config = parseStandardsConfig(standards("documents = []"));
 
     assert.match(config.error, /names no document/);
@@ -139,9 +139,9 @@ describe("parseStandardsConfig", () => {
 });
 
 describe("handSections", () => {
-  it("holds the whole section a marker names, and hands the rest", () => {
+  it("holds the whole section a marker names, and hands the rest (#586)", () => {
     const { lines, held } = handSections([
-      "### 9.2 Type Checking — held by: `pnpm typecheck`",
+      "### Type Checking — held by: `pnpm typecheck`",
       "",
       "Oracle: `pnpm typecheck`.",
       "",
@@ -154,22 +154,22 @@ describe("handSections", () => {
     assert.deepEqual(lines, ["## 10. Versioning", "", "Semantic Versioning."]);
   });
 
-  it("hands a section marked `held by: —`, stripping only the marker", () => {
+  it("hands a section marked `held by: —`, stripping only the marker (#586)", () => {
     const { lines, held } = handSections([
-      "### 9.3 What the Implement Stage Runs — held by: —",
+      "### What the Implement Stage Runs — held by: —",
       "A person reads the round's reply.",
     ]);
 
     assert.equal(held, 0);
     assert.deepEqual(lines, [
-      "### 9.3 What the Implement Stage Runs",
+      "### What the Implement Stage Runs",
       "A person reads the round's reply.",
     ]);
   });
 
-  it("reads a marker inside parentheses, after a hyphen", () => {
+  it("reads a marker inside parentheses, after a hyphen (#586)", () => {
     const { lines, held } = handSections([
-      "## 4.8 Barrel Files (held by: scripts/check-boundaries.mjs)",
+      "## Barrel Files (held by: scripts/check-boundaries.mjs)",
       "A module exposes its surface through a barrel.",
     ]);
 
@@ -177,22 +177,22 @@ describe("handSections", () => {
     assert.deepEqual(lines, []);
   });
 
-  it("hands a heading that says `held by` without naming an oracle", () => {
+  it("hands a heading that says `held by` without naming an oracle (#586)", () => {
     const { lines, held } = handSections([
-      "### 4.2 Event Handler Naming held by the review",
+      "### Event Handler Naming held by the review",
       "Prefix with `on`.",
     ]);
 
     assert.equal(held, 0);
     assert.deepEqual(lines, [
-      "### 4.2 Event Handler Naming held by the review",
+      "### Event Handler Naming held by the review",
       "Prefix with `on`.",
     ]);
   });
 
-  it("splits at a heading inside a code fence, as the engine does", () => {
+  it("splits at a heading inside a code fence, as the engine does (#586)", () => {
     const { lines, held } = handSections([
-      "### 9.1 Linting — held by: `pnpm lint`",
+      "### Linting — held by: `pnpm lint`",
       "Run it on every slice.",
       "```text",
       "# not a heading in Markdown",
@@ -208,10 +208,10 @@ describe("handSections", () => {
     ]);
   });
 
-  it("strips the document's leading and trailing blank lines", () => {
-    const { lines } = handSections(["", "", "## 1. Branch Naming", ""]);
+  it("strips the document's leading and trailing blank lines (#586)", () => {
+    const { lines } = handSections(["", "", "## Branch Naming", ""]);
 
-    assert.deepEqual(lines, ["## 1. Branch Naming"]);
+    assert.deepEqual(lines, ["## Branch Naming"]);
   });
 });
 
@@ -235,7 +235,7 @@ describe("standardsWindow", () => {
     (path) => documents[path],
   );
 
-  it("applies the window after the held sections are gone", () => {
+  it("applies the window after the held sections are gone (#586)", () => {
     assert.deepEqual(rows[0], {
       document: "a.md",
       lines: 5,
@@ -246,7 +246,7 @@ describe("standardsWindow", () => {
     });
   });
 
-  it("hands a document that fits whole, withholding nothing", () => {
+  it("hands a document that fits whole, withholding nothing (#586)", () => {
     assert.deepEqual(rows[1], {
       document: "b.md",
       lines: 2,
@@ -257,7 +257,7 @@ describe("standardsWindow", () => {
     });
   });
 
-  it("reports a document it cannot read as missing rather than empty", () => {
+  it("reports a document it cannot read as missing rather than empty (#586)", () => {
     const [missing] = standardsWindow(
       { documents: ["gone.md"], lines: 10 },
       () => {
@@ -271,7 +271,7 @@ describe("standardsWindow", () => {
 });
 
 describe("check-standards-window", () => {
-  it("passes when every document fits the window it declares", () => {
+  it("passes when every document fits the window it declares (#586)", () => {
     const root = rootFor({
       config: standards('documents = ["CONTRIBUTING.md"]\nlines = 4'),
       documents: {
@@ -295,7 +295,7 @@ describe("check-standards-window", () => {
     );
   });
 
-  it("fails naming the document, its lines, the window and both remedies", () => {
+  it("fails naming the document, its lines, the window and both remedies (#586)", () => {
     const root = rootFor({
       config: standards('documents = ["CONTRIBUTING.md"]\nlines = 4'),
       documents: {
@@ -321,7 +321,7 @@ describe("check-standards-window", () => {
     assert.match(result.output, /raise \[standards\] lines in factory\.toml/);
   });
 
-  it("fails closed when a document it names cannot be read", () => {
+  it("fails closed when a document it names cannot be read (#586)", () => {
     const root = rootFor({
       config: standards('documents = ["CONTRIBUTING.md"]\nlines = 4'),
     });
@@ -335,7 +335,7 @@ describe("check-standards-window", () => {
     );
   });
 
-  it("counts each document's window separately", () => {
+  it("counts each document's window separately (#586)", () => {
     const root = rootFor({
       config: standards(
         'documents = ["CONTRIBUTING.md", "docs/design/adr/README.md"]\nlines = 2',

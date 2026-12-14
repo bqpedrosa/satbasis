@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Enforces the [standards] window `factory.toml` declares: how many lines of
-// each standards document the engine hands a stage, once the sections a command
-// already decides are taken out of the count.
+// Shipped by `factory init` (ADR-0327). Enforces the [standards] window
+// `factory.toml` declares: how many lines of each standards document the
+// engine hands a stage, once the sections a command already decides are
+// taken out of the count.
 //
-// The arithmetic is the engine's, copied rather than improved (dark-factory
-// ADR-0072, ADR-0090). A check that answers a different number than the run
-// reports is worse than no check at all: it says the window is fine while a
-// stage is reading half of the standard.
+// The arithmetic is the engine's contract, mirrored rather than improved
+// (`src/standards.ts`; ADR-0072, ADR-0084, ADR-0090). A check that answers a
+// different number than the run reports is worse than no check at all: it
+// says the window is fine while a stage is reading half of the standard.
 //
 //   The marker ends the heading, optionally after a dash or inside parentheses.
 //   A section whose heading carries it names the command that decides it, so it

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Validates the oracle every section of a standards document declares: the line
-// that names what decides whether the rule is honoured.
+// Shipped by `factory init` (ADR-0327). Validates the oracle every section of
+// a standards document declares: the line that names what decides whether
+// the rule is honoured. An oracle no gate runs withholds its section behind
+// a marker and decides it with nothing, so the vocabulary is read exactly
+// rather than searched for (ADR-0072, ADR-0090).
 //
 // The vocabulary is small, and this check is what makes it a fact rather than
 // prose. An `Oracle:` line is valid only when it reads one of:
@@ -10,8 +13,8 @@
 //     a command   a `pnpm <script>` present in the root `package.json`, or a
 //                 `node scripts/<file>.mjs` that is on disk (the bare path
 //                 `scripts/<file>.mjs` reads the same way)
-//     a tool      one named in `TOOLS` below, each mapped to the gate that runs
-//                 it, so an entry there is a claim that breaking the rule
+//     a tool      one named in `TOOLS` below. A name there is a claim that some
+//                 gate in this project runs that tool, so breaking the rule
 //                 reddens something. A tool no gate runs is not an oracle.
 //
 // A `held by:` marker on a heading is read by the same rule, because it is the
@@ -19,12 +22,10 @@
 // marker whose tool is not run withholds a rule from every stage and decides it
 // with nothing. That is worse than no marker.
 //
-// The first word is what is read, and not the whole line. `Oracle: process` was
-// legal for as long as nothing read it, and a hand-written scan searching for
-// the word found `process` inside `Semgrep (zk-sats.no-raw-process-env)` and
-// missed `Biome style/noEnum` for its capital B (#512). Anything that reads a
-// value as a substring misreads it; the sections a marker holds need the gate,
-// not the word.
+// The first word is what is read, and not the whole line: a value searched
+// as a substring finds `process` inside a rule id such as
+// `Semgrep (example.no-raw-process-env)` and the tool it names is missed.
+// The sections a marker holds need the gate, not the word.
 //
 // The documents are the ones `factory.toml`'s `[standards] documents` names,
 // read exactly as `check-standards-window.mjs` reads them: an oracle on a
@@ -40,19 +41,11 @@ import { parseStandardsConfig } from "./check-standards-window.mjs";
 const CONFIG_PATH = "factory.toml";
 const PACKAGE_PATH = "package.json";
 
-// Each entry names the gate that runs the tool. Biome is `pnpm lint`, whose
-// first step is `biome check --error-on-warnings .`; Semgrep is
-// `scripts/security.mjs` and `.github/workflows/security.yml`, which is weekly
-// and late, so a breach of §5.5 lands green; Vitest is `pnpm test:unit`
-// and Playwright `pnpm test:integration`, which is `playwright test` in
-// `apps/web`; knip is `pnpm check:dead-exports`.
-const TOOLS = new Map([
-  ["Biome", "`pnpm lint`"],
-  ["Semgrep", "`scripts/security.mjs` and `.github/workflows/security.yml`"],
-  ["Playwright", "`pnpm test:integration`"],
-  ["Vitest", "`pnpm test:unit`"],
-  ["knip", "`pnpm check:dead-exports`"],
-]);
+// The tool names are the shipped vocabulary, not a claim about this
+// project's gates: a project that runs none of them — or others besides —
+// edits this list in its own copy, because a tool no gate here runs deciding
+// a rule is the silence this check exists to end (ADR-0072).
+const TOOLS = new Set(["Biome", "Semgrep", "Playwright", "Vitest", "knip"]);
 
 const HEADING = /^#{1,6}\s/;
 const ORACLE = /^Oracle:\s*(.*)$/;
