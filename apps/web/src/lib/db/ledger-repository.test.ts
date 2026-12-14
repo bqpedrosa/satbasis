@@ -953,6 +953,88 @@ describe("queryEventPage no recorded basis filter", () => {
   });
 });
 
+describe("queryEventPage ids selection", () => {
+  it("restricts to the selected ids, a duplicated id matching once, and omitting ids is unfiltered (C1)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const selected = await queryEventPage({
+      ids: ["evt_nb_in_unpaired", "evt_nb_blank", "evt_nb_blank"],
+      order: "asc",
+    });
+    const unfiltered = await queryEventPage({ order: "asc" });
+
+    expect(ids(selected.data)).toEqual(["evt_nb_blank", "evt_nb_in_unpaired"]);
+    expect(selected.total).toBe(2);
+    expect(unfiltered.total).toBe(BASIS_SEEDED.length);
+  });
+
+  it("AND-combines ids with the no-recorded-basis filter, counting the intersection over pagination (C2)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const firstPage = await queryEventPage({
+      ids: ["evt_nb_blank", "evt_nb_in_pending", "evt_nb_acquisition"],
+      basis: "noRecordedBasis",
+      order: "asc",
+      page: 1,
+      pageSize: 1,
+    });
+    const secondPage = await queryEventPage({
+      ids: ["evt_nb_blank", "evt_nb_in_pending", "evt_nb_acquisition"],
+      basis: "noRecordedBasis",
+      order: "asc",
+      page: 2,
+      pageSize: 1,
+    });
+
+    expect(ids(firstPage.data)).toEqual(["evt_nb_blank"]);
+    expect(firstPage.total).toBe(2);
+    expect(ids(secondPage.data)).toEqual(["evt_nb_in_pending"]);
+    expect(secondPage.total).toBe(2);
+  });
+
+  it("matches nothing for a present empty selection, with or without the basis filter (C1)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const empty = await queryEventPage({ ids: [], order: "asc" });
+    const emptyWithBasis = await queryEventPage({
+      ids: [],
+      basis: "noRecordedBasis",
+      order: "asc",
+    });
+
+    expect(empty.data).toEqual([]);
+    expect(empty.total).toBe(0);
+    expect(emptyWithBasis.data).toEqual([]);
+    expect(emptyWithBasis.total).toBe(0);
+  });
+
+  it("does not land a selected origin id that fails the basis predicate, even when it is the whole selection (C3)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const intersection = await queryEventPage({
+      ids: [
+        "evt_nb_blank",
+        "evt_nb_in_dismissed",
+        "evt_nb_estimated",
+        "evt_nb_zero",
+        "evt_nb_in_paired",
+      ],
+      basis: "noRecordedBasis",
+      order: "asc",
+    });
+    const onlyFailing = await queryEventPage({
+      ids: ["evt_nb_in_dismissed", "evt_nb_estimated", "evt_nb_zero"],
+      basis: "noRecordedBasis",
+      order: "asc",
+    });
+
+    expect(ids(intersection.data)).toEqual(["evt_nb_blank"]);
+    expect(intersection.total).toBe(1);
+    expect(onlyFailing.data).toEqual([]);
+    expect(onlyFailing.total).toBe(0);
+  });
+});
+
 describe("getEvent", () => {
   it("returns the stored event by id and undefined for an unknown id", async () => {
     const stored = makeAcquisition("evt_by_id", 100);

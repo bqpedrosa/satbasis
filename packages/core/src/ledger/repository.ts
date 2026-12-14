@@ -11,6 +11,7 @@ import type { StatementRecord } from "./statement";
 export type LedgerEventPageQuery = {
   basis?: "noRecordedBasis";
   from?: number;
+  ids?: readonly string[];
   order?: LedgerOrder;
   page?: number;
   pageSize?: number;

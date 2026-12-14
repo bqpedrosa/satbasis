@@ -763,6 +763,112 @@ describe("ActivityScreen no recorded basis filter", () => {
     );
   });
 
+  it("initializes the ids selection from the URL beside the basis selection (C4)", async () => {
+    navigation.search =
+      "ids=evt_one&ids=evt_two&type=disposal&page=2&basis=noRecordedBasis";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).toEqual(
+      expect.objectContaining({
+        ids: ["evt_one", "evt_two"],
+        basis: "noRecordedBasis",
+        type: "disposal",
+        page: 2,
+        pageSize: 20,
+      }),
+    );
+    expect(screen.getByTestId("activity-basis-filter")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("reads absent and empty ids values as no selection, leaving siblings untouched and the URL unwritten (C4)", async () => {
+    navigation.search =
+      "ids=&ids=&type=disposal&order=asc&page=2&sourceId=wallet_floor&basis=bogus";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).toEqual(
+      expect.objectContaining({
+        type: "disposal",
+        order: "asc",
+        page: 2,
+        sourceId: "wallet_floor",
+      }),
+    );
+    expect(lastQuery()).not.toHaveProperty("ids");
+    expect(lastQuery()).not.toHaveProperty("basis");
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the ids parameters and removes page when a sibling selection changes (C4)", async () => {
+    navigation.search = "ids=evt_one&ids=evt_two&page=2&basis=noRecordedBasis";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId("activity-basis-filter"));
+
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?ids=evt_one&ids=evt_two",
+      { scroll: false },
+    );
+  });
+
+  it("clamps a past-the-end ids-filtered page to page 1 at a zero filtered total (C6)", async () => {
+    navigation.search = "ids=evt_one&basis=noRecordedBasis&page=5";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      "Page 1 of 1",
+    );
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?ids=evt_one&basis=noRecordedBasis",
+      { scroll: false },
+    );
+  });
+
+  it("re-fires the past-the-end clamp for a fresh ids selection on the same screen (C6)", async () => {
+    navigation.search = "ids=evt_one&page=5";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const screenTree = (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <QueryClientProvider client={queryClient}>
+          <ActivityScreen />
+        </QueryClientProvider>
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(screenTree);
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(navigation.replace).toHaveBeenCalledWith("/activity?ids=evt_one", {
+      scroll: false,
+    });
+    navigation.replace.mockClear();
+    navigation.search = "ids=evt_two&page=5";
+
+    rerender(screenTree);
+
+    await waitFor(() => {
+      expect(navigation.replace).toHaveBeenCalledWith("/activity?ids=evt_two", {
+        scroll: false,
+      });
+    });
+  });
+
   it("keeps a matched pending inflow and a blank receipt as visible rows (C11)", async () => {
     const demo = makeDemoLedgerEvents();
     queryEventPage.mockResolvedValue(

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import {
@@ -18,6 +19,16 @@ export const PortfolioBreakdown = ({
 }: Readonly<PortfolioBreakdownProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
+  const activityHref = (originIds: readonly string[]): string => {
+    const params = new URLSearchParams();
+
+    for (const id of originIds) {
+      params.append("ids", id);
+    }
+    params.append("basis", "noRecordedBasis");
+
+    return `/activity?${params.toString()}`;
+  };
   const labelOf = (
     entry: DerivedPortfolioSnapshot["breakdown"][number],
   ): string | null => {
@@ -82,8 +93,12 @@ export const PortfolioBreakdown = ({
                   </span>
                 )}
                 {entry.unknownBasisSats > 0 &&
-                  entry.kind !== "unknownBasis" && (
-                    <span className="text-xs text-muted-foreground tabular-nums">
+                  entry.kind !== "unknownBasis" &&
+                  entry.unknownBasisOriginEventIds.length > 0 && (
+                    <Link
+                      href={activityHref(entry.unknownBasisOriginEventIds)}
+                      className="text-xs text-muted-foreground tabular-nums underline-offset-4 hover:underline"
+                    >
                       {t("breakdownUnknownBasisPortion", {
                         sats: formatSats(entry.unknownBasisSats, locale),
                         value: formatFiat(
@@ -93,7 +108,7 @@ export const PortfolioBreakdown = ({
                           { scale: "minor" },
                         ),
                       })}
-                    </span>
+                    </Link>
                   )}
               </div>
               <span className="text-sm font-medium tabular-nums">

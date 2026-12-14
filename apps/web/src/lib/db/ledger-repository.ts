@@ -124,6 +124,7 @@ const hasNoRecordedBasis = (event: LedgerEvent): boolean =>
 export const queryEventPage = async ({
   basis,
   from,
+  ids,
   order = "desc",
   page,
   pageSize,
@@ -134,12 +135,14 @@ export const queryEventPage = async ({
   const resolvedPageSize = clampLimit(pageSize);
   const resolvedPage = Math.max(page ?? 1, 1);
   const offset = (resolvedPage - 1) * resolvedPageSize;
+  const idSet = ids === undefined ? undefined : new Set(ids);
   const filteredCollection = (): LedgerCollection => {
     const collection = orderedCollection(sourceId, type, order);
     const needsFilter =
       from !== undefined ||
       to !== undefined ||
       basis !== undefined ||
+      ids !== undefined ||
       (sourceId !== undefined && type !== undefined);
 
     return needsFilter
@@ -148,7 +151,8 @@ export const queryEventPage = async ({
             (type === undefined || event.type === type) &&
             (from === undefined || event.occurredAt >= from) &&
             (to === undefined || event.occurredAt < to) &&
-            (basis === undefined || hasNoRecordedBasis(event)),
+            (basis === undefined || hasNoRecordedBasis(event)) &&
+            (idSet === undefined || idSet.has(event.id)),
         )
       : collection;
   };

@@ -132,6 +132,7 @@ describe("PortfolioBreakdown", () => {
         valueMinor: 42,
         unknownBasisSats: 700,
         unknownBasisValueMinor: 42,
+        unknownBasisOriginEventIds: ["evt_cold_origin"],
       }),
     ]);
 
@@ -153,6 +154,7 @@ describe("PortfolioBreakdown", () => {
         valueMinor: 7_500,
         unknownBasisSats: 50_000,
         unknownBasisValueMinor: 2_500,
+        unknownBasisOriginEventIds: ["evt_eur_origin"],
       }),
       row({
         kind: "manual",
@@ -311,6 +313,61 @@ describe("PortfolioBreakdown", () => {
     expect(screen.getByText("30,000 sats")).toBeInTheDocument();
     expect(screen.queryByText(/Observed/)).toBeNull();
     expect(screen.queryByText(/canonical/)).toBeNull();
+  });
+
+  it("links the no-recorded-basis subline to Activity with the row origin ids and the basis filter (C7)", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_400_000,
+        valueMinor: 84_000,
+        unknownBasisSats: 400_000,
+        unknownBasisValueMinor: 24_000,
+        unknownBasisOriginEventIds: ["evt_one", "evt/two"],
+      }),
+    ]);
+
+    const link = screen.getByRole("link", {
+      name: "400,000 sats with no recorded basis · $240.00",
+    });
+
+    expect(link).toHaveAttribute(
+      "href",
+      "/activity?ids=evt_one&ids=evt%2Ftwo&basis=noRecordedBasis",
+    );
+  });
+
+  it("renders no link where the portion is zero or the origin ids are empty, and none on the residual or unknown-source rows (C7, C8)", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000_000,
+        valueMinor: 61_500,
+      }),
+      row({
+        kind: "unknownSource",
+        sourceId: "src_gone",
+        label: "Old exchange",
+        sats: 50_000,
+        valueMinor: 3_075,
+        unknownBasisOriginEventIds: [],
+      }),
+      row({
+        sats: 30_000,
+        valueMinor: 1_845,
+        unknownBasisSats: 30_000,
+        unknownBasisValueMinor: 1_845,
+        unknownBasisOriginEventIds: ["evt_residual"],
+      }),
+    ]);
+
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    expect(screen.queryByText(/with no recorded basis/)).toBeNull();
+    expect(screen.queryByText(/evt_residual/)).toBeNull();
   });
 
   it("renders nothing for an empty breakdown", () => {

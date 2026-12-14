@@ -9,6 +9,7 @@ const PAGE_LIMIT = 20;
 
 type UseLedgerEventsParams = {
   basis?: "noRecordedBasis" | null;
+  ids?: readonly string[] | null;
   type?: LedgerEventType | null;
   sourceId?: string | null;
   from?: number | null;
@@ -19,6 +20,7 @@ type UseLedgerEventsParams = {
 
 export const useLedgerEvents = ({
   basis = null,
+  ids = null,
   type = null,
   sourceId = null,
   from = null,
@@ -29,6 +31,7 @@ export const useLedgerEvents = ({
   const query = useQuery({
     queryKey: QUERY_KEYS.ledger.events({
       basis,
+      ids,
       type,
       sourceId,
       from,
@@ -42,6 +45,7 @@ export const useLedgerEvents = ({
         pageSize: PAGE_LIMIT,
         order,
         ...(basis === null ? {} : { basis }),
+        ...(ids === null ? {} : { ids }),
         ...(type === null ? {} : { type }),
         ...(sourceId === null ? {} : { sourceId }),
         ...(from === null ? {} : { from }),

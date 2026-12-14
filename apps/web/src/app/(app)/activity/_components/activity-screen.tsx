@@ -32,6 +32,7 @@ export const ActivityScreen = () => {
   const isOnline = useOnlineStatus();
   const {
     basis,
+    ids,
     type,
     sourceId: rawSourceId,
     order,
@@ -57,8 +58,10 @@ export const ActivityScreen = () => {
     storedSources.some((source) => source.id === rawSourceId)
       ? rawSourceId
       : null;
+  const idsKey = ids === null ? "all" : JSON.stringify(ids);
   const { data, isPending, isError, refetch, totalPages } = useLedgerEvents({
     basis,
+    ids,
     type,
     sourceId,
     from: fromMs,
@@ -72,7 +75,7 @@ export const ActivityScreen = () => {
       return;
     }
 
-    const key = `${basis ?? "all"}:${type ?? "all"}:${sourceId ?? "all"}:${fromMs ?? "all"}:${toMs ?? "all"}:${order}:${page}:${totalPages}`;
+    const key = `${basis ?? "all"}:${idsKey}:${type ?? "all"}:${sourceId ?? "all"}:${fromMs ?? "all"}:${toMs ?? "all"}:${order}:${page}:${totalPages}`;
 
     if (clampedRef.current === key) {
       return;
@@ -84,6 +87,7 @@ export const ActivityScreen = () => {
     basis,
     data,
     fromMs,
+    idsKey,
     order,
     page,
     setPage,

@@ -639,6 +639,70 @@ test.describe("portfolio card", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("links a breakdown subline to the filtered Activity entries for its origin ids", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(
+      page,
+      [
+        {
+          ...unknownBasis(
+            "evt_origin",
+            JANUARY_10,
+            200_000,
+            "src_kept",
+            "Strike",
+          ),
+          description: "origin receipt",
+        },
+        {
+          ...unknownBasis(
+            "evt_other",
+            JANUARY_20,
+            300_000,
+            "src_blue",
+            "Blue Wallet",
+          ),
+          description: "other receipt",
+        },
+      ],
+      { sources: [STRIKE_ACCOUNT, BLUE_WALLET] },
+    );
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+    const strikeRow = breakdown.locator("li").filter({ hasText: "Strike" });
+    const subline = strikeRow.getByRole("link", {
+      name: /with no recorded basis/,
+    });
+
+    await expect(subline).toBeVisible();
+    await expect(subline).toHaveAttribute(
+      "href",
+      "/activity?ids=evt_origin&basis=noRecordedBasis",
+    );
+    await subline.click();
+
+    await expect(page).toHaveURL(
+      /\/activity\?ids=evt_origin&basis=noRecordedBasis$/,
+    );
+    const rows = page.getByTestId("activity-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("origin receipt");
+    await expect(page.getByTestId("activity-table")).not.toContainText(
+      "other receipt",
+    );
+    await expect(page.getByTestId("activity-basis-filter")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
   test("warns when the last backup is three days old and links to settings", async ({
     page,
   }) => {

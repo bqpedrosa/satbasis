@@ -28,16 +28,9 @@ const LEDGER_KEYS = {
     [...LEDGER_KEYS.all, "counterparts", [...ids].sort()] as const,
   groupSummary: (groupId: string) =>
     [...LEDGER_KEYS.all, "group-summary", groupId] as const,
-  events: ({
-    basis,
-    type,
-    sourceId,
-    from,
-    to,
-    order,
-    page,
-  }: {
+  events: (params: {
     basis?: "noRecordedBasis" | null;
+    ids?: readonly string[] | null;
     type: LedgerEventType | null;
     sourceId?: string | null;
     from?: number | null;
@@ -49,13 +42,14 @@ const LEDGER_KEYS = {
       ...LEDGER_KEYS.all,
       "events",
       {
-        basis: basis ?? "all",
-        type: type ?? "all",
-        sourceId: sourceId ?? "all",
-        from: from ?? "all",
-        to: to ?? "all",
-        order,
-        page,
+        basis: params.basis ?? "all",
+        ids: params.ids == null ? "all" : [...new Set(params.ids)].sort(),
+        type: params.type ?? "all",
+        sourceId: params.sourceId ?? "all",
+        from: params.from ?? "all",
+        to: params.to ?? "all",
+        order: params.order,
+        page: params.page,
       },
     ] as const,
 };
