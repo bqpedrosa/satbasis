@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Source } from "../contract";
 import { groupLedgerEvents, type TransferGroup } from "../ledger";
-import type { ReconciliationRecord } from "../reconciliation";
 import {
   makeAcquisition,
   makeInflow,
@@ -9,6 +8,7 @@ import {
   makeUnknownBasisAcquisition,
 } from "../test/ledger-events";
 import { makePrices } from "../test/prices";
+import { makeReconciliationRecord } from "../test/reconciliation";
 import { composePortfolio, type PortfolioInputs } from "./composition";
 
 const HEAD = 5_000;
@@ -34,22 +34,6 @@ const source = (overrides: Partial<Source> = {}): Source => ({
 const compose = (inputs: PortfolioInputs) => {
   return composePortfolio(inputs);
 };
-
-const recordOf = (
-  overrides: Partial<ReconciliationRecord> = {},
-): ReconciliationRecord => ({
-  sourceId: "src_eur",
-  checkedAt: 4_500,
-  ledgerSats: 150_000,
-  currentSats: 100_000,
-  pendingSats: 0,
-  reservedSats: 0,
-  outgoingSats: 0,
-  availableSats: 100_000,
-  stacks: [],
-  exchangeDeposits: [],
-  ...overrides,
-});
 
 const storedSources = (): Source[] => [
   source(),
@@ -905,13 +889,16 @@ describe("composePortfolio", () => {
         source({ id: "src_usd", kind: "wallet", label: "Cold storage" }),
       ],
       reconciliations: [
-        recordOf({
+        makeReconciliationRecord({
           stacks: [
             { name: "Stack A", sats: 25_000 },
             { name: "Stack B", sats: 15_000 },
           ],
         }),
-        recordOf({ sourceId: "src_gone", currentSats: 777_000 }),
+        makeReconciliationRecord({
+          sourceId: "src_gone",
+          currentSats: 777_000,
+        }),
       ],
     });
 

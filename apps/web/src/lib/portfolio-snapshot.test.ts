@@ -17,6 +17,7 @@ import {
 import { describe, expect, it } from "vitest";
 import type { WalletUnlinkedOutputs } from "@/lib";
 import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";
+import { makeReconciliationRecord } from "../test/reconciliation-fixtures";
 import {
   type DerivedPortfolioSnapshot,
   derivePortfolioSnapshot,
@@ -49,22 +50,6 @@ const deriveSnapshot = (
   );
 
 const NO_SOURCES: Source[] = [];
-
-const recordOf = (
-  overrides: Partial<ReconciliationRecord> = {},
-): ReconciliationRecord => ({
-  sourceId: "src_kept",
-  checkedAt: CHECKED_AT,
-  ledgerSats: 1_200_000,
-  currentSats: 1_100_000,
-  pendingSats: 0,
-  reservedSats: 0,
-  outgoingSats: 0,
-  availableSats: 1_100_000,
-  stacks: [],
-  exchangeDeposits: [],
-  ...overrides,
-});
 
 const FLOOR_TXID = "c3".repeat(32);
 
@@ -297,22 +282,6 @@ const lagEvents = (exchangeId = "src_kept") => [
   lagReceipt("evt_lag_receipt_two", FEBRUARY_20 + 2 * HOUR_MS, 400_000),
 ];
 
-const lagRecord = (
-  overrides: Partial<ReconciliationRecord> = {},
-): ReconciliationRecord => ({
-  sourceId: "src_kept",
-  checkedAt: FEBRUARY_29,
-  ledgerSats: 1_500_000,
-  currentSats: 800_000,
-  pendingSats: 0,
-  reservedSats: 0,
-  outgoingSats: 0,
-  availableSats: 800_000,
-  stacks: [],
-  exchangeDeposits: [],
-  ...overrides,
-});
-
 const lagStatement = (
   overrides: Partial<StatementRecord> = {},
 ): StatementRecord => ({
@@ -328,7 +297,15 @@ const lagStatement = (
 const deriveLag = ({
   events = lagEvents(),
   sources = [source(), coldWallet()],
-  reconciliations = [lagRecord()],
+  reconciliations = [
+    makeReconciliationRecord({
+      sourceId: "src_kept",
+      checkedAt: FEBRUARY_29,
+      ledgerSats: 1_500_000,
+      currentSats: 800_000,
+      availableSats: 800_000,
+    }),
+  ],
   statements = [lagStatement()],
 }: {
   events?: LedgerEvent[];
@@ -1372,7 +1349,15 @@ describe("derivePortfolioSnapshot", () => {
     ).toEqual([]);
     expect(
       deriveLag({
-        reconciliations: [lagRecord({ currentSats: 1_500_000 })],
+        reconciliations: [
+          makeReconciliationRecord({
+            sourceId: "src_kept",
+            checkedAt: FEBRUARY_29,
+            ledgerSats: 1_500_000,
+            currentSats: 1_500_000,
+            availableSats: 800_000,
+          }),
+        ],
       }).warnings.filter((warning) => warning.kind === "statementLag"),
     ).toEqual([]);
   });
@@ -1408,7 +1393,15 @@ describe("derivePortfolioSnapshot", () => {
       statements: [lagStatement({ importedAt: FEBRUARY_29 + HOUR_MS })],
     });
     const mismatched = deriveLag({
-      reconciliations: [lagRecord({ ledgerSats: 1_499_999 })],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_499_999,
+          currentSats: 800_000,
+          availableSats: 800_000,
+        }),
+      ],
     });
 
     for (const snapshot of [landedLate, mismatched]) {
@@ -1428,7 +1421,15 @@ describe("derivePortfolioSnapshot", () => {
     const snapshot = deriveLag({
       events: lagEvents("src_coin"),
       sources: [coinbase, coldWallet()],
-      reconciliations: [lagRecord({ sourceId: "src_coin" })],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_coin",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_500_000,
+          currentSats: 800_000,
+          availableSats: 800_000,
+        }),
+      ],
       statements: [lagStatement({ sourceId: "src_coin", format: "coinbase" })],
     });
 
@@ -1471,7 +1472,11 @@ describe("derivePortfolioSnapshot", () => {
       groups: [],
       sources: [source()],
       reconciliations: [
-        recordOf({
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: CHECKED_AT,
+          ledgerSats: 1_200_000,
+          currentSats: 1_100_000,
           stacks: [
             { name: "Stack A", sats: 50_000 },
             { name: "Stack B", sats: 25_000 },
@@ -1481,8 +1486,20 @@ describe("derivePortfolioSnapshot", () => {
           outgoingSats: 777_000,
           availableSats: 666_000,
         }),
-        recordOf({ sourceId: "src_gone", currentSats: 400_000 }),
-        recordOf({ sourceId: "src_missing", currentSats: 123_000 }),
+        makeReconciliationRecord({
+          sourceId: "src_gone",
+          checkedAt: CHECKED_AT,
+          ledgerSats: 1_200_000,
+          currentSats: 400_000,
+          availableSats: 1_100_000,
+        }),
+        makeReconciliationRecord({
+          sourceId: "src_missing",
+          checkedAt: CHECKED_AT,
+          ledgerSats: 1_200_000,
+          currentSats: 123_000,
+          availableSats: 1_100_000,
+        }),
       ],
     });
 
@@ -1507,7 +1524,13 @@ describe("derivePortfolioSnapshot", () => {
       groups: [],
       sources: [source()],
       reconciliations: [
-        recordOf({ currentSats: 0, stacks: [], availableSats: 0 }),
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: CHECKED_AT,
+          ledgerSats: 1_200_000,
+          currentSats: 0,
+          availableSats: 0,
+        }),
       ],
     });
 
@@ -1528,7 +1551,15 @@ describe("derivePortfolioSnapshot", () => {
       prices: makePriceSeries(),
       groups: [],
       sources: [source()],
-      reconciliations: [recordOf({ sourceId: "src_missing" })],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_missing",
+          checkedAt: CHECKED_AT,
+          ledgerSats: 1_200_000,
+          currentSats: 1_100_000,
+          availableSats: 1_100_000,
+        }),
+      ],
     });
 
     expect(withOrphan.breakdown).toEqual(without.breakdown);

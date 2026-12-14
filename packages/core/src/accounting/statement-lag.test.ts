@@ -7,6 +7,7 @@ import {
 } from "../test/ledger-events";
 import { makeLotFixture } from "../test/lots";
 import { makePrices } from "../test/prices";
+import { makeReconciliationRecord } from "../test/reconciliation";
 import {
   composePortfolio,
   type Lot,
@@ -500,18 +501,14 @@ describe("the statement-lag correction in the portfolio readings", () => {
   });
 
   it("carries the observed figure for a record made dormant by a later statement landing", () => {
-    const record: ReconciliationRecord = {
+    const record = makeReconciliationRecord({
       sourceId: "src_strike",
       checkedAt: 5_000,
       ledgerSats: 1_900_000,
       currentSats: 1_100_000,
-      pendingSats: 0,
-      reservedSats: 0,
-      outgoingSats: 0,
       availableSats: 1_100_000,
       stacks: [{ name: "Stack A", sats: 100_000 }],
-      exchangeDeposits: [],
-    };
+    });
     const { breakdown } = composeLag(
       lagLog(),
       correctionFor({ statementLandedAt: [4_000, 5_001] }),

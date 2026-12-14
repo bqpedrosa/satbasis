@@ -13,6 +13,7 @@ import {
 } from "@/lib/db";
 import { makeLedgerEvent, makePriceSeries, server } from "@/mocks";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
+import { makeReconciliationRecord } from "../test/reconciliation-fixtures";
 import { usePortfolio } from "./use-portfolio";
 
 const JANUARY_10 = Date.UTC(2024, 0, 10);
@@ -232,18 +233,16 @@ describe("usePortfolio", () => {
   it("carries a stored reconciliation's observed sats onto its source row", async () => {
     await ledgerRepository.upsertEvents(inWindowLog());
     await upsertSources([storedStrike()]);
-    await saveReconciliation({
-      sourceId: "src_1",
-      checkedAt: 123_456,
-      ledgerSats: 1_500_000,
-      currentSats: 1_400_000,
-      pendingSats: 0,
-      reservedSats: 0,
-      outgoingSats: 0,
-      availableSats: 1_400_000,
-      stacks: [{ name: "Stack A", sats: 100_000 }],
-      exchangeDeposits: [],
-    });
+    await saveReconciliation(
+      makeReconciliationRecord({
+        sourceId: "src_1",
+        checkedAt: 123_456,
+        ledgerSats: 1_500_000,
+        currentSats: 1_400_000,
+        availableSats: 1_400_000,
+        stacks: [{ name: "Stack A", sats: 100_000 }],
+      }),
+    );
 
     const { result } = renderPortfolio();
 
