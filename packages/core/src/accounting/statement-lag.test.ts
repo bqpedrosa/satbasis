@@ -17,6 +17,7 @@ import {
   type StatementLagExclusion,
   type StatementLagInputs,
   type StatementLagMatch,
+  statementLagDormancyCause,
   unrealisedGain,
   valueSeries,
 } from "./index";
@@ -958,6 +959,54 @@ describe("the statement-lag correction in the portfolio readings", () => {
       uncountedSats: 300_000,
     });
     expect(rowFor(breakdown, "src_wallet")?.sats).toBe(1_000_000);
+  });
+
+  it("headline lots apply an explained correction whose latest candidate receipt is after the head price timestamp", () => {
+    const events = lagLog();
+    const prices = makePrices([
+      [1_000, 60_000],
+      [3_200, 60_000],
+    ]);
+    const { breakdown } = composePortfolio({
+      events,
+      prices,
+      groups: [],
+      sources: lagSources(),
+      statementLag: [correctionFor()],
+    });
+
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 800_000,
+      valueMinor: 48_000,
+    });
+    expect(rowFor(breakdown, "src_wallet")?.sats).toBe(700_000);
+    expect(
+      valueSeries(events, prices, "ALL", [], [correctionFor()]).holdingsSats,
+    ).toBe(1_500_000);
+    expect(
+      unrealisedGain(events, prices, [], undefined, [correctionFor()]).gain
+        ?.valueMinor,
+    ).toBe(90_000);
+  });
+
+  it("names the dormancy cause without changing the guard", () => {
+    const events = lagLog();
+
+    expect(statementLagDormancyCause(events, [], correctionFor())).toBeNull();
+    expect(
+      statementLagDormancyCause(
+        events,
+        [],
+        correctionFor({ statementLandedAt: [4_000, 5_001] }),
+      ),
+    ).toBe("statementLanded");
+    expect(
+      statementLagDormancyCause(
+        events,
+        [],
+        correctionFor({ ledgerSats: 1_900_001 }),
+      ),
+    ).toBe("ledgerMismatch");
   });
 
   it("applies no unexplained exclusion when the record is dormant", () => {

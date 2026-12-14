@@ -16,6 +16,7 @@ import pairedFee from "./fixtures/paired-fee.json";
 import partialResidual from "./fixtures/partial-residual.json";
 import twoPendingSides from "./fixtures/two-pending-sides.json";
 import unbackedDisposal from "./fixtures/unbacked-disposal.json";
+import type { StatementLagExclusion } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import { valueSeries } from "./valuation";
 
@@ -229,6 +230,49 @@ describe("valueSeries points", () => {
     for (const point of short.series.points) {
       expect(all.series.points).toContainEqual(point);
     }
+  });
+});
+
+describe("valueSeries statement lag after the head", () => {
+  it("points before the check keep point-in-time holdings", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy",
+        occurredAt: T0,
+        sats: 1_000_000,
+        amountMinor: 20_000,
+        sourceId: "src_strike",
+      }),
+      makeAcquisition({
+        id: "evt_buy_between_head_and_check",
+        occurredAt: T0 + DAY_MS + 1_000,
+        sats: 200_000,
+        amountMinor: 4_000,
+        sourceId: "src_strike",
+      }),
+    ];
+    const prices = makePrices([
+      [T0, 60_000],
+      [T0 + DAY_MS, 60_000],
+    ]);
+    const exclusion: StatementLagExclusion = {
+      sourceId: "src_strike",
+      sats: 700_000,
+      checkedAt: T0 + 2 * DAY_MS,
+      ledgerSats: 1_200_000,
+      statementLandedAt: [],
+    };
+
+    const valuation = valueSeries(events, prices, "ALL", [], undefined, [
+      exclusion,
+    ]);
+
+    expect(valuation.series.points).toEqual([
+      { timestamp: T0, valueMinor: 60_000 },
+      { timestamp: T0 + DAY_MS, valueMinor: 60_000 },
+    ]);
+    expect(valuation.holdingsSats).toBe(500_000);
+    expect(valuation.referenceTimestamp).toBe(T0 + DAY_MS);
   });
 });
 

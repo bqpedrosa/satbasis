@@ -482,6 +482,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "estimatedBasisOutflow",
   "statementLag",
   "statementLagUnexplained",
+  "statementLagStale",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

@@ -21,6 +21,7 @@ const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   estimatedBasisOutflow: "/activity",
   statementLag: "/sources",
   statementLagUnexplained: "/sources",
+  statementLagStale: "/sources",
 };
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {

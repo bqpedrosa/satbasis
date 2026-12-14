@@ -20,8 +20,8 @@ import type {
   StatementLagExclusion,
 } from "./statement-lag";
 import {
-  advanceWithStatementLagCorrections,
   advanceWithVirtualOutflows,
+  latestAppliedLagInstant,
   resolveStatementLagCorrections,
 } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
@@ -180,7 +180,7 @@ export const valueSeries = (
     state,
     walk,
     index,
-    head.timestamp,
+    Math.max(head.timestamp, latestAppliedLagInstant(virtualOutflows)),
     virtualOutflows,
   );
 
@@ -211,14 +211,20 @@ export const unrealisedGain = (
   const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
   const state = createLotState(initialMovements(walk));
 
-  advanceWithStatementLagCorrections(
-    state,
-    walk,
-    head === null ? Number.POSITIVE_INFINITY : head.timestamp,
+  const virtualOutflows = resolveStatementLagCorrections(
     events,
     groups,
     statementLag ?? [],
     statementLagExclusions ?? [],
+  ).outflows;
+  advanceWithVirtualOutflows(
+    state,
+    walk,
+    0,
+    head === null
+      ? Number.POSITIVE_INFINITY
+      : Math.max(head.timestamp, latestAppliedLagInstant(virtualOutflows)),
+    virtualOutflows,
   );
 
   const lots: Lots = summariseLots(state);

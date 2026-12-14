@@ -170,6 +170,15 @@ describe("portfolio warning producers", () => {
               sourceId: "src_exchange_unexplained",
               sourceLabel: "Strike unexplained",
             }),
+            makeLedgerEvent({
+              id: "evt_stale_buy",
+              occurredAt: JANUARY_10,
+              settlementCurrency: "USD",
+              sats: 300_000,
+              amountMinor: 6_000,
+              sourceId: "src_exchange_stale",
+              sourceLabel: "Strike stale",
+            }),
           ],
           prices: makePriceSeries(),
           groups: [],
@@ -198,6 +207,18 @@ describe("portfolio warning producers", () => {
               stacks: [],
               exchangeDeposits: [],
             },
+            {
+              sourceId: "src_exchange_stale",
+              checkedAt: FEBRUARY_29,
+              ledgerSats: 299_999,
+              currentSats: 100_000,
+              pendingSats: 0,
+              reservedSats: 0,
+              outgoingSats: 0,
+              availableSats: 100_000,
+              stacks: [],
+              exchangeDeposits: [],
+            },
           ],
           statements: [
             {
@@ -221,6 +242,12 @@ describe("portfolio warning producers", () => {
               id: "src_exchange_unexplained",
               kind: "strike",
               label: "Strike unexplained",
+              status: "active",
+            }),
+            makeDemoSource({
+              id: "src_exchange_stale",
+              kind: "strike",
+              label: "Strike stale",
               status: "active",
             }),
             makeDemoSource({

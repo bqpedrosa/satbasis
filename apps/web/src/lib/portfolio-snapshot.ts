@@ -10,7 +10,6 @@ import {
   FIFO_LOT_STRATEGY,
   type GainFigure,
   isAssertedReceipt,
-  isDormantStatementLagCorrection,
   type LedgerEvent,
   matchStatementLag,
   type PortfolioInputs,
@@ -27,6 +26,7 @@ import {
   type StatementLagCorrection,
   type StatementLagExclusion,
   type StatementRecord,
+  statementLagDormancyCause,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
@@ -47,6 +47,7 @@ export type PortfolioSnapshotInputs = Omit<
 export type DerivedPortfolioSnapshot = {
   currency: Currency;
   sats: number | null;
+  totalValueMinor: number | null;
   costBasisMinor: number | null;
   points: PortfolioValuePoint[];
   reference: PriceReference | null;
@@ -201,6 +202,7 @@ const statementLagReading = (
     .filter((source) => source.kind === "wallet")
     .map((source) => source.id);
   const lots = computeLots(events, FIFO_LOT_STRATEGY, groups).lots;
+  const staleWarnings: PortfolioWarning[] = [];
   const labelled: {
     source: Source;
     checkedAt: number;
@@ -244,7 +246,20 @@ const statementLagReading = (
       statementLandedAt: owned.map((statement) => statement.importedAt),
     };
 
-    if (isDormantStatementLagCorrection(events, groups, dormancy)) {
+    const cause = statementLagDormancyCause(events, groups, dormancy);
+
+    if (cause !== null) {
+      if (cause === "ledgerMismatch") {
+        staleWarnings.push({
+          id: `statement-lag-stale-${source.id}`,
+          kind: "statementLagStale",
+          sourceId: source.id,
+          label: source.label,
+          count: null,
+          sats: null,
+          checkedAt: record.checkedAt,
+        });
+      }
       continue;
     }
 
@@ -310,7 +325,7 @@ const statementLagReading = (
         },
   );
 
-  return { corrections, exclusions, warnings };
+  return { corrections, exclusions, warnings: [...warnings, ...staleWarnings] };
 };
 
 export const derivePortfolioSnapshot = (
@@ -368,6 +383,10 @@ export const derivePortfolioSnapshot = (
   return {
     currency: valuation.series.currency,
     sats: valuation.holdingsSats,
+    totalValueMinor:
+      valuation.holdingsSats === null || valuation.series.points.length === 0
+        ? null
+        : (result.gain?.valueMinor ?? null),
     costBasisMinor: result.gain?.costBasisMinor ?? null,
     points: valuation.series.points,
     reference,

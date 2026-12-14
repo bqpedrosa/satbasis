@@ -108,6 +108,7 @@ describe("portfolio contract kinds", () => {
       "estimatedBasisOutflow",
       "statementLag",
       "statementLagUnexplained",
+      "statementLagStale",
     ]);
   });
 

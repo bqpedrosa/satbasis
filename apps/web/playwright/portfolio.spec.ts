@@ -905,6 +905,7 @@ test.describe("portfolio card", () => {
     page,
   }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
+    const checkedAfterHead = FEBRUARY_29 + 4 * DAY_MS;
 
     await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
     await seedLedger(
@@ -941,7 +942,7 @@ test.describe("portfolio card", () => {
         reconciliations: [
           {
             sourceId: "src_kept",
-            checkedAt: FEBRUARY_29,
+            checkedAt: checkedAfterHead,
             ledgerSats: 1_500_000,
             currentSats: 0,
             pendingSats: 0,
@@ -960,7 +961,7 @@ test.describe("portfolio card", () => {
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
-    }).format(FEBRUARY_29);
+    }).format(checkedAfterHead);
 
     const warning = page.getByRole("link", {
       name: `Strike: 1,500,000 sats checked ${checkedWarning} are not counted in the totals until a statement or a fresh check explains them`,
@@ -974,6 +975,7 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("portfolio-holdings")).not.toContainText(
       "1,600,000 sats",
     );
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$61.50");
 
     const breakdown = page.getByTestId("portfolio-breakdown");
 

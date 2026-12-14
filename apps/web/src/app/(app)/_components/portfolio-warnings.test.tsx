@@ -177,6 +177,31 @@ describe("PortfolioWarnings", () => {
     ).toHaveAttribute("href", "/sources");
   });
 
+  it("renders the stale statement-lag copy naming the check date and no sats figure", () => {
+    const checkedAt = Date.UTC(2024, 1, 29, 12, 30);
+    const stamp = new Intl.DateTimeFormat("en", SYNCED_FORMAT).format(
+      checkedAt,
+    );
+
+    renderWarnings([
+      warning(
+        "statementLagStale",
+        null,
+        "Strike",
+        null,
+        "src_strike",
+        checkedAt,
+      ),
+    ]);
+
+    expect(
+      screen.getByRole("link", {
+        name: `Strike: the check on ${stamp} no longer matches the ledger — run a fresh check in Sources`,
+      }),
+    ).toHaveAttribute("href", "/sources");
+    expect(screen.queryByText(/not counted/)).toBeNull();
+  });
+
   it("renders the one pinned copy for one transaction and for many", () => {
     const { unmount } = renderWarnings([warning("underivedSpend", 1)]);
 

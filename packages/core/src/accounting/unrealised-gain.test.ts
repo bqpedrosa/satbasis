@@ -8,6 +8,7 @@ import {
 import { makePrices } from "../test/prices";
 import { resolveEstimatedBasis } from "./basis";
 import { computeLots } from "./compute-lots";
+import type { StatementLagExclusion } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import { unrealisedGain, valueSeries } from "./valuation";
 
@@ -15,6 +16,53 @@ const DAY_MS = 86_400_000;
 const T0 = 1_700_000_000_000;
 
 describe("the unrealised gain", () => {
+  it("reads the counted lots when an exclusion is checked after the head price timestamp", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy",
+        occurredAt: T0,
+        sats: 1_000_000,
+        amountMinor: 20_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+      }),
+      makeAcquisition({
+        id: "evt_buy_between_head_and_check",
+        occurredAt: T0 + DAY_MS + 1_000,
+        sats: 200_000,
+        amountMinor: 4_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+      }),
+    ];
+    const prices = makePrices([
+      [T0, 60_000],
+      [T0 + DAY_MS, 60_000],
+    ]);
+    const exclusion: StatementLagExclusion = {
+      sourceId: "src_strike",
+      sats: 700_000,
+      checkedAt: T0 + 2 * DAY_MS,
+      ledgerSats: 1_200_000,
+      statementLandedAt: [],
+    };
+
+    const result = unrealisedGain(events, prices, [], undefined, undefined, [
+      exclusion,
+    ]);
+
+    expect(result.coverage.knownSats).toBe(500_000);
+    expect(result.gain).toEqual({
+      valueMinor: 30_000,
+      costBasisMinor: 10_000,
+      estimatedBasisMinor: 0,
+      gainMinor: 20_000,
+      percent: 2,
+      btcComponentMinor: 20_000,
+      fxImpactMinor: 0,
+    });
+  });
+
   it("describes the stack at the reference time, not at the log's end", () => {
     const events = [
       makeAcquisition({

@@ -4,8 +4,10 @@ import type {
   PortfolioValueSeries,
   PriceSeries,
 } from "../contract";
+import { buildPortfolioRangeView } from "../portfolio/range";
 import { RANGE_OPTIONS, type RangeValue } from "../range";
 import { makeAcquisition } from "../test/ledger-events";
+import type { StatementLagExclusion } from "./statement-lag";
 import { rangeChange, valueSeries } from "./valuation";
 
 const DAY_MS = 86_400_000;
@@ -118,6 +120,60 @@ describe("a value series reproduces its own range change", () => {
     for (const point of valuation.series.points) {
       expect(head - point.timestamp).toBeLessThanOrEqual(7 * DAY_MS);
     }
+  });
+
+  it("keeps the range-change right edge at the head when an exclusion is checked after it", () => {
+    const head = T0 + DAY_MS;
+    const checkedAt = T0 + 2 * DAY_MS;
+    const events = [
+      makeAcquisition({
+        id: "evt_head_buy",
+        occurredAt: T0,
+        sats: 1_000_000,
+        amountMinor: 20_000,
+        sourceId: "src_strike",
+      }),
+      makeAcquisition({
+        id: "evt_after_head_buy",
+        occurredAt: head + 1_000,
+        sats: 200_000,
+        amountMinor: 4_000,
+        sourceId: "src_strike",
+      }),
+    ];
+    const prices: PriceSeries = {
+      currency: "USD",
+      points: [
+        { timestamp: T0, price: 60_000 },
+        { timestamp: head, price: 60_000 },
+      ],
+    };
+    const exclusion: StatementLagExclusion = {
+      sourceId: "src_strike",
+      sats: 700_000,
+      checkedAt,
+      ledgerSats: 1_200_000,
+      statementLandedAt: [],
+    };
+
+    const valuation = valueSeries(events, prices, "ALL", [], undefined, [
+      exclusion,
+    ]);
+    const view = buildPortfolioRangeView(valuation.series, "ALL", checkedAt);
+
+    expect(valuation.holdingsSats).toBe(500_000);
+    expect(valuation.series.points.at(-1)).toEqual({
+      timestamp: head,
+      valueMinor: 60_000,
+    });
+    expect(rangeChange(valuation.series, "ALL")).toEqual({
+      absolute: 0,
+      percent: 0,
+    });
+    expect(valuation.change).toEqual({ absolute: 0, percent: 0 });
+    expect(view.points.map((point) => point.timestamp)).toEqual([T0, head]);
+    expect(view.points.at(-1)?.timestamp).toBe(head);
+    expect(view.change).toEqual({ absolute: 0, percent: 0 });
   });
 
   it("keeps the head price point as the right edge", () => {

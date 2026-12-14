@@ -117,8 +117,7 @@ export const PortfolioCard = ({
   const locale = useLocale();
   const currency = snapshot.currency;
   const reference = snapshot.reference;
-  const head = snapshot.points.at(-1);
-  const valueMinor = head?.valueMinor ?? null;
+  const valueMinor = snapshot.totalValueMinor;
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
   const realised = realisedReading(snapshot);

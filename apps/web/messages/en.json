@@ -666,7 +666,8 @@
       "walletShortWalk": "{count, plural, one {# wallet walked short of its gap} other {# wallets walked short of their gaps}} — search further in Sources",
       "estimatedBasisOutflow": "{label}: {count, plural, one {# outgoing transfer cannot be paired while an estimated basis is stored — you can record it as disposed in Activity} other {# outgoing transfers cannot be paired while an estimated basis is stored — you can record them as disposed in Activity}}",
       "statementLag": "{label}: {sats} sats checked {checkedAt} are assumed to be a statement-lagged movement",
-      "statementLagUnexplained": "{label}: {sats} sats checked {checkedAt} are not counted in the totals until a statement or a fresh check explains them"
+      "statementLagUnexplained": "{label}: {sats} sats checked {checkedAt} are not counted in the totals until a statement or a fresh check explains them",
+      "statementLagStale": "{label}: the check on {checkedAt} no longer matches the ledger — run a fresh check in Sources"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",

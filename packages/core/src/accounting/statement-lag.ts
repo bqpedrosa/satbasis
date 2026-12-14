@@ -47,17 +47,19 @@ export type StatementLagDormancyInputs = {
   statementLandedAt: readonly number[];
 };
 
-export const isDormantStatementLagCorrection = (
+export type StatementLagDormancyCause = "statementLanded" | "ledgerMismatch";
+
+export const statementLagDormancyCause = (
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
   correction: StatementLagDormancyInputs,
-): boolean => {
+): StatementLagDormancyCause | null => {
   if (
     correction.statementLandedAt.some(
       (landedAt) => landedAt > correction.checkedAt,
     )
   ) {
-    return true;
+    return "statementLanded";
   }
 
   const currentSats = computeLots(events, FIFO_LOT_STRATEGY, groups)
@@ -66,8 +68,22 @@ export const isDormantStatementLagCorrection = (
     )
     .reduce((sum, lot) => sum + lot.satsRemaining, 0);
 
-  return currentSats !== correction.ledgerSats;
+  return currentSats !== correction.ledgerSats ? "ledgerMismatch" : null;
 };
+
+export const isDormantStatementLagCorrection = (
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+  correction: StatementLagDormancyInputs,
+): boolean => statementLagDormancyCause(events, groups, correction) !== null;
+
+export const latestAppliedLagInstant = (
+  outflows: readonly VirtualOutflow[],
+): number =>
+  outflows.reduce(
+    (latest, outflow) => Math.max(latest, outflow.appliedAt),
+    Number.NEGATIVE_INFINITY,
+  );
 
 export type ResolvedStatementLagCorrections = {
   outflows: VirtualOutflow[];
@@ -195,24 +211,6 @@ export const advanceWithVirtualOutflows = (
 
   return advanceTo(state, walk, index, through);
 };
-
-export const advanceWithStatementLagCorrections = (
-  state: LotState,
-  walk: LogWalk,
-  through: number,
-  events: readonly LedgerEvent[],
-  groups: readonly TransferGroup[],
-  corrections: readonly StatementLagCorrection[] = [],
-  exclusions: readonly StatementLagExclusion[] = [],
-): number =>
-  advanceWithVirtualOutflows(
-    state,
-    walk,
-    0,
-    through,
-    resolveStatementLagCorrections(events, groups, corrections, exclusions)
-      .outflows,
-  );
 
 const ALLOWANCE_FLOOR_SATS = 10_000;
 const ALLOWANCE_CAP_SATS = 250_000;

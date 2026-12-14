@@ -856,6 +856,90 @@ describe("PortfolioCard", () => {
     expect(line.children).toHaveLength(1);
   });
 
+  it("strikes the total from counted holdings when the check is newer than the head price", () => {
+    const exchange: Source = {
+      id: "src_exchange",
+      kind: "strike",
+      label: "Strike",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: JANUARY_1,
+      updatedAt: JANUARY_1,
+    };
+    const wallet: Source = {
+      ...exchange,
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold storage",
+    };
+    const { snapshot } = renderCard(
+      [
+        {
+          ...recorded(JANUARY_10, 1_000_000, 20_000),
+          id: "evt_exchange_one",
+          sourceId: "src_exchange",
+          sourceLabel: "Strike",
+        },
+        {
+          ...recorded(JANUARY_10, 500_000, 10_000),
+          id: "evt_exchange_two",
+          sourceId: "src_exchange",
+          sourceLabel: "Strike",
+        },
+        {
+          ...unknownBasis(FEBRUARY_20 + 3_600_000, 100_000),
+          id: "evt_receipt",
+          sourceId: "src_cold",
+          sourceLabel: "Cold storage",
+        },
+      ],
+      {
+        prices: makePriceSeries({
+          points: [
+            makePricePoint(JANUARY_10, 60_000),
+            makePricePoint(FEBRUARY_20, 60_000),
+          ],
+        }),
+        sources: [exchange, wallet],
+        reconciliations: [
+          {
+            sourceId: "src_exchange",
+            checkedAt: FEBRUARY_29,
+            ledgerSats: 1_500_000,
+            currentSats: 800_000,
+            pendingSats: 0,
+            reservedSats: 0,
+            outgoingSats: 0,
+            availableSats: 800_000,
+            stacks: [],
+            exchangeDeposits: [],
+          },
+        ],
+        statements: [
+          {
+            sourceId: "src_exchange",
+            fileName: "statement.csv",
+            format: "strike",
+            importedAt: FEBRUARY_20,
+            period: { from: JANUARY_1, to: FEBRUARY_20 },
+            unrecognisedRows: [],
+          },
+        ],
+      },
+    );
+
+    expect(snapshot.points.at(-1)).toEqual({
+      timestamp: FEBRUARY_20,
+      valueMinor: 90_000,
+    });
+    expect(snapshot.totalValueMinor).toBe(54_000);
+    expect(screen.getByTestId("portfolio-value")).toHaveTextContent("$540.00");
+    expect(screen.getByTestId("portfolio-holdings")).toHaveTextContent(
+      "900,000 sats",
+    );
+  });
+
   it("reads every new caption from the message catalogue", () => {
     const catalogue = {
       ...messages,

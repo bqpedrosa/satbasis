@@ -31,17 +31,7 @@ export {
   usablePrices,
 } from "./prices";
 export { type Realisation, realisedPnl } from "./realised-pnl";
-export {
-  isDormantStatementLagCorrection,
-  matchStatementLag,
-  type ResolvedStatementLagCorrections,
-  resolveStatementLagCorrections,
-  type StatementLagCorrection,
-  type StatementLagDormancyInputs,
-  type StatementLagExclusion,
-  type StatementLagInputs,
-  type StatementLagMatch,
-} from "./statement-lag";
+export * from "./statement-lag";
 export { FIFO_LOT_STRATEGY, type LotStrategy } from "./strategy";
 export {
   type Comparability,

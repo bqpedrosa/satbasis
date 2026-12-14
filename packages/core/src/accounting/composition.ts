@@ -16,6 +16,7 @@ import { rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
 import {
   advanceWithVirtualOutflows,
+  latestAppliedLagInstant,
   resolveStatementLagCorrections,
   type StatementLagCorrection,
   type StatementLagExclusion,
@@ -388,7 +389,9 @@ export const composePortfolio = ({
     state,
     walk,
     0,
-    head?.timestamp ?? Number.POSITIVE_INFINITY,
+    head === null
+      ? Number.POSITIVE_INFINITY
+      : Math.max(head.timestamp, latestAppliedLagInstant(resolvedLag.outflows)),
     resolvedLag.outflows,
   );
 

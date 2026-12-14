@@ -10,6 +10,7 @@ import {
 import { makePrices } from "../test/prices";
 import { makeReconciliationRecord } from "../test/reconciliation";
 import { composePortfolio, type PortfolioInputs } from "./composition";
+import type { StatementLagExclusion } from "./statement-lag";
 
 const HEAD = 5_000;
 
@@ -1151,6 +1152,58 @@ describe("composePortfolio", () => {
       ["src_cold", 200_000],
     ]);
     expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(200_000);
+  });
+
+  it("headline lots apply an exclusion checked after the head price timestamp", () => {
+    const exclusion: StatementLagExclusion = {
+      sourceId: "src_strike",
+      sats: 700_000,
+      checkedAt: HEAD + 1_000,
+      ledgerSats: 1_200_000,
+      statementLandedAt: [],
+    };
+    const { breakdown } = compose({
+      events: [
+        makeAcquisition({
+          id: "evt_buy",
+          occurredAt: 1_000,
+          sats: 1_000_000,
+          amountMinor: 20_000,
+          sourceId: "src_strike",
+        }),
+        makeAcquisition({
+          id: "evt_buy_between_head_and_check",
+          occurredAt: HEAD + 500,
+          sats: 200_000,
+          amountMinor: 4_000,
+          sourceId: "src_strike",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+      statementLagExclusions: [exclusion],
+    });
+
+    expect(breakdown).toEqual([
+      {
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 500_000,
+        valueMinor: 30_000,
+        currency: "USD",
+        unknownBasisSats: 0,
+        unknownBasisValueMinor: 0,
+        uncountedSats: 700_000,
+        observedSats: null,
+        checkedAt: null,
+      },
+    ]);
+    expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(500_000);
+    expect(breakdown.reduce((total, row) => total + row.valueMinor, 0)).toBe(
+      30_000,
+    );
   });
 
   it("emits no row without a usable price point in the display currency", () => {
