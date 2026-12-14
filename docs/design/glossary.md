@@ -364,9 +364,25 @@ verdict wherever its own confirmed output is still stored and structurally
 candidate — not spent by the outflow's own transaction (`outflow.txid === null
 || output.spentByTxid !== outflow.txid`) and not the outflow's own net-shape
 change output (`!isOwnOutputOfTheNetShape`) — past the pair window and outside
-the tolerance, because the receipt still holds the same coins (ADR-0097). The pair window and tolerance are 24 hours and 10 000 sats, the
-withhold band is fourteen days, and all three are chosen rather than measured
-(ADR-0092).
+the tolerance, because the receipt still holds the same coins (ADR-0097). So
+too does a re-decidable receipt that matches the outflow on amount —
+`|movedSatsOf(outflow, feeReadingIds) − receipt.sats| <= toleranceSats`, with
+the elected fee read once — however long ago it occurred and with no window
+on its date: the withhold is a withhold and not a pairing, so a receipt
+outside the 24-hour pair window holds the verdict `pending` without pairing
+(ADR-0113). An `unpaired` row is not final for that amount-matching case: a
+later statement-import or wallet-scan pass pairs a sealed outflow again —
+`isCandidate` admits `pending` and `unpaired`, both with
+`pairedEventId === null` — but only under the unchanged bands, the 24-hour
+`windowMs`, `toleranceSats`, the structural exclusions including ADR-0053's
+floor shape, and the exactly-one-candidate rule, so the unbounded-in-time
+wording of the withhold is not carried over to the pairing itself (ADR-0113).
+`paired`, `dismissed` (ADR-0089) and `disposed` (ADR-0091) never reopen on
+this path, and a receipt with an asserted (`estimated`) basis (ADR-0093)
+neither pairs through it nor counts in the amount-matching withhold
+(ADR-0113). The pair window and tolerance are 24 hours and 10 000 sats,
+confirmed by measurement at those widths (ADR-0098); the withhold band is
+fourteen days, a chosen multiple of the pair window (ADR-0092, ADR-0098).
 
 **Gap limit** — the walk over one chain of a wallet's addresses stops at the
 first index at which **20 consecutive derived addresses are unused** (BIP44,
