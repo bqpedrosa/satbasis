@@ -124,6 +124,85 @@ describe("the realised reading", () => {
     expect(rows[0]?.gainMinor).toBeNull();
   });
 
+  it("reads a disposal's basis only from its own source's lots", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_cold",
+        occurredAt: T0,
+        sats: 100_000,
+        amountMinor: 90_000,
+        settlementCurrency: "EUR",
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        externalId: "cold_buy",
+      }),
+      makeAcquisition({
+        id: "evt_buy_strike",
+        occurredAt: T0 + HOUR_MS,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "EUR",
+      }),
+      makeDisposal({
+        id: "evt_sale",
+        occurredAt: T0 + DAY_MS,
+        sats: 150_000,
+        amountMinor: 12_000,
+        settlementCurrency: "EUR",
+      }),
+    ];
+
+    const rows = realisedPnl(events, eurPrices(), []);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.eventId).toBe("evt_sale");
+    expect(rows[0]?.sats).toBe(150_000);
+    expect(rows[0]?.unbackedSats).toBe(50_000);
+    expect(rows[0]?.basisMinor).toBe(10_000);
+    expect(rows[0]?.coverage.knownSats).toBe(100_000);
+    expect(rows[0]?.coverage.estimatedSats).toBe(0);
+    expect(rows[0]?.coverage.unknownSats).toBe(0);
+    expect(rows[0]?.coverage.knownBasisMinor).toBe(10_000);
+    expect(rows[0]?.gainMinor).toBe(2_000);
+  });
+
+  it("records no fee realisation for a counterpart pair's unplaced excess", () => {
+    const [outflow, inflow] = pair(
+      makeOutflow({
+        id: "evt_out",
+        occurredAt: T0 + DAY_MS,
+        sats: 10_000,
+        feeSats: 1_000,
+        settlementCurrency: "EUR",
+      }),
+      makeInflow({
+        id: "evt_in",
+        occurredAt: T0 + DAY_MS + HOUR_MS,
+        sats: 6_000,
+        settlementCurrency: "EUR",
+      }),
+    );
+    const events = [
+      makeAcquisition({
+        id: "evt_buy",
+        occurredAt: T0,
+        sats: 10_000,
+        amountMinor: 50_000,
+        settlementCurrency: "EUR",
+      }),
+      outflow,
+      inflow,
+    ];
+
+    const rows = realisedPnl(events, eurPrices(), []);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.eventId).toBe("evt_out");
+    expect(rows[0]?.sats).toBe(1_000);
+    expect(rows[0]?.basisMinor).toBe(5_000);
+    expect(rows[0]?.unbackedSats).toBe(0);
+  });
+
   it("realises a declared outflow with no proceeds and no gain", () => {
     const events = [
       makeAcquisition({
@@ -659,6 +738,8 @@ describe("the basis a realisation reports", () => {
         sats: 100_000,
         amountMinor: null,
         settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
       }),
       makeDisposal({
         id: "evt_sale",
@@ -696,6 +777,8 @@ describe("the basis a realisation reports", () => {
         sats: 100_000,
         amountMinor: null,
         settlementCurrency: "EUR",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
       }),
       makeDisposal({
         id: "evt_sale",
@@ -738,6 +821,8 @@ describe("the basis a realisation reports", () => {
         sats: 30_000,
         amountMinor: null,
         settlementCurrency: "EUR",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
       }),
       makeDisposal({
         id: "evt_sale",
@@ -806,6 +891,8 @@ describe("the basis a realisation reports", () => {
         sats: 50_000,
         amountMinor: null,
         settlementCurrency: "EUR",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
       }),
       makeDisposal({
         id: "evt_sale",

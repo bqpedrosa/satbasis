@@ -1115,6 +1115,44 @@ describe("composePortfolio", () => {
     ]);
   });
 
+  it("keeps each source's row to its own lots after an unpaired outflow at another source", () => {
+    const { breakdown } = compose({
+      events: [
+        makeAcquisition({
+          id: "evt_buy_strike",
+          occurredAt: 1_000,
+          sats: 100_000,
+          amountMinor: 5_000,
+          sourceId: "src_strike",
+        }),
+        makeAcquisition({
+          id: "evt_buy_cold",
+          occurredAt: 1_500,
+          sats: 200_000,
+          amountMinor: 10_000,
+          sourceId: "src_cold",
+          sourceLabel: "Cold storage",
+          externalId: "cold_buy",
+        }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 150_000,
+          sourceId: "src_strike",
+          pairingStatus: "unpaired",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(breakdown.map((row) => [row.sourceId, row.sats])).toEqual([
+      ["src_cold", 200_000],
+    ]);
+    expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(200_000);
+  });
+
   it("emits no row without a usable price point in the display currency", () => {
     const { breakdown, warnings } = composePortfolio({
       events: [

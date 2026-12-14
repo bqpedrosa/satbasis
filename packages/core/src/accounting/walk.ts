@@ -129,7 +129,8 @@ const consume = (
   sats: number,
   strategy: LotStrategy,
 ): void => {
-  const { draws, unbackedSats } = drawLots(state.lots, sats, strategy);
+  const atSource = state.lots.filter((lot) => lot.sourceId === event.sourceId);
+  const { draws, unbackedSats } = drawLots(atSource, sats, strategy);
 
   state.unbackedSats += unbackedSats;
   state.consumptions.push({
@@ -378,23 +379,36 @@ const applyOutflow = (
   const counterpart = counterpartOf(event, walk.byId);
 
   if (counterpart !== null) {
+    let counterpartRemaining = counterpart.sats;
+
     moveOutflow(
       state,
       event,
       movedSatsOf(event, feeReadingOutflowIds([event])),
       walk.strategy,
-      (movedSats) =>
-        movedSats > 0
-          ? [
-              {
-                sats: movedSats,
-                receiving: {
-                  sourceId: counterpart.sourceId,
-                  sourceLabel: counterpart.sourceLabel,
-                },
-              },
-            ]
-          : [],
+      (movedSats) => {
+        const placements: PendingSegment[] = [];
+        let left = movedSats;
+        const placed = Math.min(left, counterpartRemaining);
+
+        if (placed > 0) {
+          placements.push({
+            sats: placed,
+            receiving: {
+              sourceId: counterpart.sourceId,
+              sourceLabel: counterpart.sourceLabel,
+            },
+          });
+          left -= placed;
+          counterpartRemaining -= placed;
+        }
+
+        if (left > 0) {
+          placements.push({ sats: left, receiving: null });
+        }
+
+        return placements;
+      },
     );
     return;
   }

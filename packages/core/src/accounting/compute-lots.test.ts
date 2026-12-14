@@ -485,6 +485,171 @@ describe("computeLots consumption", () => {
     expect(result.unbackedSats).toBe(500);
   });
 
+  it("an unpaired outflow draws only from its own source", () => {
+    const result = computeLots(
+      [
+        makeAcquisition({
+          id: "evt_buy_strike",
+          occurredAt: 1_000,
+          sats: 1_000,
+          amountMinor: 5_000,
+        }),
+        makeAcquisition({
+          id: "evt_buy_cold",
+          occurredAt: 1_500,
+          sats: 1_000,
+          amountMinor: 10_000,
+          sourceId: "src_cold",
+          sourceLabel: "Cold",
+          externalId: "cold_buy",
+        }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 1_400,
+          pairingStatus: "unpaired",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(result.lots).toEqual([
+      lot({
+        acquisitionEventId: "evt_buy_cold",
+        acquiredAt: 1_500,
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        basisMinor: 10_000,
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(10_000);
+    expect(result.unbackedSats).toBe(400);
+  });
+
+  it("a disposal draws only from its own source", () => {
+    const result = computeLots(
+      [
+        makeAcquisition({
+          id: "evt_buy_strike",
+          occurredAt: 1_000,
+          sats: 1_000,
+          amountMinor: 5_000,
+        }),
+        makeAcquisition({
+          id: "evt_buy_cold",
+          occurredAt: 1_500,
+          sats: 1_000,
+          amountMinor: 10_000,
+          sourceId: "src_cold",
+          sourceLabel: "Cold",
+          externalId: "cold_buy",
+        }),
+        makeDisposal({
+          id: "evt_sale",
+          occurredAt: 2_000,
+          sats: 1_400,
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(result.lots).toEqual([
+      lot({
+        acquisitionEventId: "evt_buy_cold",
+        acquiredAt: 1_500,
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        basisMinor: 10_000,
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(10_000);
+    expect(result.unbackedSats).toBe(400);
+  });
+
+  it("a disposed outflow draws only from its own source", () => {
+    const result = computeLots(
+      [
+        makeAcquisition({
+          id: "evt_buy_strike",
+          occurredAt: 1_000,
+          sats: 1_000,
+          amountMinor: 5_000,
+        }),
+        makeAcquisition({
+          id: "evt_buy_cold",
+          occurredAt: 1_500,
+          sats: 1_000,
+          amountMinor: 10_000,
+          sourceId: "src_cold",
+          sourceLabel: "Cold",
+          externalId: "cold_buy",
+        }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 1_400,
+          pairingStatus: "disposed",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(result.lots).toEqual([
+      lot({
+        acquisitionEventId: "evt_buy_cold",
+        acquiredAt: 1_500,
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        basisMinor: 10_000,
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(10_000);
+    expect(result.unbackedSats).toBe(400);
+  });
+
+  it("draws only from lots with no source for an event with no source", () => {
+    const result = computeLots(
+      [
+        makeAcquisition({
+          id: "evt_buy_null",
+          occurredAt: 1_000,
+          sats: 600,
+          amountMinor: 3_000,
+          sourceId: null,
+          sourceLabel: null,
+        }),
+        makeAcquisition({
+          id: "evt_buy_strike",
+          occurredAt: 1_500,
+          sats: 1_000,
+          amountMinor: 5_000,
+        }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 1_000,
+          sourceId: null,
+          sourceLabel: null,
+          pairingStatus: "unpaired",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(result.lots).toEqual([
+      lot({
+        acquisitionEventId: "evt_buy_strike",
+        acquiredAt: 1_500,
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(5_000);
+    expect(result.unbackedSats).toBe(400);
+  });
+
   it("keeps every amount an integer and never a float of a computed basis", () => {
     const result = computeLots(
       [
@@ -703,6 +868,91 @@ describe("computeLots transfers", () => {
     ]);
     expect(result.totalBasisMinor).toBe(5_000);
     expect(result.unbackedSats).toBe(1_000);
+  });
+
+  it("a counterpart pair creates destination lots at the received amount", () => {
+    const result = computeLots(
+      [
+        makeAcquisition({
+          id: "evt_buy",
+          occurredAt: 1_000,
+          sats: 10_000,
+          amountMinor: 50_000,
+        }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 10_000,
+          feeSats: 1_000,
+          pairingStatus: "paired",
+          pairedEventId: "evt_in",
+        }),
+        makeInflow({
+          id: "evt_in",
+          occurredAt: 3_000,
+          sats: 6_000,
+          pairingStatus: "paired",
+          pairedEventId: "evt_out",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(result.lots).toEqual([
+      lot({
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        sats: 6_000,
+        satsRemaining: 6_000,
+        basisMinor: 30_000,
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(30_000);
+    expect(result.unbackedSats).toBe(0);
+    expect(result.brokenPairEventIds).toEqual([]);
+  });
+
+  it("a counterpart pair places only the moved amount when the inflow exceeds it", () => {
+    const result = computeLots(
+      [
+        makeAcquisition({
+          id: "evt_buy",
+          occurredAt: 1_000,
+          sats: 10_000,
+          amountMinor: 50_000,
+        }),
+        makeOutflow({
+          id: "evt_out",
+          occurredAt: 2_000,
+          sats: 10_000,
+          feeSats: 1_000,
+          pairingStatus: "paired",
+          pairedEventId: "evt_in",
+        }),
+        makeInflow({
+          id: "evt_in",
+          occurredAt: 3_000,
+          sats: 12_000,
+          pairingStatus: "paired",
+          pairedEventId: "evt_out",
+        }),
+      ],
+      FIFO_LOT_STRATEGY,
+      [],
+    );
+
+    expect(result.lots).toEqual([
+      lot({
+        sourceId: "src_cold",
+        sourceLabel: "Cold",
+        sats: 9_000,
+        satsRemaining: 9_000,
+        basisMinor: 45_000,
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(45_000);
+    expect(result.unbackedSats).toBe(0);
   });
 
   it("moves sats - feeSats and consumes the fee's basis", () => {

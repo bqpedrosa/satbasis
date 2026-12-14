@@ -105,6 +105,29 @@ const pendingOutflow = (
   pairedEventId: null,
 });
 
+const unpairedOutflow = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): SelfTransferOutEvent => ({
+  id,
+  type: "selfTransferOut",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: "src_kept",
+  sourceLabel: "Strike",
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "unpaired",
+  pairedEventId: null,
+});
+
 const STORED_SERIES_ROW: StoredPriceRow = {
   currency: "USD",
   points: [
@@ -960,6 +983,58 @@ test.describe("portfolio card", () => {
     await expect(
       breakdown.locator("li").filter({ hasText: "Cold storage" }),
     ).toContainText("100,000 sats");
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("shows each source's sats from its own lots after an unpaired outflow at another source", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_strike_buy",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        acquisition(
+          "evt_cold_buy",
+          JANUARY_20,
+          500_000,
+          15_000,
+          "USD",
+          "src_cold",
+          "Cold storage",
+        ),
+        unpairedOutflow("evt_out_unpaired", FEBRUARY_20, 1_500_000),
+      ],
+      { sources: [STRIKE_ACCOUNT, COLD_STORAGE], prices: [STORED_SERIES_ROW] },
+    );
+
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$307.50");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "500,000 sats",
+    );
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(
+      breakdown.locator("li").filter({ hasText: "Cold storage" }),
+    ).toContainText("500,000 sats");
+    await expect(
+      breakdown.locator("li").filter({ hasText: "Cold storage" }),
+    ).toContainText("$307.50");
+    await expect(
+      breakdown.locator("li").filter({ hasText: "Strike" }),
+    ).toHaveCount(0);
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
