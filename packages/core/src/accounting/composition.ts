@@ -9,6 +9,7 @@ import type {
   SourceKind,
 } from "../contract";
 import type { TransferGroup } from "../ledger";
+import type { ReconciliationRecord } from "../reconciliation";
 import { resolveEstimatedBasis } from "./basis";
 import type { Lot } from "./lots";
 import { rateMinorOf, valueMinorOf } from "./money";
@@ -32,6 +33,7 @@ export type PortfolioInputs = {
   groups: readonly TransferGroup[];
   sources: readonly Source[];
   statementLag?: StatementLagCorrection;
+  reconciliations?: readonly ReconciliationRecord[];
 };
 
 export type EstimatedBasisBySource = {
@@ -155,6 +157,8 @@ const row = ({
   currency,
   sats,
   unknownBasisSats,
+  observedSats,
+  checkedAt,
   rateMinor,
 }: RowFields): PortfolioSourceBreakdown => ({
   kind,
@@ -165,6 +169,8 @@ const row = ({
   valueMinor: valueMinorOf(sats, rateMinor),
   unknownBasisSats,
   unknownBasisValueMinor: valueMinorOf(unknownBasisSats, rateMinor),
+  observedSats,
+  checkedAt,
 });
 
 const unknownSourceOrder = (
@@ -186,9 +192,22 @@ const unknownSourceOrder = (
   return byCodeUnit(left[0], right[0]);
 };
 
+const observedOf = (
+  record: ReconciliationRecord | undefined,
+): Pick<PortfolioSourceBreakdown, "observedSats" | "checkedAt"> =>
+  record === undefined
+    ? { observedSats: null, checkedAt: null }
+    : {
+        observedSats:
+          record.currentSats +
+          record.stacks.reduce((total, stack) => total + stack.sats, 0),
+        checkedAt: record.checkedAt,
+      };
+
 const toBreakdown = (
   buckets: Buckets,
   headlineRate: StruckRate,
+  reconciliationsBySourceId: ReadonlyMap<string, ReconciliationRecord>,
 ): PortfolioSourceBreakdown[] => {
   const rows: PortfolioSourceBreakdown[] = [];
 
@@ -203,6 +222,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: bucket.unknownBasisSats,
+        ...observedOf(reconciliationsBySourceId.get(sourceId)),
         rateMinor: headlineRate.rateMinor,
       }),
     );
@@ -219,6 +239,8 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: 0,
+        observedSats: null,
+        checkedAt: null,
         rateMinor: headlineRate.rateMinor,
       }),
     );
@@ -233,6 +255,8 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: buckets.residualUnknownBasisSats,
         unknownBasisSats: buckets.residualUnknownBasisSats,
+        observedSats: null,
+        checkedAt: null,
         rateMinor: headlineRate.rateMinor,
       }),
     );
@@ -330,6 +354,7 @@ export const composePortfolio = ({
   groups,
   sources,
   statementLag,
+  reconciliations,
 }: PortfolioInputs): PortfolioComposition => {
   const head = headPrice(usablePrices(prices.points));
   const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
@@ -362,7 +387,19 @@ export const composePortfolio = ({
   });
 
   return {
-    breakdown: headlineRate === null ? [] : toBreakdown(buckets, headlineRate),
+    breakdown:
+      headlineRate === null
+        ? []
+        : toBreakdown(
+            buckets,
+            headlineRate,
+            new Map(
+              (reconciliations ?? []).map((record) => [
+                record.sourceId,
+                record,
+              ]),
+            ),
+          ),
     estimatedBySource: toEstimatedBySource(lots.lots, resolved.lots, sources),
     warnings: toWarnings(
       buckets.unknownBasisCount,

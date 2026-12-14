@@ -4,6 +4,7 @@ import {
   type LedgerEvent,
   type PriceSeries,
   portfolioSnapshotSchema,
+  type ReconciliationRecord,
   referenceTime,
   type SelfTransferOutEvent,
   type Source,
@@ -28,6 +29,7 @@ const MARCH_5 = Date.UTC(2024, 2, 5);
 const BEFORE_PRICE_START = Date.UTC(2023, 11, 31);
 const HOUR_MS = 3_600_000;
 const NOW = FEBRUARY_29 + HOUR_MS;
+const CHECKED_AT = Date.UTC(2024, 1, 21, 12);
 
 const deriveSnapshot = (
   inputs: Omit<PortfolioSnapshotInputs, "chainState" | "unlinkedOutputs"> & {
@@ -46,6 +48,22 @@ const deriveSnapshot = (
   );
 
 const NO_SOURCES: Source[] = [];
+
+const recordOf = (
+  overrides: Partial<ReconciliationRecord> = {},
+): ReconciliationRecord => ({
+  sourceId: "src_kept",
+  checkedAt: CHECKED_AT,
+  ledgerSats: 1_200_000,
+  currentSats: 1_100_000,
+  pendingSats: 0,
+  reservedSats: 0,
+  outgoingSats: 0,
+  availableSats: 1_100_000,
+  stacks: [],
+  exchangeDeposits: [],
+  ...overrides,
+});
 
 const FLOOR_TXID = "c3".repeat(32);
 
@@ -559,6 +577,8 @@ describe("derivePortfolioSnapshot", () => {
         currency: "USD",
         unknownBasisSats: 200_000,
         unknownBasisValueMinor: 12_300,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "unknownSource",
@@ -569,6 +589,8 @@ describe("derivePortfolioSnapshot", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -1198,5 +1220,100 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.coverage.unknownSats).toBe(400_000);
     expect(snapshot.coverage.knownBasisMinor).toBe(6_000);
     expect(snapshot.gain).not.toBeNull();
+  });
+
+  it("carries observed sats and checkedAt from the stored record onto its source's breakdown row", () => {
+    const snapshot = deriveSnapshot({
+      events: [
+        ...bucketLog(),
+        {
+          ...makeLedgerEvent({
+            id: "evt_residual",
+            occurredAt: FEBRUARY_20,
+            sats: 10_000,
+            sourceId: null,
+            sourceLabel: null,
+          }),
+          type: "unknownBasisAcquisition" as const,
+          amountMinor: null,
+          basisProvenance: "unknown" as const,
+        },
+      ],
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [source()],
+      reconciliations: [
+        recordOf({
+          stacks: [
+            { name: "Stack A", sats: 50_000 },
+            { name: "Stack B", sats: 25_000 },
+          ],
+          pendingSats: 999_000,
+          reservedSats: 888_000,
+          outgoingSats: 777_000,
+          availableSats: 666_000,
+        }),
+        recordOf({ sourceId: "src_gone", currentSats: 400_000 }),
+        recordOf({ sourceId: "src_missing", currentSats: 123_000 }),
+      ],
+    });
+
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({ observedSats: 1_175_000, checkedAt: CHECKED_AT });
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_gone"),
+    ).toMatchObject({ observedSats: null, checkedAt: null });
+    expect(
+      snapshot.breakdown.find((row) => row.kind === "unknownBasis"),
+    ).toMatchObject({ observedSats: null, checkedAt: null });
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_missing"),
+    ).toBeUndefined();
+  });
+
+  it("a record observing zero sats shows zero, not absence", () => {
+    const snapshot = deriveSnapshot({
+      events: bucketLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [source()],
+      reconciliations: [
+        recordOf({ currentSats: 0, stacks: [], availableSats: 0 }),
+      ],
+    });
+
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({ observedSats: 0, checkedAt: CHECKED_AT });
+  });
+
+  it("rows with no record keep today's breakdown exactly", () => {
+    const without = deriveSnapshot({
+      events: bucketLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [source()],
+    });
+    const withOrphan = deriveSnapshot({
+      events: bucketLog(),
+      prices: makePriceSeries(),
+      groups: [],
+      sources: [source()],
+      reconciliations: [recordOf({ sourceId: "src_missing" })],
+    });
+
+    expect(withOrphan.breakdown).toEqual(without.breakdown);
+    expect(
+      withOrphan.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({
+      sats: 1_200_000,
+      valueMinor: 73_800,
+      currency: "USD",
+      unknownBasisSats: 200_000,
+      unknownBasisValueMinor: 12_300,
+      observedSats: null,
+      checkedAt: null,
+    });
   });
 });

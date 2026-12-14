@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Source } from "../contract";
 import { groupLedgerEvents, type TransferGroup } from "../ledger";
+import type { ReconciliationRecord } from "../reconciliation";
 import {
   makeAcquisition,
   makeInflow,
@@ -33,6 +34,22 @@ const source = (overrides: Partial<Source> = {}): Source => ({
 const compose = (inputs: PortfolioInputs) => {
   return composePortfolio(inputs);
 };
+
+const recordOf = (
+  overrides: Partial<ReconciliationRecord> = {},
+): ReconciliationRecord => ({
+  sourceId: "src_eur",
+  checkedAt: 4_500,
+  ledgerSats: 150_000,
+  currentSats: 100_000,
+  pendingSats: 0,
+  reservedSats: 0,
+  outgoingSats: 0,
+  availableSats: 100_000,
+  stacks: [],
+  exchangeDeposits: [],
+  ...overrides,
+});
 
 const storedSources = (): Source[] => [
   source(),
@@ -117,6 +134,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "strike",
@@ -127,6 +146,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 400_000,
         unknownBasisValueMinor: 24_000,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "unknownSource",
@@ -137,6 +158,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "unknownSource",
@@ -147,6 +170,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toEqual([
@@ -210,6 +235,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 700,
         unknownBasisValueMinor: 42,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toHaveLength(1);
@@ -244,6 +271,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toEqual([]);
@@ -300,6 +329,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 400,
         unknownBasisValueMinor: 24,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -354,6 +385,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -413,6 +446,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toEqual([]);
@@ -478,6 +513,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "strike",
@@ -488,6 +525,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toEqual([
@@ -528,6 +567,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toEqual([]);
@@ -568,6 +609,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 700,
         unknownBasisValueMinor: 42,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings).toEqual([
@@ -608,6 +651,8 @@ describe("composePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 1_000,
         unknownBasisValueMinor: 60,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(warnings.map((warning) => warning.kind)).toEqual(["unknownBasis"]);
@@ -853,6 +898,15 @@ describe("composePortfolio", () => {
         source({ id: "src_eur", kind: "strike", label: "Euro account" }),
         source({ id: "src_usd", kind: "wallet", label: "Cold storage" }),
       ],
+      reconciliations: [
+        recordOf({
+          stacks: [
+            { name: "Stack A", sats: 25_000 },
+            { name: "Stack B", sats: 15_000 },
+          ],
+        }),
+        recordOf({ sourceId: "src_gone", currentSats: 777_000 }),
+      ],
     });
 
     expect(breakdown).toEqual([
@@ -865,6 +919,8 @@ describe("composePortfolio", () => {
         valueMinor: 9_000,
         unknownBasisSats: 50_000,
         unknownBasisValueMinor: 3_000,
+        observedSats: 140_000,
+        checkedAt: 4_500,
       },
       {
         kind: "wallet",
@@ -875,6 +931,8 @@ describe("composePortfolio", () => {
         valueMinor: 12_000,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "unknownSource",
@@ -885,6 +943,8 @@ describe("composePortfolio", () => {
         valueMinor: 600,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "unknownBasis",
@@ -895,12 +955,17 @@ describe("composePortfolio", () => {
         valueMinor: 1_200,
         unknownBasisSats: 20_000,
         unknownBasisValueMinor: 1_200,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(380_000);
     expect(breakdown.reduce((total, row) => total + row.valueMinor, 0)).toBe(
       22_800,
     );
+    expect(
+      breakdown.reduce((total, row) => total + (row.observedSats ?? 0), 0),
+    ).toBe(140_000);
   });
 
   it("strikes a two-currency source's row in the prices' currency", () => {
@@ -942,6 +1007,8 @@ describe("composePortfolio", () => {
         valueMinor: 10_000,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -972,6 +1039,8 @@ describe("composePortfolio", () => {
         valueMinor: 6_000,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -1013,6 +1082,8 @@ describe("composePortfolio", () => {
         valueMinor: 6_000,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "unknownSource",
@@ -1023,6 +1094,8 @@ describe("composePortfolio", () => {
         valueMinor: 600,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
   });

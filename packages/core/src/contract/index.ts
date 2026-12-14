@@ -449,16 +449,22 @@ export const PORTFOLIO_BUCKET_KINDS = [
 
 export type PortfolioBucketKind = (typeof PORTFOLIO_BUCKET_KINDS)[number];
 
-export const portfolioSourceBreakdownSchema = z.object({
-  sourceId: z.string().nullable(),
-  label: z.string().nullable(),
-  kind: z.enum(PORTFOLIO_BUCKET_KINDS),
-  currency: z.enum(SUPPORTED_CURRENCIES),
-  sats: z.number().int(),
-  valueMinor: z.number().int(),
-  unknownBasisSats: z.number().int(),
-  unknownBasisValueMinor: z.number().int(),
-});
+export const portfolioSourceBreakdownSchema = z
+  .object({
+    sourceId: z.string().nullable(),
+    label: z.string().nullable(),
+    kind: z.enum(PORTFOLIO_BUCKET_KINDS),
+    currency: z.enum(SUPPORTED_CURRENCIES),
+    sats: z.number().int(),
+    valueMinor: z.number().int(),
+    unknownBasisSats: z.number().int(),
+    unknownBasisValueMinor: z.number().int(),
+    observedSats: z.number().int().nullable(),
+    checkedAt: z.number().int().nullable(),
+  })
+  .refine((row) => (row.observedSats === null) === (row.checkedAt === null), {
+    message: "observedSats and checkedAt are present together or both null",
+  });
 
 export type PortfolioSourceBreakdown = z.infer<
   typeof portfolioSourceBreakdownSchema

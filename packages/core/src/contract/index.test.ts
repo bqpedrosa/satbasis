@@ -23,6 +23,8 @@ const breakdownRow = (kind: string) => ({
   valueMinor: 1,
   unknownBasisSats: 0,
   unknownBasisValueMinor: 0,
+  observedSats: null,
+  checkedAt: null,
 });
 
 const warning = (kind: string) => ({
@@ -60,6 +62,36 @@ describe("portfolio contract kinds", () => {
         currency: "GBP",
       }).success,
     ).toBe(false);
+  });
+
+  it("refuses a row whose observed sats and check date are split", () => {
+    const observedOnly = {
+      ...breakdownRow("strike"),
+      observedSats: 900_000,
+    };
+    const checkedOnly = { ...breakdownRow("strike"), checkedAt: 1_700_000_000 };
+    const together = {
+      ...breakdownRow("strike"),
+      observedSats: 0,
+      checkedAt: 1_700_000_000,
+    };
+
+    expect(portfolioSourceBreakdownSchema.safeParse(observedOnly).success).toBe(
+      false,
+    );
+    expect(portfolioSourceBreakdownSchema.safeParse(checkedOnly).success).toBe(
+      false,
+    );
+    expect(portfolioSourceBreakdownSchema.safeParse(together)).toEqual({
+      success: true,
+      data: together,
+    });
+    expect(
+      portfolioSourceBreakdownSchema.safeParse(breakdownRow("strike")),
+    ).toEqual({
+      success: true,
+      data: breakdownRow("strike"),
+    });
   });
 
   it("declares the warnings with producers, the sync error and a short walk among them", () => {

@@ -151,7 +151,7 @@ describe("useRunStrikeReconciliation", () => {
     await runCheck(queryClient);
 
     expect(invalidate).toHaveBeenCalledWith({
-      queryKey: QUERY_KEYS.reconciliations.forSource(SOURCE_ID),
+      queryKey: QUERY_KEYS.reconciliations.all,
     });
     expect(invalidate).not.toHaveBeenCalledWith({
       queryKey: QUERY_KEYS.ledger.all,

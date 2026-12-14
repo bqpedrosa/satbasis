@@ -4,9 +4,11 @@ import { HttpResponse, http } from "msw/http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Currency, QUERY_KEYS } from "@/lib";
 import {
+  clearReconciliations,
   clearSources,
   ledgerRepository,
   savePriceSeries,
+  saveReconciliation,
   upsertSources,
 } from "@/lib/db";
 import { makeLedgerEvent, makePriceSeries, server } from "@/mocks";
@@ -116,6 +118,7 @@ const renderPortfolio = (currency: Currency = "USD") => {
 beforeEach(async () => {
   await ledgerRepository.clear();
   await clearSources();
+  await clearReconciliations();
 });
 
 afterEach(() => {
@@ -193,6 +196,8 @@ describe("usePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(result.current.isEmpty).toBe(false);
@@ -218,8 +223,35 @@ describe("usePortfolio", () => {
         currency: "USD",
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
+  });
+
+  it("carries a stored reconciliation's observed sats onto its source row", async () => {
+    await ledgerRepository.upsertEvents(inWindowLog());
+    await upsertSources([storedStrike()]);
+    await saveReconciliation({
+      sourceId: "src_1",
+      checkedAt: 123_456,
+      ledgerSats: 1_500_000,
+      currentSats: 1_400_000,
+      pendingSats: 0,
+      reservedSats: 0,
+      outgoingSats: 0,
+      availableSats: 1_400_000,
+      stacks: [{ name: "Stack A", sats: 100_000 }],
+      exchangeDeposits: [],
+    });
+
+    const { result } = renderPortfolio();
+
+    await waitFor(() => {
+      expect(result.current.data?.breakdown[0]?.observedSats).toBe(1_500_000);
+    });
+    expect(result.current.data?.breakdown[0]?.checkedAt).toBe(123_456);
+    expect(result.current.data?.sats).toBe(1_500_000);
   });
 
   it("makes no portfolio request", async () => {
@@ -557,6 +589,8 @@ describe("usePortfolio", () => {
         valueMinor: 61_500,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
       {
         kind: "strike",
@@ -567,6 +601,8 @@ describe("usePortfolio", () => {
         valueMinor: 30_750,
         unknownBasisSats: 0,
         unknownBasisValueMinor: 0,
+        observedSats: null,
+        checkedAt: null,
       },
     ]);
     expect(requested.filter((currency) => currency === "EUR")).toHaveLength(0);

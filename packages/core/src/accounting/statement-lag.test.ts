@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Source } from "../contract";
+import type { ReconciliationRecord } from "../reconciliation";
 import {
   makeAcquisition,
   makeUnknownBasisAcquisition,
@@ -334,6 +335,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
     events: ReturnType<typeof lagLog>,
     correction?: StatementLagCorrection,
     sources: readonly Source[] = lagSources(),
+    reconciliations: readonly ReconciliationRecord[] = [],
   ) =>
     composePortfolio({
       events,
@@ -341,6 +343,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
       groups: [],
       sources,
       statementLag: correction,
+      reconciliations,
     });
 
   const rowFor = (
@@ -494,6 +497,33 @@ describe("the statement-lag correction in the portfolio readings", () => {
 
     expect(rowFor(dormant.breakdown, "src_strike")?.sats).toBe(1_900_000);
     expect(rowFor(atCheck.breakdown, "src_strike")?.sats).toBe(1_200_000);
+  });
+
+  it("carries the observed figure for a record made dormant by a later statement landing", () => {
+    const record: ReconciliationRecord = {
+      sourceId: "src_strike",
+      checkedAt: 5_000,
+      ledgerSats: 1_900_000,
+      currentSats: 1_100_000,
+      pendingSats: 0,
+      reservedSats: 0,
+      outgoingSats: 0,
+      availableSats: 1_100_000,
+      stacks: [{ name: "Stack A", sats: 100_000 }],
+      exchangeDeposits: [],
+    };
+    const { breakdown } = composeLag(
+      lagLog(),
+      correctionFor({ statementLandedAt: [4_000, 5_001] }),
+      lagSources(),
+      [record],
+    );
+
+    expect(rowFor(breakdown, "src_strike")).toMatchObject({
+      sats: 1_900_000,
+      observedSats: 1_200_000,
+      checkedAt: 5_000,
+    });
   });
 
   it("applies nothing when the stored ledger figure no longer matches the log", () => {

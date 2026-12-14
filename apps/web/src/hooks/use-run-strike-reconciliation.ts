@@ -123,7 +123,7 @@ export const useRunStrikeReconciliation = () => {
 
       void noteStorageWrite();
       await queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.reconciliations.forSource(sourceId),
+        queryKey: QUERY_KEYS.reconciliations.all,
       });
 
       return { ok: true, record: build.record, stored: true };

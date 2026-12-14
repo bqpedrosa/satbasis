@@ -16,6 +16,8 @@ const row = (
   valueMinor: 0,
   unknownBasisSats: 0,
   unknownBasisValueMinor: 0,
+  observedSats: null,
+  checkedAt: null,
   ...overrides,
 });
 
@@ -25,6 +27,8 @@ const renderBreakdown = (breakdown: PortfolioSourceBreakdown[]) =>
       <PortfolioBreakdown snapshot={{ breakdown }} />
     </NextIntlClientProvider>,
   );
+
+const CHECKED_AT = Date.UTC(2024, 1, 20, 15, 30);
 
 describe("PortfolioBreakdown", () => {
   it("labels each bucket with the copy its kind owns", () => {
@@ -161,6 +165,116 @@ describe("PortfolioBreakdown", () => {
       screen.getByText("50,000 sats with no recorded basis · €25.00"),
     ).toBeInTheDocument();
     expect(screen.getByText("$120.00")).toBeInTheDocument();
+  });
+
+  it("breakdown row shows derived beside observed with the check date", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000_000,
+        valueMinor: 61_500,
+        observedSats: 900_000,
+        checkedAt: CHECKED_AT,
+      }),
+      row({
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 30_000,
+        valueMinor: 1_845,
+      }),
+    ]);
+
+    expect(screen.getByText("1,000,000 sats (canonical)")).toBeInTheDocument();
+    expect(screen.getByText(/Observed 900,000 sats/)).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-breakdown")).toHaveTextContent("2024");
+    expect(
+      screen.getByText("Cold storage").closest("li"),
+    ).not.toHaveTextContent("Observed");
+  });
+
+  it("breakdown row without a reconciliation shows derived only", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 30_000,
+        valueMinor: 1_845,
+      }),
+    ]);
+
+    expect(screen.getByText("30,000 sats")).toBeInTheDocument();
+    expect(screen.queryByText(/Observed/)).toBeNull();
+    expect(screen.queryByText(/canonical/)).toBeNull();
+    expect(screen.queryByText(/checked/)).toBeNull();
+  });
+
+  it("breakdown row shows no observed fiat beside the derived value", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000_000,
+        valueMinor: 61_500,
+        observedSats: 900_000,
+        checkedAt: CHECKED_AT,
+      }),
+    ]);
+
+    expect(screen.getByText("$615.00")).toBeInTheDocument();
+    expect(screen.queryByText("$553.50")).toBeNull();
+    expect(
+      screen.getByText("Strike").closest("li")?.textContent?.match(/\$/g),
+    ).toHaveLength(1);
+  });
+
+  it("a dormant record still shows its observed figure with its check date", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000_000,
+        valueMinor: 61_500,
+        observedSats: 900_000,
+        checkedAt: Date.UTC(2020, 0, 1, 12),
+      }),
+    ]);
+
+    expect(screen.getByText(/Observed 900,000 sats/)).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-breakdown")).toHaveTextContent("2020");
+  });
+
+  it("shows derived only when the observed pair is split", () => {
+    renderBreakdown([
+      row({
+        kind: "strike",
+        sourceId: "src_strike",
+        label: "Strike",
+        sats: 1_000_000,
+        valueMinor: 61_500,
+        observedSats: 900_000,
+        checkedAt: null,
+      }),
+      row({
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 30_000,
+        valueMinor: 1_845,
+        observedSats: null,
+        checkedAt: CHECKED_AT,
+      }),
+    ]);
+
+    expect(screen.getByText("1,000,000 sats")).toBeInTheDocument();
+    expect(screen.getByText("30,000 sats")).toBeInTheDocument();
+    expect(screen.queryByText(/Observed/)).toBeNull();
+    expect(screen.queryByText(/canonical/)).toBeNull();
   });
 
   it("renders nothing for an empty breakdown", () => {

@@ -161,6 +161,7 @@ export const derivePortfolioSnapshot = (
     fx,
     groups,
     sources,
+    reconciliations,
     chainState,
     unlinkedOutputs,
     shortWalks,
@@ -176,6 +177,7 @@ export const derivePortfolioSnapshot = (
     fx,
     groups,
     sources,
+    reconciliations,
   });
   const reference =
     valuation.referenceTimestamp === null ? null : referenceTime(prices, now);

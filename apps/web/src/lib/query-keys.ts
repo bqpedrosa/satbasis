@@ -74,6 +74,8 @@ const RECONCILIATION_KEYS = {
   all: ["reconciliations"] as const,
   forSource: (sourceId: string) =>
     [...RECONCILIATION_KEYS.all, sourceId] as const,
+  forSources: (sourceIds: readonly string[]) =>
+    [...RECONCILIATION_KEYS.all, "for-sources", [...sourceIds].sort()] as const,
 };
 
 export const QUERY_KEYS = {
