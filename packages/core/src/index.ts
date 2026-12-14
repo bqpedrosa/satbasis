@@ -26,7 +26,6 @@ export {
   type Lot,
   type LotStrategy,
   type Lots,
-  latestAppliedLagInstant,
   type MovementSummary,
   matchStatementLag,
   type PortfolioComposition,
