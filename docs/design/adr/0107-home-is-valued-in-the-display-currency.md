@@ -15,7 +15,8 @@
   ledger-versus-preference difference); ADR-0106 Decisions 1–3 and 6,
   Decision 7's final sentence — "no per-source `valueMinor` sum is asserted
   or rendered" — as scoped to the value sum (Decision 7's population,
-  identity and `Σ breakdown[].sats = holdingsSats` invariant stand), its
+  identity, row order and `Σ breakdown[].sats = holdingsSats` invariant
+  stand), its
   FX-headline §Non-goals bullet and its closing §Consequences bullet ("The FX
   headline is deferred, not decided")
   (`docs/design/adr/0106-per-source-breakdown-rows-are-valued-in-their-own-currency.md`);
