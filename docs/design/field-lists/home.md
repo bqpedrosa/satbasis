@@ -60,7 +60,7 @@ No figure is struck in the log's own currency for display.
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
 | Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
 | Known / Estimated figures | `Portfolio.costBasisKnown` with `DerivedPortfolioSnapshot.coverage.knownBasisMinor` and `Portfolio.costBasisEstimated` with `coverage.estimatedBasisMinor`, each formatted fiat in the display currency at minor scale; both figures render always visible under Cost basis while `costBasisMinor` is non-null, never folded into or behind the definition affordance | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
-| Known / Estimated definition affordance | a focusable button beside each of the Known and Estimated labels (`Portfolio.costBasisKnownInfo` / `Portfolio.costBasisEstimatedInfo` as its accessible name), operable by tap (click) and by keyboard focus — never by hover alone; opening it shows `Portfolio.costBasisKnownDefinition` (recorded statement basis, user-entered basis, or a basis carried across a pair) or `Portfolio.costBasisEstimatedDefinition` (price at receipt for lots with no recorded basis, derived at read and never written; ADR-0034) beside its label, while the figures stay visible | static copy |
+| Known / Estimated definition affordance | a focusable button beside each of the Known and Estimated labels (`Portfolio.costBasisKnownInfo` / `Portfolio.costBasisEstimatedInfo` as its accessible name), operable by hover, by tap (click) and by keyboard focus; opening it shows `Portfolio.costBasisKnownDefinition` (recorded statement basis, user-entered basis, or a basis carried across a pair) or `Portfolio.costBasisEstimatedDefinition` (price at receipt for lots with no recorded basis, derived at read and never written; ADR-0034) in a tooltip overlay anchored to its info icon, with no in-flow row, while the figures stay visible | static copy |
 | Display valuation warning | `Portfolio.displayValuation`; renders always visible beside the Known/Estimated split whenever a cost basis figure renders — never folded into, or behind, the definition affordance (ADR-0107) | static copy |
 | Estimated-basis caption / by source | none: the block under the price is removed. `Portfolio.coverageEstimated` and `Portfolio.coverageEstimatedBySource` do not render, and per-source estimated detail lives only in Breakdown by source (`#631`'s groups when they land) | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Statement-pending caption | none on the card: `Portfolio.coverageStatementPending` does not render. The datum `EstimatedBasisBySource.statementPendingSats` — the summed remaining sats of its lots that resolve `estimated` and are candidates of an applied statement-lag correction (ADR-0111), `0` when none — stays computed on the snapshot; only its card caption goes | derived (`unrealisedGain` → `resolveEstimatedBasis`, `composePortfolio`) |
@@ -269,7 +269,8 @@ readings that make the ticket's requirements agree, and the code obeys them:
   per-source estimated lines that stood under the price are removed (#634);
   the Known and Estimated figures and the not-tax-grade warning stay always
   visible under Cost basis, with the definitions of known and estimated
-  behind an affordance on each label that opens by tap and by keyboard focus.
+  behind an affordance on each label that opens by hover, keyboard focus or
+  tap as a tooltip overlay, with no in-flow row.
   The card no longer appends the statement-pending caption to any line.
 - **The coverage block is decided by coverage, never by the gain.** Its
   presence is decided by `DerivedPortfolioSnapshot.coverage` and never by

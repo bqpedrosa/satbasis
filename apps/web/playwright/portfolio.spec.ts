@@ -1131,4 +1131,74 @@ test.describe("portfolio card", () => {
     );
     await expect(page.getByTestId("portfolio-coverage")).toHaveCount(0);
   });
+
+  test("cost-basis definitions show in a tooltip without moving the breakdown below the card", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
+      unknownBasis("evt_estimated", JANUARY_20, 200_000),
+    ]);
+    await gotoSettled(page, "/");
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+
+    await expect(breakdown).toBeVisible();
+    await expect(page.getByTestId("portfolio-cost-basis-known")).toBeVisible();
+    await expect(
+      page.getByTestId("portfolio-cost-basis-estimated"),
+    ).toBeVisible();
+    await expect(page.getByTestId("portfolio-display-valuation")).toBeVisible();
+    const breakdownBox = () =>
+      page.evaluate(() => {
+        const rect = document
+          .querySelector("[data-testid='portfolio-breakdown']")
+          ?.getBoundingClientRect();
+
+        return rect === undefined
+          ? null
+          : {
+              x: rect.x,
+              y: rect.y + window.scrollY,
+              width: rect.width,
+              height: rect.height,
+            };
+      });
+    const before = await breakdownBox();
+    expect(before).not.toBeNull();
+    const awaitTooltipText = async (needle: string): Promise<string> => {
+      await page.waitForFunction(
+        (text) =>
+          document
+            .querySelector("[data-slot='tooltip-content']")
+            ?.textContent?.includes(text) ?? false,
+        needle,
+        { polling: 100, timeout: 5_000 },
+      );
+
+      return page.evaluate(
+        () =>
+          document.querySelector("[data-slot='tooltip-content']")
+            ?.textContent ?? "",
+      );
+    };
+
+    await page.getByTestId("portfolio-cost-basis-estimated-info").hover();
+    expect(
+      await awaitTooltipText(
+        "price at receipt for lots with no recorded basis",
+      ),
+    ).toContain("derived at read and never written");
+    expect(await breakdownBox()).toEqual(before);
+    await page.getByTestId("portfolio-cost-basis-known-info").hover();
+    expect(await awaitTooltipText("recorded statement basis")).toContain(
+      "basis carried across a pair",
+    );
+    expect(await breakdownBox()).toEqual(before);
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

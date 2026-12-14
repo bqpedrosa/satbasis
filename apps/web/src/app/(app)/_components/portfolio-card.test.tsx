@@ -711,56 +711,79 @@ describe("PortfolioCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("opens the estimated definition by tap and by keyboard focus", () => {
+  it("opens the estimated definition by hover, tap and by keyboard focus", () => {
     renderCard([recorded(), unknownBasis(JANUARY_10, 200_000)]);
 
     const info = screen.getByTestId("portfolio-cost-basis-estimated-info");
+    const card = screen.getByTestId("portfolio-card");
+    const tooltip = () =>
+      document.querySelector("[data-slot='tooltip-content']");
 
+    expect(tooltip()).toBeNull();
     expect(
       screen.queryByTestId("portfolio-cost-basis-estimated-definition"),
     ).not.toBeInTheDocument();
-    fireEvent.click(info);
-    expect(
-      screen.getByTestId("portfolio-cost-basis-estimated-definition"),
-    ).toHaveTextContent(
+    fireEvent.pointerEnter(info);
+    expect(tooltip()).toHaveTextContent(
       "price at receipt for lots with no recorded basis. It is derived at read and never written",
     );
+    expect(card.contains(tooltip())).toBe(false);
     expect(
       screen.getByTestId("portfolio-cost-basis-estimated"),
     ).toHaveTextContent("$120.50");
+    expect(screen.getByTestId("portfolio-display-valuation")).toBeVisible();
+    fireEvent.pointerLeave(info);
+    fireEvent.click(info);
+    expect(tooltip()).toHaveTextContent(
+      "price at receipt for lots with no recorded basis. It is derived at read and never written",
+    );
+    expect(card.contains(tooltip())).toBe(false);
     fireEvent.blur(info);
+    fireEvent.focus(info);
+    expect(tooltip()).toHaveAttribute("data-open");
+    expect(tooltip()).toHaveTextContent(
+      "price at receipt for lots with no recorded basis. It is derived at read and never written",
+    );
     expect(
       screen.queryByTestId("portfolio-cost-basis-estimated-definition"),
     ).not.toBeInTheDocument();
-    fireEvent.focus(info);
-    expect(
-      screen.getByTestId("portfolio-cost-basis-estimated-definition"),
-    ).toBeVisible();
   });
 
-  it("opens the known definition by tap and by keyboard focus", () => {
+  it("opens the known definition by hover, tap and by keyboard focus", () => {
     renderCard([recorded(), unknownBasis(JANUARY_10, 200_000)]);
 
     const info = screen.getByTestId("portfolio-cost-basis-known-info");
+    const card = screen.getByTestId("portfolio-card");
+    const tooltip = () =>
+      document.querySelector("[data-slot='tooltip-content']");
 
+    expect(tooltip()).toBeNull();
     expect(
       screen.queryByTestId("portfolio-cost-basis-known-definition"),
     ).not.toBeInTheDocument();
     fireEvent.click(info);
-    expect(
-      screen.getByTestId("portfolio-cost-basis-known-definition"),
-    ).toHaveTextContent(
+    expect(tooltip()).toHaveTextContent(
       "recorded statement basis, a user-entered basis, or a basis carried across a pair",
     );
+    expect(card.contains(tooltip())).toBe(false);
     expect(screen.getByTestId("portfolio-cost-basis-known")).toHaveTextContent(
       "$200.00",
     );
     expect(screen.getByTestId("portfolio-display-valuation")).toBeVisible();
     fireEvent.blur(info);
+    fireEvent.pointerEnter(info);
+    expect(tooltip()).toHaveTextContent(
+      "recorded statement basis, a user-entered basis, or a basis carried across a pair",
+    );
+    fireEvent.pointerLeave(info);
     fireEvent.focus(info);
+    expect(tooltip()).toHaveAttribute("data-open");
+    expect(tooltip()).toHaveTextContent(
+      "recorded statement basis, a user-entered basis, or a basis carried across a pair",
+    );
     expect(
-      screen.getByTestId("portfolio-cost-basis-known-definition"),
-    ).toBeVisible();
+      screen.queryByTestId("portfolio-cost-basis-known-definition"),
+    ).not.toBeInTheDocument();
   });
 
   it("splits the gain into BTC component and FX impact summing to the total", () => {

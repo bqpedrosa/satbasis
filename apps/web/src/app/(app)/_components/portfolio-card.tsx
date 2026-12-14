@@ -16,6 +16,11 @@ import {
   Skeleton,
 } from "@/components/ui";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   cn,
   type DerivedPortfolioSnapshot,
   formatBtc,
@@ -38,7 +43,6 @@ const showsCoverage = (snapshot: DerivedPortfolioSnapshot): boolean =>
 type BasisSplitLineProps = {
   testId: string;
   infoTestId: string;
-  definitionTestId: string;
   text: string;
   infoLabel: string;
   definition: string;
@@ -47,12 +51,12 @@ type BasisSplitLineProps = {
 const BasisSplitLine = ({
   testId,
   infoTestId,
-  definitionTestId,
   text,
   infoLabel,
   definition,
 }: Readonly<BasisSplitLineProps>) => {
   const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
 
   return (
     <span className="flex flex-col gap-1">
@@ -63,29 +67,26 @@ const BasisSplitLine = ({
         >
           {text}
         </span>
-        <button
-          data-testid={infoTestId}
-          type="button"
-          aria-label={infoLabel}
-          aria-expanded={open}
-          aria-describedby={open ? definitionTestId : undefined}
-          className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => setOpen(true)}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
-        >
-          <Info className="size-3.5" aria-hidden="true" />
-        </button>
+        <Tooltip open={pinned || open} onOpenChange={setOpen}>
+          <TooltipTrigger
+            data-testid={infoTestId}
+            type="button"
+            aria-label={infoLabel}
+            className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onPointerEnter={() => setOpen(true)}
+            onPointerLeave={() => setOpen(false)}
+            onFocus={() => setOpen(true)}
+            onBlur={() => {
+              setOpen(false);
+              setPinned(false);
+            }}
+            onClick={() => setPinned(true)}
+          >
+            <Info className="size-3.5" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{definition}</TooltipContent>
+        </Tooltip>
       </span>
-      {open ? (
-        <span
-          id={definitionTestId}
-          data-testid={definitionTestId}
-          className="max-w-xs text-xs text-muted-foreground"
-        >
-          {definition}
-        </span>
-      ) : null}
     </span>
   );
 };
@@ -233,7 +234,6 @@ export const PortfolioCard = ({
                 <BasisSplitLine
                   testId="portfolio-cost-basis-known"
                   infoTestId="portfolio-cost-basis-known-info"
-                  definitionTestId="portfolio-cost-basis-known-definition"
                   text={t("costBasisKnown", {
                     amount: formatFiat(
                       snapshot.coverage.knownBasisMinor,
@@ -248,7 +248,6 @@ export const PortfolioCard = ({
                 <BasisSplitLine
                   testId="portfolio-cost-basis-estimated"
                   infoTestId="portfolio-cost-basis-estimated-info"
-                  definitionTestId="portfolio-cost-basis-estimated-definition"
                   text={t("costBasisEstimated", {
                     amount: formatFiat(
                       snapshot.coverage.estimatedBasisMinor,
