@@ -36,7 +36,7 @@ Fees and/or Spread,Notes,Sender Address,Recipient Address
 | `Asset` | a guard: anything but `BTC` is an `unrecognisedAsset` row |
 | `Quantity Transacted` | `sats` = `abs(Quantity Transacted)` |
 | `Price Currency` | `settlementCurrency`, subject to the export-currency rule |
-| `Total (inclusive of fees and/or spread)` | `amountMinor` on `Buy` and `Advanced Trade Sell` |
+| `Total (inclusive of fees and/or spread)` | `amountMinor` on `Buy`, `Sell` and `Advanced Trade Sell` |
 | `Notes` | `description` |
 
 ## Columns the mapper does not read
@@ -89,7 +89,7 @@ taken from the preference.
   minor unit, in integer arithmetic. Never `Math.round(amount * 100)`. A tie is
   reachable because the dialect prints five decimals: `€1.00572` → `101` and
   `€1.005` → `101`. A missing or unreadable `Total` on a `Buy` or
-  `Advanced Trade Sell` is `missingAmount` or `invalidAmount`.
+  `Sell` or `Advanced Trade Sell` is `missingAmount` or `invalidAmount`.
 - **Time.** `YYYY-MM-DD HH:MM:SS UTC` and a stamp carrying a numeric offset
   (`2025-01-08 10:00:00 +00:00`) both become the same epoch milliseconds. The
   stamp is never read in the host's local time. An unreadable stamp is an
@@ -107,7 +107,7 @@ taken from the preference.
 | `Transaction Type` | `type` | `amountMinor` | `sats` | `basisProvenance` | `pairingStatus` |
 | --- | --- | --- | --- | --- | --- |
 | `Buy`, `Advanced Trade Buy` | `acquisition` | `Total` in minor units | `abs(Quantity Transacted)` | `recorded` | — |
-| `Advanced Trade Sell` | `disposal` | `Total` in minor units | `abs(Quantity Transacted)` | `recorded` | — |
+| `Advanced Trade Sell`, `Sell` | `disposal` | `Total` in minor units | `abs(Quantity Transacted)` | `recorded` | — |
 | `Send` | `selfTransferOut` | — | `abs(Quantity Transacted)` | — | `pending` |
 | `Receive` | `selfTransferIn` | — | `abs(Quantity Transacted)` | — | `pending` |
 | anything else | — not a ledger event — | | | | |
@@ -168,13 +168,13 @@ number of body rows, with the `unrecognisedRows` split between the two classes.
   and what they cost. Eight row types fall outside the table and none is mapped:
   `Convert`, `Staking Income`, `Rewards Income`, `Coinbase Earn`,
   `Learning Rewards`, `Asset Migration`, `Pro Withdrawal` and `Pro Deposit`.
-  They are instances of a rule rather than a vocabulary the dialect knows: five
-  keys (`buy`, `advanced trade buy`, `send`, `receive`, `advanced trade sell`)
-  are mapped and `mapType` answers `null` for every other type
-  (`COINBASE_EVENT_TYPES` at
-  `packages/core/src/coinbase-csv/parse-coinbase-csv.ts:55-61`, `mapType` at
-  `:208-216`), which `mapRow` returns as `unrecognisedType` with no event
-  (`:248`). No event means no basis in the log: where the same sats arrive by
+  They are instances of a rule rather than a vocabulary the dialect knows: six
+  keys (`buy`, `advanced trade buy`, `send`, `receive`, `sell`,
+  `advanced trade sell`) are mapped and `mapType` answers `null` for every
+  other type (`COINBASE_EVENT_TYPES` at
+  `packages/core/src/coinbase-csv/parse-coinbase-csv.ts:55-62`, `mapType` at
+  `:209-217`), which `mapRow` returns as `unrecognisedType` with no event
+  (`:249`). No event means no basis in the log: where the same sats arrive by
   another route — a `Receive` row or a wallet output — the log holds a lot with
   no recorded basis, valued at read as the derived estimate and never written
   (ADR-0034), and where they arrive by no other route the holdings are short by

@@ -561,6 +561,53 @@ describe("importCoinbaseCsv", () => {
     expect(await listEvents()).toEqual(before);
   });
 
+  it("imports a plain Sell row as a disposal and dedupes it on re-import", async () => {
+    const sellFile: CsvImportFile = {
+      fileName: "coinbase-sell.csv",
+      text: [
+        ...COINBASE_CSV_PREAMBLE,
+        COINBASE_CSV_HEADER,
+        [
+          "cb-sell-plain-20221216",
+          "2022-12-16 14:25:00 UTC",
+          "Sell",
+          "BTC",
+          "-0.00011170",
+          "EUR",
+          "16500.00",
+          "€1.84",
+          "€1.84",
+          "€0.00",
+          "",
+          "",
+          "",
+        ].join(","),
+      ].join("\n"),
+    };
+    const [first] = await importCoinbase([sellFile]);
+
+    expect(first?.unrecognisedRows).toEqual([]);
+    expect(first).toMatchObject({ imported: 1, updated: 0, duplicated: 0 });
+    const stored = await listEvents();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      id: makeLedgerEventId("coinbase-csv", "cb-sell-plain-20221216"),
+      type: "disposal",
+      externalId: "cb-sell-plain-20221216",
+      sats: 11_170,
+      amountMinor: 184,
+      basisProvenance: "recorded",
+    });
+    const [second] = await importCoinbase([sellFile], NOW + 1);
+
+    expect(second?.unrecognisedRows).toEqual([]);
+    expect(second).toMatchObject({ imported: 0, updated: 0, duplicated: 1 });
+    expect(await listEvents()).toEqual(stored);
+    expect(
+      (await listEvents()).filter((event) => event.type === "disposal"),
+    ).toHaveLength(1);
+  });
+
   it("updates a changed source-owned field and keeps a stored pairing", async () => {
     await importCoinbase([coinbaseFile()]);
     const send = (await listEvents()).find(

@@ -58,6 +58,7 @@ const COINBASE_EVENT_TYPES = {
   send: "selfTransferOut",
   receive: "selfTransferIn",
   "advanced trade sell": "disposal",
+  sell: "disposal",
 } as const;
 
 type CoinbaseEventType =

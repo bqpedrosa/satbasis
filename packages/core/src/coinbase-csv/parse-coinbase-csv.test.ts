@@ -183,6 +183,133 @@ describe("parseCoinbaseCsv", () => {
     });
   });
 
+  it("maps a plain Sell row to a disposal", () => {
+    const { events, report } = parse(
+      coinbaseCsv([
+        {
+          id: "cb-sell-plain-20221216",
+          type: "Sell",
+          timestamp: "2022-12-16 14:25:00 UTC",
+          quantity: "-0.00011170",
+          total: "€1.84",
+          notes: "  Sold  ",
+        },
+        {
+          id: "cb-sell-plain-blank-notes",
+          type: "sell",
+          timestamp: "2022-12-16 15:00:00 UTC",
+          quantity: "-0.00011170",
+          total: "€1.84",
+        },
+      ]),
+    );
+    const [disposal, blankNotes] = events;
+
+    expect(events).toHaveLength(2);
+    expect(disposal).toMatchObject({
+      type: "disposal",
+      sats: 11_170,
+      amountMinor: 184,
+      basisProvenance: "recorded",
+      externalId: "cb-sell-plain-20221216",
+      occurredAt: Date.UTC(2022, 11, 16, 14, 25, 0),
+      settlementCurrency: "EUR",
+      description: "Sold",
+      feeSats: null,
+      txid: null,
+      note: null,
+      counterparty: null,
+    });
+    expect(disposal?.id).toBe(
+      makeLedgerEventId(
+        LEDGER_EVENT_ID_NAMESPACE.coinbaseCsv,
+        "cb-sell-plain-20221216",
+      ),
+    );
+    expect(blankNotes).toMatchObject({
+      type: "disposal",
+      sats: 11_170,
+      description: null,
+    });
+    expect(report.unrecognisedRows).toEqual([]);
+    expect(report.imported).toBe(2);
+    expect(report.imported).toBe(events.length);
+    expect(
+      report.imported +
+        report.updated +
+        report.skipped +
+        report.duplicated +
+        report.unrecognisedRows.length,
+    ).toBe(2);
+  });
+
+  it("applies the same amount readings and guards to a plain Sell row", () => {
+    const rounded = parse(
+      coinbaseCsv([
+        { type: "Sell", quantity: "-0.00011170", total: "€1.00572" },
+      ]),
+    );
+    expect(rounded.events[0]).toMatchObject({
+      type: "disposal",
+      sats: 11_170,
+      amountMinor: 101,
+    });
+    const failures: readonly [RowInput, string][] = [
+      [{ type: "Sell", total: "" }, "missingAmount"],
+      [{ type: "Sell", total: "€1.0O0" }, "invalidAmount"],
+      [{ type: "Sell", quantity: "" }, "missingAmount"],
+      [{ type: "Sell", quantity: "not-a-number" }, "invalidAmount"],
+      [{ type: "Sell", asset: "ETH" }, "unrecognisedAsset"],
+      [{ type: "Sell", currency: "" }, "unrecognisedCurrency"],
+      [{ type: "Sell", id: "" }, "missingTransactionId"],
+      [{ type: "Sell", timestamp: "NotADate" }, "invalidDate"],
+    ];
+    for (const [row, reason] of failures) {
+      const { events, report } = parse(coinbaseCsv([row]));
+      expect(events).toEqual([]);
+      expect(report.unrecognisedRows).toEqual([
+        expect.objectContaining({ reason }),
+      ]);
+      expect(report.unrecognisedRows[0]?.reason).not.toBe("unrecognisedType");
+    }
+    const differing = parse(
+      coinbaseCsv([
+        { id: "cb-sell-eur", type: "Sell", quantity: "-0.00011170" },
+        {
+          id: "cb-sell-usd",
+          type: "Sell",
+          quantity: "-0.00011170",
+          currency: "USD",
+        },
+      ]),
+    );
+    expect(differing.events).toHaveLength(1);
+    expect(differing.report.unrecognisedRows).toEqual([
+      expect.objectContaining({ reason: "unrecognisedCurrency" }),
+    ]);
+  });
+
+  it("keeps the eight standing unmapped types unrecognised", () => {
+    const types = [
+      "Convert",
+      "Staking Income",
+      "Rewards Income",
+      "Coinbase Earn",
+      "Learning Rewards",
+      "Asset Migration",
+      "Pro Withdrawal",
+      "Pro Deposit",
+    ] as const;
+    for (const type of types) {
+      const { events, report } = parse(coinbaseCsv([{ type }]));
+      expect(events).toEqual([]);
+      expect(report.unrecognisedRows).toEqual([
+        expect.objectContaining({ reason: "unrecognisedType" }),
+      ]);
+      expect(report.imported).toBe(0);
+    }
+  });
+
   it("maps a Receive to a pending self transfer in, not an acquisition", () => {
     const { events } = parse(COINBASE_CSV_EXPORT);
     const receive = events.find(
