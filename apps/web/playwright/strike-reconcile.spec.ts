@@ -11,6 +11,97 @@ const openReconcile = async (page: Page, label: string): Promise<void> => {
   await expect(page.getByTestId("source-reconciliation-dialog")).toBeVisible();
 };
 
+const seedOpenEvent = async (page: Page, sourceId: string): Promise<void> => {
+  await page.evaluate(async (accountSourceId) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("zk-sats");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction("events", "readwrite");
+        transaction.objectStore("events").put({
+          id: "evt_home_open",
+          type: "acquisition",
+          occurredAt: Date.UTC(2024, 0, 10),
+          updatedAt: Date.UTC(2024, 0, 10),
+          settlementCurrency: "USD",
+          sats: 50_000,
+          feeSats: null,
+          description: null,
+          note: null,
+          sourceId: accountSourceId,
+          sourceLabel: "Strike live",
+          counterparty: null,
+          externalId: null,
+          txid: null,
+          amountMinor: 5_000_000,
+          basisProvenance: "recorded",
+          classification: null,
+        });
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally {
+      database.close();
+    }
+  }, sourceId);
+};
+
+const trackStrikeBalanceRequests = (page: Page): string[] => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("api.strike.me/v1/balances")) {
+      requests.push(request.url());
+    }
+  });
+
+  return requests;
+};
+
+const ageReconciliationRecord = async (
+  page: Page,
+  sourceId: string,
+  checkedAt: number,
+): Promise<void> => {
+  await page.evaluate(
+    async ({
+      accountSourceId,
+      agedCheckedAt,
+    }: {
+      accountSourceId: string;
+      agedCheckedAt: number;
+    }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("zk-sats");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction(
+            "reconciliations",
+            "readwrite",
+          );
+          const store = transaction.objectStore("reconciliations");
+          const read = store.get(accountSourceId);
+          read.onsuccess = () => {
+            store.put({ ...read.result, checkedAt: agedCheckedAt });
+          };
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally {
+        database.close();
+      }
+    },
+    { accountSourceId: sourceId, agedCheckedAt: checkedAt },
+  );
+};
+
 const addAccount = async (page: Page): Promise<void> => {
   await addStrikeKey(page, {
     label: "Strike live",
@@ -207,4 +298,77 @@ test("states no key for an account the device holds no key for", async ({
   await page.getByTestId("reconcile-run").click();
 
   await expect(page.getByTestId("reconcile-noKey")).toBeVisible();
+});
+
+test("shows the observed figure on Home open with a stored key and no dialog visit", async ({
+  page,
+}) => {
+  await gotoSettled(page, "/sources");
+  const sourceId = await addStrikeKey(page, {
+    label: "Strike live",
+    apiKey: API_KEY,
+    optIn: true,
+    newAccount: true,
+  });
+  await seedOpenEvent(page, sourceId);
+
+  await gotoSettled(page, "/?strike=stack");
+
+  await expect(page.getByTestId("portfolio-breakdown")).toContainText(
+    "Observed 50,000 sats",
+  );
+  await expect(page.getByTestId("portfolio-breakdown")).toContainText(
+    "checked",
+  );
+  await expect(page.getByTestId("source-reconciliation-dialog")).toHaveCount(0);
+});
+
+test("issues no Strike request when the reconciliation dialog opens", async ({
+  page,
+}) => {
+  const balanceRequests = trackStrikeBalanceRequests(page);
+  await gotoSettled(page, "/sources");
+  await addAccount(page);
+
+  await openReconcile(page, "Strike live");
+  await expect(page.getByTestId("reconcile-never-checked")).toBeVisible();
+  await expect(page.getByTestId("reconcile-run")).toBeVisible();
+  expect(balanceRequests).toHaveLength(0);
+
+  await page.getByTestId("reconcile-run").click();
+  await expect(page.getByTestId("reconcile-match")).toBeVisible();
+  expect(balanceRequests).toHaveLength(1);
+});
+
+test("keeps the last observed figure and check date on Home when the automatic refresh is refused", async ({
+  page,
+}) => {
+  const balanceRequests = trackStrikeBalanceRequests(page);
+  await gotoSettled(page, "/sources?strike=stack");
+  const sourceId = await addStrikeKey(page, {
+    label: "Strike live",
+    apiKey: API_KEY,
+    optIn: true,
+    newAccount: true,
+  });
+  await seedOpenEvent(page, sourceId);
+
+  await openReconcile(page, "Strike live");
+  await page.getByTestId("reconcile-run").click();
+  await expect(page.getByTestId("reconcile-checked-at")).toBeVisible();
+  expect(balanceRequests).toHaveLength(1);
+
+  await ageReconciliationRecord(page, sourceId, Date.UTC(2023, 0, 15, 12, 0));
+  await gotoSettled(page, "/?strike=refused");
+  await expect.poll(() => balanceRequests.length).toBe(2);
+
+  await expect(page.getByTestId("portfolio-breakdown")).toContainText(
+    "Observed 50,000 sats",
+  );
+  await expect(page.getByTestId("portfolio-breakdown")).toContainText("2023");
+  await expect(page.locator("body")).not.toContainText(
+    "Strike refused the key",
+  );
+  await expect(page.getByTestId("source-reconciliation-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("reconcile-refused")).toHaveCount(0);
 });
