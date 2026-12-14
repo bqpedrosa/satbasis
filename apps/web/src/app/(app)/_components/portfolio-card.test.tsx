@@ -34,6 +34,11 @@ const FRESHNESS_TIME_FORMAT: Intl.DateTimeFormatOptions = {
   timeStyle: "short",
 };
 const HEAD_TIME = formatDate(FEBRUARY_29, "en", FRESHNESS_TIME_FORMAT);
+const AT_PAR_FX: FxSeries = {
+  baseCurrency: "EUR",
+  quoteCurrency: "USD",
+  points: [{ timestamp: JANUARY_1, rate: 1 }],
+};
 
 const realisedCatalogue = {
   ...messages,
@@ -396,11 +401,7 @@ describe("PortfolioCard", () => {
         disposal(MARCH_5, 100_000, 4_000, "EUR"),
       ],
       {
-        fx: {
-          baseCurrency: "EUR",
-          quoteCurrency: "USD",
-          points: [{ timestamp: JANUARY_1, rate: 1 }],
-        },
+        fx: AT_PAR_FX,
       },
     );
 
@@ -456,11 +457,7 @@ describe("PortfolioCard", () => {
         disposal(FEBRUARY_20, 400_000, 30_000, "USD"),
       ],
       {
-        fx: {
-          baseCurrency: "EUR",
-          quoteCurrency: "USD",
-          points: [{ timestamp: JANUARY_1, rate: 1 }],
-        },
+        fx: AT_PAR_FX,
       },
     );
 
@@ -562,11 +559,7 @@ describe("PortfolioCard", () => {
         unpairedOutflow(FEBRUARY_20, 600_000),
       ],
       {
-        fx: {
-          baseCurrency: "EUR",
-          quoteCurrency: "USD",
-          points: [{ timestamp: JANUARY_1, rate: 1 }],
-        },
+        fx: AT_PAR_FX,
       },
     );
 

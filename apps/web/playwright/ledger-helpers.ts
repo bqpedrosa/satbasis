@@ -3,7 +3,9 @@ import type {
   Address,
   ChainStateUtxo,
   LedgerEvent,
+  ReconciliationRecord,
   Source,
+  StatementRecord,
 } from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
 import { gotoSettled } from "./settle";
@@ -51,6 +53,8 @@ export const seedLedgerRows = async (
     addresses = [],
     utxos = [],
     deletedEvents = [],
+    statements = [],
+    reconciliations = [],
     reloadPath = "/",
   }: {
     sources?: readonly Source[];
@@ -59,6 +63,8 @@ export const seedLedgerRows = async (
     addresses?: readonly Address[];
     utxos?: readonly ChainStateUtxo[];
     deletedEvents?: readonly { id: string; deletedAt: number }[];
+    statements?: readonly StatementRecord[];
+    reconciliations?: readonly ReconciliationRecord[];
     reloadPath?: string;
   } = {},
 ): Promise<void> => {
@@ -81,6 +87,8 @@ export const seedLedgerRows = async (
       addressRows,
       utxoRows,
       deletedRows,
+      statementRows,
+      reconciliationRows,
     }) =>
       new Promise<void>((resolve, reject) => {
         const open = indexedDB.open("zk-sats");
@@ -96,6 +104,8 @@ export const seedLedgerRows = async (
               "addresses",
               "utxos",
               "deleted-events",
+              "statements",
+              "reconciliations",
             ],
             "readwrite",
           );
@@ -124,6 +134,14 @@ export const seedLedgerRows = async (
             transaction.objectStore("deleted-events").put(row);
           }
 
+          for (const row of statementRows) {
+            transaction.objectStore("statements").put(row);
+          }
+
+          for (const row of reconciliationRows) {
+            transaction.objectStore("reconciliations").put(row);
+          }
+
           transaction.oncomplete = () => {
             db.close();
             resolve();
@@ -138,6 +156,8 @@ export const seedLedgerRows = async (
       addressRows: addresses,
       utxoRows: utxos,
       deletedRows: deletedEvents,
+      statementRows: statements,
+      reconciliationRows: reconciliations,
     },
   );
 

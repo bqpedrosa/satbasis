@@ -2,8 +2,10 @@ import { expect, type Page, test } from "@playwright/test";
 import type {
   AcquisitionEvent,
   LedgerEvent,
+  ReconciliationRecord,
   SelfTransferOutEvent,
   Source,
+  StatementRecord,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
 import {
@@ -20,6 +22,7 @@ const JANUARY_10 = Date.UTC(2024, 0, 10);
 const JANUARY_20 = Date.UTC(2024, 0, 20);
 const FEBRUARY_20 = Date.UTC(2024, 1, 20);
 const FEBRUARY_29 = Date.UTC(2024, 1, 29);
+const HOUR_MS = 3_600_000;
 
 const acquisition = (
   id: string,
@@ -130,6 +133,28 @@ const DOLLAR_ACCOUNT: Source = {
   updatedAt: FEBRUARY_20,
 };
 
+const STRIKE_ACCOUNT: Source = {
+  id: "src_kept",
+  kind: "strike",
+  label: "Strike",
+  status: "active",
+  lastSyncedAt: FEBRUARY_20,
+  lastError: null,
+  createdAt: JANUARY_10,
+  updatedAt: FEBRUARY_20,
+};
+
+const COLD_STORAGE: Source = {
+  id: "src_cold",
+  kind: "wallet",
+  label: "Cold storage",
+  status: "active",
+  lastSyncedAt: FEBRUARY_20,
+  lastError: null,
+  createdAt: JANUARY_10,
+  updatedAt: FEBRUARY_20,
+};
+
 const BLUE_WALLET: Source = {
   id: "src_blue",
   kind: "wallet",
@@ -147,13 +172,25 @@ const seedLedger = (
   {
     sources = [],
     prices = [],
+    statements = [],
+    reconciliations = [],
     reloadPath = "/",
   }: {
     sources?: readonly Source[];
     prices?: readonly StoredPriceRow[];
+    statements?: readonly StatementRecord[];
+    reconciliations?: readonly ReconciliationRecord[];
     reloadPath?: string;
   } = {},
-) => seedLedgerRows(page, { sources, events, prices, reloadPath });
+) =>
+  seedLedgerRows(page, {
+    sources,
+    events,
+    prices,
+    statements,
+    reconciliations,
+    reloadPath,
+  });
 
 const trackPortfolio = (page: Page) => {
   const pageErrors: string[] = [];
@@ -712,6 +749,129 @@ test.describe("portfolio card", () => {
     await expect(page.getByTestId("portfolio-error")).toHaveCount(0);
     await expect(page.getByTestId("price-spot")).toHaveText("$50,000.00");
     expect(priceFailures()).toBeGreaterThan(failuresBeforeReload);
+  });
+
+  test("renders the explained statement-lag warning, corrected figures, dual sats and pending caption together", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_lag_buy_one",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        acquisition(
+          "evt_lag_buy_two",
+          JANUARY_10,
+          500_000,
+          10_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        unknownBasis(
+          "evt_lag_receipt_one",
+          FEBRUARY_20 + HOUR_MS,
+          300_000,
+          "src_cold",
+          "Cold storage",
+        ),
+        unknownBasis(
+          "evt_lag_receipt_two",
+          FEBRUARY_20 + 2 * HOUR_MS,
+          400_000,
+          "src_cold",
+          "Cold storage",
+        ),
+      ],
+      {
+        sources: [STRIKE_ACCOUNT, COLD_STORAGE],
+        statements: [
+          {
+            sourceId: "src_kept",
+            fileName: "statement.csv",
+            format: "strike",
+            importedAt: FEBRUARY_20,
+            period: { from: JANUARY_10, to: FEBRUARY_20 },
+            unrecognisedRows: [],
+          },
+        ],
+        reconciliations: [
+          {
+            sourceId: "src_kept",
+            checkedAt: FEBRUARY_29,
+            ledgerSats: 1_500_000,
+            currentSats: 800_000,
+            pendingSats: 0,
+            reservedSats: 0,
+            outgoingSats: 0,
+            availableSats: 800_000,
+            stacks: [],
+            exchangeDeposits: [],
+          },
+        ],
+      },
+    );
+
+    const checkedWarning = new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(FEBRUARY_29);
+    const checkedObserved = new Intl.DateTimeFormat("en", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(FEBRUARY_29);
+
+    const warning = page.getByRole("link", {
+      name: `Strike: 700,000 sats checked ${checkedWarning} are assumed to be a statement-lagged movement`,
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/sources");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "1,500,000 sats",
+    );
+    await expect(page.getByTestId("portfolio-holdings")).not.toContainText(
+      "2,200,000 sats",
+    );
+
+    const breakdown = page.getByTestId("portfolio-breakdown");
+    const strikeRow = breakdown.locator("li").filter({ hasText: "Strike" });
+    const walletRow = breakdown
+      .locator("li")
+      .filter({ hasText: "Cold storage" });
+
+    await expect(strikeRow).toContainText("800,000 sats (canonical)");
+    await expect(strikeRow).toContainText(
+      `Observed 800,000 sats \u00b7 checked ${checkedObserved}`,
+    );
+    await expect(walletRow).toContainText("700,000 sats");
+    await expect(
+      page.getByTestId("portfolio-estimated-by-source"),
+    ).toContainText("Cold storage");
+    await expect(
+      page.getByTestId("portfolio-estimated-by-source"),
+    ).toContainText("700,000 statement-pending");
+
+    await warning.click();
+
+    await expect(page).toHaveURL(/\/sources$/);
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 
   test("renders the portfolio failure state when the price request fails", async ({
