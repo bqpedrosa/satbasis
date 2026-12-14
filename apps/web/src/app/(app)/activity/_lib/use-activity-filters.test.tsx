@@ -226,4 +226,63 @@ describe("useActivityFilters page", () => {
       scroll: false,
     });
   });
+
+  it("reads the basis selection beside its siblings, omitted meaning off", () => {
+    navigation.search =
+      "type=disposal&order=asc&page=4&sourceId=src_strike&basis=noRecordedBasis";
+    const { result, rerender } = renderFilters();
+
+    expect(result.current.basis).toBe("noRecordedBasis");
+    expect(result.current.type).toBe("disposal");
+    expect(result.current.sourceId).toBe("src_strike");
+    expect(result.current.page).toBe(4);
+
+    navigation.search = "type=disposal&order=asc&page=4";
+    rerender();
+
+    expect(result.current.basis).toBeNull();
+    expect(result.current.type).toBe("disposal");
+    expect(result.current.page).toBe(4);
+  });
+
+  it("writes the basis selection and removes the page param, leaving siblings untouched", () => {
+    navigation.search = "type=disposal&order=asc&page=4&sourceId=src_strike";
+    const { result } = renderFilters();
+
+    act(() => {
+      result.current.setBasis("noRecordedBasis");
+    });
+
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?type=disposal&order=asc&sourceId=src_strike&basis=noRecordedBasis",
+      { scroll: false },
+    );
+  });
+
+  it("omits a cleared basis selection and removes the page param", () => {
+    navigation.search = "basis=noRecordedBasis&page=4";
+    const { result } = renderFilters();
+
+    act(() => {
+      result.current.setBasis(null);
+    });
+
+    expect(navigation.replace).toHaveBeenCalledWith("/activity", {
+      scroll: false,
+    });
+  });
+
+  it("reads an unrecognised basis value as off on its own side, leaving siblings untouched", () => {
+    navigation.search =
+      "type=disposal&order=asc&page=4&sourceId=src_strike&from=2026-03-10&basis=bogus";
+    const { result } = renderFilters();
+
+    expect(result.current.basis).toBeNull();
+    expect(result.current.type).toBe("disposal");
+    expect(result.current.order).toBe("asc");
+    expect(result.current.page).toBe(4);
+    expect(result.current.sourceId).toBe("src_strike");
+    expect(result.current.from).toBe("2026-03-10");
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
 });

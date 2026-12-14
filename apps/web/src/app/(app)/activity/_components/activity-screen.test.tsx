@@ -17,6 +17,8 @@ import messages from "../../../../../messages/en.json";
 import {
   flooredOutflowEvent,
   pairedDemoTransfer,
+  pendingInflowEvent,
+  receiptWithoutAmount,
   WALLET_SPEND_TXID,
 } from "../../../../test/ledger-helpers";
 import { ActivityScreen } from "./activity-screen";
@@ -654,5 +656,121 @@ describe("ActivityScreen date filters", () => {
     expect(navigation.replace).toHaveBeenCalledWith("/activity", {
       scroll: false,
     });
+  });
+});
+
+describe("ActivityScreen no recorded basis filter", () => {
+  const lastQuery = (): Record<string, unknown> =>
+    queryEventPage.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+
+  it("passes the basis selection to the page query and shows it selected on the control (C8, C10)", async () => {
+    navigation.search = "type=disposal&page=2&basis=noRecordedBasis";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).toEqual(
+      expect.objectContaining({
+        basis: "noRecordedBasis",
+        type: "disposal",
+        page: 2,
+        pageSize: 20,
+      }),
+    );
+    const control = screen.getByTestId("activity-basis-filter");
+    expect(control).toHaveTextContent("No recorded basis");
+    expect(control).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("omits the basis selection when the parameter is absent (C8)", async () => {
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).not.toHaveProperty("basis");
+    expect(screen.getByTestId("activity-basis-filter")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("reads an unrecognised basis value as off, leaving siblings untouched and the URL unwritten (C8)", async () => {
+    navigation.search =
+      "type=disposal&order=asc&page=2&sourceId=wallet_floor&basis=bogus";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(lastQuery()).toEqual(
+      expect.objectContaining({
+        type: "disposal",
+        order: "asc",
+        page: 2,
+        sourceId: "wallet_floor",
+      }),
+    );
+    expect(lastQuery()).not.toHaveProperty("basis");
+    expect(screen.getByTestId("activity-basis-filter")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("writes the basis parameter from the control and removes the page param (C8)", async () => {
+    navigation.search = "type=disposal&page=2";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId("activity-basis-filter"));
+
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?type=disposal&basis=noRecordedBasis",
+      { scroll: false },
+    );
+  });
+
+  it("clears the basis parameter from the control and removes the page param (C8)", async () => {
+    navigation.search = "basis=noRecordedBasis&page=2";
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId("activity-basis-filter"));
+
+    expect(navigation.replace).toHaveBeenCalledWith("/activity", {
+      scroll: false,
+    });
+  });
+
+  it("clamps a past-the-end filtered page to page 1 with the empty state at a zero filtered total (C11)", async () => {
+    navigation.search = "basis=noRecordedBasis&page=5";
+    queryEventPage.mockResolvedValue(pageOf([], 0));
+
+    renderScreen();
+
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      "Page 1 of 1",
+    );
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/activity?basis=noRecordedBasis",
+      { scroll: false },
+    );
+  });
+
+  it("keeps a matched pending inflow and a blank receipt as visible rows (C11)", async () => {
+    const demo = makeDemoLedgerEvents();
+    queryEventPage.mockResolvedValue(
+      pageOf([pendingInflowEvent(demo), receiptWithoutAmount(demo)]),
+    );
+
+    renderScreen();
+
+    expect((await screen.findAllByTestId("activity-row")).length).toBe(2);
   });
 });

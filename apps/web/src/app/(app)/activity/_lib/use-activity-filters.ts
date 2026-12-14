@@ -8,6 +8,8 @@ import {
 } from "@zk-sats/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+const NO_RECORDED_BASIS = "noRecordedBasis";
+const BASIS_PARAM = "basis";
 const TYPE_PARAM = "type";
 const SOURCE_PARAM = "sourceId";
 const ORDER_PARAM = "order";
@@ -17,6 +19,9 @@ const TO_PARAM = "to";
 
 const parseType = (value: string | null): LedgerEventType | null =>
   LEDGER_EVENT_TYPES.find((candidate) => candidate === value) ?? null;
+
+const parseBasis = (value: string | null): typeof NO_RECORDED_BASIS | null =>
+  value === NO_RECORDED_BASIS ? NO_RECORDED_BASIS : null;
 
 const parseOrder = (value: string | null): LedgerOrder =>
   LEDGER_ORDERS.find((candidate) => candidate === value) ?? "desc";
@@ -61,6 +66,7 @@ export const useActivityFilters = () => {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const basis = parseBasis(searchParams.get(BASIS_PARAM));
   const type = parseType(searchParams.get(TYPE_PARAM));
   const sourceId = searchParams.get(SOURCE_PARAM);
   const order = parseOrder(searchParams.get(ORDER_PARAM));
@@ -94,6 +100,9 @@ export const useActivityFilters = () => {
     params.delete(PAGE_PARAM);
     replace(params);
   };
+
+  const setBasis = (next: typeof NO_RECORDED_BASIS | null) =>
+    setParamAndResetPage(BASIS_PARAM, next);
 
   const setType = (next: LedgerEventType | null) =>
     setParamAndResetPage(TYPE_PARAM, next);
@@ -134,6 +143,8 @@ export const useActivityFilters = () => {
   };
 
   return {
+    basis,
+    setBasis,
     setType,
     setSourceId,
     setFrom,

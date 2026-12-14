@@ -171,6 +171,46 @@ describe("useLedgerEvents", () => {
     ).toBe(true);
   });
 
+  it("does not serve the no-recorded-basis page as the unfiltered page, or the reverse (C9)", async () => {
+    const queryClient = createQueryClient();
+    const { result, rerender } = renderHook(
+      ({ basis }: { basis: "noRecordedBasis" | null }) =>
+        useLedgerEvents({ basis }),
+      {
+        wrapper: createQueryWrapper(queryClient),
+        initialProps: { basis: null as "noRecordedBasis" | null },
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(result.current.total).toBe(30);
+
+    rerender({ basis: "noRecordedBasis" });
+
+    await waitFor(() => {
+      expect(ids(result.current)).toEqual(["evt_transfer_in_unpaired"]);
+    });
+    expect(result.current.total).toBe(1);
+    expect(result.current.totalPages).toBe(1);
+
+    rerender({ basis: null });
+
+    await waitFor(() => {
+      expect(result.current.total).toBe(30);
+    });
+    expect(ids(result.current)).toContain("evt_receipt_unknown");
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .some((query) =>
+          JSON.stringify(query.queryKey).includes("noRecordedBasis"),
+        ),
+    ).toBe(true);
+  });
+
   it("filters conjunctively by from and to bounds", async () => {
     const { result } = renderHook(
       () =>

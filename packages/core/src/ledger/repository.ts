@@ -9,6 +9,7 @@ import type { TransferGroup } from "./group";
 import type { StatementRecord } from "./statement";
 
 export type LedgerEventPageQuery = {
+  basis?: "noRecordedBasis";
   from?: number;
   order?: LedgerOrder;
   page?: number;

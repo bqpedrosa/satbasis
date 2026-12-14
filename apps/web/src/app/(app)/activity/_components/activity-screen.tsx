@@ -19,6 +19,7 @@ import { usePreferences } from "@/hooks/use-preferences";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
 import { ActivityPagination } from "./activity-pagination";
+import { LedgerBasisFilter } from "./ledger-basis-filter";
 import { LedgerDateFilter } from "./ledger-date-filter";
 import { LedgerEventDetail } from "./ledger-event-detail";
 import { LedgerSourceFilter } from "./ledger-source-filter";
@@ -30,6 +31,7 @@ export const ActivityScreen = () => {
   const t = useTranslations("Activity");
   const isOnline = useOnlineStatus();
   const {
+    basis,
     type,
     sourceId: rawSourceId,
     order,
@@ -38,6 +40,7 @@ export const ActivityScreen = () => {
     to,
     fromMs,
     toMs,
+    setBasis,
     setType,
     setSourceId,
     setFrom,
@@ -55,6 +58,7 @@ export const ActivityScreen = () => {
       ? rawSourceId
       : null;
   const { data, isPending, isError, refetch, totalPages } = useLedgerEvents({
+    basis,
     type,
     sourceId,
     from: fromMs,
@@ -68,7 +72,7 @@ export const ActivityScreen = () => {
       return;
     }
 
-    const key = `${type ?? "all"}:${sourceId ?? "all"}:${fromMs ?? "all"}:${toMs ?? "all"}:${order}:${page}:${totalPages}`;
+    const key = `${basis ?? "all"}:${type ?? "all"}:${sourceId ?? "all"}:${fromMs ?? "all"}:${toMs ?? "all"}:${order}:${page}:${totalPages}`;
 
     if (clampedRef.current === key) {
       return;
@@ -76,7 +80,18 @@ export const ActivityScreen = () => {
 
     clampedRef.current = key;
     setPage(totalPages);
-  }, [data, fromMs, order, page, setPage, sourceId, toMs, totalPages, type]);
+  }, [
+    basis,
+    data,
+    fromMs,
+    order,
+    page,
+    setPage,
+    sourceId,
+    toMs,
+    totalPages,
+    type,
+  ]);
 
   const handlePageChange = (next: number) => setPage(next);
   const { groups } = useLedgerGroups();
@@ -138,6 +153,7 @@ export const ActivityScreen = () => {
             testId="activity-to-filter"
             onChange={setTo}
           />
+          <LedgerBasisFilter value={basis} onChange={setBasis} />
         </div>
         {movements.length === 0 ? (
           <p

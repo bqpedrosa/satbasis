@@ -116,7 +116,13 @@ export const clear = async (): Promise<void> => {
   );
 };
 
+const hasNoRecordedBasis = (event: LedgerEvent): boolean =>
+  (event.type === "unknownBasisAcquisition" && event.amountMinor === null) ||
+  (event.type === "selfTransferIn" &&
+    (event.pairingStatus === "pending" || event.pairingStatus === "unpaired"));
+
 export const queryEventPage = async ({
+  basis,
   from,
   order = "desc",
   page,
@@ -130,25 +136,21 @@ export const queryEventPage = async ({
   const offset = (resolvedPage - 1) * resolvedPageSize;
   const filteredCollection = (): LedgerCollection => {
     const collection = orderedCollection(sourceId, type, order);
+    const needsFilter =
+      from !== undefined ||
+      to !== undefined ||
+      basis !== undefined ||
+      (sourceId !== undefined && type !== undefined);
 
-    if (sourceId !== undefined) {
-      return type === undefined && from === undefined && to === undefined
-        ? collection
-        : collection.filter(
-            (event) =>
-              (type === undefined || event.type === type) &&
-              (from === undefined || event.occurredAt >= from) &&
-              (to === undefined || event.occurredAt < to),
-          );
-    }
-
-    return from === undefined && to === undefined
-      ? collection
-      : collection.filter(
+    return needsFilter
+      ? collection.filter(
           (event) =>
+            (type === undefined || event.type === type) &&
             (from === undefined || event.occurredAt >= from) &&
-            (to === undefined || event.occurredAt < to),
-        );
+            (to === undefined || event.occurredAt < to) &&
+            (basis === undefined || hasNoRecordedBasis(event)),
+        )
+      : collection;
   };
   const [data, total] = await Promise.all([
     filteredCollection().offset(offset).limit(resolvedPageSize).toArray(),

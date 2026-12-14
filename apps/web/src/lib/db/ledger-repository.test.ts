@@ -6,7 +6,9 @@ import type {
   LedgerEventPageQuery,
   SelfTransferInEvent,
   SelfTransferOutEvent,
+  UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
+import { classifyLedgerReceipt } from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
 import {
@@ -727,6 +729,227 @@ describe("queryEventPage source filter", () => {
     expect(pastEnd.total).toBe(7);
     expect(pastEndTyped.data).toEqual([]);
     expect(pastEndTyped.total).toBe(4);
+  });
+});
+
+const makeUnknownBasis = (
+  id: string,
+  occurredAt: number,
+  amountMinor: number | null,
+  basisProvenance: UnknownBasisAcquisitionEvent["basisProvenance"] = "unknown",
+  classification: UnknownBasisAcquisitionEvent["classification"] = null,
+): UnknownBasisAcquisitionEvent => ({
+  id,
+  type: "unknownBasisAcquisition",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats: 1_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor,
+  basisProvenance,
+  classification,
+});
+
+const BASIS_SEEDED: LedgerEvent[] = [
+  {
+    ...makeUnknownBasis("evt_nb_blank", 100, null),
+    sourceId: "src_alpha",
+    sourceLabel: "Alpha",
+  },
+  makeUnknownBasis("evt_nb_blank_classified", 101, null, "unknown", "salary"),
+  makeUnknownBasis("evt_nb_amount", 103, 500),
+  makeUnknownBasis("evt_nb_zero", 104, 0),
+  makeUnknownBasis("evt_nb_estimated", 105, 700, "estimated"),
+  {
+    ...makeTransferIn("evt_nb_in_pending", 106),
+    sourceId: "src_alpha",
+    sourceLabel: "Alpha",
+  },
+  {
+    ...makeTransferIn("evt_nb_in_unpaired", 107),
+    pairingStatus: "unpaired",
+    sourceId: "src_beta",
+    sourceLabel: "Beta",
+  },
+  {
+    ...makeTransferIn("evt_nb_in_paired", 108),
+    pairingStatus: "paired",
+    pairedEventId: "evt_nb_out_paired",
+  },
+  { ...makeTransferIn("evt_nb_in_group", 109), pairingStatus: "paired" },
+  {
+    ...makeTransferIn("evt_nb_in_dismissed", 110),
+    pairingStatus: "dismissed",
+  },
+  {
+    ...makeTransferIn("evt_nb_in_disposed", 111),
+    pairingStatus: "disposed",
+  },
+  makeTransferOut("evt_nb_out_pending", 112),
+  makeAcquisition("evt_nb_acquisition", 113),
+  makeDisposal("evt_nb_disposal", 114),
+];
+
+const BASIS_MATCHED_ASC = [
+  "evt_nb_blank",
+  "evt_nb_blank_classified",
+  "evt_nb_in_pending",
+  "evt_nb_in_unpaired",
+];
+
+describe("queryEventPage no recorded basis filter", () => {
+  it("matches a blank receipt and a pending or unpaired inflow, and no other variant (C1-C4)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const result = await queryEventPage({
+      basis: "noRecordedBasis",
+      order: "asc",
+    });
+
+    expect(ids(result.data)).toEqual(BASIS_MATCHED_ASC);
+    expect(result.total).toBe(4);
+    expect(ids(result.data)).not.toContain("evt_nb_amount");
+    expect(ids(result.data)).not.toContain("evt_nb_zero");
+    expect(ids(result.data)).not.toContain("evt_nb_estimated");
+    expect(ids(result.data)).not.toContain("evt_nb_in_paired");
+    expect(ids(result.data)).not.toContain("evt_nb_in_group");
+    expect(ids(result.data)).not.toContain("evt_nb_in_dismissed");
+    expect(ids(result.data)).not.toContain("evt_nb_in_disposed");
+    expect(ids(result.data)).not.toContain("evt_nb_out_pending");
+    expect(ids(result.data)).not.toContain("evt_nb_acquisition");
+    expect(ids(result.data)).not.toContain("evt_nb_disposal");
+  });
+
+  it("leaves every query unchanged when the basis selection is absent (C5)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const result = await queryEventPage({ order: "asc" });
+
+    expect(result.total).toBe(BASIS_SEEDED.length);
+    expect(ids(result.data)).toHaveLength(BASIS_SEEDED.length);
+  });
+
+  it("composes with type, narrowing to the variant subset and to nothing for a disjoint type (C6)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const receipts = await queryEventPage({
+      basis: "noRecordedBasis",
+      type: "unknownBasisAcquisition",
+      order: "asc",
+    });
+    const inflows = await queryEventPage({
+      basis: "noRecordedBasis",
+      type: "selfTransferIn",
+      order: "asc",
+    });
+    const acquisitions = await queryEventPage({
+      basis: "noRecordedBasis",
+      type: "acquisition",
+      order: "asc",
+    });
+
+    expect(ids(receipts.data)).toEqual([
+      "evt_nb_blank",
+      "evt_nb_blank_classified",
+    ]);
+    expect(receipts.total).toBe(2);
+    expect(ids(inflows.data)).toEqual([
+      "evt_nb_in_pending",
+      "evt_nb_in_unpaired",
+    ]);
+    expect(inflows.total).toBe(2);
+    expect(acquisitions.data).toEqual([]);
+    expect(acquisitions.total).toBe(0);
+  });
+
+  it("composes with sourceId alone and with the half-open date bounds, counting the filtered set (C6)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    const alpha = await queryEventPage({
+      basis: "noRecordedBasis",
+      sourceId: "src_alpha",
+      order: "asc",
+    });
+    const inRange = await queryEventPage({
+      basis: "noRecordedBasis",
+      from: 101,
+      to: 107,
+      order: "asc",
+    });
+    const secondPage = await queryEventPage({
+      basis: "noRecordedBasis",
+      order: "asc",
+      page: 2,
+      pageSize: 2,
+    });
+
+    expect(ids(alpha.data)).toEqual(["evt_nb_blank", "evt_nb_in_pending"]);
+    expect(alpha.total).toBe(2);
+    expect(ids(inRange.data)).toEqual([
+      "evt_nb_blank_classified",
+      "evt_nb_in_pending",
+    ]);
+    expect(inRange.total).toBe(2);
+    expect(ids(secondPage.data)).toEqual([
+      "evt_nb_in_pending",
+      "evt_nb_in_unpaired",
+    ]);
+    expect(secondPage.total).toBe(4);
+  });
+
+  it("drops a receipt once classified, on the next read (C7)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+    const blank = BASIS_SEEDED[0] as LedgerEvent;
+    const classified = classifyLedgerReceipt(blank, "salary", 1_234, 999);
+
+    expect(classified.type).toBe("acquisition");
+    await upsertEvents([classified]);
+
+    const result = await queryEventPage({
+      basis: "noRecordedBasis",
+      order: "asc",
+    });
+
+    expect(ids(result.data)).toEqual([
+      "evt_nb_blank_classified",
+      "evt_nb_in_pending",
+      "evt_nb_in_unpaired",
+    ]);
+    expect(result.total).toBe(3);
+  });
+
+  it("drops an inflow once paired, on the next read (C7)", async () => {
+    await upsertEvents(BASIS_SEEDED);
+
+    await upsertEvents([
+      {
+        ...makeTransferIn("evt_nb_in_pending", 106),
+        sourceId: "src_alpha",
+        sourceLabel: "Alpha",
+        pairingStatus: "paired",
+        pairedEventId: "evt_nb_out_pending",
+      },
+    ]);
+
+    const result = await queryEventPage({
+      basis: "noRecordedBasis",
+      order: "asc",
+    });
+
+    expect(ids(result.data)).toEqual([
+      "evt_nb_blank",
+      "evt_nb_blank_classified",
+      "evt_nb_in_unpaired",
+    ]);
+    expect(result.total).toBe(3);
   });
 });
 

@@ -29,6 +29,7 @@ const LEDGER_KEYS = {
   groupSummary: (groupId: string) =>
     [...LEDGER_KEYS.all, "group-summary", groupId] as const,
   events: ({
+    basis,
     type,
     sourceId,
     from,
@@ -36,6 +37,7 @@ const LEDGER_KEYS = {
     order,
     page,
   }: {
+    basis?: "noRecordedBasis" | null;
     type: LedgerEventType | null;
     sourceId?: string | null;
     from?: number | null;
@@ -47,6 +49,7 @@ const LEDGER_KEYS = {
       ...LEDGER_KEYS.all,
       "events",
       {
+        basis: basis ?? "all",
         type: type ?? "all",
         sourceId: sourceId ?? "all",
         from: from ?? "all",

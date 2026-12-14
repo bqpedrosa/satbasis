@@ -153,7 +153,8 @@
       "sourceLabel": "Filter by source",
       "allSources": "All sources",
       "fromLabel": "From date",
-      "toLabel": "To date"
+      "toLabel": "To date",
+      "noRecordedBasis": "No recorded basis"
     },
     "columns": {
       "date": "Date",
