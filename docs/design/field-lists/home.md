@@ -59,9 +59,12 @@ No figure is struck in the log's own currency for display.
 | Unrealised gain: FX impact | the residual component on the recorded basis — total gain minus the BTC component — a separate figure in the display currency, so BTC component + FX impact = total gain exactly; €0 for lots already in the display currency and for estimated lots, which are struck directly and never converted | derived (`unrealisedGain`) |
 | Unrealised gain: percent | `DerivedPortfolioSnapshot.gain.percent`; omitted with the gain | derived (`unrealisedGain`) |
 | Unrealised gain: direction icon | sign of `gain.gainMinor`; omitted with the gain | derived |
-| Estimated-basis caption | `Portfolio.coverageEstimated` with `DerivedPortfolioSnapshot.coverage.estimatedBasisMinor` formatted fiat in the display currency at minor scale and `coverage.estimatedSats` formatted sats, struck directly in the display currency and never FX-converted; renders only while there is an estimate — `estimatedBasisMinor > 0` or `estimatedSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
-| Estimated basis by source | per source, the estimated basis amount and estimated sats, named beside the known/estimated split wherever cost basis or gain appears; the per-source figures sum to the total estimated basis in coverage, so the single untraceable aggregate is not the reading (ADR-0107); each row also carries required `statementPendingSats` — the summed remaining sats of its lots that resolve `estimated` and are candidates of an applied statement-lag correction (ADR-0111), `0` when none — and the card appends the `Portfolio.coverageStatementPending` caption exactly when it is greater than zero, the row staying one line keyed by `sourceId` | derived (`unrealisedGain` → `resolveEstimatedBasis`, `composePortfolio`) |
-| Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; renders only while `unknownSats > 0` | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Known / Estimated figures | `Portfolio.costBasisKnown` with `DerivedPortfolioSnapshot.coverage.knownBasisMinor` and `Portfolio.costBasisEstimated` with `coverage.estimatedBasisMinor`, each formatted fiat in the display currency at minor scale; both figures render always visible under Cost basis while `costBasisMinor` is non-null, never folded into or behind the definition affordance | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Known / Estimated definition affordance | a focusable button beside each of the Known and Estimated labels (`Portfolio.costBasisKnownInfo` / `Portfolio.costBasisEstimatedInfo` as its accessible name), operable by tap (click) and by keyboard focus — never by hover alone; opening it shows `Portfolio.costBasisKnownDefinition` (recorded statement basis, user-entered basis, or a basis carried across a pair) or `Portfolio.costBasisEstimatedDefinition` (price at receipt for lots with no recorded basis, derived at read and never written; ADR-0034) beside its label, while the figures stay visible | static copy |
+| Display valuation warning | `Portfolio.displayValuation`; renders always visible beside the Known/Estimated split whenever a cost basis figure renders — never folded into, or behind, the definition affordance (ADR-0107) | static copy |
+| Estimated-basis caption / by source | none: the block under the price is removed. `Portfolio.coverageEstimated` and `Portfolio.coverageEstimatedBySource` do not render, and per-source estimated detail lives only in Breakdown by source (`#631`'s groups when they land) | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
+| Statement-pending caption | none on the card: `Portfolio.coverageStatementPending` does not render. The datum `EstimatedBasisBySource.statementPendingSats` — the summed remaining sats of its lots that resolve `estimated` and are candidates of an applied statement-lag correction (ADR-0111), `0` when none — stays computed on the snapshot; only its card caption goes | derived (`unrealisedGain` → `resolveEstimatedBasis`, `composePortfolio`) |
+| Unknown-basis caption | `Portfolio.coverageUnknown` with `DerivedPortfolioSnapshot.coverage.unknownSats`, formatted sats; the coverage block (`portfolio-coverage`) renders only while `unknownSats > 0`, containing only this line | derived (`unrealisedGain` → `resolveEstimatedBasis`) |
 | Not-comparable message | none: `Portfolio.notComparable` does not render. The log-wide comparability verdict is retired (ADR-0107 supersedes ADR-0034 §"Comparability is one log-wide verdict"); a lot with no usable FX rate at or before its date falls into the unknown coverage population (`Portfolio.coverageUnknown`) instead of withholding the gain, and no figure renders `Portfolio.unavailable` for currency-mixing reasons | derived (`unrealisedGain` → coverage) |
 | Realised P&L: figure | the sum of `DerivedPortfolioSnapshot.realised`'s `gainMinor` over the rows whose `proceedsMinor` is non-null, struck in the display currency: each row's proceeds converted at the disposal event's date rate and each drawn lot's basis at that lot's acquisition-date rate, formatted as a signed fiat delta at minor scale; currency mismatch converts rather than withholding (ADR-0107 supersedes ADR-0088's per-realisation verdict and card-currency aggregate) | derived (`realisedPnl`) |
 | Realised P&L: cost caption | `Portfolio.realisedCost` with the summed converted `basisMinor` of the rows that record no proceeds, in the display currency at minor scale, unsigned; renders while no row records proceeds, and is not withheld for drawing lots in another currency (ADR-0107 supersedes ADR-0097 §2's currency gating; ADR-0097 §§3–4 stand) | derived (`realisedPnl` → `Realisation.basisMinor`) |
@@ -258,13 +261,16 @@ display valuation, not tax-grade, and is labelled as such.
 The design left four questions implicit for the portfolio card. These are the
 readings that make the ticket's requirements agree, and the code obeys them:
 
-- **The coverage block spans the unknown population, not only the estimate.**
-  The block renders while the whole basis is not known: `estimatedSats > 0`,
-  `estimatedBasisMinor > 0` or `unknownSats > 0`, and within it the
-  estimated-basis line renders only while there is an estimate. A lot whose
-  basis is unknown and has no usable price point has no estimate, yet its sats
-  are uncovered, so the block names them with `Portfolio.coverageUnknown` rather
-  than counting them as zero (ADR-0034).
+- **The coverage block renders only the surviving unknown line.**
+  The block renders only while `unknownSats > 0`, containing only
+  `Portfolio.coverageUnknown`. A lot whose basis is unknown and has no usable
+  price point has no estimate, yet its sats are uncovered, so the block names
+  them rather than counting them as zero (ADR-0034). The estimated total and
+  per-source estimated lines that stood under the price are removed (#634);
+  the Known and Estimated figures and the not-tax-grade warning stay always
+  visible under Cost basis, with the definitions of known and estimated
+  behind an affordance on each label that opens by tap and by keyboard focus.
+  The card no longer appends the statement-pending caption to any line.
 - **The coverage block is decided by coverage, never by the gain.** Its
   presence is decided by `DerivedPortfolioSnapshot.coverage` and never by
   `gain`. Since ADR-0107 there is no withheld gain for it to survive: a lot with
@@ -323,7 +329,8 @@ none is left asking its question.
   A log recorded entirely in another currency is converted lot by lot at
   acquisition-date rates, not valued in its own currency, and a mixed log is
   no longer refused. The comparability verdict no longer withholds the gain,
-  the estimated-basis total still reports, `Portfolio.notComparable` and
+  the estimated-basis figure still reports in the Known/Estimated split,
+  `Portfolio.notComparable` and
   `Portfolio.currencyCaption` render nothing, and a lot with no usable rate
   at or before its date falls into unknown coverage.
 - **No "last updated" time — closed by #285.** ADR-0034 reports the reference

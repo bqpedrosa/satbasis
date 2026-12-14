@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type {
   FxSeries,
   LedgerEvent,
@@ -182,7 +182,7 @@ describe("PortfolioCard", () => {
     );
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("€415.00");
   });
-  it("captions the estimated basis and the sats it covers", () => {
+  it("shows no estimated total under the price while the split stays visible", () => {
     const { snapshot } = renderCard([
       recorded(),
       unknownBasis(JANUARY_10, 200_000),
@@ -190,20 +190,14 @@ describe("PortfolioCard", () => {
 
     expect(snapshot.coverage.estimatedSats).toBe(200_000);
     expect(snapshot.coverage.estimatedBasisMinor).toBe(12_050);
-
-    const caption = screen.getByTestId("portfolio-coverage");
-
-    expect(caption).toHaveTextContent(
-      formatFiat(snapshot.coverage.estimatedBasisMinor, "USD", "en", {
-        scale: "minor",
-      }),
-    );
-    expect(caption).toHaveTextContent(
-      formatSats(snapshot.coverage.estimatedSats, "en"),
-    );
-    expect(caption).toHaveTextContent("$120.50");
-    expect(caption).toHaveTextContent("200,000 sats");
-    expect(caption).not.toHaveTextContent("%");
+    expect(screen.queryByTestId("portfolio-coverage")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("portfolio-estimated-by-source"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("portfolio-cost-basis-estimated"),
+    ).toHaveTextContent("$120.50");
+    expect(screen.getByTestId("portfolio-display-valuation")).toBeVisible();
   });
 
   it("renders no caption when the whole basis is known", () => {
@@ -249,11 +243,10 @@ describe("PortfolioCard", () => {
     expect(snapshot.coverage.unknownSats).toBe(1_000_000);
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$617.00");
     expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
-    expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
-      formatFiat(snapshot.coverage.estimatedBasisMinor, "USD", "en", {
-        scale: "minor",
-      }),
-    );
+    const caption = screen.getByTestId("portfolio-coverage");
+
+    expect(caption).toHaveTextContent("1,000,000 sats with no known basis");
+    expect(caption.children).toHaveLength(1);
   });
 
   it("keeps the gain and the range change in separate labelled boxes", () => {
@@ -712,6 +705,62 @@ describe("PortfolioCard", () => {
     expect(screen.getByTestId("portfolio-display-valuation")).toHaveTextContent(
       "not tax-grade",
     );
+    expect(screen.queryByTestId("portfolio-coverage")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("portfolio-estimated-by-source"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the estimated definition by tap and by keyboard focus", () => {
+    renderCard([recorded(), unknownBasis(JANUARY_10, 200_000)]);
+
+    const info = screen.getByTestId("portfolio-cost-basis-estimated-info");
+
+    expect(
+      screen.queryByTestId("portfolio-cost-basis-estimated-definition"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(info);
+    expect(
+      screen.getByTestId("portfolio-cost-basis-estimated-definition"),
+    ).toHaveTextContent(
+      "price at receipt for lots with no recorded basis. It is derived at read and never written",
+    );
+    expect(
+      screen.getByTestId("portfolio-cost-basis-estimated"),
+    ).toHaveTextContent("$120.50");
+    fireEvent.blur(info);
+    expect(
+      screen.queryByTestId("portfolio-cost-basis-estimated-definition"),
+    ).not.toBeInTheDocument();
+    fireEvent.focus(info);
+    expect(
+      screen.getByTestId("portfolio-cost-basis-estimated-definition"),
+    ).toBeVisible();
+  });
+
+  it("opens the known definition by tap and by keyboard focus", () => {
+    renderCard([recorded(), unknownBasis(JANUARY_10, 200_000)]);
+
+    const info = screen.getByTestId("portfolio-cost-basis-known-info");
+
+    expect(
+      screen.queryByTestId("portfolio-cost-basis-known-definition"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(info);
+    expect(
+      screen.getByTestId("portfolio-cost-basis-known-definition"),
+    ).toHaveTextContent(
+      "recorded statement basis, a user-entered basis, or a basis carried across a pair",
+    );
+    expect(screen.getByTestId("portfolio-cost-basis-known")).toHaveTextContent(
+      "$200.00",
+    );
+    expect(screen.getByTestId("portfolio-display-valuation")).toBeVisible();
+    fireEvent.blur(info);
+    fireEvent.focus(info);
+    expect(
+      screen.getByTestId("portfolio-cost-basis-known-definition"),
+    ).toBeVisible();
   });
 
   it("splits the gain into BTC component and FX impact summing to the total", () => {
@@ -739,7 +788,7 @@ describe("PortfolioCard", () => {
     expect(screen.getByTestId("portfolio-gain")).toHaveTextContent("+$395.00");
   });
 
-  it("names the estimated basis by source reconciling to the coverage total", () => {
+  it("keeps the estimated basis by source in the snapshot without naming it on the card", () => {
     const cold: Source = {
       id: "src_cold",
       kind: "wallet",
@@ -771,11 +820,12 @@ describe("PortfolioCard", () => {
       },
     ]);
     expect(
-      screen.getByTestId("portfolio-estimated-by-source"),
-    ).toHaveTextContent("Cold storage: estimated $120.50 across 200,000 sats");
+      screen.queryByTestId("portfolio-estimated-by-source"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("portfolio-coverage")).not.toBeInTheDocument();
   });
 
-  it("marks statement-pending estimated lots with the pending caption", () => {
+  it("keeps statement-pending lots in the snapshot without the pending caption on the card", () => {
     const exchange: Source = {
       id: "src_exchange",
       kind: "strike",
@@ -850,10 +900,11 @@ describe("PortfolioCard", () => {
       sats: 700_000,
       statementPendingSats: 700_000,
     });
-    const line = screen.getByTestId("portfolio-estimated-by-source");
-
-    expect(line).toHaveTextContent("700,000 statement-pending");
-    expect(line.children).toHaveLength(1);
+    expect(snapshot.estimatedBySource[0]?.statementPendingSats).toBe(700_000);
+    expect(
+      screen.queryByTestId("portfolio-estimated-by-source"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/statement-pending/)).not.toBeInTheDocument();
   });
 
   it("strikes the total from counted holdings when the check is newer than the head price", () => {
@@ -945,7 +996,6 @@ describe("PortfolioCard", () => {
       ...messages,
       Portfolio: {
         ...messages.Portfolio,
-        coverageEstimated: "est {basis} {sats}",
         coverageUnknown: "unk {sats}",
         freshness: "fresh {time} {age}",
       },
@@ -960,10 +1010,13 @@ describe("PortfolioCard", () => {
       { catalogue },
     );
 
-    expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent("est");
     expect(screen.getByTestId("portfolio-coverage")).toHaveTextContent(
       "unk 1,400,000",
     );
+    expect(screen.getByTestId("portfolio-coverage").children).toHaveLength(1);
+    expect(
+      screen.queryByTestId("portfolio-estimated-by-source"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
     expect(screen.getByTestId("portfolio-freshness")).toHaveTextContent(
       "fresh",

@@ -5,8 +5,9 @@ import {
   type RangeValue,
   type Realisation,
 } from "@zk-sats/core";
-import { TrendingDown, TrendingUp } from "lucide-react";
+import { Info, TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 import {
   Card,
   CardContent,
@@ -31,12 +32,63 @@ type PortfolioCardProps = {
   range: RangeValue;
 };
 
-const hasEstimatedBasis = (snapshot: DerivedPortfolioSnapshot): boolean =>
-  snapshot.coverage.estimatedSats > 0 ||
-  snapshot.coverage.estimatedBasisMinor > 0;
-
 const showsCoverage = (snapshot: DerivedPortfolioSnapshot): boolean =>
-  hasEstimatedBasis(snapshot) || snapshot.coverage.unknownSats > 0;
+  snapshot.coverage.unknownSats > 0;
+
+type BasisSplitLineProps = {
+  testId: string;
+  infoTestId: string;
+  definitionTestId: string;
+  text: string;
+  infoLabel: string;
+  definition: string;
+};
+
+const BasisSplitLine = ({
+  testId,
+  infoTestId,
+  definitionTestId,
+  text,
+  infoLabel,
+  definition,
+}: Readonly<BasisSplitLineProps>) => {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="flex items-center gap-1">
+        <span
+          data-testid={testId}
+          className="text-sm text-muted-foreground tabular-nums"
+        >
+          {text}
+        </span>
+        <button
+          data-testid={infoTestId}
+          type="button"
+          aria-label={infoLabel}
+          aria-expanded={open}
+          aria-describedby={open ? definitionTestId : undefined}
+          className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setOpen(true)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+        >
+          <Info className="size-3.5" aria-hidden="true" />
+        </button>
+      </span>
+      {open ? (
+        <span
+          id={definitionTestId}
+          data-testid={definitionTestId}
+          className="max-w-xs text-xs text-muted-foreground"
+        >
+          {definition}
+        </span>
+      ) : null}
+    </span>
+  );
+};
 
 const realisedTotal = (rows: readonly Realisation[]): number | null =>
   rows.reduce<number | null>(
@@ -178,11 +230,11 @@ export const PortfolioCard = ({
             </span>
             {snapshot.costBasisMinor === null ? null : (
               <>
-                <span
-                  data-testid="portfolio-cost-basis-known"
-                  className="text-sm text-muted-foreground tabular-nums"
-                >
-                  {t("costBasisKnown", {
+                <BasisSplitLine
+                  testId="portfolio-cost-basis-known"
+                  infoTestId="portfolio-cost-basis-known-info"
+                  definitionTestId="portfolio-cost-basis-known-definition"
+                  text={t("costBasisKnown", {
                     amount: formatFiat(
                       snapshot.coverage.knownBasisMinor,
                       currency,
@@ -190,12 +242,14 @@ export const PortfolioCard = ({
                       { scale: "minor" },
                     ),
                   })}
-                </span>
-                <span
-                  data-testid="portfolio-cost-basis-estimated"
-                  className="text-sm text-muted-foreground tabular-nums"
-                >
-                  {t("costBasisEstimated", {
+                  infoLabel={t("costBasisKnownInfo")}
+                  definition={t("costBasisKnownDefinition")}
+                />
+                <BasisSplitLine
+                  testId="portfolio-cost-basis-estimated"
+                  infoTestId="portfolio-cost-basis-estimated-info"
+                  definitionTestId="portfolio-cost-basis-estimated-definition"
+                  text={t("costBasisEstimated", {
                     amount: formatFiat(
                       snapshot.coverage.estimatedBasisMinor,
                       currency,
@@ -203,7 +257,9 @@ export const PortfolioCard = ({
                       { scale: "minor" },
                     ),
                   })}
-                </span>
+                  infoLabel={t("costBasisEstimatedInfo")}
+                  definition={t("costBasisEstimatedDefinition")}
+                />
                 <span
                   data-testid="portfolio-display-valuation"
                   className="text-xs text-muted-foreground"
@@ -229,52 +285,11 @@ export const PortfolioCard = ({
             data-testid="portfolio-coverage"
             className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums"
           >
-            {hasEstimatedBasis(snapshot) ? (
-              <>
-                <span>
-                  {t("coverageEstimated", {
-                    basis: formatFiat(
-                      snapshot.coverage.estimatedBasisMinor,
-                      currency,
-                      locale,
-                      { scale: "minor" },
-                    ),
-                    sats: formatSats(snapshot.coverage.estimatedSats, locale),
-                  })}
-                </span>
-                <span
-                  data-testid="portfolio-estimated-by-source"
-                  className="flex flex-col gap-1"
-                >
-                  {snapshot.estimatedBySource.map((entry) => (
-                    <span key={entry.sourceId ?? "unknown"}>
-                      {t("coverageEstimatedBySource", {
-                        label: entry.label ?? t("breakdownUnknownSource"),
-                        basis: formatFiat(entry.basisMinor, currency, locale, {
-                          scale: "minor",
-                        }),
-                        sats: formatSats(entry.sats, locale),
-                      })}
-                      {entry.statementPendingSats > 0
-                        ? ` · ${t("coverageStatementPending", {
-                            sats: formatSats(
-                              entry.statementPendingSats,
-                              locale,
-                            ),
-                          })}`
-                        : null}
-                    </span>
-                  ))}
-                </span>
-              </>
-            ) : null}
-            {snapshot.coverage.unknownSats > 0 ? (
-              <span>
-                {t("coverageUnknown", {
-                  sats: formatSats(snapshot.coverage.unknownSats, locale),
-                })}
-              </span>
-            ) : null}
+            <span>
+              {t("coverageUnknown", {
+                sats: formatSats(snapshot.coverage.unknownSats, locale),
+              })}
+            </span>
           </div>
         ) : null}
 

@@ -340,9 +340,7 @@ test.describe("portfolio card", () => {
     await expect(freshness).toContainText(head);
   });
 
-  test("captions the estimated and the unknown basis of a local ledger", async ({
-    page,
-  }) => {
+  test("captions the unknown basis of a local ledger", async ({ page }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
 
     await seedPreferences(page, { currency: "USD", lastBackupAt: null });
@@ -355,8 +353,10 @@ test.describe("portfolio card", () => {
     const coverage = page.getByTestId("portfolio-coverage");
 
     await expect(coverage).toBeVisible();
-    await expect(coverage).toContainText("$121.00 across 200,000 sats");
     await expect(coverage).toContainText("400,000 sats with no known basis");
+    await expect(page.getByTestId("portfolio-estimated-by-source")).toHaveCount(
+      0,
+    );
     await expect(page.getByTestId("portfolio-gain")).toContainText("+$663.00");
 
     expect(portfolioRequests).toEqual([]);
@@ -589,9 +589,9 @@ test.describe("portfolio card", () => {
       "FX impact -€16.66",
     );
     await expect(page.getByTestId("portfolio-display-valuation")).toBeVisible();
-    await expect(
-      page.getByTestId("portfolio-estimated-by-source"),
-    ).toContainText("Blue Wallet: estimated €108.90 across 200,000 sats");
+    await expect(page.getByTestId("portfolio-estimated-by-source")).toHaveCount(
+      0,
+    );
 
     const breakdown = page.getByTestId("portfolio-breakdown");
 
@@ -778,7 +778,7 @@ test.describe("portfolio card", () => {
     expect(priceFailures()).toBeGreaterThan(failuresBeforeReload);
   });
 
-  test("renders the explained statement-lag warning, corrected figures, dual sats and pending caption together", async ({
+  test("renders the explained statement-lag warning, corrected figures and dual sats together", async ({
     page,
   }) => {
     const { pageErrors, portfolioRequests } = trackPortfolio(page);
@@ -887,12 +887,10 @@ test.describe("portfolio card", () => {
       `Observed 800,000 sats \u00b7 checked ${checkedObserved}`,
     );
     await expect(walletRow).toContainText("700,000 sats");
-    await expect(
-      page.getByTestId("portfolio-estimated-by-source"),
-    ).toContainText("Cold storage");
-    await expect(
-      page.getByTestId("portfolio-estimated-by-source"),
-    ).toContainText("700,000 statement-pending");
+    await expect(page.getByTestId("portfolio-estimated-by-source")).toHaveCount(
+      0,
+    );
+    await expect(page.getByTestId("portfolio-coverage")).toHaveCount(0);
 
     await warning.click();
 
