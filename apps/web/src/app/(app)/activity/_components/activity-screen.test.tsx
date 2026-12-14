@@ -630,6 +630,15 @@ describe("ActivityScreen date filters", () => {
       "/activity?type=disposal&to=2026-03-12&from=2026-03-10",
       { scroll: false },
     );
+
+    fireEvent.change(screen.getByLabelText("To date"), {
+      target: { value: "2026-03-15" },
+    });
+
+    expect(navigation.replace).toHaveBeenLastCalledWith(
+      "/activity?type=disposal&to=2026-03-15",
+      { scroll: false },
+    );
   });
 
   it("clearing a date omits its param and removes the page param", async () => {

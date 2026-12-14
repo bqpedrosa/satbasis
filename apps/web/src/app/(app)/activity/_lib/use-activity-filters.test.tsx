@@ -112,7 +112,7 @@ describe("useActivityFilters page", () => {
   it("reads from and to beside type, order, page and sourceId", () => {
     navigation.search =
       "type=disposal&order=asc&page=4&sourceId=src_strike&from=2026-03-10&to=2026-03-12";
-    const { result } = renderFilters();
+    const { result, rerender } = renderFilters();
 
     expect(result.current.from).toBe("2026-03-10");
     expect(result.current.to).toBe("2026-03-12");
@@ -120,6 +120,12 @@ describe("useActivityFilters page", () => {
     expect(result.current.toMs).toBe(new Date(2026, 2, 13).getTime());
     expect(result.current.type).toBe("disposal");
     expect(result.current.sourceId).toBe("src_strike");
+
+    navigation.search = "from=2026-03-29&to=2026-03-29";
+    rerender();
+
+    expect(result.current.fromMs).toBe(new Date(2026, 2, 29).getTime());
+    expect(result.current.toMs).toBe(new Date(2026, 2, 30).getTime());
   });
 
   it("writes from and removes the page param, leaving siblings untouched", () => {
@@ -176,12 +182,26 @@ describe("useActivityFilters page", () => {
 
   it("ignores an unparseable or non-existent bound on its own side", () => {
     navigation.search = "from=not-a-date&to=2026-03-12";
-    const { result } = renderFilters();
+    const { result, rerender } = renderFilters();
 
     expect(result.current.from).toBeNull();
     expect(result.current.fromMs).toBeNull();
     expect(result.current.to).toBe("2026-03-12");
     expect(result.current.toMs).toBe(new Date(2026, 2, 13).getTime());
+
+    navigation.search = "from=2026-02-30&to=2026-03-12";
+    rerender();
+
+    expect(result.current.from).toBeNull();
+    expect(result.current.fromMs).toBeNull();
+    expect(result.current.toMs).toBe(new Date(2026, 2, 13).getTime());
+
+    navigation.search = "from=2026-03-10&to=not-a-date";
+    rerender();
+
+    expect(result.current.to).toBeNull();
+    expect(result.current.toMs).toBeNull();
+    expect(result.current.fromMs).toBe(new Date(2026, 2, 10).getTime());
   });
 
   it("ignores a non-existent calendar date on its own side", () => {
