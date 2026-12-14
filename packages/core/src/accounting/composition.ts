@@ -15,7 +15,8 @@ import type { Lot } from "./lots";
 import { rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
 import {
-  advanceWithStatementLagCorrection,
+  advanceWithVirtualOutflows,
+  resolveStatementLagCorrections,
   type StatementLagCorrection,
 } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
@@ -32,7 +33,7 @@ export type PortfolioInputs = {
   fx?: FxSeries;
   groups: readonly TransferGroup[];
   sources: readonly Source[];
-  statementLag?: StatementLagCorrection;
+  statementLag?: readonly StatementLagCorrection[];
   reconciliations?: readonly ReconciliationRecord[];
 };
 
@@ -41,6 +42,7 @@ export type EstimatedBasisBySource = {
   label: string | null;
   sats: number;
   basisMinor: number;
+  statementPendingSats: number;
 };
 
 type StruckRate = {
@@ -279,6 +281,7 @@ const toWarnings = (
       label: null,
       count: unknownBasisCount,
       sats: null,
+      checkedAt: null,
     });
   }
 
@@ -290,6 +293,7 @@ const toWarnings = (
       label: null,
       count: pendingOutflowCount,
       sats: null,
+      checkedAt: null,
     });
   }
 
@@ -300,6 +304,7 @@ const toEstimatedBySource = (
   lots: readonly Lot[],
   resolvedLots: ReturnType<typeof resolveEstimatedBasis>["lots"],
   sources: readonly Source[],
+  statementPendingIds: ReadonlySet<string>,
 ): EstimatedBasisBySource[] => {
   const stored = new Map(sources.map((source) => [source.id, source]));
   const grouped = new Map<string | null, EstimatedBasisBySource>();
@@ -323,10 +328,14 @@ const toEstimatedBySource = (
           : (stored.get(lot.sourceId)?.label ?? lot.sourceLabel),
       sats: 0,
       basisMinor: 0,
+      statementPendingSats: 0,
     };
 
     entry.sats += resolved.satsRemaining;
     entry.basisMinor += resolved.basis.basisMinor;
+    if (statementPendingIds.has(lot.acquisitionEventId)) {
+      entry.statementPendingSats += resolved.satsRemaining;
+    }
     grouped.set(lot.sourceId, entry);
   });
 
@@ -360,13 +369,17 @@ export const composePortfolio = ({
   const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
   const state = createLotState(initialMovements(walk));
 
-  advanceWithStatementLagCorrection(
-    state,
-    walk,
-    head?.timestamp ?? Number.POSITIVE_INFINITY,
+  const resolvedLag = resolveStatementLagCorrections(
     events,
     groups,
-    statementLag,
+    statementLag ?? [],
+  );
+  advanceWithVirtualOutflows(
+    state,
+    walk,
+    0,
+    head?.timestamp ?? Number.POSITIVE_INFINITY,
+    resolvedLag.outflows,
   );
 
   const lots = summariseLots(state);
@@ -400,7 +413,16 @@ export const composePortfolio = ({
               ]),
             ),
           ),
-    estimatedBySource: toEstimatedBySource(lots.lots, resolved.lots, sources),
+    estimatedBySource: toEstimatedBySource(
+      lots.lots,
+      resolved.lots,
+      sources,
+      new Set(
+        resolvedLag.outflows.flatMap(
+          (outflow) => outflow.candidateAcquisitionEventIds,
+        ),
+      ),
+    ),
     warnings: toWarnings(
       buckets.unknownBasisCount,
       lots.pendingOutflowEventIds.length,

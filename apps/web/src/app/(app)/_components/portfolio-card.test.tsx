@@ -4,7 +4,9 @@ import type {
   LedgerEvent,
   PriceSeries,
   RangeValue,
+  ReconciliationRecord,
   Source,
+  StatementRecord,
 } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -110,6 +112,8 @@ type RenderOptions = {
   catalogue?: typeof messages;
   fx?: FxSeries;
   sources?: Source[];
+  reconciliations?: ReconciliationRecord[];
+  statements?: StatementRecord[];
 };
 
 const renderCard = (
@@ -121,6 +125,8 @@ const renderCard = (
     catalogue = messages,
     fx,
     sources = [],
+    reconciliations,
+    statements,
   }: RenderOptions = {},
 ) => {
   const snapshot = derivePortfolioSnapshot(
@@ -130,6 +136,8 @@ const renderCard = (
       fx,
       groups: [],
       sources,
+      reconciliations,
+      statements,
       chainState: [],
       unlinkedOutputs: [],
     },
@@ -766,11 +774,93 @@ describe("PortfolioCard", () => {
         label: "Cold storage",
         sats: 200_000,
         basisMinor: 12_050,
+        statementPendingSats: 0,
       },
     ]);
     expect(
       screen.getByTestId("portfolio-estimated-by-source"),
     ).toHaveTextContent("Cold storage: estimated $120.50 across 200,000 sats");
+  });
+
+  it("marks statement-pending estimated lots with the pending caption", () => {
+    const exchange: Source = {
+      id: "src_exchange",
+      kind: "strike",
+      label: "Strike",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: JANUARY_1,
+      updatedAt: JANUARY_1,
+    };
+    const wallet: Source = {
+      ...exchange,
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold storage",
+    };
+    const receipt = (id: string, occurredAt: number, sats: number) => ({
+      ...unknownBasis(occurredAt, sats),
+      id,
+      sourceId: "src_cold",
+      sourceLabel: "Cold storage",
+    });
+    const { snapshot } = renderCard(
+      [
+        {
+          ...recorded(JANUARY_10, 1_000_000, 20_000),
+          id: "evt_exchange_one",
+          sourceId: "src_exchange",
+          sourceLabel: "Strike",
+        },
+        {
+          ...recorded(JANUARY_10, 500_000, 10_000),
+          id: "evt_exchange_two",
+          sourceId: "src_exchange",
+          sourceLabel: "Strike",
+        },
+        receipt("evt_pending_one", FEBRUARY_20 + 3_600_000, 300_000),
+        receipt("evt_pending_two", FEBRUARY_20 + 7_200_000, 400_000),
+      ],
+      {
+        sources: [exchange, wallet],
+        reconciliations: [
+          {
+            sourceId: "src_exchange",
+            checkedAt: FEBRUARY_29,
+            ledgerSats: 1_500_000,
+            currentSats: 800_000,
+            pendingSats: 0,
+            reservedSats: 0,
+            outgoingSats: 0,
+            availableSats: 800_000,
+            stacks: [],
+            exchangeDeposits: [],
+          },
+        ],
+        statements: [
+          {
+            sourceId: "src_exchange",
+            fileName: "statement.csv",
+            format: "strike",
+            importedAt: FEBRUARY_20,
+            period: { from: JANUARY_1, to: FEBRUARY_20 },
+            unrecognisedRows: [],
+          },
+        ],
+      },
+    );
+
+    expect(snapshot.estimatedBySource).toHaveLength(1);
+    expect(snapshot.estimatedBySource[0]).toMatchObject({
+      sourceId: "src_cold",
+      sats: 700_000,
+      statementPendingSats: 700_000,
+    });
+    const line = screen.getByTestId("portfolio-estimated-by-source");
+
+    expect(line).toHaveTextContent("700,000 statement-pending");
+    expect(line.children).toHaveLength(1);
   });
 
   it("reads every new caption from the message catalogue", () => {

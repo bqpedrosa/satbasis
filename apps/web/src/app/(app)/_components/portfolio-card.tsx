@@ -256,6 +256,14 @@ export const PortfolioCard = ({
                         }),
                         sats: formatSats(entry.sats, locale),
                       })}
+                      {entry.statementPendingSats > 0
+                        ? ` · ${t("coverageStatementPending", {
+                            sats: formatSats(
+                              entry.statementPendingSats,
+                              locale,
+                            ),
+                          })}`
+                        : null}
                     </span>
                   ))}
                 </span>

@@ -16,6 +16,7 @@ const warning = (
   label: string | null = null,
   sats: number | null = null,
   sourceId: string | null = null,
+  checkedAt: number | null = null,
 ): PortfolioWarning => ({
   id: `${kind}-warning`,
   kind,
@@ -23,6 +24,7 @@ const warning = (
   label,
   count,
   sats,
+  checkedAt,
 });
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
@@ -131,6 +133,48 @@ describe("PortfolioWarnings", () => {
       }),
     ).toHaveAttribute("href", "/sources");
     expect(screen.queryByText(/never scanned/)).toBeNull();
+  });
+
+  it("renders the statement-lag copy naming the check date", () => {
+    const checkedAt = Date.UTC(2024, 1, 29, 12, 30);
+    const stamp = new Intl.DateTimeFormat("en", SYNCED_FORMAT).format(
+      checkedAt,
+    );
+
+    renderWarnings([
+      warning("statementLag", null, "Strike", 700_000, "src_strike", checkedAt),
+    ]);
+
+    expect(
+      screen.getByRole("link", {
+        name: `Strike: 700,000 sats checked ${stamp} are assumed to be a statement-lagged movement`,
+      }),
+    ).toHaveAttribute("href", "/sources");
+    expect(screen.queryByText(/no explanation yet/)).toBeNull();
+  });
+
+  it("renders the unexplained statement-lag copy claiming no explanation", () => {
+    const checkedAt = Date.UTC(2024, 1, 29, 12, 30);
+    const stamp = new Intl.DateTimeFormat("en", SYNCED_FORMAT).format(
+      checkedAt,
+    );
+
+    renderWarnings([
+      warning(
+        "statementLag",
+        null,
+        "Coinbase",
+        null,
+        "src_coinbase",
+        checkedAt,
+      ),
+    ]);
+
+    expect(
+      screen.getByRole("link", {
+        name: `Coinbase differs from its statement as of ${stamp}, with no explanation yet`,
+      }),
+    ).toHaveAttribute("href", "/sources");
   });
 
   it("renders the one pinned copy for one transaction and for many", () => {

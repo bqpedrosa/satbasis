@@ -342,7 +342,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
       prices: lagPrices(),
       groups: [],
       sources,
-      statementLag: correction,
+      statementLag: correction === undefined ? undefined : [correction],
       reconciliations,
     });
 
@@ -397,7 +397,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
       [10_000, 60_000],
     ]);
 
-    const result = valueSeries(lagLog(), prices, "ALL", [], correctionFor());
+    const result = valueSeries(lagLog(), prices, "ALL", [], [correctionFor()]);
 
     expect(result.series.points).toEqual([
       { timestamp: 1_000, valueMinor: 60_000 },
@@ -454,8 +454,8 @@ describe("the statement-lag correction in the portfolio readings", () => {
     const prices = lagPrices();
     const correction = correctionFor();
 
-    const series = valueSeries(events, prices, "ALL", [], correction);
-    const gain = unrealisedGain(events, prices, [], undefined, correction);
+    const series = valueSeries(events, prices, "ALL", [], [correction]);
+    const gain = unrealisedGain(events, prices, [], undefined, [correction]);
     const { breakdown } = composeLag(events, correction);
 
     expect(series.holdingsSats).toBe(1_900_000);
@@ -557,6 +557,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
         label: "Wallet",
         sats: 700_000,
         basisMinor: 42_000,
+        statementPendingSats: 700_000,
       },
     ]);
     expect(events).toEqual(before);
@@ -632,14 +633,174 @@ describe("the statement-lag correction in the portfolio readings", () => {
     const dormant = correctionFor({ statementLandedAt: [9_999] });
 
     expect(composeLag(events, dormant)).toEqual(composeLag(events));
-    expect(valueSeries(events, prices, "ALL", [], dormant)).toEqual(
+    expect(valueSeries(events, prices, "ALL", [], [dormant])).toEqual(
       valueSeries(events, prices, "ALL", []),
     );
-    expect(unrealisedGain(events, prices, [], undefined, dormant)).toEqual(
+    expect(unrealisedGain(events, prices, [], undefined, [dormant])).toEqual(
       unrealisedGain(events, prices, []),
     );
-    expect(valueSeries(events, prices, "ALL", [], dormant).holdingsSats).toBe(
+    expect(valueSeries(events, prices, "ALL", [], [dormant]).holdingsSats).toBe(
       2_600_000,
     );
+  });
+
+  const coinbaseSource: Source = {
+    id: "src_coinbase",
+    kind: "coinbase",
+    label: "Coinbase",
+    status: "active",
+    lastSyncedAt: null,
+    lastError: null,
+    createdAt: 1_000,
+    updatedAt: 1_000,
+  };
+
+  const twoExchangeLog = () => [
+    makeAcquisition({
+      id: "evt_buy_old",
+      occurredAt: 1_000,
+      sats: 1_000_000,
+      amountMinor: 20_000,
+      settlementCurrency: "USD",
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    }),
+    makeAcquisition({
+      id: "evt_buy_new",
+      occurredAt: 1_500,
+      sats: 500_000,
+      amountMinor: 10_000,
+      settlementCurrency: "USD",
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+    }),
+    makeAcquisition({
+      id: "evt_coin_old",
+      occurredAt: 1_000,
+      sats: 800_000,
+      amountMinor: 16_000,
+      settlementCurrency: "USD",
+      sourceId: "src_coinbase",
+      sourceLabel: "Coinbase",
+    }),
+    makeAcquisition({
+      id: "evt_coin_new",
+      occurredAt: 1_500,
+      sats: 400_000,
+      amountMinor: 8_000,
+      settlementCurrency: "USD",
+      sourceId: "src_coinbase",
+      sourceLabel: "Coinbase",
+    }),
+    ...walletReceipts(),
+    makeUnknownBasisAcquisition({
+      id: "evt_receipt_three",
+      occurredAt: 3_500,
+      sats: 300_000,
+      amountMinor: null,
+      settlementCurrency: "USD",
+      sourceId: "src_wallet",
+      sourceLabel: "Wallet",
+    }),
+  ];
+
+  const thirdCandidate = (): Lot => ({
+    ...(candidateLotsFor()[0] as Lot),
+    acquisitionEventId: "evt_receipt_three",
+    acquiredAt: 3_500,
+    sats: 300_000,
+    satsRemaining: 300_000,
+  });
+
+  const coinbaseCorrectionFor = (
+    match: StatementLagMatch,
+  ): StatementLagCorrection =>
+    correctionFor({
+      match,
+      sourceId: "src_coinbase",
+      ledgerSats: 1_200_000,
+    });
+
+  it("two disjoint explained corrections both apply and overlapping corrections apply neither", () => {
+    const events = twoExchangeLog();
+    const sources = [...lagSources(), coinbaseSource];
+    const strike = correctionFor({ ledgerSats: 1_500_000 });
+    const coinbase = coinbaseCorrectionFor({
+      explainedSats: 300_000,
+      candidateLots: [thirdCandidate()],
+    });
+    const disjoint = composePortfolio({
+      events,
+      prices: lagPrices(),
+      groups: [],
+      sources,
+      statementLag: [strike, coinbase],
+    });
+
+    expect(rowFor(disjoint.breakdown, "src_strike")?.sats).toBe(800_000);
+    expect(rowFor(disjoint.breakdown, "src_coinbase")?.sats).toBe(900_000);
+    expect(rowFor(disjoint.breakdown, "src_wallet")?.sats).toBe(1_000_000);
+    expect(disjoint.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 1_000_000,
+        basisMinor: 60_000,
+        statementPendingSats: 1_000_000,
+      },
+    ]);
+    expect(valueSeries(events, lagPrices(), "ALL", [], []).holdingsSats).toBe(
+      valueSeries(events, lagPrices(), "ALL", []).holdingsSats,
+    );
+
+    const overlapping = composePortfolio({
+      events,
+      prices: lagPrices(),
+      groups: [],
+      sources,
+      statementLag: [
+        strike,
+        coinbaseCorrectionFor({
+          explainedSats: 300_000,
+          candidateLots: [candidateLotsFor()[0] as Lot],
+        }),
+      ],
+    });
+
+    expect(rowFor(overlapping.breakdown, "src_strike")?.sats).toBe(1_500_000);
+    expect(rowFor(overlapping.breakdown, "src_coinbase")?.sats).toBe(1_200_000);
+    expect(overlapping.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 1_000_000,
+        basisMinor: 60_000,
+        statementPendingSats: 0,
+      },
+    ]);
+  });
+
+  it("applies corrections sharing the latest candidate receipt time in either input order", () => {
+    const events = twoExchangeLog();
+    const sources = [...lagSources(), coinbaseSource];
+    const strike = correctionFor({ ledgerSats: 1_500_000 });
+    const coinbase = coinbaseCorrectionFor({
+      explainedSats: 300_000,
+      candidateLots: [thirdCandidate()],
+    });
+    const read = (statementLag: StatementLagCorrection[]) =>
+      composePortfolio({
+        events,
+        prices: lagPrices(),
+        groups: [],
+        sources,
+        statementLag,
+      }).breakdown;
+
+    expect(read([coinbase, strike])).toEqual(read([strike, coinbase]));
+    expect(rowFor(read([coinbase, strike]), "src_coinbase")?.sats).toBe(
+      900_000,
+    );
+    expect(rowFor(read([coinbase, strike]), "src_strike")?.sats).toBe(800_000);
   });
 });

@@ -17,6 +17,10 @@ export const readReconciliation = async (
 ): Promise<ReconciliationRecord | null> =>
   (await db.reconciliations.get(sourceId)) ?? null;
 
+export const listReconciliations = async (): Promise<
+  readonly ReconciliationRecord[]
+> => db.reconciliations.toArray();
+
 const forgetReconciliation = async (sourceId: string): Promise<void> => {
   await db.reconciliations.delete(sourceId);
 };
@@ -28,6 +32,7 @@ export const clearReconciliations = async (): Promise<void> => {
 export const reconciliationRepository: ReconciliationRepository = {
   saveReconciliation,
   readReconciliation,
+  listReconciliations,
   forgetReconciliation,
   clear: clearReconciliations,
 };

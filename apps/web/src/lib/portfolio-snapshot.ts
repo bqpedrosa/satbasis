@@ -4,30 +4,40 @@ import {
   type Comparability,
   type Currency,
   composePortfolio,
+  computeLots,
   deriveUnderivedSpends,
   type EstimatedBasisBySource,
+  FIFO_LOT_STRATEGY,
   type GainFigure,
   isAssertedReceipt,
+  isDormantStatementLagCorrection,
   type LedgerEvent,
+  matchStatementLag,
   type PortfolioInputs,
   type PortfolioSourceBreakdown,
   type PortfolioValuePoint,
   type PortfolioWarning,
   type PriceReference,
   type Realisation,
+  type ReconciliationRecord,
   realisedPnl,
   referenceTime,
+  resolveStatementLagCorrections,
   type Source,
+  type StatementLagCorrection,
+  type StatementRecord,
   unrealisedGain,
   valueSeries,
 } from "@zk-sats/core";
 import type { WalletUnlinkedOutputs } from "./unlinked-outputs";
 import type { WalletShortWalk } from "./wallet-summary";
 
-export type PortfolioSnapshotInputs = PortfolioInputs & {
+export type PortfolioSnapshotInputs = Omit<PortfolioInputs, "statementLag"> & {
   chainState: readonly ChainStateUtxo[];
   unlinkedOutputs: readonly WalletUnlinkedOutputs[];
   shortWalks?: readonly WalletShortWalk[];
+  reconciliations?: readonly ReconciliationRecord[];
+  statements?: readonly StatementRecord[];
 };
 
 export type DerivedPortfolioSnapshot = {
@@ -57,6 +67,7 @@ const sourceFailureWarnings = (
       label: source.label,
       count: null,
       sats: null,
+      checkedAt: null,
     }));
 
 const walletUnlinkedOutputWarnings = (
@@ -69,6 +80,7 @@ const walletUnlinkedOutputWarnings = (
     label: entry.label,
     count: entry.count,
     sats: entry.sats,
+    checkedAt: null,
   }));
 
 const shortWalkWarnings = (
@@ -84,6 +96,7 @@ const shortWalkWarnings = (
           label: null,
           count: entries.length,
           sats: null,
+          checkedAt: null,
         },
       ];
 
@@ -132,6 +145,7 @@ const estimatedBasisOutflowWarnings = (
       label: source.label,
       count: counts.get(source.id) ?? 0,
       sats: null,
+      checkedAt: null,
     }));
 };
 
@@ -150,8 +164,126 @@ const underivedSpendWarnings = (
           label: null,
           count: entries.length,
           sats: null,
+          checkedAt: null,
         },
       ];
+};
+
+type StatementLagReading = {
+  corrections: StatementLagCorrection[];
+  warnings: PortfolioWarning[];
+};
+
+const statementLagReading = (
+  events: readonly LedgerEvent[],
+  groups: PortfolioSnapshotInputs["groups"],
+  sources: readonly Source[],
+  reconciliations: readonly ReconciliationRecord[],
+  statements: readonly StatementRecord[],
+): StatementLagReading => {
+  const recordsBySource = new Map(
+    reconciliations.map((record) => [record.sourceId, record] as const),
+  );
+  const statementsBySource = new Map<string, StatementRecord[]>();
+
+  for (const statement of statements) {
+    const owned = statementsBySource.get(statement.sourceId) ?? [];
+    owned.push(statement);
+    statementsBySource.set(statement.sourceId, owned);
+  }
+
+  const walletSourceIds = sources
+    .filter((source) => source.kind === "wallet")
+    .map((source) => source.id);
+  const lots = computeLots(events, FIFO_LOT_STRATEGY, groups).lots;
+  const labelled: {
+    source: Source;
+    checkedAt: number;
+    matchSats: number | null;
+    correction: StatementLagCorrection | null;
+  }[] = [];
+
+  for (const source of sources) {
+    if (source.kind === "wallet" || source.kind === "manual") {
+      continue;
+    }
+
+    const record = recordsBySource.get(source.id);
+
+    if (record === undefined) {
+      continue;
+    }
+
+    const observedSats =
+      record.currentSats +
+      record.stacks.reduce((total, stack) => total + stack.sats, 0);
+    const differenceSats = record.ledgerSats - observedSats;
+
+    if (differenceSats <= 0) {
+      continue;
+    }
+
+    const owned = statementsBySource.get(source.id) ?? [];
+    const periodEnds = owned
+      .map((statement) => statement.period?.to ?? null)
+      .filter((end): end is number => end !== null);
+    const latestPeriodEnd =
+      periodEnds.length === 0 ? null : Math.max(...periodEnds);
+
+    if (latestPeriodEnd === null) {
+      continue;
+    }
+
+    const dormancy = {
+      sourceId: source.id,
+      checkedAt: record.checkedAt,
+      ledgerSats: record.ledgerSats,
+      statementLandedAt: owned.map((statement) => statement.importedAt),
+    };
+
+    if (isDormantStatementLagCorrection(events, groups, dormancy)) {
+      continue;
+    }
+
+    const match = matchStatementLag({
+      lots,
+      differenceSats,
+      latestPeriodEnd,
+      checkedAt: record.checkedAt,
+      walletSourceIds,
+    });
+    const correction = match === null ? null : { match, ...dormancy };
+
+    labelled.push({
+      source,
+      checkedAt: record.checkedAt,
+      matchSats: match?.explainedSats ?? null,
+      correction,
+    });
+  }
+
+  const corrections = labelled.flatMap((entry) =>
+    entry.correction === null ? [] : [entry.correction],
+  );
+  const appliedIds = new Set(
+    resolveStatementLagCorrections(events, groups, corrections).applied.map(
+      (correction) => correction.sourceId,
+    ),
+  );
+  const warnings = labelled.map((entry) => ({
+    id: `statement-lag-${entry.source.id}`,
+    kind: "statementLag" as const,
+    sourceId: entry.source.id,
+    label: entry.source.label,
+    count: null,
+    sats:
+      entry.correction !== null && appliedIds.has(entry.source.id)
+        ? entry.matchSats
+        : null,
+    checkedAt: entry.checkedAt,
+  }));
+
+  return { corrections, warnings };
 };
 
 export const derivePortfolioSnapshot = (
@@ -165,11 +297,19 @@ export const derivePortfolioSnapshot = (
     chainState,
     unlinkedOutputs,
     shortWalks,
+    statements,
   }: PortfolioSnapshotInputs,
   now: number,
 ): DerivedPortfolioSnapshot => {
-  const valuation = valueSeries(events, prices, "ALL", groups);
-  const result = unrealisedGain(events, prices, groups, fx);
+  const lag = statementLagReading(
+    events,
+    groups,
+    sources,
+    reconciliations ?? [],
+    statements ?? [],
+  );
+  const valuation = valueSeries(events, prices, "ALL", groups, lag.corrections);
+  const result = unrealisedGain(events, prices, groups, fx, lag.corrections);
   const realised = realisedPnl(events, prices, groups, fx);
   const composition = composePortfolio({
     events,
@@ -177,6 +317,7 @@ export const derivePortfolioSnapshot = (
     fx,
     groups,
     sources,
+    statementLag: lag.corrections,
     reconciliations,
   });
   const reference =
@@ -205,6 +346,7 @@ export const derivePortfolioSnapshot = (
         events,
         composition.pendingOutflowEventIds,
       ),
+      ...lag.warnings,
     ],
   };
 };

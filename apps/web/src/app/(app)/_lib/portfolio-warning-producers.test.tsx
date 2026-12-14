@@ -20,6 +20,8 @@ import { useBackupWarnings } from "./use-backup-warnings";
 const DAY_MS = 86_400_000;
 const JANUARY_10 = Date.UTC(2024, 0, 10);
 const JANUARY_20 = Date.UTC(2024, 0, 20);
+const FEBRUARY_20 = Date.UTC(2024, 1, 20);
+const FEBRUARY_29 = Date.UTC(2024, 1, 29);
 
 const unpricedReceipt = () => ({
   ...makeLedgerEvent({
@@ -129,14 +131,71 @@ beforeEach(async () => {
 
 describe("portfolio warning producers", () => {
   it("produces every warning kind the contract declares", async () => {
+    const lagReceipt = (id: string, occurredAt: number, sats: number) => ({
+      ...makeLedgerEvent({
+        id,
+        occurredAt,
+        settlementCurrency: "USD",
+        sats,
+        sourceId: "src_cold",
+        sourceLabel: "Cold storage",
+      }),
+      type: "unknownBasisAcquisition" as const,
+      amountMinor: null,
+      basisProvenance: "unknown" as const,
+      classification: null,
+    });
     const produced = new Set<PortfolioWarningKind>(
       derivePortfolioSnapshot(
         {
-          events: producerLog(),
+          events: [
+            ...producerLog(),
+            makeLedgerEvent({
+              id: "evt_lag_buy",
+              occurredAt: JANUARY_10,
+              settlementCurrency: "USD",
+              sats: 1_500_000,
+              amountMinor: 30_000,
+              sourceId: "src_exchange",
+              sourceLabel: "Strike",
+            }),
+            lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + 3_600_000, 300_000),
+            lagReceipt("evt_lag_receipt_two", FEBRUARY_20 + 7_200_000, 400_000),
+          ],
           prices: makePriceSeries(),
           groups: [],
+          reconciliations: [
+            {
+              sourceId: "src_exchange",
+              checkedAt: FEBRUARY_29,
+              ledgerSats: 1_500_000,
+              currentSats: 800_000,
+              pendingSats: 0,
+              reservedSats: 0,
+              outgoingSats: 0,
+              availableSats: 800_000,
+              stacks: [],
+              exchangeDeposits: [],
+            },
+          ],
+          statements: [
+            {
+              sourceId: "src_exchange",
+              fileName: "statement.csv",
+              format: "strike",
+              importedAt: FEBRUARY_20,
+              period: { from: JANUARY_10, to: FEBRUARY_20 },
+              unrecognisedRows: [],
+            },
+          ],
           sources: [
             makeDemoSource({ status: "error" }),
+            makeDemoSource({
+              id: "src_exchange",
+              kind: "strike",
+              label: "Strike",
+              status: "active",
+            }),
             makeDemoSource({
               id: "src_cold",
               kind: "wallet",
@@ -206,6 +265,7 @@ describe("portfolio warning producers", () => {
       label: null,
       count: 3,
       sats: null,
+      checkedAt: null,
     });
   });
 });

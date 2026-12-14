@@ -40,9 +40,11 @@ export type LotConsumption = {
 };
 
 export type VirtualOutflow = {
+  id: string;
   sourceId: string;
   sats: number;
   latestCandidateReceiptAt: number;
+  candidateAcquisitionEventIds: readonly string[];
 };
 
 export type LotState = {
@@ -53,7 +55,7 @@ export type LotState = {
   unbackedSats: number;
   movements: MovementAccumulator[];
   consumptions: LotConsumption[];
-  virtualOutflowApplied: boolean;
+  appliedVirtualOutflowIds: Set<string>;
 };
 
 export type LogWalk = {
@@ -443,7 +445,7 @@ export const createLotState = (
   unbackedSats: 0,
   movements: movements.map((movement) => ({ ...movement })),
   consumptions: [],
-  virtualOutflowApplied: false,
+  appliedVirtualOutflowIds: new Set(),
 });
 
 export const orderLog = (

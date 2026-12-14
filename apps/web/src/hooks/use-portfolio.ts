@@ -1,12 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Currency, ReconciliationRecord } from "@zk-sats/core";
+import type { Currency } from "@zk-sats/core";
 import { useMemo } from "react";
 import {
   derivePortfolioSnapshot,
   deriveWalletShortWalks,
   QUERY_KEYS,
 } from "@/lib";
-import { listEvents, listGroups, readReconciliation } from "@/lib/db";
+import {
+  listEvents,
+  listGroups,
+  listReconciliations,
+  listStatements,
+} from "@/lib/db";
 import { useChainState } from "./use-chain-state";
 import { useFxSeries } from "./use-fx-series";
 import { priceSeriesQueryOptions } from "./use-price-series";
@@ -26,19 +31,12 @@ export const usePortfolio = (currency: Currency) => {
   });
   const sources = useSources();
   const reconciliations = useQuery({
-    queryKey: QUERY_KEYS.reconciliations.forSources(
-      sources.data?.map((source) => source.id) ?? [],
-    ),
-    queryFn: async (): Promise<ReconciliationRecord[]> => {
-      const records = await Promise.all(
-        (sources.data ?? []).map((source) => readReconciliation(source.id)),
-      );
-
-      return records.filter(
-        (record): record is ReconciliationRecord => record !== null,
-      );
-    },
-    enabled: sources.data !== undefined,
+    queryKey: QUERY_KEYS.reconciliations.all,
+    queryFn: listReconciliations,
+  });
+  const statements = useQuery({
+    queryKey: QUERY_KEYS.statements.all,
+    queryFn: listStatements,
   });
   const prices = useQuery(priceSeriesQueryOptions(currency));
   const fx = useFxSeries();
@@ -52,10 +50,11 @@ export const usePortfolio = (currency: Currency) => {
       prices.data === undefined ||
       groups.data === undefined ||
       sources.data === undefined ||
+      reconciliations.data === undefined ||
+      statements.data === undefined ||
       chainState.data === undefined ||
       summaries.data === undefined ||
-      unlinkedOutputs.data === undefined ||
-      reconciliations.data === undefined
+      unlinkedOutputs.data === undefined
         ? undefined
         : derivePortfolioSnapshot(
             {
@@ -68,6 +67,7 @@ export const usePortfolio = (currency: Currency) => {
               chainState: chainState.data,
               unlinkedOutputs: unlinkedOutputs.data,
               shortWalks: deriveWalletShortWalks(sources.data, summaries.data),
+              statements: statements.data,
             },
             Date.now(),
           ),
@@ -77,10 +77,11 @@ export const usePortfolio = (currency: Currency) => {
       fx.data,
       groups.data,
       sources.data,
+      reconciliations.data,
+      statements.data,
       chainState.data,
       summaries.data,
       unlinkedOutputs.data,
-      reconciliations.data,
     ],
   );
 
@@ -92,19 +93,21 @@ export const usePortfolio = (currency: Currency) => {
       prices.isPending ||
       groups.isPending ||
       sources.isPending ||
+      reconciliations.isPending ||
+      statements.isPending ||
       chainState.isPending ||
       summaries.isPending ||
-      unlinkedOutputs.isPending ||
-      reconciliations.isPending,
+      unlinkedOutputs.isPending,
     isError:
       events.isError ||
       prices.isError ||
       groups.isError ||
       sources.isError ||
+      reconciliations.isError ||
+      statements.isError ||
       chainState.isError ||
       summaries.isError ||
-      unlinkedOutputs.isError ||
-      reconciliations.isError,
+      unlinkedOutputs.isError,
     refetch: async () => {
       await Promise.all([
         events.refetch(),
@@ -112,10 +115,11 @@ export const usePortfolio = (currency: Currency) => {
         fx.refetch(),
         groups.refetch(),
         sources.refetch(),
+        reconciliations.refetch(),
+        statements.refetch(),
         chainState.refetch(),
         summaries.refetch(),
         unlinkedOutputs.refetch(),
-        reconciliations.refetch(),
       ]);
     },
   };

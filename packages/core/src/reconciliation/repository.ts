@@ -5,6 +5,7 @@ export type ReconciliationRepository = {
   readReconciliation: (
     sourceId: string,
   ) => Promise<ReconciliationRecord | null>;
+  listReconciliations: () => Promise<readonly ReconciliationRecord[]>;
   forgetReconciliation: (sourceId: string) => Promise<void>;
   clear: () => Promise<void>;
 };

@@ -32,25 +32,24 @@ export type StatementLagCorrection = {
   statementLandedAt: readonly number[];
 };
 
-export const resolveStatementLagCorrection = (
+export type StatementLagDormancyInputs = {
+  sourceId: string;
+  checkedAt: number;
+  ledgerSats: number;
+  statementLandedAt: readonly number[];
+};
+
+export const isDormantStatementLagCorrection = (
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
-  correction: StatementLagCorrection | undefined,
-): VirtualOutflow | null => {
-  if (
-    correction === undefined ||
-    correction.match.explainedSats <= 0 ||
-    correction.match.candidateLots.length === 0
-  ) {
-    return null;
-  }
-
+  correction: StatementLagDormancyInputs,
+): boolean => {
   if (
     correction.statementLandedAt.some(
       (landedAt) => landedAt > correction.checkedAt,
     )
   ) {
-    return null;
+    return true;
   }
 
   const currentSats = computeLots(events, FIFO_LOT_STRATEGY, groups)
@@ -59,72 +58,126 @@ export const resolveStatementLagCorrection = (
     )
     .reduce((sum, lot) => sum + lot.satsRemaining, 0);
 
-  if (currentSats !== correction.ledgerSats) {
-    return null;
-  }
-
-  const latestCandidateReceiptAt = correction.match.candidateLots.reduce(
-    (latest, lot) => Math.max(latest, lot.acquiredAt),
-    Number.NEGATIVE_INFINITY,
-  );
-
-  return {
-    sourceId: correction.sourceId,
-    sats: correction.match.explainedSats,
-    latestCandidateReceiptAt,
-  };
+  return currentSats !== correction.ledgerSats;
 };
 
-export const advanceWithVirtualOutflow = (
+export type ResolvedStatementLagCorrections = {
+  outflows: VirtualOutflow[];
+  applied: StatementLagCorrection[];
+  refused: StatementLagCorrection[];
+  dormant: StatementLagCorrection[];
+};
+
+export const resolveStatementLagCorrections = (
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+  corrections: readonly StatementLagCorrection[] = [],
+): ResolvedStatementLagCorrections => {
+  const candidates = corrections.filter(
+    (correction) =>
+      correction.match.explainedSats > 0 &&
+      correction.match.candidateLots.length > 0,
+  );
+  const dormant = candidates.filter((correction) =>
+    isDormantStatementLagCorrection(events, groups, correction),
+  );
+  const eligible = candidates.filter(
+    (correction) => !dormant.includes(correction),
+  );
+  const candidateCounts = new Map<string, number>();
+
+  for (const correction of eligible) {
+    for (const lot of correction.match.candidateLots) {
+      candidateCounts.set(
+        lot.acquisitionEventId,
+        (candidateCounts.get(lot.acquisitionEventId) ?? 0) + 1,
+      );
+    }
+  }
+
+  const overlaps = (correction: StatementLagCorrection): boolean =>
+    correction.match.candidateLots.some(
+      (lot) => (candidateCounts.get(lot.acquisitionEventId) ?? 0) > 1,
+    );
+  const applied = eligible.filter((correction) => !overlaps(correction));
+  const refused = eligible.filter(overlaps);
+  const outflows = applied.map((correction, index) => ({
+    id: `${correction.sourceId}:${correction.checkedAt}:${index}`,
+    sourceId: correction.sourceId,
+    sats: correction.match.explainedSats,
+    latestCandidateReceiptAt: correction.match.candidateLots.reduce(
+      (latest, lot) => Math.max(latest, lot.acquiredAt),
+      Number.NEGATIVE_INFINITY,
+    ),
+    candidateAcquisitionEventIds: correction.match.candidateLots.map(
+      (lot) => lot.acquisitionEventId,
+    ),
+  }));
+
+  return { outflows, applied, refused, dormant };
+};
+
+const byCodeUnit = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+export const advanceWithVirtualOutflows = (
   state: LotState,
   walk: LogWalk,
   from: number,
   through: number,
-  virtualOutflow: VirtualOutflow | null,
+  virtualOutflows: readonly VirtualOutflow[],
 ): number => {
-  if (
-    virtualOutflow === null ||
-    state.virtualOutflowApplied ||
-    through < virtualOutflow.latestCandidateReceiptAt
-  ) {
-    return advanceTo(state, walk, from, through);
-  }
+  const ordered = [...virtualOutflows].sort(
+    (left, right) =>
+      left.latestCandidateReceiptAt - right.latestCandidateReceiptAt ||
+      byCodeUnit(left.id, right.id),
+  );
+  let index = from;
 
-  const index = advanceTo(
-    state,
-    walk,
-    from,
-    virtualOutflow.latestCandidateReceiptAt,
-  );
-  state.virtualOutflowApplied = true;
-  const atSource = state.lots
-    .filter((lot) => lot.sourceId === virtualOutflow.sourceId)
-    .sort((left, right) => left.acquiredAt - right.acquiredAt);
-  const { unbackedSats } = drawLots(
-    atSource,
-    virtualOutflow.sats,
-    walk.strategy,
-  );
-  state.unbackedSats += unbackedSats;
-  state.lots = openLotsOnly(state.lots);
+  for (const virtualOutflow of ordered) {
+    if (
+      state.appliedVirtualOutflowIds.has(virtualOutflow.id) ||
+      through < virtualOutflow.latestCandidateReceiptAt
+    ) {
+      continue;
+    }
+
+    index = advanceTo(
+      state,
+      walk,
+      index,
+      virtualOutflow.latestCandidateReceiptAt,
+    );
+    state.appliedVirtualOutflowIds.add(virtualOutflow.id);
+    const atSource = state.lots
+      .filter((lot) => lot.sourceId === virtualOutflow.sourceId)
+      .sort((left, right) => left.acquiredAt - right.acquiredAt);
+    const { unbackedSats } = drawLots(
+      atSource,
+      virtualOutflow.sats,
+      walk.strategy,
+    );
+    state.unbackedSats += unbackedSats;
+    state.lots = openLotsOnly(state.lots);
+  }
 
   return advanceTo(state, walk, index, through);
 };
 
-export const advanceWithStatementLagCorrection = (
+export const advanceWithStatementLagCorrections = (
   state: LotState,
   walk: LogWalk,
   through: number,
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
-  correction: StatementLagCorrection | undefined,
+  corrections: readonly StatementLagCorrection[] = [],
 ): number =>
-  advanceWithVirtualOutflow(
+  advanceWithVirtualOutflows(
     state,
     walk,
     0,
     through,
-    resolveStatementLagCorrection(events, groups, correction),
+    resolveStatementLagCorrections(events, groups, corrections).outflows,
   );
 
 const ALLOWANCE_FLOOR_SATS = 10_000;

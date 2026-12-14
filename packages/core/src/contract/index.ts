@@ -479,6 +479,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "walletUnlinkedOutput",
   "walletShortWalk",
   "estimatedBasisOutflow",
+  "statementLag",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];
@@ -490,6 +491,7 @@ export const portfolioWarningSchema = z.object({
   label: z.string().nullable(),
   count: z.number().int().nullable(),
   sats: z.number().int().nullable(),
+  checkedAt: z.number().int().nullable(),
 });
 
 export type PortfolioWarning = z.infer<typeof portfolioWarningSchema>;

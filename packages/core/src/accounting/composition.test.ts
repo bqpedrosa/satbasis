@@ -182,6 +182,7 @@ describe("composePortfolio", () => {
         label: null,
         count: 1,
         sats: null,
+        checkedAt: null,
       },
       {
         id: "pending-outflow",
@@ -190,6 +191,7 @@ describe("composePortfolio", () => {
         label: null,
         count: 1,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -537,6 +539,7 @@ describe("composePortfolio", () => {
         label: null,
         count: 2,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -621,6 +624,7 @@ describe("composePortfolio", () => {
         label: null,
         count: 2,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -773,6 +777,7 @@ describe("composePortfolio", () => {
         label: null,
         count: 3,
         sats: null,
+        checkedAt: null,
       },
     ]);
     expect(pendingOutflowEventIds).toEqual([
@@ -812,6 +817,7 @@ describe("composePortfolio", () => {
         label: null,
         count: 1,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });

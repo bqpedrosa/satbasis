@@ -8,6 +8,7 @@ import {
   referenceTime,
   type SelfTransferOutEvent,
   type Source,
+  type StatementRecord,
   type TransferGroup,
   type UnknownBasisAcquisitionEvent,
   unrealisedGain,
@@ -118,6 +119,7 @@ const underivedWarning = (count: number) => ({
   label: null,
   count,
   sats: null,
+  checkedAt: null,
 });
 
 const source = (overrides: Partial<Source> = {}): Source => ({
@@ -252,6 +254,96 @@ const walletOutflow = (
   pairedEventId: null,
   ...overrides,
 });
+
+const lagReceipt = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): UnknownBasisAcquisitionEvent => ({
+  ...makeLedgerEvent({
+    id,
+    occurredAt,
+    settlementCurrency: "USD",
+    sats,
+    sourceId: "src_cold",
+    sourceLabel: "Cold storage",
+  }),
+  type: "unknownBasisAcquisition",
+  amountMinor: null,
+  basisProvenance: "unknown",
+  classification: null,
+});
+
+const lagEvents = (exchangeId = "src_kept") => [
+  makeLedgerEvent({
+    id: "evt_lag_buy_one",
+    occurredAt: JANUARY_10,
+    settlementCurrency: "USD",
+    sats: 1_000_000,
+    amountMinor: 20_000,
+    sourceId: exchangeId,
+    sourceLabel: "Exchange",
+  }),
+  makeLedgerEvent({
+    id: "evt_lag_buy_two",
+    occurredAt: JANUARY_10,
+    settlementCurrency: "USD",
+    sats: 500_000,
+    amountMinor: 10_000,
+    sourceId: exchangeId,
+    sourceLabel: "Exchange",
+  }),
+  lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 300_000),
+  lagReceipt("evt_lag_receipt_two", FEBRUARY_20 + 2 * HOUR_MS, 400_000),
+];
+
+const lagRecord = (
+  overrides: Partial<ReconciliationRecord> = {},
+): ReconciliationRecord => ({
+  sourceId: "src_kept",
+  checkedAt: FEBRUARY_29,
+  ledgerSats: 1_500_000,
+  currentSats: 800_000,
+  pendingSats: 0,
+  reservedSats: 0,
+  outgoingSats: 0,
+  availableSats: 800_000,
+  stacks: [],
+  exchangeDeposits: [],
+  ...overrides,
+});
+
+const lagStatement = (
+  overrides: Partial<StatementRecord> = {},
+): StatementRecord => ({
+  sourceId: "src_kept",
+  fileName: "statement.csv",
+  format: "strike",
+  importedAt: FEBRUARY_20,
+  period: { from: JANUARY_10, to: FEBRUARY_20 },
+  unrecognisedRows: [],
+  ...overrides,
+});
+
+const deriveLag = ({
+  events = lagEvents(),
+  sources = [source(), coldWallet()],
+  reconciliations = [lagRecord()],
+  statements = [lagStatement()],
+}: {
+  events?: LedgerEvent[];
+  sources?: Source[];
+  reconciliations?: ReconciliationRecord[];
+  statements?: StatementRecord[];
+} = {}): DerivedPortfolioSnapshot =>
+  deriveSnapshot({
+    events,
+    prices: makePriceSeries(),
+    groups: [],
+    sources,
+    reconciliations,
+    statements,
+  });
 
 describe("derivePortfolioSnapshot", () => {
   it("mirrors the engine for the same log and series", () => {
@@ -629,6 +721,7 @@ describe("derivePortfolioSnapshot", () => {
         label: null,
         count: 1,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -654,6 +747,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Cold storage",
         count: 2,
         sats: 45_000,
+        checkedAt: null,
       },
     ]);
   });
@@ -687,6 +781,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Cold storage",
         count: 2,
         sats: null,
+        checkedAt: null,
       },
       {
         id: "estimatedBasisOutflow-src_vault",
@@ -695,6 +790,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Vault",
         count: 1,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -801,6 +897,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Cold storage",
         count: 2,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -828,6 +925,7 @@ describe("derivePortfolioSnapshot", () => {
         label: "Cold storage",
         count: null,
         sats: null,
+        checkedAt: null,
       },
     ]);
   });
@@ -1220,6 +1318,136 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.coverage.unknownSats).toBe(400_000);
     expect(snapshot.coverage.knownBasisMinor).toBe(6_000);
     expect(snapshot.gain).not.toBeNull();
+  });
+
+  it("statementLag warning carries the source label, check date and explained sats", () => {
+    const snapshot = deriveLag();
+
+    expect(
+      snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([
+      {
+        id: "statement-lag-src_kept",
+        kind: "statementLag",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: 700_000,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(snapshot.sats).toBe(1_500_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept")?.sats,
+    ).toBe(800_000);
+    expect(snapshot.estimatedBySource).toHaveLength(1);
+    expect(snapshot.estimatedBySource[0]).toMatchObject({
+      sourceId: "src_cold",
+      label: "Cold storage",
+      sats: 700_000,
+      statementPendingSats: 700_000,
+    });
+    expect(snapshot.estimatedBySource[0]?.basisMinor).toBeGreaterThan(0);
+  });
+
+  it("no reconciliation input produces no statement-lag warning", () => {
+    const withoutInput = deriveLag({
+      reconciliations: [],
+      statements: [],
+    });
+
+    expect(
+      withoutInput.warnings.filter(
+        (warning) => warning.kind === "statementLag",
+      ),
+    ).toEqual([]);
+    expect(withoutInput.sats).toBe(2_200_000);
+    expect(
+      withoutInput.breakdown.find((row) => row.sourceId === "src_kept")?.sats,
+    ).toBe(1_500_000);
+    expect(
+      deriveLag({ statements: [] }).warnings.filter(
+        (warning) => warning.kind === "statementLag",
+      ),
+    ).toEqual([]);
+    expect(
+      deriveLag({
+        reconciliations: [lagRecord({ currentSats: 1_500_000 })],
+      }).warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([]);
+  });
+
+  it("warns unexplained with no figure change when no subset explains the difference", () => {
+    const events = [
+      ...lagEvents().slice(0, 2),
+      lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 100_000),
+    ];
+    const snapshot = deriveLag({ events });
+
+    expect(
+      snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([
+      {
+        id: "statement-lag-src_kept",
+        kind: "statementLag",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: null,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(snapshot.sats).toBe(1_600_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept")?.sats,
+    ).toBe(1_500_000);
+  });
+
+  it("stays silent and uncorrected for a dormant record", () => {
+    const landedLate = deriveLag({
+      statements: [lagStatement({ importedAt: FEBRUARY_29 + HOUR_MS })],
+    });
+    const mismatched = deriveLag({
+      reconciliations: [lagRecord({ ledgerSats: 1_499_999 })],
+    });
+
+    for (const snapshot of [landedLate, mismatched]) {
+      expect(
+        snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+      ).toEqual([]);
+      expect(snapshot.sats).toBe(2_200_000);
+    }
+  });
+
+  it("flows a coinbase-kind source through the same statement-lag path", () => {
+    const coinbase = source({
+      id: "src_coin",
+      kind: "coinbase",
+      label: "Coinbase",
+    });
+    const snapshot = deriveLag({
+      events: lagEvents("src_coin"),
+      sources: [coinbase, coldWallet()],
+      reconciliations: [lagRecord({ sourceId: "src_coin" })],
+      statements: [lagStatement({ sourceId: "src_coin", format: "coinbase" })],
+    });
+
+    expect(
+      snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([
+      {
+        id: "statement-lag-src_coin",
+        kind: "statementLag",
+        sourceId: "src_coin",
+        label: "Coinbase",
+        count: null,
+        sats: 700_000,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_coin")?.sats,
+    ).toBe(800_000);
   });
 
   it("carries observed sats and checkedAt from the stored record onto its source's breakdown row", () => {

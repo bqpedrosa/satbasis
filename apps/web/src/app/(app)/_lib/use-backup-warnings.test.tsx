@@ -47,6 +47,7 @@ describe("useBackupWarnings", () => {
       label: null,
       count: 3,
       sats: null,
+      checkedAt: null,
     });
   });
 

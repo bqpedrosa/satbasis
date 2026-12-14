@@ -34,6 +34,7 @@ const warning = (kind: string) => ({
   label: null,
   count: 1,
   sats: 1,
+  checkedAt: null,
 });
 
 describe("portfolio contract kinds", () => {
@@ -104,6 +105,7 @@ describe("portfolio contract kinds", () => {
       "walletUnlinkedOutput",
       "walletShortWalk",
       "estimatedBasisOutflow",
+      "statementLag",
     ]);
   });
 
@@ -121,12 +123,33 @@ describe("portfolio contract kinds", () => {
       label: "Strike",
       count: null,
       sats: null,
+      checkedAt: null,
     };
+
+    expect(
+      portfolioWarningSchema.safeParse({
+        ...syncError,
+        kind: "statementLag",
+        checkedAt: 1_700_000_000_000,
+      }).success,
+    ).toBe(true);
 
     expect(portfolioWarningSchema.safeParse(syncError)).toEqual({
       success: true,
       data: syncError,
     });
+  });
+
+  it("portfolioWarningSchema carries required nullable checkedAt", () => {
+    const { checkedAt, ...withoutCheckedAt } = warning("statementLag");
+
+    expect(checkedAt).toBeNull();
+    expect(portfolioWarningSchema.safeParse(withoutCheckedAt).success).toBe(
+      false,
+    );
+    expect(
+      portfolioWarningSchema.safeParse(warning("statementLag")).success,
+    ).toBe(true);
   });
 
   it("refuses a warning that omits the sats field", () => {

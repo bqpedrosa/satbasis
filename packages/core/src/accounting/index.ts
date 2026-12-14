@@ -32,8 +32,12 @@ export {
 } from "./prices";
 export { type Realisation, realisedPnl } from "./realised-pnl";
 export {
+  isDormantStatementLagCorrection,
   matchStatementLag,
+  type ResolvedStatementLagCorrections,
+  resolveStatementLagCorrections,
   type StatementLagCorrection,
+  type StatementLagDormancyInputs,
   type StatementLagInputs,
   type StatementLagMatch,
 } from "./statement-lag";
