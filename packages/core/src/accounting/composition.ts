@@ -65,6 +65,7 @@ type SourceBucket = {
   label: string;
   sats: number;
   unknownBasisSats: number;
+  unknownBasisOriginEventIds: string[];
 };
 
 type UnknownSourceBucket = {
@@ -78,6 +79,7 @@ type Buckets = {
   unknownSources: Map<string | null, UnknownSourceBucket>;
   residualUnknownBasisSats: number;
   residualUnknownBasisCount: number;
+  residualUnknownBasisOriginEventIds: string[];
   unknownBasisCount: number;
 };
 
@@ -94,6 +96,7 @@ const bucketLots = (
     unknownSources: new Map(),
     residualUnknownBasisSats: 0,
     residualUnknownBasisCount: 0,
+    residualUnknownBasisOriginEventIds: [],
     unknownBasisCount: 0,
   };
 
@@ -108,6 +111,15 @@ const bucketLots = (
       if (lot.basisMinor === null) {
         buckets.residualUnknownBasisSats += lot.satsRemaining;
         buckets.residualUnknownBasisCount += 1;
+        if (
+          !buckets.residualUnknownBasisOriginEventIds.includes(
+            lot.acquisitionEventId,
+          )
+        ) {
+          buckets.residualUnknownBasisOriginEventIds.push(
+            lot.acquisitionEventId,
+          );
+        }
         continue;
       }
       const bucket = buckets.unknownSources.get(lot.sourceId) ?? {
@@ -136,11 +148,15 @@ const bucketLots = (
       label: source.label,
       sats: 0,
       unknownBasisSats: 0,
+      unknownBasisOriginEventIds: [],
     };
 
     bucket.sats += lot.satsRemaining;
     if (lot.basisMinor === null) {
       bucket.unknownBasisSats += lot.satsRemaining;
+      if (!bucket.unknownBasisOriginEventIds.includes(lot.acquisitionEventId)) {
+        bucket.unknownBasisOriginEventIds.push(lot.acquisitionEventId);
+      }
     }
     buckets.sources.set(source.id, bucket);
   }
@@ -162,6 +178,7 @@ const row = ({
   currency,
   sats,
   unknownBasisSats,
+  unknownBasisOriginEventIds,
   uncountedSats,
   observedSats,
   checkedAt,
@@ -175,6 +192,7 @@ const row = ({
   valueMinor: valueMinorOf(sats, rateMinor),
   unknownBasisSats,
   unknownBasisValueMinor: valueMinorOf(unknownBasisSats, rateMinor),
+  unknownBasisOriginEventIds,
   uncountedSats,
   observedSats,
   checkedAt,
@@ -230,6 +248,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: bucket.unknownBasisSats,
+        unknownBasisOriginEventIds: bucket.unknownBasisOriginEventIds,
         uncountedSats: uncountedBySourceId.get(sourceId) ?? 0,
         ...observedOf(reconciliationsBySourceId.get(sourceId)),
         rateMinor: headlineRate.rateMinor,
@@ -248,6 +267,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: bucket.sats,
         unknownBasisSats: 0,
+        unknownBasisOriginEventIds: [],
         uncountedSats: 0,
         observedSats: null,
         checkedAt: null,
@@ -265,6 +285,7 @@ const toBreakdown = (
         currency: headlineRate.currency,
         sats: buckets.residualUnknownBasisSats,
         unknownBasisSats: buckets.residualUnknownBasisSats,
+        unknownBasisOriginEventIds: buckets.residualUnknownBasisOriginEventIds,
         uncountedSats: 0,
         observedSats: null,
         checkedAt: null,

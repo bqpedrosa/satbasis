@@ -781,4 +781,179 @@ describe("LedgerEventDetail conversion and estimate inputs", () => {
     expect(estimated).toHaveTextContent("€108.90");
     expect(estimated).not.toHaveTextContent("BTC price used");
   });
+
+  it("names the estimate of a pending transfer-in beside its missing basis", () => {
+    const events = withEvent("evt_transfer_in_unpaired", {
+      pairingStatus: "pending",
+      pairedEventId: null,
+      settlementCurrency: "USD",
+      sats: 251_000,
+      occurredAt: JANUARY_20,
+    });
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      prices: eurPrices,
+      fx,
+    });
+
+    const estimated = screen.getByTestId("activity-detail-estimated");
+
+    expect(estimated).toHaveTextContent("251,000 sats");
+    expect(estimated).toHaveTextContent("January 20, 2024");
+    expect(estimated).toHaveTextContent("€54,450.00");
+    expect(estimated).toHaveTextContent("€136.66");
+    expect(screen.getByText("Basis").parentElement).toHaveTextContent(
+      "Not provided",
+    );
+    expect(
+      screen.queryByTestId("activity-detail-converted"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the estimate of every other unresolved inflow", () => {
+    const cases = [
+      { pairingStatus: "unpaired" as const, pairedEventId: null },
+      { pairingStatus: "dismissed" as const, pairedEventId: null },
+      { pairingStatus: "paired" as const, pairedEventId: "evt_missing_out" },
+    ];
+
+    for (const overrides of cases) {
+      const events = withEvent("evt_transfer_in_unpaired", {
+        ...overrides,
+        settlementCurrency: "USD",
+        sats: 200_000,
+        occurredAt: JANUARY_20,
+      });
+      const view = renderDetail(
+        "evt_input",
+        events,
+        [],
+        null,
+        makeDemoSources(),
+        { displayCurrency: "EUR", prices: eurPrices },
+      );
+
+      const estimated = screen.getByTestId("activity-detail-estimated");
+
+      expect(estimated).toHaveTextContent("€54,450.00");
+      expect(estimated).toHaveTextContent("€108.90");
+      view.unmount();
+    }
+  });
+
+  it("names no estimate for a valid pair, a group member or an outflow", () => {
+    const validPair = withEvent("evt_transfer_in_paired", {
+      settlementCurrency: "USD",
+      sats: 200_000,
+      occurredAt: JANUARY_20,
+    }).map((event) =>
+      event.id === "evt_transfer_out_paired"
+        ? { ...event, pairedEventId: "evt_input" }
+        : event,
+    );
+    const validView = renderDetail(
+      "evt_input",
+      validPair,
+      [],
+      null,
+      makeDemoSources(),
+      { displayCurrency: "EUR", prices: eurPrices },
+    );
+
+    expect(
+      screen.queryByTestId("activity-detail-estimated"),
+    ).not.toBeInTheDocument();
+    validView.unmount();
+
+    const grouped = withEvent("evt_transfer_in_unpaired", {
+      pairingStatus: "paired",
+      pairedEventId: null,
+      settlementCurrency: "USD",
+      sats: 200_000,
+      occurredAt: JANUARY_20,
+    }).map((event) =>
+      event.id === "evt_transfer_out_unpaired"
+        ? {
+            ...event,
+            id: "evt_out_group",
+            pairingStatus: "paired" as const,
+            pairedEventId: null,
+            sats: 250_000,
+            occurredAt: JANUARY_20,
+          }
+        : event,
+    );
+    const groupView = renderDetail(
+      "evt_input",
+      grouped,
+      [
+        {
+          id: "grp_input",
+          createdAt: 1,
+          updatedAt: 1,
+          outflowEventIds: ["evt_out_group"],
+          inflowEventIds: ["evt_input"],
+          redecidedInflowIds: [],
+        },
+      ],
+      null,
+      makeDemoSources(),
+      { displayCurrency: "EUR", prices: eurPrices },
+    );
+
+    expect(
+      screen.queryByTestId("activity-detail-estimated"),
+    ).not.toBeInTheDocument();
+    groupView.unmount();
+
+    const outflow = withEvent("evt_transfer_out_unpaired", {
+      settlementCurrency: "USD",
+      sats: 200_000,
+      occurredAt: JANUARY_20,
+    });
+
+    renderDetail("evt_input", outflow, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+      prices: eurPrices,
+    });
+
+    expect(
+      screen.queryByTestId("activity-detail-estimated"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names no estimate where no price reaches back to the receipt", () => {
+    const events = withEvent("evt_transfer_in_unpaired", {
+      pairingStatus: "pending",
+      pairedEventId: null,
+      settlementCurrency: "USD",
+      sats: 200_000,
+      occurredAt: DECEMBER_31,
+    });
+    const view = renderDetail(
+      "evt_input",
+      events,
+      [],
+      null,
+      makeDemoSources(),
+      { displayCurrency: "EUR", prices: eurPrices },
+    );
+
+    expect(
+      screen.queryByTestId("activity-detail-estimated"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Basis").parentElement).toHaveTextContent(
+      "Not provided",
+    );
+    view.unmount();
+
+    renderDetail("evt_input", events, [], null, makeDemoSources(), {
+      displayCurrency: "EUR",
+    });
+
+    expect(
+      screen.queryByTestId("activity-detail-estimated"),
+    ).not.toBeInTheDocument();
+  });
 });

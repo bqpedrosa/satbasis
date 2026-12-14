@@ -16,6 +16,7 @@ const row = (
   valueMinor: 0,
   unknownBasisSats: 0,
   unknownBasisValueMinor: 0,
+  unknownBasisOriginEventIds: [],
   uncountedSats: 0,
   observedSats: null,
   checkedAt: null,
@@ -109,9 +110,11 @@ describe("PortfolioBreakdown", () => {
         valueMinor: 84_000,
         unknownBasisSats: 400_000,
         unknownBasisValueMinor: 24_000,
+        unknownBasisOriginEventIds: ["evt_unpriced"],
       }),
     ]);
 
+    expect(screen.queryByText(/evt_unpriced/)).toBeNull();
     expect(screen.getByText("Strike")).toBeInTheDocument();
     expect(screen.getByText("1,400,000 sats")).toBeInTheDocument();
     expect(

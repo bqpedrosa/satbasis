@@ -70,6 +70,7 @@ import {
   isOpenTransfer,
   isSourceRemoved,
   isTransferWithoutRecordedCounterpart,
+  opensNullBasisLot,
   type ResidueReading,
 } from "../_lib/activity";
 import { DeleteLedgerEventDialog } from "./delete-ledger-event-dialog";
@@ -239,6 +240,7 @@ export const LedgerEventDetail = ({
     !isTransfer(event) &&
     event.type === "unknownBasisAcquisition" &&
     fiatMinor === null;
+  const isUnresolvedInflow = opensNullBasisLot(event, events, groups);
   const estimatedAmountMinor = isStoredEstimate
     ? Math.abs(fiatMinor)
     : recomputedEstimate.kind === "estimated"
@@ -248,13 +250,13 @@ export const LedgerEventDetail = ({
     pricePoint !== null &&
     recomputedEstimate.kind === "estimated" &&
     (isDerivedEstimate ||
+      isUnresolvedInflow ||
       (isStoredEstimate &&
         recomputedEstimate.basisMinor === Math.abs(fiatMinor)));
   const showsEstimate =
-    !isTransfer(event) &&
     display !== undefined &&
     estimatedAmountMinor !== null &&
-    (isStoredEstimate || isDerivedEstimate);
+    (isStoredEstimate || isDerivedEstimate || isUnresolvedInflow);
   const pairedEventId = isTransfer(event) ? event.pairedEventId : null;
   const counterpart = pairCandidates.find(
     (candidate) => candidate.id === candidateId,

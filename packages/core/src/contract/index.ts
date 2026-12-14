@@ -459,6 +459,7 @@ export const portfolioSourceBreakdownSchema = z
     valueMinor: z.number().int(),
     unknownBasisSats: z.number().int(),
     unknownBasisValueMinor: z.number().int(),
+    unknownBasisOriginEventIds: z.array(z.string()),
     uncountedSats: z.number().int(),
     observedSats: z.number().int().nullable(),
     checkedAt: z.number().int().nullable(),

@@ -23,6 +23,7 @@ const breakdownRow = (kind: string) => ({
   valueMinor: 1,
   unknownBasisSats: 0,
   unknownBasisValueMinor: 0,
+  unknownBasisOriginEventIds: [],
   uncountedSats: 0,
   observedSats: null,
   checkedAt: null,
