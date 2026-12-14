@@ -373,38 +373,123 @@ describe("recordWalletReceipts", () => {
     expect(events.filter((event) => event.id === outflow.id)).toHaveLength(1);
   });
 
-  it("C12 — never treats a paired or unpaired outflow as a candidate", async () => {
+  it("C12 — never treats a paired, dismissed or disposed outflow as a candidate, and reopens an unpaired one", async () => {
     const paired = makeOutflow({
       id: "evt_withdrawal_paired",
       occurredAt: BLOCK_TIME,
+      sats: VALUE_SATS,
       pairingStatus: "paired",
       pairedEventId: "evt_inbound",
     });
+    const dismissed = makeOutflow({
+      id: "evt_withdrawal_dismissed",
+      occurredAt: BLOCK_TIME - 120_000,
+      sats: VALUE_SATS + 30_000,
+      pairingStatus: "dismissed",
+    });
+    const disposed = makeOutflow({
+      id: "evt_withdrawal_disposed",
+      occurredAt: BLOCK_TIME - 240_000,
+      sats: VALUE_SATS + 60_000,
+      pairingStatus: "disposed",
+    });
     const unpaired = makeOutflow({
       id: "evt_withdrawal_unpaired",
-      occurredAt: BLOCK_TIME - 120_000,
+      occurredAt: BLOCK_TIME - 360_000,
+      sats: VALUE_SATS + 90_000,
       pairingStatus: "unpaired",
     });
 
     const outputs = [
       makeUtxo(WALLET.id, TXID, 0),
-      makeUtxo(WALLET.id, OTHER_TXID, 1, { blockTime: BLOCK_TIME - 120_000 }),
+      makeUtxo(WALLET.id, OTHER_TXID, 1, {
+        blockTime: BLOCK_TIME - 120_000,
+        valueSats: VALUE_SATS + 30_000,
+      }),
+      makeUtxo(WALLET.id, "cc".repeat(32), 0, {
+        blockTime: BLOCK_TIME - 240_000,
+        valueSats: VALUE_SATS + 60_000,
+      }),
+      makeUtxo(WALLET.id, "dd".repeat(32), 0, {
+        blockTime: BLOCK_TIME - 360_000,
+        valueSats: VALUE_SATS + 90_000,
+      }),
     ];
 
     await seedWallet(WALLET.id, outputs);
-    await upsertEvents([paired, unpaired]);
+    await upsertEvents([paired, dismissed, disposed, unpaired]);
     await record();
 
     const events = await listEvents();
 
-    for (const output of outputs) {
+    for (const output of outputs.slice(0, 3)) {
       expect(byId(events, receiptIdFor(output))).toMatchObject({
         type: "unknownBasisAcquisition",
       });
     }
 
     expect(byId(events, paired.id)).toEqual(paired);
-    expect(byId(events, unpaired.id)).toEqual(unpaired);
+    expect(byId(events, dismissed.id)).toEqual(dismissed);
+    expect(byId(events, disposed.id)).toEqual(disposed);
+    expect(byId(events, unpaired.id)).toEqual({
+      ...unpaired,
+      pairingStatus: "paired",
+      pairedEventId: receiptIdFor(outputs[3] as ChainStateUtxo),
+      updatedAt: NOW,
+    });
+    expect(
+      byId(events, receiptIdFor(outputs[3] as ChainStateUtxo)),
+    ).toMatchObject({
+      type: "selfTransferIn",
+      pairingStatus: "paired",
+      pairedEventId: unpaired.id,
+    });
+  });
+
+  it("C6 — does not re-decide a stored estimated receipt into a pair", async () => {
+    const output = makeUtxo(WALLET.id, TXID, 0);
+    const estimated = makeStoredReceipt(output, {
+      amountMinor: 1_000,
+      basisProvenance: "estimated",
+    });
+    const outflow = makeOutflow();
+
+    await seedWallet(WALLET.id, [output]);
+    await upsertEvents([estimated, outflow]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(byId(events, estimated.id)).toEqual(estimated);
+    expect(byId(events, outflow.id)).toMatchObject({
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+  });
+
+  it("C6 — does not count a stored estimated receipt in the amount-matching withhold", async () => {
+    const outflow = makeOutflow({ occurredAt: BLOCK_TIME - 86_400_000 - 1 });
+    const output = makeUtxo(WALLET.id, TXID, 0, {
+      blockTime: BLOCK_TIME - 86_400_000 - 1,
+    });
+    const estimated = makeStoredReceipt(output, {
+      amountMinor: 1_000,
+      basisProvenance: "estimated",
+    });
+
+    await seedProvenGap(WALLET.id);
+    await upsertSources([makeWalletSource()]);
+    await upsertEvents([estimated, outflow]);
+    await record();
+
+    const events = await listEvents();
+
+    expect(byId(events, estimated.id)).toEqual(estimated);
+    expect(byId(events, outflow.id)).toEqual({
+      ...outflow,
+      pairingStatus: "unpaired",
+      updatedAt: NOW,
+    });
   });
 
   it("C13 — writes nothing for an output with two candidates", async () => {

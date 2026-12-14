@@ -455,6 +455,31 @@ describe("produceUnpairedOutflowDecisions", () => {
     ).toHaveLength(1);
   });
 
+  it("does not seal an outflow unpaired while a re-decidable receipt matches on amount", () => {
+    const band = 14 * WINDOW_MS;
+    const matching = makeUnpricedReceipt({
+      occurredAt: BLOCK_TIME + band + WINDOW_MS,
+      sats: 50_000,
+    });
+    const outsideTolerance = makeUnpricedReceipt({
+      occurredAt: BLOCK_TIME + band + WINDOW_MS,
+      sats: 90_000,
+    });
+
+    expect(
+      decide({
+        events: [makeOutflow(), matching],
+        withholdWindowMs: band,
+      }),
+    ).toEqual([]);
+    expect(
+      decide({
+        events: [makeOutflow(), outsideTolerance],
+        withholdWindowMs: band,
+      }),
+    ).toMatchObject([{ id: "outflow_1", pairingStatus: "unpaired" }]);
+  });
+
   it("withholds only for a receipt the group panel could claim", () => {
     const band = 2 * WINDOW_MS;
     const outsidePairWindow = BLOCK_TIME + WINDOW_MS + 1_000;

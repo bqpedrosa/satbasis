@@ -804,7 +804,7 @@ describe("an unconfirmed output", () => {
 });
 
 describe("candidate selection", () => {
-  it("accepts only a pending withdrawal with no link", () => {
+  it("accepts a pending or unpaired withdrawal with no link, and no other status", () => {
     const paired = produceWalletOutputDecisions(
       makeOptions({
         outputs: [makeUtxo()],
@@ -836,7 +836,12 @@ describe("candidate selection", () => {
     );
 
     expect(onlyDecision(paired).receipt.type).toBe("unknownBasisAcquisition");
-    expect(onlyDecision(unpaired).receipt.type).toBe("unknownBasisAcquisition");
+    expect(onlyDecision(unpaired).receipt.type).toBe("selfTransferIn");
+    expect(onlyDecision(unpaired).outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: walletEventId,
+      updatedAt: NOW,
+    });
     expect(onlyDecision(dismissed).receipt.type).toBe(
       "unknownBasisAcquisition",
     );
@@ -1229,6 +1234,101 @@ describe("re-deciding the producer's own receipt", () => {
       pairedEventId: walletEventId,
       updatedAt: NOW,
     });
+  });
+
+  it("re-decides a stored unknown-basis receipt into a pair when the matching outflow lands later", () => {
+    const stored = makeStoredReceipt({ note: "Scanned first" });
+    const outflow = makeOutflow({ occurredAt: BLOCK_TIME + 3_600_000 });
+    const decision = onlyDecision(
+      produceWalletOutputDecisions(
+        makeOptions({ outputs: [makeUtxo()], events: [stored, outflow] }),
+      ),
+    );
+
+    expect(decision.action).toBe("replace");
+    expect(decision.receipt).toMatchObject({
+      id: walletEventId,
+      type: "selfTransferIn",
+      note: "Scanned first",
+      pairingStatus: "paired",
+      pairedEventId: "outflow_1",
+      updatedAt: NOW,
+    });
+    expect(decision.outflow).toEqual({
+      ...outflow,
+      pairingStatus: "paired",
+      pairedEventId: walletEventId,
+      updatedAt: NOW,
+    });
+  });
+
+  it("reopens a sealed outflow when a re-decidable receipt matches on amount", () => {
+    const stored = makeStoredReceipt({
+      occurredAt: 1_600_000_000_000,
+      sats: 51_000,
+      feeSats: 250,
+      description: "Cold storage",
+      note: "Gift from Alice",
+      counterparty: "Alice",
+      sourceId: "wallet_original",
+      sourceLabel: "Original wallet",
+      settlementCurrency: "EUR",
+    });
+    const sealed = makeOutflow({
+      pairingStatus: "unpaired",
+      updatedAt: 1_650_000_000_000,
+    });
+    const decision = onlyDecision(
+      produceWalletOutputDecisions(
+        makeOptions({ outputs: [makeUtxo()], events: [stored, sealed] }),
+      ),
+    );
+
+    expect(decision.action).toBe("replace");
+    expect(decision.receipt).toEqual({
+      id: walletEventId,
+      type: "selfTransferIn",
+      occurredAt: 1_600_000_000_000,
+      updatedAt: NOW,
+      settlementCurrency: "EUR",
+      sats: 51_000,
+      feeSats: 250,
+      description: "Cold storage",
+      note: "Gift from Alice",
+      sourceId: "wallet_original",
+      sourceLabel: "Original wallet",
+      counterparty: "Alice",
+      externalId: "tx1:0",
+      txid: "tx1",
+      pairingStatus: "paired",
+      pairedEventId: "outflow_1",
+    });
+    expect(decision.outflow).toEqual({
+      ...sealed,
+      pairingStatus: "paired",
+      pairedEventId: walletEventId,
+      updatedAt: NOW,
+    });
+  });
+
+  it("writes nothing for a reopened outflow with more than one candidate", () => {
+    const pending = makeOutflow({ id: "outflow_pending" });
+    const sealed = makeOutflow({
+      id: "outflow_sealed",
+      pairingStatus: "unpaired",
+    });
+    const events = [makeStoredReceipt(), pending, sealed];
+
+    const decisions = produceWalletOutputDecisions(
+      makeOptions({ outputs: [makeUtxo()], events }),
+    );
+
+    expect(decisions).toEqual([]);
+    expect(events).toEqual([
+      makeStoredReceipt(),
+      makeOutflow({ id: "outflow_pending" }),
+      makeOutflow({ id: "outflow_sealed", pairingStatus: "unpaired" }),
+    ]);
   });
 
   it("keeps a note or counterparty and still re-decides", () => {

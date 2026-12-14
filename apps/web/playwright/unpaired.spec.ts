@@ -15,7 +15,7 @@ const SEND_TXID = "9f".repeat(32);
 const HISTORY_STATEMENT = [
   HEADER,
   "c1111111-1111-4111-8111-111111111111,Jun 01 2023 09:00:00,Completed,Purchase,-100.00,,0.00200000,,,50000.00,",
-  `c2222222-2222-4222-8222-222222222222,Jun 02 2023 12:00:00,Completed,Send,,,-0.00100000,,,,${SEND_TXID}`,
+  `c2222222-2222-4222-8222-222222222222,Jun 02 2023 12:00:00,Completed,Send,,,-0.00150000,,,,${SEND_TXID}`,
   "c3333333-3333-4333-8333-333333333333,Jun 05 2023 09:00:00,Completed,Purchase,-100.00,,0.00200000,,,50000.00,",
 ].join("\n");
 
@@ -28,7 +28,7 @@ const sendRow = (page: Page) =>
   page
     .getByTestId("activity-row")
     .filter({ hasText: "Strike" })
-    .filter({ hasText: "-₿0.00100000" });
+    .filter({ hasText: "-₿0.00150000" });
 
 test.describe("a transfer whose window every other source accounts for", () => {
   test("marks a pending transfer unpaired after a deeper scan proves both gaps", async ({

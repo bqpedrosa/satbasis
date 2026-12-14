@@ -145,7 +145,7 @@ const isCandidate = (
   feeReadingIds: ReadonlySet<string>,
 ): event is SelfTransferOutEvent =>
   event.type === "selfTransferOut" &&
-  event.pairingStatus === "pending" &&
+  (event.pairingStatus === "pending" || event.pairingStatus === "unpaired") &&
   event.pairedEventId === null &&
   !claimedOutflowIds.has(event.id) &&
   (event.txid === null || output.spentByTxid !== event.txid) &&
@@ -770,6 +770,22 @@ const isUnclaimedReceipt = (event: LedgerEvent): boolean =>
     event.pairingStatus === "pending" &&
     event.pairedEventId === null);
 
+const hasAmountMatchingReDecidableReceipt = (
+  outflow: SelfTransferOutEvent,
+  options: ProduceUnpairedOutflowDecisionsOptions,
+  feeReadingIds: ReadonlySet<string>,
+): boolean =>
+  options.events.some(
+    (event) =>
+      isReDecidableReceipt(event) &&
+      isInsideTolerance(
+        outflow,
+        event.sats,
+        options.toleranceSats,
+        feeReadingIds,
+      ),
+  );
+
 const hasWithholdableReceipt = (
   outflow: SelfTransferOutEvent,
   options: ProduceUnpairedOutflowDecisionsOptions,
@@ -896,6 +912,10 @@ export const produceUnpairedOutflowDecisions = (
     }
 
     if (hasWithholdableReceipt(event, options)) {
+      continue;
+    }
+
+    if (hasAmountMatchingReDecidableReceipt(event, options, feeReadingIds)) {
       continue;
     }
 

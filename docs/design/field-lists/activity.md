@@ -335,7 +335,11 @@ every event.
   whole multiple of the pair window: a `pending` `selfTransferIn` with a null link
   or a re-decidable `unknownBasisAcquisition` there is one the group panel could
   still claim, so the movement stays provisional and the outflow stays `pending`
-  (ADR-0090). The wallet receipt pass a statement import runs may write it
+  (ADR-0090). A re-decidable receipt that matches on amount
+  (`|movedSatsOf − receipt.sats| <= toleranceSats`, no window on its date)
+  withholds the verdict however long ago the outflow occurred, and an outflow
+  already sealed `unpaired` pairs again when a later pass finds one
+  (ADR-0113). The wallet receipt pass a statement import runs may write it
   (ADR-0032, ADR-0042), exactly as a scan's pass does. A person who says the sats
   are not theirs writes `disposed` instead: the walk consumes the outflow's sats
   as it does for `unpaired`, so the row leaves the holdings and the
@@ -366,7 +370,9 @@ answered by ADR-0092 (the pairing bands' widths).
   the accounting bound `outflow.occurredAt + windowMs`, and the withhold band
   `outflow.occurredAt + withholdWindowMs`, which `wallet-receipts.ts` derives as
   a whole multiple of `WALLET_PAIRING_WINDOW_MS` — 14 times in this change
-  (ADR-0090) — so a different window moves both.
+  (ADR-0090) — so a different window moves both. Beside the two bands,
+  ADR-0113's amount-matching withhold is unbounded in time: it reads the
+  pair tolerance alone, and a sealed `unpaired` outflow is its candidate.
 - **The page position is offset, and the ledger port carries no cursor.**
   `useLedgerEvents` derives `hasPreviousPage`/`hasNextPage` from the page and
   `totalPages`, and moving writes the `page` parameter (§Pagination).

@@ -498,7 +498,9 @@ group**). Persisted, not inferred at read time, so a later import cannot re-pair
 movement the user corrected (#30, ADR-0007, ADR-0037).
 
 **Pairing status** — `pending` (no search completed, a completed search with an
-unclaimed receipt inside its withhold band, or a stored `estimated` receipt that
+unclaimed receipt inside its withhold band, a re-decidable receipt that matches
+the outflow on amount however long ago it occurred (ADR-0113), or a stored
+`estimated` receipt that
 still holds the coins — its own confirmed output still stored and structurally
 candidate, not spent by the outflow's own transaction and not the outflow's own
 net-shape change output), `paired` (matched), `unpaired` (searched, no match),
@@ -512,9 +514,12 @@ receipt pass an import runs after the merge may, on any stored `selfTransferOut`
 still `pending` with no recorded counterpart (`pairedEventId: null`) — including
 one that import just wrote (ADR-0032, ADR-0042) — exactly as a scan's pass does. `paired` is also written when a person pairs the two; `unpaired` is
 written when a completed search finds no match, no unclaimed receipt sits inside
-its withhold band, and no stored `estimated` receipt whose own confirmed output
+its withhold band, no re-decidable receipt matches the outflow on amount
+(ADR-0113), and no stored `estimated` receipt whose own confirmed output
 is still stored and structurally candidate holds the coins (ADR-0042, ADR-0090,
-ADR-0097). `dismissed` is
+ADR-0097). An `unpaired` row is not final for the amount-matching case: a later
+pass that finds such a receipt pairs it again under the unchanged bands
+(ADR-0113). `dismissed` is
 written when, and only when, a person unlinks a paired transfer: both sides take it and
 both `pairedEventId`s are cleared. No search produces it, so it is a person's
 claim that the pairing was wrong rather than a search's outcome, and no producer
@@ -527,8 +532,8 @@ a manual pair reverses it (`paired`), while no producer and no re-import writes 
 re-decides it (ADR-0014, ADR-0091). A **group member** reads
 `paired` with a null `pairedEventId`, and the group carries the membership; that
 row is read as part of its movement, not as a broken pair (ADR-0037). See
-ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037, ADR-0042, ADR-0089 and
-ADR-0091.
+ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037, ADR-0042, ADR-0089,
+ADR-0091 and ADR-0113.
 
 **Reconciliation** — checking the imported ledger against an independent source
 to confirm flows. A reconciliation record is not a ledger event (ADR-0003). The

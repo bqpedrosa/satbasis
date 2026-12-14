@@ -1,6 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import { makeLedgerEventId, type Source } from "@zk-sats/core";
+import {
+  LEDGER_EVENT_ID_NAMESPACE,
+  makeLedgerEventId,
+  type Source,
+} from "@zk-sats/core";
 import {
   COINBASE_CSV_EXPORT,
   DEMO_WALLET_DESCRIPTOR,
@@ -1260,6 +1264,88 @@ describe("useSourceIntake", () => {
     expect(seenAtInvalidation).toContainEqual(
       expect.objectContaining({ id: receiptId, type: "selfTransferIn" }),
     );
+  });
+
+  it("reopens a sealed outflow to a scanned receipt when the imported statement brings its withdrawal", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    await seedWalletSources();
+    const importAccount = makeDemoSource({
+      id: STRIKE_ACCOUNT.id,
+      kind: "strike",
+      label: STRIKE_ACCOUNT.label,
+    });
+    await upsertSources([importAccount]);
+    await seedWallet(COLD.id, [
+      makeUtxo(COLD.id, SEND_TXID, 0, {
+        blockTime: SEND_BLOCK_TIME,
+        valueSats: SEND_VALUE_SATS,
+      }),
+    ]);
+    await recordWalletReceipts({
+      sourceId: COLD.id,
+      sourceLabel: COLD.label,
+      settlementCurrency: "USD",
+      now: SEND_BLOCK_TIME,
+      walletSources: [],
+    });
+    const sealedId = makeLedgerEventId(
+      LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+      "44444444-4444-4444-8444-444444444444",
+    );
+    await ledgerRepository.upsertEvents([
+      {
+        id: sealedId,
+        type: "selfTransferOut",
+        occurredAt: SEND_BLOCK_TIME,
+        updatedAt: SEND_BLOCK_TIME,
+        settlementCurrency: "EUR",
+        sats: SEND_VALUE_SATS,
+        feeSats: null,
+        description: null,
+        note: null,
+        sourceId: STRIKE_ACCOUNT.id,
+        sourceLabel: STRIKE_ACCOUNT.label,
+        counterparty: null,
+        externalId: "44444444-4444-4444-8444-444444444444",
+        txid: SEND_TXID,
+        pairingStatus: "unpaired",
+        pairedEventId: null,
+      },
+    ]);
+
+    const { result } = renderIntake();
+
+    await act(async () => {
+      const submission = await result.current.submitStrikeCsv({
+        account: importAccount,
+        files: [statementFile("a.csv", STRIKE_CSV_STATEMENT)],
+        label: "",
+      });
+
+      expect(submission.ok).toBe(true);
+      expect(submission.ok && submission.receiptFailures).toEqual([]);
+    });
+
+    const events = await ledgerRepository.listEvents();
+    const receiptId = makeLedgerEventId("wallet", `${SEND_TXID}:0`);
+    const outflow = events.find((event) => event.id === sealedId);
+    const receipt = events.find((event) => event.id === receiptId);
+
+    expect(
+      events.filter((event) => event.type === "selfTransferOut"),
+    ).toHaveLength(1);
+    expect(outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: receiptId,
+      updatedAt: IMPORT_NOW,
+    });
+    expect(receipt).toMatchObject({
+      type: "selfTransferIn",
+      occurredAt: SEND_BLOCK_TIME,
+      updatedAt: IMPORT_NOW,
+      pairingStatus: "paired",
+      pairedEventId: sealedId,
+    });
   });
 
   it("runs every wallet's receipt pass once with the import's now", async () => {

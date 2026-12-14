@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import type {
   AcquisitionEvent,
+  Address,
+  ChainStateUtxo,
   LedgerEvent,
   ReconciliationRecord,
   SelfTransferOutEvent,
@@ -8,7 +10,9 @@ import type {
   StatementRecord,
   UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
+import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "@zk-sats/core";
 import {
+  importStatement,
   type StoredPriceRow,
   seedLedgerRows,
   seedPreferences,
@@ -966,5 +970,90 @@ test.describe("portfolio card", () => {
     await gotoSettled(page, "/?priceError=1");
 
     await expect(page.getByTestId("portfolio-error")).toBeVisible();
+  });
+
+  test("connects a previously scanned wallet receipt to a newly imported exchange outflow without a rescan or manual pairing", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+
+    const blockTime = Date.UTC(2023, 5, 2, 13, 0, 0);
+    const txid = "cc".repeat(32);
+    const receiptId = makeLedgerEventId(
+      LEDGER_EVENT_ID_NAMESPACE.wallet,
+      `${txid}:0`,
+    );
+    const address: Address = {
+      id: `${COLD_STORAGE.id}:0:0`,
+      walletId: COLD_STORAGE.id,
+      chain: 0,
+      index: 0,
+      address: "bc1qportfolio624exampleaddressxxxxxxxxxxxxxxxxxxxx",
+      derivationPath: "m/84'/0'/0'/0/0",
+      used: true,
+    };
+    const output: ChainStateUtxo = {
+      id: `${COLD_STORAGE.id}:${txid}:0`,
+      walletId: COLD_STORAGE.id,
+      addressId: address.id,
+      txid,
+      vout: 0,
+      valueSats: 100_000,
+      blockHeight: 800_000,
+      blockTime,
+      linkedEventId: receiptId,
+      spentByTxid: null,
+      spentBlockHeight: null,
+      spentBlockTime: null,
+      spentFeeSats: null,
+    };
+    const receipt: UnknownBasisAcquisitionEvent = {
+      id: receiptId,
+      type: "unknownBasisAcquisition",
+      occurredAt: blockTime,
+      updatedAt: blockTime,
+      settlementCurrency: "EUR",
+      sats: 100_000,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: COLD_STORAGE.id,
+      sourceLabel: COLD_STORAGE.label,
+      counterparty: null,
+      externalId: `${txid}:0`,
+      txid,
+      amountMinor: null,
+      basisProvenance: "unknown",
+      classification: null,
+    };
+    const statement = [
+      "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash",
+      "d1111111-1111-4111-8111-111111111111,Jun 01 2023 09:00:00,Completed,Purchase,-100.00,,0.00200000,,,50000.00,",
+      `d2222222-2222-4222-8222-222222222222,Jun 02 2023 12:00:00,Completed,Send,,,-0.00100000,,,,${"ab".repeat(32)}`,
+    ].join("\n");
+
+    await seedPreferences(page, { lastBackupAt: Date.now() });
+    await seedLedgerRows(page, {
+      sources: [COLD_STORAGE],
+      events: [receipt],
+      addresses: [address],
+      utxos: [output],
+    });
+
+    await gotoSettled(page, "/sources");
+    await importStatement(page, "strike.csv", statement, "Strike", 2);
+
+    await gotoSettled(page, "/");
+
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "0.00200000 BTC",
+    );
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "200,000 sats",
+    );
+    await expect(page.getByTestId("portfolio-cost-basis")).toHaveText(
+      "€100.00",
+    );
+    await expect(page.getByTestId("portfolio-coverage")).toHaveCount(0);
   });
 });
