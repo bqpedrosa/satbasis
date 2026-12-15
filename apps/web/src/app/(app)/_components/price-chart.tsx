@@ -43,7 +43,11 @@ export const PriceChart = ({
     timestamp: point.timestamp,
     price: point.price,
   }));
-  const { containerRef, isAnimationActive } = useChartAnimation();
+  const { containerRef, isAnimationActive } = useChartAnimation({
+    points,
+    range,
+    currency,
+  });
 
   return (
     <div ref={containerRef} className="w-full">

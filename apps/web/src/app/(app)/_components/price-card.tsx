@@ -9,6 +9,7 @@ import {
 } from "@zk-sats/core";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useMemo } from "react";
 import {
   Button,
   Card,
@@ -78,10 +79,14 @@ export const PriceCard = ({ currency, range }: Readonly<PriceCardProps>) => {
   const usable = series === undefined ? [] : usablePrices(series.points);
   const head = headPrice(usable);
   const reference = series === undefined ? null : referenceTime(series, now);
-  const view =
-    series === undefined || reference === null
-      ? { points: [], change: null }
-      : buildRangeView(series, range, reference.timestamp);
+  const referenceTimestamp = reference?.timestamp ?? null;
+  const view = useMemo(
+    () =>
+      series === undefined || referenceTimestamp === null
+        ? { points: [], change: null }
+        : buildRangeView(series, range, referenceTimestamp),
+    [series, range, referenceTimestamp],
+  );
   const isSpot =
     series !== undefined &&
     reference !== null &&

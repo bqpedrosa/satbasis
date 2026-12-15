@@ -42,7 +42,11 @@ export const PortfolioValueChart = ({
     timestamp: point.timestamp,
     value: point.valueMinor,
   }));
-  const { containerRef, isAnimationActive } = useChartAnimation();
+  const { containerRef, isAnimationActive } = useChartAnimation({
+    currency,
+    range,
+    points,
+  });
 
   return (
     <div ref={containerRef} className="w-full">

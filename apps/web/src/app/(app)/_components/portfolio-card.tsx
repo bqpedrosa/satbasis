@@ -7,7 +7,7 @@ import {
 } from "@zk-sats/core";
 import { Info, TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Card,
   CardContent,
@@ -174,10 +174,14 @@ export const PortfolioCard = ({
   const gain = snapshot.gain;
   const isGainPositive = (gain?.gainMinor ?? 0) >= 0;
   const realised = realisedReading(snapshot);
-  const view =
-    reference === null
-      ? { points: [], change: null }
-      : buildPortfolioRangeView(snapshot, range, reference.timestamp);
+  const referenceTimestamp = reference?.timestamp ?? null;
+  const view = useMemo(
+    () =>
+      referenceTimestamp === null
+        ? { points: [], change: null }
+        : buildPortfolioRangeView(snapshot, range, referenceTimestamp),
+    [snapshot, range, referenceTimestamp],
+  );
   const gainUnavailable = (
     <span
       data-testid="portfolio-gain"
