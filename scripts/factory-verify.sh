@@ -127,8 +127,9 @@ check() {
 # Scenario tests are verified by the Playwright suite, which binds a port
 # derived from the run id (3111 plus its leading digits modulo 40, clear of
 # the 3000 a dev server takes), so two concurrent runs never reuse each
-# other's server. The browsers must be installed once with
-# `pnpm test:integration:setup`.
+# other's server. The integration gate's preflight below ensures the exact
+# browser it launches is installed; `pnpm test:integration:setup` remains
+# the manual setup for running the suite outside this runner.
 #
 # The coverage gate runs last, and only when the unit gate passed: a red
 # suite would otherwise be paid for twice, and one fault would print two
@@ -245,31 +246,54 @@ retain_artifacts() {
   printf '%s\n' "$dir"
 }
 
+# Preflight: ensure the exact browser the integration gate launches is
+# installed before any scenario runs. `playwright install
+# chromium-headless-shell`, resolved through apps/web's lockfile-pinned
+# @playwright/test, installs the one revision that version launches and is
+# a no-op when it is already present — no revision is hardcoded here, so a
+# Playwright bump in the lockfile moves the requirement with it. Silent on
+# success (the gate's own PASS line is the record); on failure it prints the
+# install output and one `FAIL browser` signature, and the integration gate
+# is skipped — running it without the browser would only re-report the same
+# missing executable once per scenario (run 658: 142 signatures, one absent
+# binary).
+browser_ok=1
+log="$(mktemp)"
+if ! pnpm --filter @zk-sats/web exec playwright install chromium-headless-shell >"$log" 2>&1; then
+  cat "$log"
+  printf 'FAIL browser\n'
+  failed=1
+  browser_ok=0
+fi
+rm -f "$log"
+
 # Scenario tests name each failure. The JSON reporter gives the spec file and
 # title, so a signature carries no line number. The port comes from the run id,
 # as the header says: it keeps the run off any dev server already on 3000 and off
 # the server a concurrent run started, so it never reuses a stale build.
-digits="${run_id%%[!0-9]*}"
-port=$((3111 + (${digits:-0} % 40)))
-log="$(mktemp)"
-err="$(mktemp)"
-if ! PLAYWRIGHT_PORT="$port" pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
-  retained="$(retain_artifacts "$run_id" "$log" "$err")"
-  signatures="$(node scripts/playwright-failures.mjs "$err" <"$log")"
-  if [ -z "$signatures" ]; then
-    cat "$err"
-    printf 'FAIL integration\n'
+if [ "$browser_ok" -eq 1 ]; then
+  digits="${run_id%%[!0-9]*}"
+  port=$((3111 + (${digits:-0} % 40)))
+  log="$(mktemp)"
+  err="$(mktemp)"
+  if ! PLAYWRIGHT_PORT="$port" pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
+    retained="$(retain_artifacts "$run_id" "$log" "$err")"
+    signatures="$(node scripts/playwright-failures.mjs "$err" <"$log")"
+    if [ -z "$signatures" ]; then
+      cat "$err"
+      printf 'FAIL integration\n'
+    else
+      printf '%s\n' "$signatures"
+    fi
+    if [ -n "$retained" ]; then
+      printf '  retained: %s\n' "$retained"
+    fi
+    failed=1
   else
-    printf '%s\n' "$signatures"
+    printf 'PASS integration\n'
   fi
-  if [ -n "$retained" ]; then
-    printf '  retained: %s\n' "$retained"
-  fi
-  failed=1
-else
-  printf 'PASS integration\n'
+  rm -f "$log" "$err"
 fi
-rm -f "$log" "$err"
 
 # The coverage gate prints its own lines, and a step that dies without printing
 # one is the gate failing to start, which is a FAIL rather than a silent green.
