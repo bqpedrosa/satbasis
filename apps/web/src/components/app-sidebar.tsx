@@ -6,10 +6,12 @@ import {
   type LucideIcon,
   Settings,
   Wallet,
+  XIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui";
 import {
   Sidebar,
   SidebarContent,
@@ -19,6 +21,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 
 type NavItem = {
@@ -37,6 +40,11 @@ const NAV_ITEMS: NavItem[] = [
 export const AppSidebar = () => {
   const t = useTranslations("Shell");
   const pathname = usePathname();
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  const handleCloseMobileSidebar = () => {
+    setOpenMobile(false);
+  };
 
   return (
     <Sidebar
@@ -49,6 +57,17 @@ export const AppSidebar = () => {
           <span className="flex-1 truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
             {t("brand")}
           </span>
+          {isMobile && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="absolute top-3 right-3"
+              aria-label={t("closeSidebar")}
+              onClick={handleCloseMobileSidebar}
+            >
+              <XIcon />
+            </Button>
+          )}
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -64,7 +83,9 @@ export const AppSidebar = () => {
                         : pathname.startsWith(href)
                     }
                     tooltip={t(`nav.${labelKey}`)}
-                    render={<Link href={href} />}
+                    render={
+                      <Link href={href} onClick={handleCloseMobileSidebar} />
+                    }
                   >
                     <Icon />
                     <span className="group-data-[collapsible=icon]:hidden">
