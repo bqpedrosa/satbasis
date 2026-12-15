@@ -592,6 +592,24 @@
     },
     "details": {
       "openLabel": "Open details for {label}"
+    },
+    "drawer": {
+      "tabs": "Source sections",
+      "statements": "Statements",
+      "apiKey": "Api Key"
+    },
+    "apiKeyTab": {
+      "persisted": "A key is kept on this device for this account.",
+      "sessionOnly": "A key is kept for this session only for this account.",
+      "none": "No key is kept for this account.",
+      "add": "Add key",
+      "remove": "Remove key",
+      "removeTitle": "Remove the key?",
+      "removeDescription": "The persisted key and the session key for this account are removed from this device. Your source stays, and you can add a key again whenever you like. Revoke it on Strike's side to invalidate it there.",
+      "removeConfirm": "Remove key",
+      "removeCancel": "Keep the key",
+      "removePending": "Removing…",
+      "coinbaseUnavailable": "The Coinbase API key feed is not available yet."
     }
   },
   "Range": {

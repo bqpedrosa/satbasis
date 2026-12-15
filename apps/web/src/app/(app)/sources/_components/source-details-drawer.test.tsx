@@ -580,6 +580,56 @@ describe("SourceDetailsDrawer", () => {
     ).toHaveLength(1);
   });
 
+  it("opens an exchange drawer on Statements with an Api Key tab after it", async () => {
+    renderDrawer();
+
+    const statementsTab = screen.getByTestId("source-details-tab-statements");
+    const apiKeyTab = screen.getByTestId("source-details-tab-api-key");
+    expect(statementsTab).toHaveAttribute("aria-selected", "true");
+    expect(apiKeyTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByTestId("source-details-statements")).toBeInTheDocument();
+
+    fireEvent.click(apiKeyTab);
+
+    expect(apiKeyTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("source-api-key-tab")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-details-statements"),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("No key is kept for this account."),
+    ).toBeInTheDocument();
+  });
+
+  it("renders no Api Key tab in a wallet or manual drawer", async () => {
+    const wallet = makeSource({
+      id: "src_wallet",
+      kind: "wallet",
+      label: "Wallet",
+    });
+    const { unmount } = renderDrawer(wallet);
+
+    expect(
+      screen.queryByTestId("source-details-tab-api-key"),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId("statements-wallet")).toBeInTheDocument();
+    unmount();
+
+    const manual = makeSource({
+      id: "src_manual",
+      kind: "manual",
+      label: "Manual",
+    });
+    renderDrawer(manual);
+
+    expect(
+      await screen.findByTestId("source-details-statements"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-details-tab-api-key"),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows a bound partial refusal in the tab beside the landed file's record", async () => {
     failSecondFile();
 

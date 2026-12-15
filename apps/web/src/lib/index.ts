@@ -58,8 +58,10 @@ export { STRIKE_API_ORIGIN, strikeTransport } from "./strike-api";
 export {
   forgetAllSessionStrikeKeys,
   forgetSessionStrikeKey,
+  hasSessionStrikeKey,
   readSessionStrikeKey,
   rememberStrikeKey,
+  subscribeToSessionStrikeKeys,
 } from "./strike-session-key";
 export {
   THEME_BOOTSTRAP_SCRIPT,

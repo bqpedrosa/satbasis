@@ -28,6 +28,10 @@ export {
 export { useSourceReconciliation } from "./use-source-reconciliation";
 export { useSourceStatements } from "./use-source-statements";
 export { useSources } from "./use-sources";
+export {
+  type StrikeKeyPresence,
+  useStrikeKeyPresence,
+} from "./use-strike-key-presence";
 export { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
 export { useUnderivedSpends } from "./use-underived-spends";
 export { useUngroupLedgerEvent } from "./use-ungroup-ledger-event";

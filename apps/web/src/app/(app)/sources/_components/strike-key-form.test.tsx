@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Source } from "@zk-sats/core";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetAllSessionStrikeKeys, readSessionStrikeKey } from "@/lib";
 import {
   clearSources,
   clearStrikeKeys,
@@ -76,6 +78,22 @@ const fillAndSubmit = (label: string, apiKey: string, optIn = false) => {
   submitForm();
 };
 
+const renderBoundForm = (account: Source, onDone = vi.fn()) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <QueryClientProvider client={queryClient}>
+        <StrikeKeyForm onDone={onDone} boundAccount={account} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+
+  return { onDone, queryClient };
+};
+
 const storedKeyFor = async (label: string): Promise<string | null> => {
   const source = (await listSources()).find((row) => row.label === label);
 
@@ -83,6 +101,7 @@ const storedKeyFor = async (label: string): Promise<string | null> => {
 };
 
 beforeEach(async () => {
+  forgetAllSessionStrikeKeys();
   await ledgerRepository.clear();
   await clearSources();
   await clearStrikeKeys();
@@ -305,5 +324,59 @@ describe("StrikeKeyForm", () => {
     for (const spy of spies) {
       expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
     }
+  });
+
+  it("adds a key bound to the given account with no picker and no label field", async () => {
+    const account = makeDemoSource({
+      id: "src_strike",
+      kind: "strike",
+      label: "Strike bound",
+    });
+    await upsertSources([account]);
+    const { onDone } = renderBoundForm(account);
+
+    expect(
+      screen.queryByTestId("strike-account-select"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("source-label-input")).not.toBeInTheDocument();
+    expect(screen.getByTestId("strike-key-opt-in")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("strike-key-input"), {
+      target: { value: SECRET },
+    });
+    fireEvent.click(screen.getByTestId("strike-key-opt-in"));
+    submitForm();
+
+    await waitFor(
+      () => {
+        expect(onDone).toHaveBeenCalledOnce();
+      },
+      { timeout: 3000 },
+    );
+
+    expect(await storedKeyFor("Strike bound")).toBe(SECRET);
+    expect(readSessionStrikeKey(account.id)).toBe(SECRET);
+    expect(await listSources()).toHaveLength(1);
+  });
+
+  it("writes nothing for a rejected key bound to the given account", async () => {
+    const account = makeDemoSource({
+      id: "src_strike",
+      kind: "strike",
+      label: "Strike bound",
+    });
+    await upsertSources([account]);
+    const { onDone } = renderBoundForm(account);
+
+    fireEvent.change(screen.getByTestId("strike-key-input"), {
+      target: { value: "nope" },
+    });
+    fireEvent.click(screen.getByTestId("strike-key-opt-in"));
+    submitForm();
+
+    expect(await screen.findByTestId("strike-key-error")).toBeInTheDocument();
+    expect(await storedKeyFor("Strike bound")).toBeNull();
+    expect(readSessionStrikeKey(account.id)).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });

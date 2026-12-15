@@ -15,9 +15,13 @@ import { IntakeForm } from "./intake-form";
 
 type StrikeKeyFormProps = {
   onDone: () => void;
+  boundAccount?: Source;
 };
 
-export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
+export const StrikeKeyForm = ({
+  onDone,
+  boundAccount,
+}: Readonly<StrikeKeyFormProps>) => {
   const t = useTranslations("Sources");
   const apiKeyId = useId();
   const labelId = useId();
@@ -38,7 +42,11 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (selection.isNewAccount && label.trim() === "") {
+    if (
+      boundAccount === undefined &&
+      selection.isNewAccount &&
+      label.trim() === ""
+    ) {
       setErrors({ label: t("labelRequired"), key: null });
       return;
     }
@@ -49,8 +57,8 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
     setNotStoredAccount(null);
     const result = await submitStrikeKey({
       apiKey,
-      account: selection.account,
-      label: label.trim(),
+      account: boundAccount ?? selection.account,
+      label: boundAccount === undefined ? label.trim() : boundAccount.label,
       optIn,
     });
     setIsPending(false);
@@ -97,14 +105,16 @@ export const StrikeKeyForm = ({ onDone }: Readonly<StrikeKeyFormProps>) => {
         </DialogFooter>
       }
     >
-      <AccountFields
-        selection={selection}
-        testId="strike-account-select"
-        labelId={labelId}
-        label={label}
-        labelError={errors.label}
-        onLabelChange={setLabel}
-      />
+      {boundAccount === undefined ? (
+        <AccountFields
+          selection={selection}
+          testId="strike-account-select"
+          labelId={labelId}
+          label={label}
+          labelError={errors.label}
+          onLabelChange={setLabel}
+        />
+      ) : null}
       <div className="flex flex-col gap-2">
         <Label htmlFor={apiKeyId}>{t("strikeKey.field")}</Label>
         <Input

@@ -2,7 +2,7 @@
 
 import type { Source, SourceKind, StatementRecord } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui";
 import {
   Sheet,
@@ -12,8 +12,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useSourceEventCount, useSourceStatements } from "@/hooks";
-import { formatDate } from "@/lib";
+import { cn, formatDate } from "@/lib";
 import { CoinbaseCsvForm } from "./coinbase-csv-form";
+import { SourceApiKeyTab } from "./source-api-key-tab";
 import { StrikeCsvForm } from "./strike-csv-form";
 import { UnrecognisedRowGroups } from "./unrecognised-rows";
 
@@ -29,11 +30,11 @@ const LANDED_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
-type DrawerTab = "statements";
+type DrawerTab = "statements" | "apiKey";
 
 const DRAWER_TABS: Record<SourceKind, readonly DrawerTab[]> = {
-  strike: ["statements"],
-  coinbase: ["statements"],
+  strike: ["statements", "apiKey"],
+  coinbase: ["statements", "apiKey"],
   wallet: ["statements"],
   manual: ["statements"],
 };
@@ -115,6 +116,15 @@ export const SourceDetailsDrawer = ({
   const eventCount = useSourceEventCount(source.id);
   const statements = useSourceStatements(source.id);
   const drawerTabs = DRAWER_TABS[source.kind];
+  const [selectedTab, setSelectedTab] = useState<DrawerTab>("statements");
+  const tabIdPrefix = useId().replace(/:/g, "");
+  const statementsTabId = `${tabIdPrefix}-tab-statements`;
+  const apiKeyTabId = `${tabIdPrefix}-tab-api-key`;
+  const panelId = `${tabIdPrefix}-panel`;
+
+  const handleSelectTab = (tab: DrawerTab): void => {
+    setSelectedTab(tab);
+  };
 
   const renderNoRecords = (): ReactNode => {
     if (source.kind === "wallet") {
@@ -180,6 +190,47 @@ export const SourceDetailsDrawer = ({
     </div>
   );
 
+  const renderStatementsPanel = (): ReactNode => (
+    <>
+      {source.kind === "strike" || source.kind === "coinbase" ? (
+        <div className="flex shrink-0 flex-col gap-2 px-4">
+          <p className="text-xs text-muted-foreground">
+            {t("statements.addTitle")}
+          </p>
+          {source.kind === "strike" ? (
+            <StrikeCsvForm boundAccount={source} />
+          ) : (
+            <CoinbaseCsvForm boundAccount={source} />
+          )}
+        </div>
+      ) : null}
+      <div className="flex shrink-0 flex-col gap-1 px-4">
+        <p className="text-xs text-muted-foreground">
+          {t("statements.entries")}
+        </p>
+        {eventCount.status === "checking" ? (
+          <p data-testid="statements-entries-checking" className="text-sm">
+            {t("statements.entriesChecking")}
+          </p>
+        ) : eventCount.status === "failed" ? (
+          <p data-testid="statements-entries-failed" className="text-sm">
+            {t("statements.entriesFailed")}
+          </p>
+        ) : (
+          <p data-testid="statements-entries" className="text-sm">
+            {eventCount.count}
+          </p>
+        )}
+      </div>
+      <div
+        data-testid="source-details-drawer-body"
+        className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+      >
+        {renderStatements()}
+      </div>
+    </>
+  );
+
   return (
     <Sheet open onOpenChange={onOpenChange}>
       <SheetContent
@@ -194,42 +245,72 @@ export const SourceDetailsDrawer = ({
           </SheetTitle>
           <SheetDescription>{t("statements.description")}</SheetDescription>
         </SheetHeader>
-        {source.kind === "strike" || source.kind === "coinbase" ? (
-          <div className="shrink-0 px-4">
-            <p className="text-xs text-muted-foreground">
-              {t("statements.addTitle")}
-            </p>
-            {source.kind === "strike" ? (
-              <StrikeCsvForm boundAccount={source} />
-            ) : (
-              <CoinbaseCsvForm boundAccount={source} />
-            )}
+        {drawerTabs.length > 1 ? (
+          <div
+            role="tablist"
+            aria-label={t("drawer.tabs")}
+            className="flex shrink-0 gap-1 px-4"
+          >
+            <button
+              type="button"
+              role="tab"
+              id={statementsTabId}
+              aria-selected={selectedTab === "statements"}
+              aria-controls={panelId}
+              data-testid="source-details-tab-statements"
+              onClick={() => handleSelectTab("statements")}
+              className={cn(
+                "border-b-2 px-2 py-1 text-sm",
+                selectedTab === "statements"
+                  ? "border-foreground font-medium"
+                  : "border-transparent text-muted-foreground",
+              )}
+            >
+              {t("drawer.statements")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id={apiKeyTabId}
+              aria-selected={selectedTab === "apiKey"}
+              aria-controls={panelId}
+              data-testid="source-details-tab-api-key"
+              onClick={() => handleSelectTab("apiKey")}
+              className={cn(
+                "border-b-2 px-2 py-1 text-sm",
+                selectedTab === "apiKey"
+                  ? "border-foreground font-medium"
+                  : "border-transparent text-muted-foreground",
+              )}
+            >
+              {t("drawer.apiKey")}
+            </button>
           </div>
         ) : null}
-        <div className="flex shrink-0 flex-col gap-1 px-4">
-          <p className="text-xs text-muted-foreground">
-            {t("statements.entries")}
-          </p>
-          {eventCount.status === "checking" ? (
-            <p data-testid="statements-entries-checking" className="text-sm">
-              {t("statements.entriesChecking")}
-            </p>
-          ) : eventCount.status === "failed" ? (
-            <p data-testid="statements-entries-failed" className="text-sm">
-              {t("statements.entriesFailed")}
-            </p>
+        {drawerTabs.length > 1 ? (
+          selectedTab === "apiKey" ? (
+            <div
+              role="tabpanel"
+              id={panelId}
+              aria-labelledby={apiKeyTabId}
+              data-testid="source-details-drawer-body"
+              className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+            >
+              <SourceApiKeyTab source={source} />
+            </div>
           ) : (
-            <p data-testid="statements-entries" className="text-sm">
-              {eventCount.count}
-            </p>
-          )}
-        </div>
-        <div
-          data-testid="source-details-drawer-body"
-          className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
-        >
-          {drawerTabs.includes("statements") ? renderStatements() : null}
-        </div>
+            <div
+              role="tabpanel"
+              id={panelId}
+              aria-labelledby={statementsTabId}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              {renderStatementsPanel()}
+            </div>
+          )
+        ) : (
+          renderStatementsPanel()
+        )}
       </SheetContent>
     </Sheet>
   );

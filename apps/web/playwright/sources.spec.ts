@@ -1015,6 +1015,41 @@ test.describe("sources screen", () => {
     );
   });
 
+  test("shows a key added via Add source in the drawer Api Key tab and removes it to the no-key state", async ({
+    page,
+  }) => {
+    const apiKey = "fake-strike-key-for-tests";
+
+    await gotoSettled(page, "/sources");
+    const sourceId = await addStrikeKey(page, {
+      label: "Drawer key",
+      apiKey,
+      optIn: true,
+      newAccount: true,
+    });
+
+    await openStatements(page, "Drawer key");
+    await page.getByTestId("source-details-tab-api-key").click();
+
+    await expect(page.getByTestId("source-api-key-state")).toHaveText(
+      "A key is kept on this device for this account.",
+    );
+    await expect(page.getByTestId("source-api-key-add")).toBeDisabled();
+    expect(await readStoredKey(page, sourceId)).toBe(apiKey);
+
+    await page.getByTestId("source-api-key-remove").click();
+    await expect(
+      page.getByTestId("source-api-key-remove-dialog"),
+    ).toBeVisible();
+    await page.getByTestId("source-api-key-remove-confirm").click();
+
+    await expect(page.getByTestId("source-api-key-state")).toHaveText(
+      "No key is kept for this account.",
+    );
+    await expect(page.getByTestId("source-api-key-add")).toBeEnabled();
+    expect(await readStoredKey(page, sourceId)).toBeNull();
+  });
+
   test("source details drawer scrolls a tall record to its last skipped row", async ({
     page,
   }) => {
