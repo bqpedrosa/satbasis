@@ -155,7 +155,9 @@
       "allSources": "All sources",
       "fromLabel": "From date",
       "toLabel": "To date",
-      "noRecordedBasis": "No recorded basis"
+      "noRecordedBasis": "No recorded basis",
+      "toggle": "Filters",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}"
     },
     "columns": {
       "date": "Date",

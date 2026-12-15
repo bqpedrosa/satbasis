@@ -46,6 +46,26 @@ const gotoActivityAt = async (page: Page, width: number, height: number) => {
   await gotoSettled(page, "/activity");
 };
 
+const FILTER_CONTROL_TEST_IDS = [
+  "activity-type-filter",
+  "activity-source-filter",
+  "activity-from-filter",
+  "activity-to-filter",
+  "activity-basis-filter",
+] as const;
+
+const expectFilterControlsVisible = async (page: Page) => {
+  for (const testId of FILTER_CONTROL_TEST_IDS) {
+    await expect(page.getByTestId(testId)).toBeVisible();
+  }
+};
+
+const expectFilterControlsHidden = async (page: Page) => {
+  for (const testId of FILTER_CONTROL_TEST_IDS) {
+    await expect(page.getByTestId(testId)).toBeHidden();
+  }
+};
+
 const seededSource = (id: string, label: string): Source => ({
   id,
   createdAt: SEED_AT,
@@ -1063,5 +1083,84 @@ test.describe("activity text edit", () => {
     expect(Math.abs(pinnedAfter.x - containerAfter.x)).toBeLessThanOrEqual(2);
     expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
     expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+  });
+
+  test("collapses the filters behind the toggle at 375px and expands them full-width (C1, C2, C3)", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 375, 667);
+
+    await expect(page.getByTestId("activity-filter-toggle")).toBeVisible();
+    await expectFilterControlsHidden(page);
+
+    await page.getByTestId("activity-filter-toggle").click();
+    await expectFilterControlsVisible(page);
+
+    const boxes = [];
+    for (const testId of FILTER_CONTROL_TEST_IDS) {
+      boxes.push(await boxOf(page.getByTestId(testId)));
+    }
+    for (const [index, box] of boxes.entries()) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(375);
+      expect(box.width).toBeGreaterThanOrEqual(300);
+      expect(box.width).toBeCloseTo(boxes[0].width, 0);
+      if (index > 0) {
+        expect(box.y).toBeGreaterThanOrEqual(
+          boxes[index - 1].y + boxes[index - 1].height - 1,
+        );
+      }
+    }
+
+    await page.getByTestId("activity-filter-toggle").click();
+    await expectFilterControlsHidden(page);
+  });
+
+  test("writes the type filter and removes page from inside the expanded panel at 375px (C4)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/activity?page=2");
+
+    await page.getByTestId("activity-filter-toggle").click();
+    await page.getByTestId("activity-type-filter").click();
+    await page.getByRole("option", { name: "Disposal" }).click();
+
+    await expect(page).toHaveURL(/\?type=disposal$/);
+  });
+
+  test("shows the filter bar with no toggle at 1280px (C5)", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 1280, 800);
+
+    await expect(page.getByTestId("activity-filter-toggle")).toBeHidden();
+    await expectFilterControlsVisible(page);
+  });
+
+  test("remembers the expanded panel across the sm crossing (C6)", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 375, 667);
+    await page.getByTestId("activity-filter-toggle").click();
+    await expectFilterControlsVisible(page);
+
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await expect(page.getByTestId("activity-filter-toggle")).toBeHidden();
+    await expectFilterControlsVisible(page);
+    const firstAtDesktop = await boxOf(
+      page.getByTestId(FILTER_CONTROL_TEST_IDS[0]),
+    );
+    const secondAtDesktop = await boxOf(
+      page.getByTestId(FILTER_CONTROL_TEST_IDS[1]),
+    );
+    expect(secondAtDesktop.x).toBeGreaterThan(firstAtDesktop.x);
+    expect(secondAtDesktop.y).toBeLessThan(
+      firstAtDesktop.y + firstAtDesktop.height - 1,
+    );
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expectFilterControlsVisible(page);
   });
 });

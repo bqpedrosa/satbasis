@@ -880,3 +880,101 @@ describe("ActivityScreen no recorded basis filter", () => {
     expect((await screen.findAllByTestId("activity-row")).length).toBe(2);
   });
 });
+
+describe("ActivityScreen filters disclosure toggle", () => {
+  const renderSettled = async () => {
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+    renderScreen();
+    await screen.findByTestId("activity-empty");
+    return screen.getByTestId("activity-filter-toggle");
+  };
+
+  it("speaks 5 and shows the count when all five validated filters are set (C7)", async () => {
+    navigation.search =
+      "type=disposal&sourceId=wallet_floor&from=2026-03-10&to=2026-03-12&basis=noRecordedBasis";
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters, 5 active filters");
+    expect(
+      screen.getByTestId("activity-filter-toggle-count"),
+    ).toHaveTextContent("5");
+  });
+
+  it("speaks 1 when exactly one validated filter is set (C7)", async () => {
+    navigation.search = "type=disposal";
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters, 1 active filter");
+    expect(
+      screen.getByTestId("activity-filter-toggle-count"),
+    ).toHaveTextContent("1");
+  });
+
+  it("shows no count figure and claims no count when none are set (C8)", async () => {
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(
+      screen.queryByTestId("activity-filter-toggle-count"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("counts unrecognised values as zero (C9)", async () => {
+    navigation.search = "type=bogus&basis=bogus&from=not-a-date&to=2026-02-30";
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(
+      screen.queryByTestId("activity-filter-toggle-count"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("counts a sourceId naming no stored account as zero (C10)", async () => {
+    navigation.search = "sourceId=src_gone";
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(
+      screen.queryByTestId("activity-filter-toggle-count"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never counts an ids selection on its own (C11)", async () => {
+    navigation.search = "ids=evt_one&ids=evt_two";
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(
+      screen.queryByTestId("activity-filter-toggle-count"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still counts one beside an ids selection (C11)", async () => {
+    navigation.search = "ids=evt_one&type=disposal";
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAccessibleName("Filters, 1 active filter");
+  });
+
+  it("wires aria-expanded across activations and aria-controls to the panel (C12)", async () => {
+    const toggle = await renderSettled();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const panelId = toggle.getAttribute("aria-controls");
+    expect(panelId).not.toBeNull();
+    const panel = screen.getByTestId("activity-filters-panel");
+    expect(panel).toHaveAttribute("id", panelId);
+    for (const testId of [
+      "activity-type-filter",
+      "activity-source-filter",
+      "activity-from-filter",
+      "activity-to-filter",
+      "activity-basis-filter",
+    ]) {
+      expect(panel.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
+    }
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("writes nothing to the URL when the toggle is activated (C13)", async () => {
+    const toggle = await renderSettled();
+    navigation.replace.mockClear();
+    fireEvent.click(toggle);
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { ScreenErrorCard } from "@/components/screen-error-card";
@@ -16,6 +17,7 @@ import {
 import { useLedgerEvents } from "@/hooks/use-ledger-events";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { usePreferences } from "@/hooks/use-preferences";
+import { cn } from "@/lib";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
 import { ActivityPagination } from "./activity-pagination";
@@ -50,6 +52,7 @@ export const ActivityScreen = () => {
     setPage,
   } = useActivityFilters();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const clampedRef = useRef<string | null>(null);
   const storedSources = useSources().data ?? null;
   const sourceId =
@@ -58,6 +61,9 @@ export const ActivityScreen = () => {
     storedSources.some((source) => source.id === rawSourceId)
       ? rawSourceId
       : null;
+  const activeFilterCount = [type, sourceId, from, to, basis].filter(
+    (value) => value !== null,
+  ).length;
   const idsKey = ids === null ? "all" : JSON.stringify(ids);
   const { data, isPending, isError, refetch, totalPages } = useLedgerEvents({
     basis,
@@ -98,6 +104,7 @@ export const ActivityScreen = () => {
   ]);
 
   const handlePageChange = (next: number) => setPage(next);
+  const handleToggleFilters = () => setFiltersOpen((open) => !open);
   const { groups } = useLedgerGroups();
   const counterparts = useLedgerCounterparts(data?.data ?? [], groups);
   const underivedSpends = useUnderivedSpends();
@@ -138,26 +145,69 @@ export const ActivityScreen = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex flex-wrap items-center gap-3 border-b p-3">
-          <LedgerTypeFilter value={type} onChange={setType} />
-          <LedgerSourceFilter
-            value={sourceId}
-            sources={storedSources}
-            onChange={setSourceId}
-          />
-          <LedgerDateFilter
-            value={from}
-            ariaLabel={t("filter.fromLabel")}
-            testId="activity-from-filter"
-            onChange={setFrom}
-          />
-          <LedgerDateFilter
-            value={to}
-            ariaLabel={t("filter.toLabel")}
-            testId="activity-to-filter"
-            onChange={setTo}
-          />
-          <LedgerBasisFilter value={basis} onChange={setBasis} />
+        <div className="border-b">
+          <button
+            type="button"
+            data-testid="activity-filter-toggle"
+            aria-expanded={filtersOpen}
+            aria-controls="activity-filters-panel"
+            aria-label={
+              activeFilterCount > 0
+                ? `${t("filter.toggle")}, ${t("filter.activeCount", { count: activeFilterCount })}`
+                : t("filter.toggle")
+            }
+            className="flex min-h-11 w-full items-center justify-between gap-2 p-3 text-left text-sm font-medium sm:hidden"
+            onClick={handleToggleFilters}
+          >
+            <span className="flex items-center gap-2">
+              {t("filter.toggle")}
+              {activeFilterCount > 0 ? (
+                <span
+                  data-testid="activity-filter-toggle-count"
+                  className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-secondary px-1.5 text-xs"
+                >
+                  {activeFilterCount}
+                </span>
+              ) : null}
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-4 shrink-0 transition-transform",
+                filtersOpen && "rotate-180",
+              )}
+            />
+          </button>
+          <div
+            id="activity-filters-panel"
+            data-testid="activity-filters-panel"
+            className={cn(
+              "gap-3 p-3 sm:flex sm:flex-wrap sm:items-center",
+              filtersOpen
+                ? "max-sm:flex max-sm:flex-col max-sm:items-stretch max-sm:[&>[data-testid]]:h-11! max-sm:[&>[data-testid]]:w-full"
+                : "hidden sm:flex",
+            )}
+          >
+            <LedgerTypeFilter value={type} onChange={setType} />
+            <LedgerSourceFilter
+              value={sourceId}
+              sources={storedSources}
+              onChange={setSourceId}
+            />
+            <LedgerDateFilter
+              value={from}
+              ariaLabel={t("filter.fromLabel")}
+              testId="activity-from-filter"
+              onChange={setFrom}
+            />
+            <LedgerDateFilter
+              value={to}
+              ariaLabel={t("filter.toLabel")}
+              testId="activity-to-filter"
+              onChange={setTo}
+            />
+            <LedgerBasisFilter value={basis} onChange={setBasis} />
+          </div>
         </div>
         {movements.length === 0 ? (
           <p
