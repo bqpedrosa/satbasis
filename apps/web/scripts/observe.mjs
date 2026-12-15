@@ -34,6 +34,8 @@ import {
   groupFontBytes,
   parseInventoryRoutes,
   round6,
+  tabLandingKey,
+  tabPassHasWrapped,
   totalBytes,
   unreachableDescriptors,
 } from "./observe-helpers.mjs";
@@ -166,6 +168,13 @@ const enumerateTabbable = () => {
 // Focus reachability, concretely: an offered element is unreachable when
 // real keyboard tabbing never lands on it during one full pass over the
 // tabbable set, or lands on it while it shows no visible focus indication.
+// One full pass runs until focus wraps to an element already landed on (or
+// back to the body), not for exactly one Tab per enumerated element: a
+// composite native control such as an <input type="date"> takes several
+// Tab stops in Chromium (its month/day/year segments and picker), and a
+// keyboard user tabbing through those stops still reaches every element
+// after them. Counting stops against elements would starve whatever
+// follows a date input and call it unreachable.
 // Visible indication is a computed non-none outline of non-zero width, or
 // any box-shadow (the ring the utilities here render) — read on the focused
 // element at the moment the Tab lands, under keyboard modality.
@@ -371,10 +380,21 @@ const measureRoute = async (browser, contextOptions, baseUrl, path) => {
     const visited = new Map();
     const unindexedDescriptors = [];
     let unindexedUnindicated = 0;
-    for (let step = 0; step < tabbable; step += 1) {
+    const seenKeys = new Set();
+    let previousKey = null;
+    const maxSteps = tabbable * 8 + 16;
+    for (let step = 0; step < maxSteps; step += 1) {
       await page.keyboard.press("Tab");
       const active = await page.evaluate(focusState);
-      if (active === null) continue;
+      if (active === null) {
+        previousKey = null;
+        if (seenKeys.size > 0) break;
+        continue;
+      }
+      const key = tabLandingKey(active);
+      if (tabPassHasWrapped(seenKeys, previousKey, key)) break;
+      if (key !== null) seenKeys.add(key);
+      previousKey = key;
       if (active.idx === null) {
         if (!active.indicated) {
           unindexedUnindicated += 1;

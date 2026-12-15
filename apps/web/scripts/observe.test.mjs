@@ -6,6 +6,8 @@ import {
   groupFontBytes,
   parseInventoryRoutes,
   round6,
+  tabLandingKey,
+  tabPassHasWrapped,
   totalBytes,
   unreachableDescriptors,
 } from "./observe-helpers.mjs";
@@ -244,6 +246,30 @@ describe("unreachableDescriptors", () => {
       'button text="Same" aria-label="Same label"',
       'button text="Same" aria-label="Same label"',
     ]);
+  });
+});
+
+describe("tab pass wrap", () => {
+  it("keys a landing by its enumeration index and an unindexed landing by null", () => {
+    expect(tabLandingKey({ idx: 3, indicated: true })).toBe("idx:3");
+    expect(tabLandingKey({ idx: null, indicated: false })).toBeNull();
+  });
+
+  it("does not wrap on consecutive landings on one native date input's segments", () => {
+    const seen = new Set([tabLandingKey({ idx: 4 })]);
+    expect(tabPassHasWrapped(seen, "idx:4", "idx:4")).toBe(false);
+  });
+
+  it("wraps when tabbing returns to an element landed on earlier in the pass", () => {
+    const seen = new Set(["idx:0", "idx:4", "idx:9"]);
+    expect(tabPassHasWrapped(seen, "idx:9", "idx:0")).toBe(true);
+  });
+
+  it("does not wrap on a first landing, a fresh element, or an unindexed landing", () => {
+    const seen = new Set(["idx:0"]);
+    expect(tabPassHasWrapped(new Set(), null, "idx:0")).toBe(false);
+    expect(tabPassHasWrapped(seen, "idx:0", "idx:1")).toBe(false);
+    expect(tabPassHasWrapped(seen, "idx:0", null)).toBe(false);
   });
 });
 

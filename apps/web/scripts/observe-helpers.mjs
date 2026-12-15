@@ -101,6 +101,14 @@ export const unreachableDescriptors = (enumerated, visited, unindexed) => [
   ...unindexed,
 ];
 
+/** The identity a Tab landing carries for wrap detection: its enumeration index, or null when the landing has none. A composite native control (a date input's segments) lands on the same index on consecutive Tabs, so identity alone never declares a wrap. */
+export const tabLandingKey = (active) =>
+  active.idx === null || active.idx === undefined ? null : `idx:${active.idx}`;
+
+/** Whether a landing ends the Tab pass by wrapping back to an element already landed on earlier in the pass: a non-null key, different from the immediately previous landing's key, that the pass has already seen. Consecutive repeats of one key — the segments of one native date input — are one control being operated, not a wrap. */
+export const tabPassHasWrapped = (seenKeys, previousKey, key) =>
+  key !== null && key !== previousKey && seenKeys.has(key);
+
 /** One unreachable element as a single stderr line: its tag, text content and aria-label, whitespace runs collapsed so the entry is exactly one line however the source text ran, and a field the element does not carry rendered empty rather than invented from another attribute. */
 export const formatUnreachableDescriptor = (descriptor) => {
   const collapse = (value) =>
