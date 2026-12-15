@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   buildStampIsFresh,
   contextOptionsFor,
+  formatUnreachableDescriptor,
   groupFontBytes,
   parseInventoryRoutes,
   round6,
   totalBytes,
+  unreachableDescriptors,
 } from "./observe-helpers.mjs";
 
 describe("round6", () => {
@@ -163,5 +165,119 @@ describe("buildStampIsFresh", () => {
     ).toBe(false);
     expect(buildStampIsFresh(stamp, stamp.apiUrl, 101)).toBe(false);
     expect(buildStampIsFresh(null, stamp.apiUrl, 100)).toBe(false);
+  });
+});
+
+describe("unreachableDescriptors", () => {
+  it("names a never-landed element and a landed-unindicated element, each with tag, text and aria-label", () => {
+    const neverLanded = { tag: "a", text: "Home", ariaLabel: "Home link" };
+    const landedUnindicated = {
+      tag: "button",
+      text: "Save",
+      ariaLabel: "Save changes",
+    };
+    const landedIndicated = {
+      tag: "button",
+      text: "Shown",
+      ariaLabel: "Shown control",
+    };
+    const named = unreachableDescriptors(
+      [neverLanded, landedUnindicated, landedIndicated],
+      new Map([
+        [1, false],
+        [2, true],
+      ]),
+      [],
+    );
+
+    expect(named).toEqual([neverLanded, landedUnindicated]);
+    expect(named.map(formatUnreachableDescriptor)).toEqual([
+      'a text="Home" aria-label="Home link"',
+      'button text="Save" aria-label="Save changes"',
+    ]);
+  });
+
+  it("names a landed element with no enumeration index from its focus-time descriptor", () => {
+    const indicated = {
+      tag: "button",
+      text: "Shown",
+      ariaLabel: "Shown control",
+    };
+    const unindexed = {
+      tag: "div",
+      text: "Late control",
+      ariaLabel: "Appeared after enumeration",
+    };
+    const named = unreachableDescriptors([indicated], new Map([[0, true]]), [
+      unindexed,
+    ]);
+
+    expect(named).toEqual([unindexed]);
+    expect(named.map(formatUnreachableDescriptor)).toEqual([
+      'div text="Late control" aria-label="Appeared after enumeration"',
+    ]);
+  });
+
+  it("keeps distinct elements with coinciding fields as separate entries matching the summed contributions", () => {
+    const first = { tag: "button", text: "Same", ariaLabel: "Same label" };
+    const second = { tag: "button", text: "Same", ariaLabel: "Same label" };
+    const third = { tag: "button", text: "Same", ariaLabel: "Same label" };
+    const indicated = {
+      tag: "a",
+      text: "Home",
+      ariaLabel: "Home link",
+    };
+    const named = unreachableDescriptors(
+      [first, second, indicated],
+      new Map([
+        [0, false],
+        [2, true],
+      ]),
+      [third],
+    );
+
+    // One landed-unindicated + one never-visited + one unindexed = 3.
+    expect(named).toHaveLength(3);
+    expect(named).toEqual([first, second, third]);
+    expect(named.map(formatUnreachableDescriptor)).toEqual([
+      'button text="Same" aria-label="Same label"',
+      'button text="Same" aria-label="Same label"',
+      'button text="Same" aria-label="Same label"',
+    ]);
+  });
+});
+
+describe("formatUnreachableDescriptor", () => {
+  it("renders empty text and a missing-or-empty aria-label as an empty field, without dropping the line", () => {
+    expect(
+      formatUnreachableDescriptor({
+        tag: "input",
+        text: "",
+        ariaLabel: "Search",
+      }),
+    ).toBe('input text="" aria-label="Search"');
+    expect(
+      formatUnreachableDescriptor({
+        tag: "button",
+        text: "Close",
+        ariaLabel: "",
+      }),
+    ).toBe('button text="Close" aria-label=""');
+    expect(formatUnreachableDescriptor({ tag: "a", text: "Home" })).toBe(
+      'a text="Home" aria-label=""',
+    );
+  });
+
+  it("collapses multi-line and extra-whitespace text onto one line carrying all three fields", () => {
+    const line = formatUnreachableDescriptor({
+      tag: "button",
+      text: "  Save\n  changes\tnow ",
+      ariaLabel: "Save\n changes",
+    });
+
+    expect(line).toBe(
+      'button text="Save changes now" aria-label="Save changes"',
+    );
+    expect(line).not.toContain("\n");
   });
 });

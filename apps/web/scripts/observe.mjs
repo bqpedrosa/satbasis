@@ -30,17 +30,27 @@ import { chromium, devices } from "@playwright/test";
 import {
   buildStampIsFresh,
   contextOptionsFor,
+  formatUnreachableDescriptor,
   groupFontBytes,
   parseInventoryRoutes,
   round6,
   totalBytes,
+  unreachableDescriptors,
 } from "./observe-helpers.mjs";
 
 // In-page collectors, installed before the first navigation so buffered
 // entries from the document's first paint are not missed. They keep only
 // numbers and a short element description per shift — never page content.
 const installCollectors = () => {
-  window.__observe = { shifts: [], lcpMs: 0 };
+  const descriptorOf = (el) => ({
+    tag: (el.nodeName ?? "").toLowerCase(),
+    text: el.textContent ?? "",
+    ariaLabel:
+      typeof el.getAttribute === "function"
+        ? (el.getAttribute("aria-label") ?? "")
+        : "",
+  });
+  window.__observe = { shifts: [], lcpMs: 0, descriptorOf };
   const describe = (node) => {
     if (node === null || node === undefined) return undefined;
     let text = (node.nodeName ?? "").toLowerCase();
@@ -150,7 +160,7 @@ const enumerateTabbable = () => {
   tabbable.forEach((el, index) => {
     el.setAttribute("data-observe-focus-index", String(index));
   });
-  return tabbable.length;
+  return tabbable.map((el) => window.__observe.descriptorOf(el));
 };
 
 // Focus reachability, concretely: an offered element is unreachable when
@@ -170,7 +180,10 @@ const focusState = () => {
     typeof el.getAttribute === "function"
       ? el.getAttribute("data-observe-focus-index")
       : null;
-  return { idx: attr === null ? null : Number(attr), indicated };
+  // The descriptor is read here, at the moment focus lands, because it is
+  // the only moment an element with no enumeration index can be named.
+  const descriptor = window.__observe.descriptorOf(el);
+  return { idx: attr === null ? null : Number(attr), indicated, descriptor };
 };
 
 const isSettled = () => {
@@ -353,15 +366,20 @@ const measureRoute = async (browser, contextOptions, baseUrl, path) => {
     // and this measurement is the load, not the traversal.
     const collected = await page.evaluate(readCollected);
 
-    const tabbable = await page.evaluate(enumerateTabbable);
+    const enumerated = await page.evaluate(enumerateTabbable);
+    const tabbable = enumerated.length;
     const visited = new Map();
+    const unindexedDescriptors = [];
     let unindexedUnindicated = 0;
     for (let step = 0; step < tabbable; step += 1) {
       await page.keyboard.press("Tab");
       const active = await page.evaluate(focusState);
       if (active === null) continue;
       if (active.idx === null) {
-        if (!active.indicated) unindexedUnindicated += 1;
+        if (!active.indicated) {
+          unindexedUnindicated += 1;
+          unindexedDescriptors.push(active.descriptor);
+        }
       } else {
         visited.set(
           active.idx,
@@ -377,6 +395,15 @@ const measureRoute = async (browser, contextOptions, baseUrl, path) => {
       tabbable,
       unvisited + unindicated + unindexedUnindicated,
     );
+    for (const descriptor of unreachableDescriptors(
+      enumerated,
+      visited,
+      unindexedDescriptors,
+    )) {
+      console.error(
+        `observe: unreachable focusable on ${path}: ${formatUnreachableDescriptor(descriptor)}`,
+      );
+    }
 
     return {
       cls: round6(

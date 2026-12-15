@@ -93,6 +93,26 @@ export const groupFontBytes = (fontRules, resources, loadedFamilies) => {
     .sort((a, b) => a.family.localeCompare(b.family));
 };
 
+/** The enumerated descriptors a tab pass left unreachable, in enumeration order — one never landed on, one landed on without a visible indication — followed by the focus-time descriptors of landings that carried no enumeration index and showed no indication, in landing order. No deduplication: distinct elements coinciding in every field still yield one entry each. `visited` maps an enumeration index to whether any landing on it was indicated. */
+export const unreachableDescriptors = (enumerated, visited, unindexed) => [
+  ...enumerated.flatMap((descriptor, index) =>
+    !visited.has(index) || visited.get(index) === false ? [descriptor] : [],
+  ),
+  ...unindexed,
+];
+
+/** One unreachable element as a single stderr line: its tag, text content and aria-label, whitespace runs collapsed so the entry is exactly one line however the source text ran, and a field the element does not carry rendered empty rather than invented from another attribute. */
+export const formatUnreachableDescriptor = (descriptor) => {
+  const collapse = (value) =>
+    String(value ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const tag = collapse(descriptor.tag);
+  const text = collapse(descriptor.text);
+  const ariaLabel = collapse(descriptor.ariaLabel);
+  return `${tag} text="${text}" aria-label="${ariaLabel}"`;
+};
+
 /** Whether the stamp a previous invocation left beside its build still describes this one: same mock API origin, and no source file newer than the build the stamp was written for. */
 export const buildStampIsFresh = (stamp, apiUrl, newestSourceMtime) =>
   stamp !== null &&
