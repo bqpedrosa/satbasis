@@ -205,3 +205,18 @@ every = "saturday"
 # decision, so the engine refuses a label `driver.toml` names for intake
 # (dark-factory ADR-0158 §6, ADR-0122). The ticket starts nothing.
 label = "debt"
+
+# Rendered observation (dark-factory ADR-0332/0333), measure-only in v1: the
+# target declares where the harness lives and what it measures, and sets no
+# budgets, so a run measures and records without failing on a number nobody
+# has read yet. The engine appends its rows to the series at `pr`; a manual
+# `factory observe` never writes it. The routes are inventoried in
+# apps/web/browser.toml, not here, so a new route never edits this file.
+[browser]
+series = "docs/metrics/series.ndjson"
+
+[[browser.targets]]
+id = "web"
+root = "apps/web"
+command = "node scripts/observe.mjs"
+inventory = "apps/web/browser.toml"
