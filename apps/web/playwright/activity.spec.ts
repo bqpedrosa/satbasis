@@ -1163,4 +1163,102 @@ test.describe("activity text edit", () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await expectFilterControlsVisible(page);
   });
+
+  test("shows exactly Previous, the page-of label and Next on one row at 375px, with Next fully in the viewport and tappable to page 2", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 375, 667);
+
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("activity-previous-page")).toBeVisible();
+    await expect(page.getByTestId("activity-page")).toBeVisible();
+    await expect(page.getByTestId("activity-next-page")).toBeVisible();
+    for (const testId of [
+      "activity-first-page",
+      "activity-last-page",
+      "activity-page-number-1",
+      "activity-page-number-2",
+    ]) {
+      const hiddenControl = page.getByTestId(testId);
+      await expect(hiddenControl).toHaveCount(1);
+      await expect(hiddenControl).toBeAttached();
+      await expect(hiddenControl).toBeHidden();
+      const focused = await hiddenControl.evaluate((element) => {
+        element.focus();
+        return document.activeElement === element;
+      });
+      expect(focused).toBe(false);
+    }
+
+    const previous = await boxOf(page.getByTestId("activity-previous-page"));
+    const label = await boxOf(page.getByTestId("activity-page"));
+    const next = await boxOf(page.getByTestId("activity-next-page"));
+
+    expect(previous.height).toBeGreaterThanOrEqual(44);
+    expect(next.height).toBeGreaterThanOrEqual(44);
+    expect(next.x).toBeGreaterThanOrEqual(0);
+    expect(next.x + next.width).toBeLessThanOrEqual(375);
+    expect(label.x).toBeGreaterThan(previous.x + previous.width);
+    expect(next.x).toBeGreaterThan(label.x + label.width);
+    expect(Math.abs(previous.y - next.y)).toBeLessThanOrEqual(1);
+    expect(label.y + label.height).toBeGreaterThan(previous.y);
+    expect(label.y).toBeLessThan(previous.y + previous.height);
+
+    await page.getByTestId("activity-next-page").click();
+
+    await expect(page).toHaveURL(/\?page=2$/);
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+  });
+
+  test("shows First, Previous, the page-of label, the numbered window, Next and Last in one left-aligned cluster at 1280px", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 1280, 800);
+
+    const testIds = [
+      "activity-first-page",
+      "activity-previous-page",
+      "activity-page",
+      "activity-page-number-1",
+      "activity-page-number-2",
+      "activity-next-page",
+      "activity-last-page",
+    ];
+    for (const testId of testIds) {
+      await expect(page.getByTestId(testId)).toBeVisible();
+    }
+    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+
+    const cluster = page.getByTestId("activity-first-page").locator("..");
+    const clusterBox = await boxOf(cluster);
+    const clusterPaddingLeft = await cluster.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).paddingLeft),
+    );
+    const boxes = [];
+    for (const testId of testIds) {
+      boxes.push(await boxOf(page.getByTestId(testId)));
+    }
+    const first = boxes[0];
+    const last = boxes[boxes.length - 1];
+    const firstGap = boxes[1].x - (boxes[0].x + boxes[0].width);
+    expect(
+      Math.abs(first.x - (clusterBox.x + clusterPaddingLeft)),
+    ).toBeLessThanOrEqual(1);
+    expect(firstGap).toBeGreaterThanOrEqual(4);
+    expect(firstGap).toBeLessThanOrEqual(16);
+    for (const [index, box] of boxes.entries()) {
+      if (index > 0) {
+        const prior = boxes[index - 1];
+        const gap = box.x - (prior.x + prior.width);
+        expect(Math.abs(gap - firstGap)).toBeLessThanOrEqual(1);
+        expect(gap).toBeGreaterThanOrEqual(4);
+        expect(gap).toBeLessThanOrEqual(16);
+        expect(box.x).toBeGreaterThan(prior.x);
+        expect(box.y + box.height).toBeGreaterThan(first.y);
+        expect(box.y).toBeLessThan(first.y + first.height);
+      }
+    }
+    expect(last.x + last.width).toBeLessThan(1080);
+    expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThanOrEqual(1);
+  });
 });

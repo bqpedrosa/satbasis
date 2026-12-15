@@ -110,6 +110,8 @@ because an unresolved read is not an absent source.
 | Last button | writes `totalPages`; disabled on the last page | user input |
 | Page label | `Activity.pagination.pageOf` with the current page and `totalPages` — `max(1, ceil(filtered total ÷ 20))` over ledger events at the fixed page size 20, so a rendered page may hold fewer movement rows when a pair collapses. A page past the end clamps with the URL replaced to the last page, or to page 1 (parameter omitted) with the empty state when the filtered total is zero; an invalid value reads as page 1 (§URL state). Changing the type filter, the source filter, either date, the basis selection or the order resets the page to 1 | derived |
 | First/previous/next/last labels | `Activity.pagination.first`, `.previous`, `.next`, `.last` | static copy |
+| Pagination presentation below `sm` | Below `sm` (640px) only: a single non-wrapping row holding exactly the Previous button, the page label and the Next button, each button at least 44px tall; First, Last and the numbered window are not visible and not reachable, so the path to a far page below `sm` is Previous/Next stepping. The controls stay mounted, hidden by responsive presentation rather than removed, and every per-control write above is unchanged | static copy + user input |
+| Pagination presentation at and above `sm` | At and above `sm`: First, Previous, the page label, the numbered window, Next and Last are all visible in one row in reading order, in one left-aligned cluster with a uniform small gap between adjacent controls rather than an edge-to-edge spread; the button sizing above `sm` is unchanged | static copy + user input |
 
 ### Event detail sheet
 
