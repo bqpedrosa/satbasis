@@ -7,12 +7,13 @@ import {
   type StrikeCsvDeposit,
 } from "@zk-sats/core";
 import Dexie from "dexie";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ADDRESSES_STORE,
   COVERAGE_STORE,
   DATABASE_NAME,
   DELETED_EVENTS_STORE,
+  DEMO_DATABASE_NAME,
   DEPOSITS_STORE,
   db,
   EVENTS_STORE,
@@ -876,5 +877,34 @@ describe("ledger database schema", () => {
         "txid",
       ].sort(),
     );
+  });
+});
+
+describe("database selection", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("opens the real database name when mocking is disabled", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_MOCKING", "disabled");
+    vi.resetModules();
+
+    const selected = await import("./client");
+
+    expect(selected.db.name).toBe(DATABASE_NAME);
+    expect(DATABASE_NAME).toBe("zk-sats");
+    selected.db.close();
+  });
+
+  it("opens the demo database name when mocking is enabled", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_MOCKING", "enabled");
+    vi.resetModules();
+
+    const selected = await import("./client");
+
+    expect(selected.db.name).toBe(DEMO_DATABASE_NAME);
+    expect(DEMO_DATABASE_NAME).not.toBe(DATABASE_NAME);
+    selected.db.close();
   });
 });

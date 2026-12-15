@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { DATABASE_NAME } from "../src/lib/db/database-names";
+import { readStoreRows } from "./indexed-db";
 import { skipDemoSeed } from "./ledger-helpers";
 import { gotoSettled } from "./settle";
 
@@ -35,6 +37,98 @@ test.describe("when the demo seed cannot reach the local store", () => {
     await expect(alert).toBeVisible();
     await expect(alert).toContainText("demo data did not load");
     await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
+  });
+});
+
+test.describe("with rows in the real database and mocking enabled", () => {
+  test("shows the demo fixtures and leaves the real database unchanged", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/");
+
+    await page.evaluate(async (databaseName) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(databaseName, 1);
+        request.onupgradeneeded = () => {
+          const created = request.result;
+          created.createObjectStore("sources", { keyPath: "id" });
+          created.createObjectStore("events", { keyPath: "id" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction(
+            ["sources", "events"],
+            "readwrite",
+          );
+          transaction.objectStore("sources").put({
+            id: "src_real_only",
+            kind: "manual",
+            label: "Real only source",
+            status: "active",
+            createdAt: 1_700_000_000_000,
+            updatedAt: 1_700_000_000_000,
+            lastSyncedAt: null,
+            lastError: null,
+          });
+          transaction.objectStore("events").put({
+            id: "evt_real_only",
+            type: "acquisition",
+            occurredAt: 1_700_000_000_000,
+            updatedAt: 1_700_000_000_000,
+            settlementCurrency: "EUR",
+            sats: 123_456,
+            feeSats: null,
+            description: "Real only event",
+            note: null,
+            sourceId: "src_real_only",
+            sourceLabel: "Real only source",
+            counterparty: null,
+            externalId: null,
+            txid: null,
+            amountMinor: 10_000,
+            basisProvenance: "recorded",
+            classification: null,
+          });
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally {
+        database.close();
+      }
+    }, DATABASE_NAME);
+
+    await gotoSettled(page, "/sources");
+    await expect(page.getByText("Cold storage")).toBeVisible();
+    await expect(page.getByText("Real only source")).toHaveCount(0);
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row").first()).toBeVisible();
+    await expect(page.getByTestId("activity-row").first()).toContainText(
+      "Strike",
+    );
+    await expect(page.getByText("Real only source")).toHaveCount(0);
+
+    await gotoSettled(page, "/");
+    await expect(page.getByTestId("portfolio-value")).toBeVisible();
+
+    const realSources = await readStoreRows<{ id: string; label: string }>(
+      page,
+      "sources",
+      DATABASE_NAME,
+    );
+    expect(realSources.map((source) => source.id)).toEqual(["src_real_only"]);
+    expect(realSources[0]?.label).toBe("Real only source");
+
+    const realEvents = await readStoreRows<{ id: string }>(
+      page,
+      "events",
+      DATABASE_NAME,
+    );
+    expect(realEvents.map((event) => event.id)).toEqual(["evt_real_only"]);
   });
 });
 

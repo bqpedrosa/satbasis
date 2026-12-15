@@ -8,12 +8,16 @@ import type {
   StatementRecord,
 } from "@zk-sats/core";
 import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
+import {
+  DEMO_DATABASE_NAME,
+  DEMO_SEEDED_KEY,
+} from "../src/lib/db/database-names";
 import { gotoSettled } from "./settle";
 
 export const skipDemoSeed = async (page: Page): Promise<void> => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("zk-sats.demo-seeded", "1");
-  });
+  await page.addInitScript((key: string) => {
+    window.localStorage.setItem(key, "1");
+  }, DEMO_SEEDED_KEY);
 };
 
 export const seedPreferences = async (
@@ -89,9 +93,10 @@ export const seedLedgerRows = async (
       deletedRows,
       statementRows,
       reconciliationRows,
+      databaseName: targetDatabase,
     }) =>
       new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open("zk-sats");
+        const open = indexedDB.open(targetDatabase);
 
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
@@ -158,6 +163,7 @@ export const seedLedgerRows = async (
       deletedRows: deletedEvents,
       statementRows: statements,
       reconciliationRows: reconciliations,
+      databaseName: DEMO_DATABASE_NAME,
     },
   );
 
@@ -175,9 +181,9 @@ export const waitForStoredEventText = async (
     .poll(
       () =>
         page.evaluate(
-          (eventId) =>
+          ({ eventId, databaseName: targetDatabase }) =>
             new Promise<StoredEventText | null>((resolve, reject) => {
-              const open = indexedDB.open("zk-sats");
+              const open = indexedDB.open(targetDatabase);
 
               open.onerror = () => reject(open.error);
               open.onsuccess = () => {
@@ -205,7 +211,7 @@ export const waitForStoredEventText = async (
                 };
               };
             }),
-          id,
+          { eventId: id, databaseName: DEMO_DATABASE_NAME },
         ),
       { message: `the stored event ${id} carries the text the case wrote` },
     )
@@ -229,9 +235,10 @@ export const waitForStoredRows = async (
       fileName: waitedFile,
       label: waitedLabel,
       count: waitedCount,
+      databaseName: targetDatabase,
     }) => {
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("zk-sats");
+        const request = indexedDB.open(targetDatabase);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -261,7 +268,7 @@ export const waitForStoredRows = async (
         database.close();
       }
     },
-    { store, fileName, label, count },
+    { store, fileName, label, count, databaseName: DEMO_DATABASE_NAME },
   );
 };
 

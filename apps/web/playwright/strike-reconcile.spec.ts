@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { DEMO_DATABASE_NAME } from "../src/lib/db/database-names";
 import { gotoSettled, reloadSettled } from "./settle";
 import { addStrikeKey } from "./strike-key-helpers";
 
@@ -12,42 +13,45 @@ const openReconcile = async (page: Page, label: string): Promise<void> => {
 };
 
 const seedOpenEvent = async (page: Page, sourceId: string): Promise<void> => {
-  await page.evaluate(async (accountSourceId) => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("zk-sats");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction("events", "readwrite");
-        transaction.objectStore("events").put({
-          id: "evt_home_open",
-          type: "acquisition",
-          occurredAt: Date.UTC(2024, 0, 10),
-          updatedAt: Date.UTC(2024, 0, 10),
-          settlementCurrency: "USD",
-          sats: 50_000,
-          feeSats: null,
-          description: null,
-          note: null,
-          sourceId: accountSourceId,
-          sourceLabel: "Strike live",
-          counterparty: null,
-          externalId: null,
-          txid: null,
-          amountMinor: 5_000_000,
-          basisProvenance: "recorded",
-          classification: null,
-        });
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
+  await page.evaluate(
+    async ({ accountSourceId, databaseName }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(databaseName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
       });
-    } finally {
-      database.close();
-    }
-  }, sourceId);
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction("events", "readwrite");
+          transaction.objectStore("events").put({
+            id: "evt_home_open",
+            type: "acquisition",
+            occurredAt: Date.UTC(2024, 0, 10),
+            updatedAt: Date.UTC(2024, 0, 10),
+            settlementCurrency: "USD",
+            sats: 50_000,
+            feeSats: null,
+            description: null,
+            note: null,
+            sourceId: accountSourceId,
+            sourceLabel: "Strike live",
+            counterparty: null,
+            externalId: null,
+            txid: null,
+            amountMinor: 5_000_000,
+            basisProvenance: "recorded",
+            classification: null,
+          });
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally {
+        database.close();
+      }
+    },
+    { accountSourceId: sourceId, databaseName: DEMO_DATABASE_NAME },
+  );
 };
 
 const trackStrikeBalanceRequests = (page: Page): string[] => {
@@ -70,12 +74,14 @@ const ageReconciliationRecord = async (
     async ({
       accountSourceId,
       agedCheckedAt,
+      databaseName,
     }: {
       accountSourceId: string;
       agedCheckedAt: number;
+      databaseName: string;
     }) => {
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("zk-sats");
+        const request = indexedDB.open(databaseName);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -98,7 +104,11 @@ const ageReconciliationRecord = async (
         database.close();
       }
     },
-    { accountSourceId: sourceId, agedCheckedAt: checkedAt },
+    {
+      accountSourceId: sourceId,
+      agedCheckedAt: checkedAt,
+      databaseName: DEMO_DATABASE_NAME,
+    },
   );
 };
 

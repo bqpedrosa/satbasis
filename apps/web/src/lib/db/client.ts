@@ -16,12 +16,14 @@ import type {
   WalletCoverage,
 } from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
+import { env } from "@/lib";
+import { DATABASE_NAME, DEMO_DATABASE_NAME } from "./database-names";
 import type { StoredSourceKind } from "./source-kind";
 import { spendFigureUpdates } from "./spend-figure-upgrade";
 
 export type { Collection } from "dexie";
 
-export const DATABASE_NAME = "zk-sats";
+export { DATABASE_NAME, DEMO_DATABASE_NAME } from "./database-names";
 
 const SCHEMA_VERSION_WITH_SOURCE_INDEX = 13;
 const SCHEMA_VERSION_WITH_FX_SERIES = 12;
@@ -100,8 +102,8 @@ class LedgerDatabase extends Dexie {
   declare reconciliations: Table<ReconciliationRecord, string>;
   declare "fx-series": Table<StoredFxSeries, [Currency, Currency]>;
 
-  constructor() {
-    super(DATABASE_NAME);
+  constructor(databaseName: string = DATABASE_NAME) {
+    super(databaseName);
 
     this.version(SCHEMA_VERSION_WITHOUT_SOURCES).stores({
       events: EVENTS_STORE,
@@ -204,4 +206,8 @@ class LedgerDatabase extends Dexie {
   }
 }
 
-export const db = new LedgerDatabase();
+export const db = new LedgerDatabase(
+  env.NEXT_PUBLIC_API_MOCKING === "enabled"
+    ? DEMO_DATABASE_NAME
+    : DATABASE_NAME,
+);

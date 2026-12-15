@@ -443,6 +443,33 @@ are recomputed from the ledger event log — and it is excluded from a backup. I
 is disposable: deleting it costs a rescan and never user data, and a restore
 clears it rather than carrying it across (ADR-0026, ADR-0084).
 
+## Demo and mocking
+
+**MSW network mocks** — Mock Service Worker interception of network
+boundaries only: requests the browser makes over HTTP are answered locally in
+tests and isolated development. Local-first data is never HTTP-mocked; it is
+seeded into a local store instead (ADR-0017).
+
+**Demo seed** — the core fixture rows (`makeDemoLedgerEvents` /
+`makeDemoSources` from `@zk-sats/core/fixtures`) written into a local store
+when mocking is enabled. The seed runs once per store: a demo-scoped seeded
+flag, or both the ledger and source stores already being non-empty, skips it,
+so a deletion survives within demo mode.
+
+**Demo store** — the second, demo-named local database the shared singleton
+opens when `NEXT_PUBLIC_API_MOCKING` is enabled, carrying the identical schema
+ladder as the real store. Demo mode gains no banner, badge, or other visible
+indication.
+
+**Real store** — the existing named local database (`zk-sats`) the singleton
+opens when mocking is disabled. It is neither read nor written while mocking
+is enabled, and disabling mocking returns its rows untouched; no row is
+copied or cleared in either direction when the flag flips.
+
+The mocking flag is build-time: it is baked in when the app is built, so
+enabling or disabling `NEXT_PUBLIC_API_MOCKING` takes effect only after a
+rebuild. A runtime-only flip without a rebuild is unsupported.
+
 ## Backup
 
 **Backup file** — an encrypted `.zksats` file holding the local ledger, its
