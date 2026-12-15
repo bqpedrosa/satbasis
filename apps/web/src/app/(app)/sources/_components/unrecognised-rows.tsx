@@ -62,7 +62,7 @@ const UnrecognisedRowList = ({
           <li
             key={row.line}
             data-testid={testId}
-            className="flex min-w-0 flex-col items-start rounded-lg border px-2.5 py-1.5"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-2"
           >
             <span className="text-xs text-muted-foreground">
               {t("report.line", { line: row.line })} ·{" "}
@@ -80,7 +80,7 @@ const UnrecognisedRowList = ({
               {t("report.rawRow")}
             </button>
             {isRevealed ? (
-              <span className="wrap-anywhere min-w-0 font-mono text-xs">
+              <span className="wrap-anywhere min-w-0 basis-full font-mono text-xs">
                 {row.raw}
               </span>
             ) : null}
@@ -96,6 +96,11 @@ export const UnrecognisedRowGroups = ({
   testIdPrefix,
 }: Readonly<UnrecognisedRowGroupsProps>) => {
   const t = useTranslations("Sources");
+  const [expanded, setExpanded] = useState<readonly CsvImportRowClass[]>([]);
+
+  const handleToggleGroup = (rowClass: CsvImportRowClass): void => {
+    setExpanded((current) => toggleValue(current, rowClass));
+  };
 
   return (
     <>
@@ -108,19 +113,26 @@ export const UnrecognisedRowGroups = ({
           return null;
         }
 
+        const isExpanded = expanded.includes(group.rowClass);
+
         return (
           <div key={group.rowClass} className="flex flex-col gap-1">
-            <p
+            <button
+              type="button"
               data-testid={`${testIdPrefix}-${group.testId}`}
-              className={group.tone}
+              aria-expanded={isExpanded}
+              className={`${group.tone} self-start text-left`}
+              onClick={() => handleToggleGroup(group.rowClass)}
             >
               {t(group.label, { count: groupRows.length })}
-            </p>
-            <UnrecognisedRowList
-              rows={groupRows}
-              testId={`${testIdPrefix}-${group.testId}-row`}
-              rawTestId={`${testIdPrefix}-row-raw-toggle`}
-            />
+            </button>
+            {isExpanded ? (
+              <UnrecognisedRowList
+                rows={groupRows}
+                testId={`${testIdPrefix}-${group.testId}-row`}
+                rawTestId={`${testIdPrefix}-row-raw-toggle`}
+              />
+            ) : null}
           </div>
         );
       })}

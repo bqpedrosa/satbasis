@@ -47,6 +47,10 @@ const expandFile = (name?: string): void => {
   fireEvent.click(fileToggle(name));
 };
 
+const expandSummary = (testId: string): void => {
+  fireEvent.click(screen.getByTestId(testId));
+};
+
 const rowWithLine = (testId: string, line: number): HTMLElement => {
   const match = screen
     .getAllByTestId(testId)
@@ -121,6 +125,13 @@ describe("ImportReport", () => {
 
     expect(fileToggle()).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("report-counts")).toHaveTextContent("3 skipped");
+    expect(screen.getByTestId("report-unrecognised")).toHaveTextContent(
+      "2 rows couldn't be read",
+    );
+    expect(screen.queryAllByTestId("report-unrecognised-row")).toHaveLength(0);
+
+    expandSummary("report-unrecognised");
+
     expect(screen.getAllByTestId("report-unrecognised-row")).toHaveLength(2);
   });
 
@@ -141,6 +152,7 @@ describe("ImportReport", () => {
   it("shows every row that could not be read", () => {
     renderReport();
     expandFile();
+    expandSummary("report-unrecognised");
 
     expect(screen.getByTestId("report-unrecognised")).toHaveTextContent(
       "2 rows couldn't be read",
@@ -153,6 +165,7 @@ describe("ImportReport", () => {
   it("keeps the raw row behind a disclosure that starts closed", () => {
     renderReport();
     expandFile();
+    expandSummary("report-unrecognised");
 
     const row = rowWithLine("report-unrecognised-row", 57);
 
@@ -171,6 +184,7 @@ describe("ImportReport", () => {
   it("shows the raw row so it can be found in the file", () => {
     renderReport();
     expandFile();
+    expandSummary("report-unrecognised");
     revealRaw(rowWithLine("report-unrecognised-row", 57));
 
     expect(screen.getByText("2024-02-11,,buy,0.0012")).toBeInTheDocument();
@@ -201,6 +215,8 @@ describe("ImportReport", () => {
       }),
     ]);
     expandFile();
+    expandSummary("report-out-of-scope");
+    expandSummary("report-unrecognised");
 
     expect(screen.getByTestId("report-out-of-scope")).toHaveTextContent(
       "1 row skipped — no bitcoin in it",
@@ -235,6 +251,7 @@ describe("ImportReport", () => {
       }),
     ]);
     expandFile();
+    expandSummary("report-unrecognised");
 
     expect(screen.getByTestId("report-unrecognised")).toHaveTextContent(
       "6 rows couldn't be read",
@@ -262,6 +279,7 @@ describe("ImportReport", () => {
       }),
     ]);
     expandFile();
+    expandSummary("report-out-of-scope");
 
     expect(screen.getByTestId("report-out-of-scope")).toHaveTextContent(
       "1 row skipped — no bitcoin in it",
@@ -299,6 +317,8 @@ describe("ImportReport", () => {
       }),
     ]);
     expandFile();
+    expandSummary("report-out-of-scope");
+    expandSummary("report-unrecognised");
 
     const outOfScope = rowWithLine("report-out-of-scope-row", 6);
     const notRead = rowWithLine("report-unrecognised-row", 57);
@@ -331,6 +351,8 @@ describe("ImportReport", () => {
       }),
     ]);
     expandFile();
+    expandSummary("report-out-of-scope");
+    expandSummary("report-unrecognised");
 
     expect(
       screen.getAllByTestId("report-out-of-scope-row")[0]?.textContent,

@@ -45,6 +45,10 @@ const renderDialog = (source: Source = makeStrikeSource()) =>
     </NextIntlClientProvider>,
   );
 
+const expandSummary = (testId: string): void => {
+  fireEvent.click(screen.getByTestId(testId));
+};
+
 beforeEach(async () => {
   await clearStatements();
   await ledgerRepository.clear();
@@ -102,6 +106,16 @@ describe("SourceStatementsDialog", () => {
     expect(screen.getByTestId("statements-record-imported")).toHaveTextContent(
       "Landed Sep 30, 2026",
     );
+    expect(screen.queryAllByTestId("statements-unrecognised-row")).toHaveLength(
+      0,
+    );
+    expect(screen.queryAllByTestId("statements-out-of-scope-row")).toHaveLength(
+      0,
+    );
+
+    expandSummary("statements-unrecognised");
+    expandSummary("statements-out-of-scope");
+
     expect(screen.getAllByTestId("statements-unrecognised-row")).toHaveLength(
       1,
     );
@@ -136,6 +150,7 @@ describe("SourceStatementsDialog", () => {
         .getByTestId("statements-record")
         .closest('[data-slot="dialog-body"]'),
     ).not.toBeNull();
+    expandSummary("statements-unrecognised");
     expect(
       screen
         .getByTestId("statements-unrecognised-row")

@@ -158,6 +158,7 @@ describe("CoinbaseCsvForm", () => {
 
     await screen.findByTestId("sources-import-report");
     expandReport();
+    fireEvent.click(screen.getByTestId("report-out-of-scope"));
 
     expect(
       await screen.findByTestId("report-out-of-scope-row"),

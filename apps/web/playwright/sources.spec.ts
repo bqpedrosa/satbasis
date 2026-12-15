@@ -10,6 +10,7 @@ import { countAddressRowsForWallet } from "./chain-state-helpers";
 import {
   addWallet,
   expandImportReports,
+  expandUnrecognisedSummary,
   waitForStoredRows,
 } from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
@@ -618,6 +619,7 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await expandImportReports(page);
+    await expandUnrecognisedSummary(page, "report-unrecognised");
 
     const row = page.getByTestId("report-unrecognised-row").first();
 
@@ -736,6 +738,7 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await expandImportReports(page);
+    await expandUnrecognisedSummary(page, "report-unrecognised");
     const counts = page.getByTestId("report-counts").first();
 
     await expect(page.getByTestId("report-counts")).toHaveCount(1);
@@ -784,6 +787,7 @@ test.describe("sources screen", () => {
 
     await expect(page.getByTestId("sources-import-report")).toBeVisible();
     await expandImportReports(page);
+    await expandUnrecognisedSummary(page, "report-unrecognised");
 
     const counts = page.getByTestId("report-counts");
 
@@ -956,6 +960,7 @@ test.describe("sources screen", () => {
     await importStatementAccount(page, "Unreadable rows");
 
     await openStatements(page, "Unreadable rows");
+    await expandUnrecognisedSummary(page, "statements-unrecognised");
 
     const unreadableRows = page.getByTestId("statements-unrecognised-row");
 
@@ -969,6 +974,7 @@ test.describe("sources screen", () => {
     await page.keyboard.press("Escape");
     await reloadSettled(page);
     await openStatements(page, "Unreadable rows");
+    await expandUnrecognisedSummary(page, "statements-unrecognised");
 
     await expect(page.getByTestId("statements-unrecognised-row")).toHaveCount(
       5,
@@ -1007,6 +1013,7 @@ test.describe("sources screen", () => {
     await importStatementAccount(page, "Tall statement", tallStatement);
 
     await openStatements(page, "Tall statement");
+    await expandUnrecognisedSummary(page, "statements-unrecognised");
 
     const skippedRows = page.getByTestId("statements-unrecognised-row");
     await expect(skippedRows).toHaveCount(40);
@@ -1421,6 +1428,14 @@ test.describe("sources screen", () => {
 
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("report-counts")).toContainText("5 imported");
+    await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(0);
+
+    const summary = page.getByTestId("report-unrecognised").first();
+
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("report-unrecognised-row")).toHaveCount(5);
 
     const rawToggle = page.getByTestId("report-row-raw-toggle").first();

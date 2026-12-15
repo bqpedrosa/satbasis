@@ -277,6 +277,18 @@ export const expandImportReports = async (page: Page): Promise<void> => {
   }
 };
 
+export const expandUnrecognisedSummary = async (
+  page: Page,
+  testId: string,
+): Promise<void> => {
+  const summary = page.getByTestId(testId).first();
+
+  await expect(summary).toBeVisible();
+  if ((await summary.getAttribute("aria-expanded")) === "false") {
+    await summary.click();
+  }
+};
+
 export const importStatement = async (
   page: Page,
   fileName: string,
