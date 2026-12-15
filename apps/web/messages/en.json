@@ -525,7 +525,10 @@
       "title": "At its addresses",
       "notScanned": "This wallet has not been scanned yet, so there is nothing to show.",
       "noOutputs": "No outputs found at the walked addresses.",
-      "unconfirmed": "Unconfirmed"
+      "unconfirmed": "Unconfirmed",
+      "amount": "Amount",
+      "address": "Address",
+      "blockTime": "Block time"
     },
     "report": {
       "title": "Import report",

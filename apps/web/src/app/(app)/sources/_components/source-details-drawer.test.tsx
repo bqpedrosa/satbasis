@@ -29,6 +29,7 @@ import {
   recordCoverage,
   recordUtxos,
   saveStatements,
+  saveWalletSource,
   statementRepository,
   upsertSources,
 } from "@/lib/db";
@@ -941,7 +942,16 @@ describe("SourceDetailsDrawer", () => {
         addressId: makeAddress("src_other").id,
       }),
     ]);
-    await renderWalletDrawer();
+    const wallet = makeSource({
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold",
+    });
+    await saveWalletSource({
+      source: wallet,
+      descriptor: "descriptor-never-rendered-for-tests",
+    });
+    await renderDrawer(wallet);
 
     await waitFor(() => {
       expect(walletUtxoTxids()).toEqual([
@@ -956,6 +966,9 @@ describe("SourceDetailsDrawer", () => {
     expect(panel).not.toHaveTextContent("tx_other_wallet");
     expect(panel).not.toHaveTextContent("bc1q");
     expect(panel).not.toHaveTextContent("m/84'");
+    expect(panel).not.toHaveTextContent("descriptor-never-rendered-for-tests");
+    expect(panel).not.toHaveTextContent("bc1qsrc_cold-1-0");
+    expect(panel).not.toHaveTextContent("m/84'/0'/0'/1/0");
     const listedSats = screen
       .getAllByTestId("wallet-utxo-sats")
       .reduce(
@@ -973,18 +986,27 @@ describe("SourceDetailsDrawer", () => {
     expect(listedSats).toBe(175_000);
     expect(listedSats).toBe(headerSats);
     const internal = walletUtxoRowFor("tx_int_a:0");
-    expect(within(internal).getByTestId("wallet-utxo-sats")).toHaveTextContent(
-      "25,000 sats",
-    );
-    expect(within(internal).getByTestId("wallet-utxo-chain")).toHaveTextContent(
-      "Change chain",
-    );
-    expect(within(internal).getByTestId("wallet-utxo-index")).toHaveTextContent(
-      "0",
-    );
-    expect(
-      within(internal).getByTestId("wallet-utxo-block-time"),
-    ).toHaveTextContent("Nov 14, 2023");
+    const txid = within(internal).getByTestId("wallet-utxo-txid");
+    expect(txid.textContent).toBe("tx_int_a:0");
+    expect(txid).toHaveClass("select-text");
+    expect(txid).toHaveClass("wrap-anywhere");
+    expect(internal.firstElementChild).toBe(txid);
+    expect(txid.parentElement).toBe(internal);
+    for (const [testId, label, value] of [
+      ["wallet-utxo-sats", "Amount", "25,000 sats"],
+      ["wallet-utxo-chain", "Address", "Change chain #0"],
+      ["wallet-utxo-block-time", "Block time", "Nov 14, 2023"],
+    ] as const) {
+      const valueNode = within(internal).getByTestId(testId);
+      const group = valueNode.parentElement;
+      expect(valueNode.textContent).toBe(value);
+      expect(group?.children).toHaveLength(2);
+      expect(group?.children[0]?.textContent).toBe(label);
+      expect(group?.children[0]).toHaveClass("text-xs");
+      expect(group?.children[0]).toHaveClass("text-muted-foreground");
+      expect(group?.children[1]).toBe(valueNode);
+    }
+    expect(within(internal).queryByTestId("wallet-utxo-index")).toBeNull();
   });
 
   it("orders unconfirmed first, then newest, then txid and vout", async () => {
@@ -1005,11 +1027,17 @@ describe("SourceDetailsDrawer", () => {
     await waitFor(() => {
       expect(walletUtxoTxids()).toEqual(expected);
     });
-    expect(
-      within(walletUtxoRowFor("tx_ext_b:0")).getByTestId(
-        "wallet-utxo-block-time",
-      ),
-    ).toHaveTextContent("Unconfirmed");
+    const unconfirmedRow = walletUtxoRowFor("tx_ext_b:0");
+    const unconfirmedBlockTime = within(unconfirmedRow).getByTestId(
+      "wallet-utxo-block-time",
+    );
+    expect(unconfirmedBlockTime.textContent).toBe("Unconfirmed");
+    expect(unconfirmedBlockTime.parentElement?.children[0]?.textContent).toBe(
+      "Block time",
+    );
+    expect(unconfirmedBlockTime.parentElement?.children[1]).toBe(
+      unconfirmedBlockTime,
+    );
     drawer.unmount();
     await renderWalletDrawer();
 

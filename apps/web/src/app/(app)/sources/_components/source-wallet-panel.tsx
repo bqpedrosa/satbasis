@@ -173,17 +173,31 @@ export const SourceWalletPanel = ({
               >
                 {`${row.txid}:${row.vout}`}
               </span>
-              <span data-testid="wallet-utxo-sats">
-                {`${formatSats(row.valueSats, locale)} sats`}
+              <span className="flex flex-col">
+                <span className="text-xs text-muted-foreground">
+                  {t("walletPanel.amount")}
+                </span>
+                <span data-testid="wallet-utxo-sats">
+                  {`${formatSats(row.valueSats, locale)} sats`}
+                </span>
               </span>
-              <span data-testid="wallet-utxo-chain">
-                {t(`wallet.chains.${CHAINS[row.chain]}`)}
+              <span className="flex flex-col">
+                <span className="text-xs text-muted-foreground">
+                  {t("walletPanel.address")}
+                </span>
+                <span data-testid="wallet-utxo-chain">
+                  {`${t(`wallet.chains.${CHAINS[row.chain]}`)} #${row.index}`}
+                </span>
               </span>
-              <span data-testid="wallet-utxo-index">{row.index}</span>
-              <span data-testid="wallet-utxo-block-time">
-                {row.blockTime === null
-                  ? t("walletPanel.unconfirmed")
-                  : formatDate(row.blockTime, locale, BLOCK_TIME_FORMAT)}
+              <span className="flex flex-col">
+                <span className="text-xs text-muted-foreground">
+                  {t("walletPanel.blockTime")}
+                </span>
+                <span data-testid="wallet-utxo-block-time">
+                  {row.blockTime === null
+                    ? t("walletPanel.unconfirmed")
+                    : formatDate(row.blockTime, locale, BLOCK_TIME_FORMAT)}
+                </span>
               </span>
             </li>
           ))}
