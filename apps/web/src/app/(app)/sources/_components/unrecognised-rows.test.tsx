@@ -21,7 +21,7 @@ const renderGroups = (rows: readonly CsvImportUnrecognisedRow[]) =>
   );
 
 describe("UnrecognisedRowGroups", () => {
-  it("summarises skipped rows by reason with a count and no per-row cards while collapsed", () => {
+  it("summarises collapsed rows by row class (outOfScope, notRead) with a count and no per-row cards", () => {
     renderGroups(ROWS);
 
     const outOfScope = screen.getByTestId("report-out-of-scope");

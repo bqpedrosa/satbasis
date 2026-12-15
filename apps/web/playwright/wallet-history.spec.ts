@@ -6,6 +6,7 @@ import {
   skipDemoSeed,
 } from "./ledger-helpers";
 import { gotoSettled } from "./settle";
+import { closeWalletPanel, openWalletPanel } from "./wallet-panel-helpers";
 
 const HEADER =
   "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
@@ -35,20 +36,6 @@ const waitForHoldings = async (page: Page): Promise<void> => {
   await page.waitForFunction(
     () => document.querySelector('[data-testid="portfolio-holdings"]') !== null,
   );
-};
-
-const openWalletPanel = async (page: Page) => {
-  await page
-    .getByTestId("source-row")
-    .filter({ hasText: "Ledger" })
-    .getByRole("button", { name: "Open details for Ledger" })
-    .click();
-  await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
-};
-
-const closeWalletPanel = async (page: Page) => {
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("source-details-drawer")).toBeHidden();
 };
 
 const receivedMovement = (page: Page) =>

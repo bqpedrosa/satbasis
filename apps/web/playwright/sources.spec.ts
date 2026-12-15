@@ -19,6 +19,7 @@ import {
   findSourceId,
   readStoredKey,
 } from "./strike-key-helpers";
+import { closeWalletPanel, openWalletPanel } from "./wallet-panel-helpers";
 
 const ZPUB =
   "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
@@ -86,20 +87,6 @@ const dialogMetrics = async (page: Page) =>
       bodyScrollHeight: body?.scrollHeight ?? 0,
     };
   });
-
-const openWalletPanel = async (page: Page, label = "Ledger") => {
-  await page
-    .getByTestId("source-row")
-    .filter({ hasText: label })
-    .getByRole("button", { name: `Open details for ${label}` })
-    .click();
-  await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
-};
-
-const closeWalletPanel = async (page: Page) => {
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("source-details-drawer")).toBeHidden();
-};
 
 test.describe("sources screen", () => {
   test("lists every configured source", async ({ page }) => {
