@@ -49,12 +49,18 @@ test.describe("a consolidation grouped by hand", () => {
     await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
       timeout: 15_000,
     });
+    await walletRow
+      .getByRole("button", { name: "Open details for Ledger" })
+      .click();
+    await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
     await expect(
-      walletRow.getByTestId("wallet-coverage-external"),
+      page.getByTestId("wallet-chain-external-coverage"),
     ).toContainText("the 20-address gap is proven", { timeout: 15_000 });
     await expect(
-      walletRow.getByTestId("wallet-coverage-internal"),
+      page.getByTestId("wallet-chain-internal-coverage"),
     ).toContainText("the 20-address gap is proven", { timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("source-details-drawer")).toBeHidden();
 
     await gotoSettled(page, "/activity?consolidation=1");
 

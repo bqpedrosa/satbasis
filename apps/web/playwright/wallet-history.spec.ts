@@ -37,6 +37,20 @@ const waitForHoldings = async (page: Page): Promise<void> => {
   );
 };
 
+const openWalletPanel = async (page: Page) => {
+  await page
+    .getByTestId("source-row")
+    .filter({ hasText: "Ledger" })
+    .getByRole("button", { name: "Open details for Ledger" })
+    .click();
+  await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
+};
+
+const closeWalletPanel = async (page: Page) => {
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("source-details-drawer")).toBeHidden();
+};
+
 const receivedMovement = (page: Page) =>
   page.getByTestId("activity-row").filter({ hasText: "+₿0.00020000" });
 
@@ -106,19 +120,26 @@ test.describe("a wallet synced after a deeper scan", () => {
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
-    await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await openWalletPanel(page);
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "20 addresses",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "2 outputs",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "135,000 sats",
+    );
+    await closeWalletPanel(page);
 
     await row.getByTestId("wallet-scan-extend").click();
 
     await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
       timeout: 15_000,
     });
-    await expect(row.getByTestId("wallet-found")).toContainText(
-      "60 addresses",
-      { timeout: 15_000 },
-    );
+    await expect(row.getByTestId("wallet-scan-extend")).toHaveCount(0, {
+      timeout: 15_000,
+    });
 
     await gotoSettled(page, "/sources?walletLateReceive=1");
 
@@ -127,9 +148,17 @@ test.describe("a wallet synced after a deeper scan", () => {
       timeout: 15_000,
     });
 
-    await expect(row.getByTestId("wallet-found")).toContainText("60 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("3 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("160,000 sats");
+    await openWalletPanel(page);
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "40 addresses",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "3 outputs",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "160,000 sats",
+    );
+    await closeWalletPanel(page);
     await expect(row).toContainText("Active");
 
     await gotoSettled(page, "/activity?walletLateReceive=1");

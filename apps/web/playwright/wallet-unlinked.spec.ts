@@ -113,7 +113,7 @@ const warningName = (lastSyncedAt: number): string =>
   `${WALLET_LABEL}: 1 output worth 120,000 sats has no ledger entry, last scanned ${new Intl.DateTimeFormat("en", SYNCED_FORMAT).format(lastSyncedAt)}`;
 
 test.describe("wallet unlinked outputs", () => {
-  test("states a wallet's undecided outputs on Home and on its Sources row, and keeps both across a reload", async ({
+  test("states a wallet's undecided outputs on Home and in its wallet panel, and keeps both across a reload", async ({
     page,
   }) => {
     await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
@@ -139,15 +139,25 @@ test.describe("wallet unlinked outputs", () => {
       .filter({ hasText: WALLET_LABEL });
 
     await expect(row).toHaveCount(1);
-    await expect(row.getByTestId("wallet-unlinked")).toHaveText(
+    await row
+      .getByRole("button", { name: `Open details for ${WALLET_LABEL}` })
+      .click();
+    await expect(page.getByTestId("wallet-panel-undecided")).toHaveText(
       "1 undecided output · 120,000 sats",
     );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("source-details-drawer")).toBeHidden();
 
     await reloadSettled(page);
 
-    await expect(row.getByTestId("wallet-unlinked")).toHaveText(
+    await row
+      .getByRole("button", { name: `Open details for ${WALLET_LABEL}` })
+      .click();
+    await expect(page.getByTestId("wallet-panel-undecided")).toHaveText(
       "1 undecided output · 120,000 sats",
     );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("source-details-drawer")).toBeHidden();
 
     await gotoSettled(page, "/");
 

@@ -10,7 +10,6 @@ import {
   useSources,
   useWalletScan,
   useWalletSummaries,
-  useWalletUnlinkedOutputs,
 } from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { isSourceRemovalError } from "@/lib/sources-store";
@@ -29,13 +28,6 @@ export const SourcesScreen = () => {
     .filter((source) => source.kind === "wallet")
     .map((source) => source.id);
   const summaries = useWalletSummaries(walletIds);
-  const unlinkedOutputs = useWalletUnlinkedOutputs();
-  const undecided = Object.fromEntries(
-    (unlinkedOutputs.data ?? []).map((entry) => [
-      entry.sourceId,
-      { count: entry.count, sats: entry.sats },
-    ]),
-  );
   const walletScan = useWalletScan();
   const removeSource = useRemoveSource();
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -97,7 +89,6 @@ export const SourcesScreen = () => {
           <SourceList
             sources={data}
             summaries={summaries.data ?? {}}
-            undecided={undecided}
             scanProgress={walletScan.progress}
             scanResult={walletScan.result}
             isScanning={walletScan.isScanning}

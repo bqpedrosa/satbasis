@@ -140,7 +140,6 @@ const SUMMARIES: Record<string, WalletSummary> = {
 type RenderOptions = {
   sources?: Source[];
   summaries?: Record<string, WalletSummary>;
-  undecided?: Readonly<Record<string, { count: number; sats: number }>>;
   isScanning?: (sourceId: string) => boolean;
   scanProgress?: (sourceId: string) => WalletScan | null;
   scanResult?: (sourceId: string) => WalletScanRunResult | null;
@@ -162,7 +161,6 @@ const renderList = (options: RenderOptions = {}) => {
       <SourceList
         sources={sources}
         summaries={options.summaries ?? SUMMARIES}
-        undecided={options.undecided ?? {}}
         isScanning={options.isScanning ?? (() => false)}
         scanProgress={options.scanProgress ?? (() => null)}
         scanResult={options.scanResult ?? (() => null)}
@@ -209,13 +207,9 @@ describe("SourceList", () => {
 
     expect(screen.getAllByTestId("source-row")).toHaveLength(4);
 
-    for (const name of ["Source", "Type", "Last synced", "Actions"]) {
+    for (const name of ["Source", "Type", "Status", "Last synced", "Actions"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
     }
-
-    expect(
-      screen.getByRole("columnheader", { name: "Found at its addresses" }),
-    ).toBeInTheDocument();
   });
 
   it("labels each source with its kind and status", () => {
@@ -227,58 +221,12 @@ describe("SourceList", () => {
     expect(screen.getByText("Error")).toBeInTheDocument();
   });
 
-  it("shows the totals the scan found for a wallet", () => {
-    renderList();
-
-    expect(
-      within(rowFor("Cold storage")).getByTestId("wallet-found"),
-    ).toHaveTextContent("40 addresses · 2 outputs · 135,000 sats");
-  });
-
   it("states a wallet's age from its stored timestamp", () => {
     renderList();
 
     expect(
       within(rowFor("Cold storage")).getByText("5 minutes ago"),
     ).toBeInTheDocument();
-  });
-
-  it("states the depth, the boundary and the coverage instant per chain", () => {
-    renderList({
-      summaries: {
-        ...SUMMARIES,
-        src_boundary: {
-          ...BOUNDARY,
-          chains: {
-            external: chainSummary({
-              gapProven: false,
-              boundaryState: "limitReachedBoundaryUnused",
-              coveredAt: syncedAgo(3 * MINUTE_MS),
-            }),
-            internal: chainSummary(),
-          },
-        },
-      },
-    });
-
-    const row = rowFor("Boundary wallet");
-
-    expect(
-      within(row).getByTestId("wallet-coverage-external"),
-    ).toHaveTextContent(
-      "External chain: 20 addresses walked · the 20-address gap was not proven, so funds may still sit beyond it · range covered 3 minutes ago",
-    );
-    expect(
-      within(row).getByTestId("wallet-coverage-internal"),
-    ).toHaveTextContent(
-      "Change chain: 20 addresses walked · the 20-address gap is proven",
-    );
-    expect(
-      within(row).getByTestId("wallet-coverage-internal"),
-    ).not.toHaveTextContent("range covered");
-    const coverage = within(row).getByTestId("wallet-coverage");
-    expect(coverage).toHaveClass("block", "max-w-72", "truncate");
-    expect(coverage.tabIndex).toBe(0);
   });
 
   it("shows a wallet that never synced and its last error", () => {
@@ -340,25 +288,29 @@ describe("SourceList", () => {
     ).toHaveTextContent("The node dropped the connection after 40 addresses.");
   });
 
-  it("states how many of a wallet's stored outputs are undecided and the sats they hold", () => {
-    renderList({ undecided: { src_cold: { count: 2, sats: 45_000 } } });
+  it("renders no Found column for any kind", () => {
+    renderList();
 
     expect(
-      within(rowFor("Cold storage")).getByTestId("wallet-unlinked"),
-    ).toHaveTextContent("2 undecided outputs · 45,000 sats");
-    expect(
-      within(rowFor("Boundary wallet")).queryByTestId("wallet-unlinked"),
+      screen.queryByRole("columnheader", { name: "Found at its addresses" }),
     ).toBeNull();
-  });
+    expect(screen.getAllByRole("columnheader")).toHaveLength(5);
 
-  it("renders no undecided figure for a wallet whose reading found none", () => {
-    renderList({
-      undecided: { src_cold: { count: 0, sats: 0 } },
-    });
+    for (const label of [
+      "Strike account",
+      "Cold storage",
+      "Boundary wallet",
+      "Passport",
+    ]) {
+      const row = rowFor(label);
 
-    expect(
-      within(rowFor("Cold storage")).queryByTestId("wallet-unlinked"),
-    ).toBeNull();
+      expect(within(row).queryByTestId("wallet-found")).toBeNull();
+      expect(within(row).queryByTestId("wallet-coverage")).toBeNull();
+      expect(within(row).queryByTestId("wallet-coverage-external")).toBeNull();
+      expect(within(row).queryByTestId("wallet-coverage-internal")).toBeNull();
+      expect(within(row).queryByTestId("wallet-unlinked")).toBeNull();
+      expect(within(row).queryByText("—")).toBeNull();
+    }
   });
 
   it("renders an extension control only for a summary that offers one", () => {
@@ -442,9 +394,10 @@ describe("SourceList", () => {
 
     const row = rowFor("Cold storage");
 
-    expect(within(row).getByTestId("wallet-found")).toHaveTextContent(
+    expect(within(row).getByTestId("wallet-syncing")).toHaveTextContent(
       "Scanning… · 40 of 200 addresses scanned",
     );
+    expect(within(row).queryByTestId("wallet-found")).toBeNull();
     expect(within(row).getByTestId("wallet-scan-now")).toBeDisabled();
   });
 
@@ -452,6 +405,9 @@ describe("SourceList", () => {
     renderExtensionAnswer();
 
     expect(screen.getByTestId("wallet-extension-answer")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("wallet-extension-answer").firstElementChild,
+    ).toHaveAttribute("colspan", "5");
     expect(screen.getByTestId("wallet-extension-external")).toHaveTextContent(
       "External chain: no further address was in use.",
     );
@@ -512,7 +468,7 @@ describe("SourceList", () => {
     );
   });
 
-  it("C9 — renders a partial walk's refusal beside the totals it found", () => {
+  it("C9 — renders a partial walk's refusal in the status cell", () => {
     renderList({
       sources: [
         makeDemoSource({
@@ -538,9 +494,7 @@ describe("SourceList", () => {
     expect(within(row).getByTestId("source-error")).toHaveTextContent(
       "these totals are a lower bound",
     );
-    expect(within(row).getByTestId("wallet-found")).toHaveTextContent(
-      "40 addresses · 2 outputs · 135,000 sats",
-    );
+    expect(within(row).queryByTestId("wallet-found")).toBeNull();
   });
 
   it("reports a receipts refusal beside the wallet", () => {
@@ -559,6 +513,9 @@ describe("SourceList", () => {
     expect(screen.getByTestId("wallet-scan-refusal")).toHaveTextContent(
       "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
     );
+    expect(
+      screen.getByTestId("wallet-scan-refusal").firstElementChild,
+    ).toHaveAttribute("colspan", "5");
   });
 
   it("reports an unavailable wallet rather than a stale total", () => {
@@ -582,7 +539,7 @@ describe("SourceList", () => {
     expect(within(row).queryByTestId("wallet-scan-now")).toBeNull();
     expect(within(row).queryByTestId("wallet-scan-extend")).toBeNull();
     expect(within(row).queryByTestId("wallet-found")).toBeNull();
-    expect(within(row).getByText("—")).toBeInTheDocument();
+    expect(within(row).queryByText("—")).toBeNull();
   });
 
   it("opens an account's details from its label", () => {

@@ -338,7 +338,6 @@
       "label": "Source",
       "kind": "Type",
       "status": "Status",
-      "found": "Found at its addresses",
       "lastSynced": "Last synced",
       "actions": "Actions"
     },
@@ -429,7 +428,6 @@
       "row": {
         "undecided": "{count, plural, one {# undecided output} other {# undecided outputs}} · {sats} sats",
         "found": "{addresses, plural, one {# address} other {# addresses}} · {outputs, plural, one {# output} other {# outputs}} · {sats} sats",
-        "none": "—",
         "syncing": "Scanning…",
         "syncNow": "Sync now",
         "syncNowLabel": "Sync now for {label}",

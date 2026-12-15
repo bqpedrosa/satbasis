@@ -38,11 +38,9 @@ consequences worth carrying into #43:
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
 | Row: type | `Source.kind` (`strike`, `coinbase`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
 | Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
-| Row: found at its addresses | wallet rows only: the wallet's stored `addresses` rows, its unspent `utxos` rows (`spentByTxid` null, so a mempool spend as well as a confirmed spend is excluded), and the sum of their `valueSats` — confirmed and unconfirmed alike. The figure is the stored chain state and not the ledger, so it keeps counting an unspent output whose receipt a person deleted, and excludes an output because it is spent, never because its receipt was deleted; `apps/web/src/lib/wallet-summary.ts` sums it and `source-list.tsx` renders it, and the deletion moves neither | derived from chain state (ADR-0026, ADR-0062, ADR-0101) |
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |
-| Row: coverage | per chain: the depth walked and the boundary (`Sources.wallet.coverage.chain`), and the instant the last walk that covered the range ran (`Sources.wallet.coverage.asOf`, "range covered {age}"). Beside the found totals the coverage line is bounded and truncates with an ellipsis rather than stretching the column, and the full per-chain statements are reachable through a tooltip on the truncated, keyboard-focusable line | derived from chain state and the stored `coverage` row (ADR-0084) |
 | Row: extend | `Sources.wallet.row.extend` — "Search the next 100" — offered whenever either chain has not proven its 20-address gap, at any depth, with no address count read — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078, ADR-0084) | derived from chain state |
 | Row: extension answer | per chain: the boundary branch or the `observedBeyond` fact that replaces it, the depth walked, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
 | Row: label button | `Sources.details.openLabel` with `Source.label` as the accessible name of the row's label control — a real button on every row showing `Source.label`; it opens the account's source details drawer on its Statements tab — or, for a `wallet` source, on its wallet panel, below (ADR-0075) | derived |
@@ -265,39 +263,40 @@ the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 | Per-chain scanned, used | `ChainScan.scannedAddresses`, `ChainScan.usedAddresses` | derived |
 | UTXO count | `WalletScan.utxoCount` | derived |
 | Boundary state | `ChainScan.boundaryState` and `ChainScan.gapLimit`, translated via `Sources.wallet.boundaryStates.*`: `complete`, `limitReachedBoundaryUsed` (which warns that addresses beyond the limit may hold funds), `limitReachedBoundaryUnused` and `inconclusive` (an address could not be read, or the chain's observed rows could not be saved on this device, so the walk stopped before it proved the gap and kept the rows it recorded; the panel's `Sources.wallet.boundaryStates.inconclusive` and the row's `Sources.wallet.lastErrorPartial` both name the two causes; ADR-0078) | derived |
-| Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`. An `active` wallet row renders `Sources.wallet.lastErrorPartial`, which names the refusal and the lower bound beside the totals. A failed scan keeps `Sources.lastError` and its panel shows the failure alone; a run that committed rows shows its results instead, with `Sources.wallet.scanStopped` — "Some addresses could not be read, or the scan's rows could not be saved on this device · the scan kept what it recorded, so these totals are a lower bound" — in place of the `Sources.wallet.scanDone` headline and its `Sources.wallet.utxos` count (ADR-0078) | derived |
+| Failure state | `Source.lastError`, a failure code translated via `Sources.wallet.failure.*`. An `active` wallet row renders `Sources.wallet.lastErrorPartial`, which names the refusal and the lower bound in the row's status cell. A failed scan keeps `Sources.lastError` and its panel shows the failure alone; a run that committed rows shows its results instead, with `Sources.wallet.scanStopped` — "Some addresses could not be read, or the scan's rows could not be saved on this device · the scan kept what it recorded, so these totals are a lower bound" — in place of the `Sources.wallet.scanDone` headline and its `Sources.wallet.utxos` count (ADR-0078) | derived |
 | Empty-account warning | `Sources.wallet.emptyScan`, shown when a completed scan found no used address on either chain and both chains read `complete`: a chain that stopped at a limit or `inconclusive` leaves the wallet's emptiness unproven, so the warning stays away | derived from `ChainScan.usedAddresses` and `ChainScan.boundaryState` |
 | Receipts write failure | `Sources.wallet.receiptsError`, shown beside the scan results when the wallet and its scan were saved but the receipts its outputs produce were not | derived |
-| Undecided outputs | `Sources.wallet.row.undecided`, rendered under the found totals of an `active` wallet row whose stored outputs include one the ledger never turned into an event: the count and their summed sats (ADR-0077) | derived (`useWalletUnlinkedOutputs`) |
+| Undecided outputs | `Sources.wallet.row.undecided`, rendered in the wallet panel for an `active` wallet whose stored outputs include one the ledger never turned into an event, only while the count is above zero: the count and their summed sats (ADR-0077) | derived (`useWalletUnlinkedOutputs`) |
 
 ## Wallet row
 
-**Found totals are what the scan observed.** The row reports the number of
-stored `addresses` rows, the number of stored unspent `utxos` rows
-(`spentByTxid` null; a string `spentByTxid` excludes the row whether the
-spend is confirmed or still a mempool spend) and their `valueSats`
-sum, confirmed and unconfirmed alike. It reads no tombstone set and no
-`linkedEventId`: an unspent output whose receipt a person deleted still
-counts, and a spent output is excluded because it is spent (ADR-0101).
-These are read from the wallet's chain state, which ADR-0026 makes the
-record of how far the wallet was walked, and a later narrower scan merges into
-that record rather than clearing it. They are never a holdings or portfolio
+**Found totals are the wallet panel's figures.** The wallet panel in the
+source-details drawer reports, per chain, the depth walked and the stored
+unspent `utxos` rows (`spentByTxid` null; a string `spentByTxid` excludes the
+row whether the spend is confirmed or still a mempool spend) and their
+`valueSats` sum, confirmed and unconfirmed alike. It reads no tombstone set
+and no `linkedEventId`: an unspent output whose receipt a person deleted
+still counts, and a spent output is excluded because it is spent (ADR-0101).
+These are read from the wallet's chain state, which ADR-0026 makes the record
+of how far the wallet was walked, and a later narrower scan merges into that
+record rather than clearing it. They are never a holdings or portfolio
 figure: holdings are recomputed from the ledger. A chain that reads
-`inconclusive` leaves the totals a **lower bound** — the walk may hold more — and
-the row states that in `Sources.wallet.lastErrorPartial` rather than claiming
+`inconclusive` leaves the totals a **lower bound** — the walk may hold more —
+and the panel states that in `Sources.wallet.scanStopped`, while the row's
+status cell keeps `Sources.wallet.lastErrorPartial`, rather than claiming
 the wallet's history is complete (ADR-0078).
 
-**Undecided outputs are the row's figure, not a completeness claim.** Under the
-found totals, an `active` wallet row states how many of its stored outputs the
-ledger never turned into an event and the sats they hold
+**Undecided outputs are the wallet panel's figure, not a completeness
+claim.** In the wallet panel, an `active` wallet states how many of its
+stored outputs the ledger never turned into an event and the sats they hold
 (`Sources.wallet.row.undecided`, ADR-0077). The figure is the same derivation
-Home's `walletUnlinkedOutput` warning reads, so the two surfaces cannot disagree,
-and it renders only when the count is above zero: a wallet with nothing undecided
-shows no figure, never a zero. It says nothing about outputs the walk never
-stored — the boundary state above stays the figure for how far the walk reached
-(ADR-0031, ADR-0038) — and it is absent for a source that is not `active`, which
-is what makes a never-scanned, scanning or failed wallet "unknown" rather than
-verified.
+Home's `walletUnlinkedOutput` warning reads, so the two surfaces cannot
+disagree, and it renders only when the count is above zero: a wallet with
+nothing undecided shows no figure, never a zero. It says nothing about
+outputs the walk never stored — the boundary state above stays the figure
+for how far the walk reached (ADR-0031, ADR-0038) — and it is absent for a
+source that is not `active`, which is what makes a never-scanned, scanning
+or failed wallet "unknown" rather than verified.
 
 **Freshness is an age, not a timestamp.** A wallet row states the elapsed
 duration between `Source.lastSyncedAt` and the clock through the
@@ -308,9 +307,8 @@ chain endpoint and starts no scan, so an old reading stays old until **sync now*
 is pressed.
 
 **Sync now runs a scan of the stored wallet.** The source is stamped `syncing`
-before the walk and the completion is stamped after it, so the row shows
-`syncing` with `Sources.wallet.progress` instead of a stale total for the whole
-walk. A scan the relay refuses temporarily pauses for the relay's own
+before the walk and the completion is stamped after it, so the row's status
+cell shows `syncing` with `Sources.wallet.progress` for the whole walk. A scan the relay refuses temporarily pauses for the relay's own
 `retryAfterMs` and continues; the pause is invisible in the outcome (ADR-0029).
 Sync now stays offered in `active`, `syncing` and `error`, because a scan that
 was interrupted or refused is recoverable without removing the wallet.
@@ -330,7 +328,7 @@ timestamp"): the instant the last run that committed rows stamped it. A run that
 re-queried the whole refresh set stamps it as a reading of the stored activity; a
 run an unanswered address — or a chain whose rows could not be saved — stopped
 stamps it too, over the rows it did commit, and the wallet row states that lower
-bound in `Sources.wallet.lastErrorPartial` (§"Found totals", ADR-0078).
+bound in `Sources.wallet.lastErrorPartial` (§"Found totals are the wallet panel's figures", ADR-0078).
 
 **The extension press is offered for every chain that has not proven its gap.**
 `offersExtension` reads the stored rows, not a boundary flag: the control is
@@ -369,23 +367,18 @@ addresses scanned, outputs found and receipts written
 (`Sources.wallet.extension.counts`). The answer is transient: nothing persists it
 on the source, and a reload no longer shows it.
 
-**Coverage and freshness are separate claims.** Beside the found totals a wallet
-row states, per chain, the depth walked and the boundary
+**Coverage and freshness are separate claims.** In the wallet panel, per
+chain, the depth walked and the boundary are stated
 (`Sources.wallet.coverage.chain`, with the chain's own
 `Sources.wallet.coverage.complete`/`.limitReachedBoundaryUsed`/`.limitReachedBoundaryUnused`
-statement) and the instant the last walk that covered that range ran
-(`Sources.wallet.coverage.asOf` — "range covered {age}", `{age}` in the row's
-minute/hour/day form). The coverage line beside the found totals is bounded:
-it truncates with an ellipsis instead of stretching the Found column, the
-found totals beside it stay fully visible, and the complete per-chain
-statements — depth and boundary for both chains, with the `range covered`
-suffix where that chain carries one — are reachable through a tooltip on the
-truncated line, on hover and on keyboard focus alike. The walk is a press, the intake scan that first covers
+statement) beside the instant the last walk that covered that range ran
+(`Sources.wallet.coverage.asOf` — "range covered {age}", `{age}` in the
+row's minute/hour/day form). The walk is a press, the intake scan that first covers
 `[0, 20)`, or the first sync after a restore: any walk that grows a chain past
 its stored depth dates the claim, and nothing claims a press that did not happen.
 The claim is a stored `coverage` row per wallet and chain,
-so it survives a reload, is separate from `Source.lastSyncedAt` and the freshness
-line beside it, and a restore clears it because it is chain state (ADR-0026,
+so it survives a reload, is separate from `Source.lastSyncedAt` and the row's
+last-synced cell, and a restore clears it because it is chain state (ADR-0026,
 ADR-0021). A chain whose walk proves its gap keeps its row and its instant; it
 simply offers no press. The row's write is best-effort: a scan whose coverage
 write is refused still commits its address rows and answers with its extension
@@ -403,9 +396,9 @@ spending `txid`, the block height and time it was spent in (epoch milliseconds;
 `0` is a real value, never a sentinel) and the spending transaction's fee in sats
 (`spentFeeSats`). An absent or `null` value is *unobserved*, never "unspent": a
 row written before this existed and a row the upstream said nothing about are the
-same state, and neither reads as a claim. The found totals rely on that
-reading: they count the rows the chain has not marked spent (`spentByTxid`
-null), not rows verified unspent. An unconfirmed spend sets the txid with
+same state, and neither reads as a claim. The wallet panel's
+found totals rely on that reading: they count the rows the chain has not
+marked spent (`spentByTxid` null), not rows verified unspent. An unconfirmed spend sets the txid with
 both block fields `null` and writes no ledger event until a later scan sees it
 confirmed. A recorded spend is monotone — a later write carrying `null` never
 erases it — because `observeUtxo` writes no clear for a recorded spend. Deleting

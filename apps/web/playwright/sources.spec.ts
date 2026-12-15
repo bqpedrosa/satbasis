@@ -87,6 +87,20 @@ const dialogMetrics = async (page: Page) =>
     };
   });
 
+const openWalletPanel = async (page: Page, label = "Ledger") => {
+  await page
+    .getByTestId("source-row")
+    .filter({ hasText: label })
+    .getByRole("button", { name: `Open details for ${label}` })
+    .click();
+  await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
+};
+
+const closeWalletPanel = async (page: Page) => {
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("source-details-drawer")).toBeHidden();
+};
+
 test.describe("sources screen", () => {
   test("lists every configured source", async ({ page }) => {
     const pageErrors: string[] = [];
@@ -309,9 +323,20 @@ test.describe("sources screen", () => {
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
-    await expect(row.getByTestId("wallet-found")).toContainText("40 addresses");
-    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await expect(
+      page.getByRole("columnheader", { name: "Found at its addresses" }),
+    ).toHaveCount(0);
+    await openWalletPanel(page);
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "20 addresses",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "2 outputs",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "135,000 sats",
+    );
+    await closeWalletPanel(page);
     await expect(row.getByTestId("wallet-scan-extend")).toBeVisible();
 
     await row.getByTestId("wallet-scan-now").click();
@@ -319,19 +344,24 @@ test.describe("sources screen", () => {
       timeout: 15_000,
     });
     await expect(row).toContainText("Active");
-    await expect(row.getByTestId("wallet-found")).toContainText(
-      "60 addresses",
-      { timeout: 15_000 },
-    );
-    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
-    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
-      "40 addresses walked",
-    );
-    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
-      "the 20-address gap is proven",
-    );
     await expect(row.getByTestId("wallet-scan-extend")).toHaveCount(0);
+    await openWalletPanel(page);
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "40 addresses",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "2 outputs",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "135,000 sats",
+    );
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("40 addresses walked");
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("the 20-address gap is proven");
+    await closeWalletPanel(page);
   });
 
   test("C6 — states the depth and boundary per chain across a reload and clears the press once proven", async ({
@@ -342,15 +372,17 @@ test.describe("sources screen", () => {
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
 
-    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
-      "20 addresses walked",
-    );
-    await expect(row.getByTestId("wallet-coverage-external")).toContainText(
-      "the last address was in use",
-    );
-    await expect(row.getByTestId("wallet-coverage-internal")).toContainText(
-      "the 20-address gap is proven",
-    );
+    await openWalletPanel(page);
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("20 addresses walked");
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("the last address was in use");
+    await expect(
+      page.getByTestId("wallet-chain-internal-coverage"),
+    ).toContainText("the 20-address gap is proven");
+    await closeWalletPanel(page);
     await expect(row.getByTestId("wallet-scan-extend")).toBeVisible();
 
     await reloadSettled(page);
@@ -359,32 +391,37 @@ test.describe("sources screen", () => {
       .getByTestId("source-row")
       .filter({ hasText: "Ledger" });
 
+    await expect(reloaded.getByTestId("wallet-scan-extend")).toBeVisible();
+    await openWalletPanel(page);
     await expect(
-      reloaded.getByTestId("wallet-coverage-external"),
+      page.getByTestId("wallet-chain-external-coverage"),
     ).toContainText("20 addresses walked");
     await expect(
-      reloaded.getByTestId("wallet-coverage-external"),
+      page.getByTestId("wallet-chain-external-coverage"),
     ).toContainText("the last address was in use");
-    await expect(reloaded.getByTestId("wallet-scan-extend")).toBeVisible();
+    await closeWalletPanel(page);
 
     await reloaded.getByTestId("wallet-scan-extend").click();
     await expect(page.getByTestId("wallet-extension-answer")).toBeVisible({
       timeout: 15_000,
     });
-
+    await expect(reloaded.getByTestId("wallet-scan-extend")).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    await openWalletPanel(page);
     await expect(
-      reloaded.getByTestId("wallet-coverage-external"),
-    ).toContainText("40 addresses walked", { timeout: 15_000 });
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("40 addresses walked");
     await expect(
-      reloaded.getByTestId("wallet-coverage-external"),
+      page.getByTestId("wallet-chain-external-coverage"),
     ).toContainText("the 20-address gap is proven");
     await expect(
-      reloaded.getByTestId("wallet-coverage-external"),
+      page.getByTestId("wallet-chain-external-coverage"),
     ).toContainText("range covered");
-    await expect(reloaded.getByTestId("wallet-scan-extend")).toHaveCount(0);
+    await closeWalletPanel(page);
   });
 
-  test("a wallet row with long coverage text does not force horizontal scroll and shows the full coverage in a tooltip on hover and focus", async ({
+  test("keeps a wallet row inside the five-column table without horizontal scroll", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1720, height: 720 });
@@ -392,10 +429,11 @@ test.describe("sources screen", () => {
     await addWallet(page);
 
     const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
-    const coverage = row.getByTestId("wallet-coverage");
 
-    await expect(coverage).toContainText("External chain: 20 addresses walked");
-    await expect(coverage).toContainText("Change chain: 20 addresses walked");
+    await expect(
+      page.getByRole("columnheader", { name: "Found at its addresses" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("columnheader")).toHaveCount(5);
 
     const layout = await page.evaluate(() => {
       const rows = Array.from(
@@ -405,12 +443,6 @@ test.describe("sources screen", () => {
         candidate.textContent?.includes("Ledger"),
       );
       const container = document.querySelector("[data-slot='table-container']");
-      const coverageElement = walletRow?.querySelector(
-        "[data-testid='wallet-coverage']",
-      );
-      const foundElement = walletRow?.querySelector(
-        "[data-testid='wallet-found']",
-      );
       const actionElement = walletRow?.querySelector(
         "[data-testid='wallet-scan-now']",
       );
@@ -420,14 +452,6 @@ test.describe("sources screen", () => {
       return {
         scrollWidth: container?.scrollWidth ?? 0,
         clientWidth: container?.clientWidth ?? 0,
-        textOverflow: coverageElement
-          ? getComputedStyle(coverageElement).textOverflow
-          : "",
-        coverageScrollWidth: coverageElement?.scrollWidth ?? 0,
-        coverageClientWidth: coverageElement?.clientWidth ?? 0,
-        foundScrollWidth: foundElement?.scrollWidth ?? 0,
-        foundClientWidth: foundElement?.clientWidth ?? 0,
-        foundText: foundElement?.textContent ?? "",
         actionRight: actionRect?.right ?? 0,
         containerRight: containerRect?.right ?? 0,
       };
@@ -435,77 +459,19 @@ test.describe("sources screen", () => {
 
     expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
     expect(layout.actionRight).toBeLessThanOrEqual(layout.containerRight);
-    expect(layout.textOverflow).toBe("ellipsis");
-    expect(layout.coverageScrollWidth).toBeGreaterThan(
-      layout.coverageClientWidth,
-    );
-    expect(layout.foundScrollWidth).toBeLessThanOrEqual(
-      layout.foundClientWidth,
-    );
-    expect(layout.foundText).toContain("40 addresses");
-    expect(layout.foundText).toContain("135,000 sats");
     await expect(row.getByTestId("wallet-scan-now")).toBeVisible();
 
-    const tooltipText = () =>
-      page.evaluate(
-        () =>
-          document.querySelector("[data-slot='tooltip-content']")
-            ?.textContent ?? "",
-      );
-    const awaitTooltipText = async (): Promise<string> => {
-      await page.waitForFunction(
-        () =>
-          document
-            .querySelector("[data-slot='tooltip-content']")
-            ?.textContent?.includes("External chain: 20 addresses walked") ??
-          false,
-        undefined,
-        { polling: 100, timeout: 5_000 },
-      );
-
-      return tooltipText();
-    };
-
-    await coverage.hover();
-    const hoverText = await awaitTooltipText();
-    expect(hoverText).toContain(
-      "External chain: 20 addresses walked · the last address was in use, so further addresses may hold funds",
-    );
-    expect(hoverText).toContain(
-      "Change chain: 20 addresses walked · the 20-address gap is proven",
-    );
-    await page.mouse.move(0, 0);
-    await coverage.blur();
-    await page.waitForFunction(
-      () => document.querySelector("[data-slot='tooltip-content']") === null,
-      undefined,
-      { polling: 100, timeout: 5_000 },
-    );
-    expect(await tooltipText()).toBe("");
-    for (let attempt = 0; attempt < 80; attempt += 1) {
-      await page.keyboard.press("Tab");
-      const focusedTestId = await page.evaluate(() =>
-        document.activeElement?.getAttribute("data-testid"),
-      );
-      if (focusedTestId === "wallet-coverage") {
-        break;
-      }
-    }
-    expect(
-      await page.evaluate(() =>
-        document.activeElement?.getAttribute("data-testid"),
-      ),
-    ).toBe("wallet-coverage");
-    const focusText = await awaitTooltipText();
-    expect(focusText).toContain(
-      "External chain: 20 addresses walked · the last address was in use, so further addresses may hold funds",
-    );
-    expect(focusText).toContain(
-      "Change chain: 20 addresses walked · the 20-address gap is proven",
-    );
+    await openWalletPanel(page);
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("External chain: 20 addresses walked");
+    await expect(
+      page.getByTestId("wallet-chain-internal-coverage"),
+    ).toContainText("Change chain: 20 addresses walked");
+    await closeWalletPanel(page);
   });
 
-  test("C9, C10 — shows a refused address and the coverage it reached on one row", async ({
+  test("C9, C10 — shows a refused address and the coverage it reached in the wallet panel", async ({
     page,
   }) => {
     await gotoSettled(page, "/sources?walletRefusal=1");
@@ -534,7 +500,17 @@ test.describe("sources screen", () => {
     await expect(row.getByTestId("source-error")).toContainText(
       "Some addresses could not be read",
     );
-    await expect(row.getByTestId("wallet-found")).toContainText("39 addresses");
+    await openWalletPanel(page);
+    await expect(page.getByTestId("wallet-panel-lower-bound")).toContainText(
+      "these totals are a lower bound",
+    );
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("19 addresses walked");
+    await expect(
+      page.getByTestId("wallet-chain-external-coverage"),
+    ).toContainText("the 20-address gap was not proven");
+    await closeWalletPanel(page);
   });
 
   test("C18 — reads one history request per chunk per used address and stores every output", async ({
@@ -607,8 +583,14 @@ test.describe("sources screen", () => {
     ).toHaveLength(1);
     expect(requests.some((url) => url.includes("afterTxid"))).toBe(false);
 
-    await expect(row.getByTestId("wallet-found")).toContainText("2 outputs");
-    await expect(row.getByTestId("wallet-found")).toContainText("135,000 sats");
+    await openWalletPanel(page);
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "2 outputs",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "135,000 sats",
+    );
+    await closeWalletPanel(page);
   });
   test("keeps a long account key inside the dialog", async ({ page }) => {
     await gotoSettled(page, "/sources");
@@ -870,7 +852,7 @@ test.describe("sources screen", () => {
     const strikeRow = page
       .getByTestId("source-row")
       .filter({ has: page.getByText("Strike", { exact: true }) });
-    const syncedAt = strikeRow.locator("td").nth(4);
+    const syncedAt = strikeRow.locator("td").nth(3);
     const stampBefore = await syncedAt.textContent();
 
     await openAddFlow(page);
