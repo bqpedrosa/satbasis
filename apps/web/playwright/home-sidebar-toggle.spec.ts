@@ -4,8 +4,10 @@ import type { AcquisitionEvent } from "@zk-sats/core";
 import { seedLedgerRows, seedPreferences } from "./ledger-helpers";
 
 const PROFILE_ENABLED = process.env.HOME_SIDEBAR_TOGGLE_PROFILE === "1";
-const TOGGLE_COUNT = 9;
-const WINDOW_MS = 2_000;
+const TOGGLE_COUNT = 10;
+const SEEDED_ACQUISITIONS = 120;
+const SEEDED_PRICE_POINTS = 731;
+const WINDOW_MS = 3_000;
 const REST_MS = 400;
 
 type ChartSample = {
@@ -36,7 +38,7 @@ type ProfileData = {
   startedAt: number;
   frames: FrameSample[];
   resizes: ResizeSample[];
-  mutationTimes: number[];
+  mutationTimesPerChart: number[][];
   longTasks: LongTaskSample[];
 };
 
@@ -62,7 +64,7 @@ const installProfile = (): void => {
     startedAt: performance.now(),
     frames: [],
     resizes: [],
-    mutationTimes: [],
+    mutationTimesPerChart: charts.map(() => []),
     longTasks: [],
     stop: () => undefined,
   };
@@ -103,17 +105,19 @@ const installProfile = (): void => {
     resizeObserver.observe(chart);
   }
 
-  const mutationObserver = new MutationObserver((records) => {
-    for (const _record of records) {
-      data.mutationTimes.push(performance.now());
-    }
-  });
-  for (const chart of charts) {
+  const mutationObservers: MutationObserver[] = [];
+  for (const [index, chart] of charts.entries()) {
+    const mutationObserver = new MutationObserver((records) => {
+      for (const _record of records) {
+        data.mutationTimesPerChart[index]?.push(performance.now());
+      }
+    });
     mutationObserver.observe(chart, {
       attributes: true,
       childList: true,
       subtree: true,
     });
+    mutationObservers.push(mutationObserver);
   }
 
   let longTaskObserver: PerformanceObserver | null = null;
@@ -131,7 +135,9 @@ const installProfile = (): void => {
   data.stop = () => {
     stopped = true;
     resizeObserver.disconnect();
-    mutationObserver.disconnect();
+    for (const observer of mutationObservers) {
+      observer.disconnect();
+    }
     longTaskObserver?.disconnect();
   };
 
@@ -150,9 +156,20 @@ const readProfile = (): ProfileData | null => {
     startedAt: profile.startedAt,
     frames: profile.frames,
     resizes: profile.resizes,
-    mutationTimes: profile.mutationTimes,
+    mutationTimesPerChart: profile.mutationTimesPerChart,
     longTasks: profile.longTasks,
   };
+};
+
+type PerChartMetric = {
+  pathChanges: number;
+  pathChangesAfterSettle: number;
+  pathLastChangeMs: number;
+  postSettleChangeTimesMs: number[];
+  resizeEvents: number;
+  mutationCount: number;
+  maxSizeMismatchPx: number;
+  settledPathLength: number;
 };
 
 type ToggleMetric = {
@@ -172,6 +189,8 @@ type ToggleMetric = {
   mutationCount: number;
   maxSizeMismatchPx: number;
   settledAfterMs: number;
+  perChart: PerChartMetric[];
+  settleFlipDeltaMs: number;
 };
 
 const median = (values: readonly number[]): number => {
@@ -254,6 +273,63 @@ const summariseToggle = (
       ),
   );
 
+  const perChart: PerChartMetric[] = frames[0].charts.map((_chart, index) => {
+    let changes = 0;
+    let afterSettle = 0;
+    let lastChange = -1;
+    const postSettleTimes: number[] = [];
+    let previous = "";
+    for (const frame of frames) {
+      const sample = frame.charts[index];
+      const key = `${sample?.dHash ?? 0}:${sample?.dLength ?? 0}`;
+      if (
+        key !== previous &&
+        previous !== "" &&
+        inWindow(frame.t, t0, windowEnd)
+      ) {
+        changes += 1;
+        lastChange = frame.t - t0;
+        if (frame.t > t0 + 300) {
+          afterSettle += 1;
+          postSettleTimes.push(Math.round(frame.t - t0));
+        }
+      }
+      previous = key;
+    }
+    return {
+      pathChanges: changes,
+      pathChangesAfterSettle: afterSettle,
+      pathLastChangeMs: lastChange,
+      postSettleChangeTimesMs: postSettleTimes,
+      resizeEvents: resizesPerChart[index] ?? 0,
+      mutationCount: (profile.mutationTimesPerChart[index] ?? []).filter((t) =>
+        inWindow(t, t0, windowEnd),
+      ).length,
+      maxSizeMismatchPx: Math.max(
+        0,
+        ...frames
+          .filter((frame) => inWindow(frame.t, t0, t0 + 400))
+          .map((frame) =>
+            Math.abs(
+              (frame.charts[index]?.containerWidth ?? 0) -
+                (frame.charts[index]?.svgWidth ?? 0),
+            ),
+          ),
+      ),
+      settledPathLength: frames.at(-1)?.charts[index]?.dLength ?? -1,
+    };
+  });
+  const lastPostSettle = perChart.map(
+    (chart) => chart.postSettleChangeTimesMs.at(-1) ?? -1,
+  );
+  const settleFlipDeltaMs =
+    lastPostSettle[0] !== undefined &&
+    lastPostSettle[1] !== undefined &&
+    lastPostSettle[0] >= 0 &&
+    lastPostSettle[1] >= 0
+      ? Math.abs(lastPostSettle[0] - lastPostSettle[1])
+      : -1;
+
   const settledFrame = [...frames]
     .reverse()
     .find((frame) => frame.gapWidth !== initialGap);
@@ -272,11 +348,13 @@ const summariseToggle = (
     pathChangesAfterSettle,
     pathLastChangeMs,
     pathDistinctStates: distinct.size,
-    mutationCount: profile.mutationTimes.filter((t) =>
-      inWindow(t, t0, windowEnd),
-    ).length,
+    mutationCount: profile.mutationTimesPerChart
+      .flat()
+      .filter((t) => inWindow(t, t0, windowEnd)).length,
     maxSizeMismatchPx,
     settledAfterMs: settledFrame ? settledFrame.t - t0 : -1,
+    perChart,
+    settleFlipDeltaMs,
   };
 };
 
@@ -332,16 +410,43 @@ const runProfile = async (
     }
   });
 
+  await page.setViewportSize({ width: 1440, height: 1600 });
   await seedPreferences(page, { currency: "USD", lastBackupAt: null });
-  await seedLedgerRows(page, {
-    events: [
-      acquisition("evt_first", Date.UTC(2024, 0, 10), 1_000_000, 20_000),
-      acquisition("evt_second", Date.UTC(2024, 1, 20), 500_000, 15_000),
-    ],
-  });
+  const events = Array.from({ length: SEEDED_ACQUISITIONS }, (_unused, i) =>
+    acquisition(
+      `evt_${i}`,
+      Date.UTC(2023, 0, 7) + i * 7 * 86_400_000,
+      250_000,
+      10_000 + i,
+    ),
+  );
+  const prices = [
+    {
+      currency: "USD",
+      points: Array.from({ length: SEEDED_PRICE_POINTS }, (_unused, i) => ({
+        timestamp: Date.UTC(2023, 0, 1) + i * 86_400_000,
+        price: Math.round(40_000 + 12_000 * Math.sin(i / 37)),
+      })),
+      fetchedAt: Date.now(),
+      spotTimestamp:
+        Date.UTC(2023, 0, 1) + (SEEDED_PRICE_POINTS - 1) * 86_400_000,
+    },
+  ];
+  await seedLedgerRows(page, { events, prices });
 
   const areaPaths = page.locator('[data-slot="chart"] .recharts-area-curve');
   await expect(areaPaths).toHaveCount(2);
+  const chartBoxes = await page
+    .locator('[data-slot="chart"]')
+    .evaluateAll((charts) =>
+      charts.map((chart) => {
+        const box = chart.getBoundingClientRect();
+        return { top: box.top, bottom: box.bottom, width: box.width };
+      }),
+    );
+  const bothVisible = chartBoxes.every(
+    (box) => box.top >= 0 && box.bottom <= 1600,
+  );
   await page.waitForTimeout(2_500);
 
   if (condition === "no-transition") {
@@ -379,6 +484,11 @@ const runProfile = async (
     pageErrors,
     consoleErrors,
     failedRequests,
+    seededAcquisitions: SEEDED_ACQUISITIONS,
+    seededPricePoints: SEEDED_PRICE_POINTS,
+    viewport: { width: 1440, height: 1600 },
+    bothChartsVisible: bothVisible,
+    chartBoxes,
   };
   console.log(`PROFILE_RESULT ${JSON.stringify(result)}`);
   const outPath = process.env.HOME_SIDEBAR_TOGGLE_PROFILE_OUT;
