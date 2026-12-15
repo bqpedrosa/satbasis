@@ -237,7 +237,7 @@ export const SourceDetailsDrawer = ({
         data-testid="source-details-drawer"
         side="right"
         closeLabel={t("close")}
-        className="w-full sm:max-w-2xl"
+        className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
         <SheetHeader className="shrink-0">
           <SheetTitle>{source.label}</SheetTitle>

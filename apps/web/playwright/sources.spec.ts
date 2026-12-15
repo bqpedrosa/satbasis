@@ -1018,6 +1018,32 @@ test.describe("sources screen", () => {
     );
   });
 
+  test("source details drawer spans the mobile viewport and caps at 42rem on desktop", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/sources");
+    await openStatements(page, "Strike");
+
+    const drawer = page.getByTestId("source-details-drawer");
+
+    await expect
+      .poll(async () => (await drawer.boundingBox())?.width)
+      .toBe(375);
+    await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openStatements(page, "Strike");
+
+    await expect
+      .poll(async () => (await drawer.boundingBox())?.width)
+      .toBe(672);
+    await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(608);
+  });
+
   test("shows a key added via Add source in the drawer Api Key tab and removes it to the no-key state", async ({
     page,
   }) => {

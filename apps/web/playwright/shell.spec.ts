@@ -30,6 +30,29 @@ test.describe("app shell", () => {
     ).toBeVisible();
   });
 
+  test("navigation sidebar spans the full viewport width on mobile", async ({
+    page,
+  }) => {
+    const sheet = page.locator('[data-mobile="true"]');
+    const trigger = page.getByRole("button", { name: "Toggle sidebar" });
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/");
+    await trigger.click();
+
+    await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(375);
+    await expect.poll(async () => (await sheet.boundingBox())?.x).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    await page.setViewportSize({ width: 700, height: 800 });
+    await trigger.click();
+
+    await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(700);
+    await expect.poll(async () => (await sheet.boundingBox())?.x).toBe(0);
+  });
+
   test("keeps the sidebar expanded on desktop with no toggle", async ({
     page,
   }) => {
