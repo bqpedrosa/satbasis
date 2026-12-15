@@ -93,49 +93,52 @@ export const SourceApiKeyTab = ({ source }: Readonly<SourceApiKeyTabProps>) => {
       data-testid="source-api-key-tab"
       className="flex flex-col items-start gap-3"
     >
-      <p data-testid="source-api-key-state" className="text-sm">
-        {t(presenceKey(presence))}
-      </p>
+      <div className="flex w-full items-center justify-between gap-3">
+        <p data-testid="source-api-key-state" className="text-sm">
+          {t(presenceKey(presence))}
+        </p>
+        {showForm ? null : presence === "none" ? (
+          <Button
+            type="button"
+            size="sm"
+            data-testid="source-api-key-add"
+            onClick={handleAddKey}
+          >
+            {t("add")}
+          </Button>
+        ) : (
+          <Tooltip open={addTooltipOpen} onOpenChange={setAddTooltipOpen}>
+            <TooltipTrigger
+              onPointerEnter={() => setAddTooltipOpen(true)}
+              onPointerLeave={() => setAddTooltipOpen(false)}
+              onFocus={() => setAddTooltipOpen(true)}
+              onBlur={() => setAddTooltipOpen(false)}
+              render={
+                <span
+                  data-testid="source-api-key-add-disabled"
+                  className="cursor-not-allowed"
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="source-api-key-add"
+                    disabled
+                  >
+                    {t("add")}
+                  </Button>
+                </span>
+              }
+            />
+            <TooltipContent>{t("addDisabled")}</TooltipContent>
+          </Tooltip>
+        )}
+      </div>
       {showForm ? (
         <div className="w-full">
           <StrikeKeyForm boundAccount={source} onDone={handleKeyAdded} />
         </div>
-      ) : presence === "none" ? (
-        <Button
-          type="button"
-          size="sm"
-          data-testid="source-api-key-add"
-          onClick={handleAddKey}
-        >
-          {t("add")}
-        </Button>
-      ) : (
-        <Tooltip open={addTooltipOpen} onOpenChange={setAddTooltipOpen}>
-          <TooltipTrigger
-            onPointerEnter={() => setAddTooltipOpen(true)}
-            onPointerLeave={() => setAddTooltipOpen(false)}
-            onFocus={() => setAddTooltipOpen(true)}
-            onBlur={() => setAddTooltipOpen(false)}
-            render={
-              <span
-                data-testid="source-api-key-add-disabled"
-                className="cursor-not-allowed"
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-testid="source-api-key-add"
-                  disabled
-                >
-                  {t("add")}
-                </Button>
-              </span>
-            }
-          />
-          <TooltipContent>{t("addDisabled")}</TooltipContent>
-        </Tooltip>
-      )}
+      ) : null}
       {presence === "none" || showForm ? null : (
         <div className="flex w-full items-center gap-2">
           <Input

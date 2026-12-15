@@ -60,6 +60,24 @@ const fillBoundKey = (apiKey: string, optIn = false): void => {
   submitBoundForm();
 };
 
+const expectStateLineRow = (
+  state: HTMLElement,
+  addControl: HTMLElement,
+): void => {
+  expect(state.parentElement).toBe(addControl.parentElement);
+  expect(state.parentElement).toHaveClass(
+    "flex",
+    "w-full",
+    "items-center",
+    "justify-between",
+  );
+  expect(
+    state.compareDocumentPosition(addControl) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(state.parentElement?.lastElementChild).toBe(addControl);
+};
+
 beforeEach(async () => {
   forgetAllSessionStrikeKeys();
   await clearStrikeKeys();
@@ -130,6 +148,50 @@ describe("SourceApiKeyTab", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("source-label-input")).not.toBeInTheDocument();
     expect(screen.getByTestId("strike-key-opt-in")).toBeInTheDocument();
+  });
+
+  it("right-aligns Add key beside the state line", async () => {
+    const enabledRender = renderTab();
+
+    await screen.findByText("No key is kept for this account.");
+    const enabledState = screen.getByTestId("source-api-key-state");
+    const enabledAdd = screen.getByTestId("source-api-key-add");
+    expect(enabledAdd).toBeEnabled();
+    expectStateLineRow(enabledState, enabledAdd);
+
+    fireEvent.click(enabledAdd);
+
+    expect(screen.getByTestId("strike-key-input")).toBeInTheDocument();
+    expect(screen.queryByTestId("source-api-key-add")).not.toBeInTheDocument();
+    expect(enabledState.parentElement?.contains(enabledAdd)).toBe(false);
+    const form = screen.getByTestId("strike-key-input").closest("form");
+    expect(form?.parentElement).toHaveClass("w-full");
+    expect(
+      enabledState.compareDocumentPosition(form as Element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByTestId("strike-key-submit")).toBeInTheDocument();
+    enabledRender.unmount();
+
+    const source = makeStrikeSource();
+    await saveStrikeKey(source.id, SECRET);
+    rememberStrikeKey(source.id, SECRET);
+    renderTab(source);
+
+    await screen.findByText("A key is kept on this device for this account.");
+    const disabledState = screen.getByTestId("source-api-key-state");
+    const disabledWrapper = screen.getByTestId("source-api-key-add-disabled");
+    const disabledAdd = screen.getByTestId("source-api-key-add");
+    expect(disabledAdd).toBeDisabled();
+    expect(disabledWrapper).toContainElement(disabledAdd);
+    expect(disabledWrapper).toHaveClass("cursor-not-allowed");
+    expectStateLineRow(disabledState, disabledWrapper);
+    const masked = screen.getByTestId("source-api-key-masked");
+    expect(disabledState.parentElement?.contains(masked)).toBe(false);
+    expect(
+      disabledWrapper.compareDocumentPosition(masked) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("adds a key bound to this source with the opt-in retained and no account picker", async () => {
