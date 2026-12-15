@@ -360,6 +360,51 @@ describe("SourceDetailsDrawer", () => {
     ).toContain("pb-2");
   });
 
+  it("renders both tabs as pointer targets with a hover background", async () => {
+    renderDrawer();
+
+    const statementsTab = screen.getByTestId("source-details-tab-statements");
+    const apiKeyTab = screen.getByTestId("source-details-tab-api-key");
+    for (const tab of [statementsTab, apiKeyTab]) {
+      expect(tab.className).toContain("cursor-pointer");
+      expect(tab.className).toContain("hover:bg-muted");
+      expect(tab.className).toContain("border-b-2");
+      expect(tab.className).toContain("px-2");
+      expect(tab.className).toContain("py-1");
+      expect(tab.className).toContain("text-sm");
+    }
+    expect(statementsTab.className).toContain("border-foreground");
+    expect(statementsTab.className).toContain("font-medium");
+    expect(apiKeyTab.className).toContain("border-transparent");
+    expect(apiKeyTab.className).toContain("text-muted-foreground");
+
+    fireEvent.click(apiKeyTab);
+
+    for (const tab of [statementsTab, apiKeyTab]) {
+      expect(tab.className).toContain("cursor-pointer");
+      expect(tab.className).toContain("hover:bg-muted");
+    }
+    expect(apiKeyTab.className).toContain("border-foreground");
+    expect(apiKeyTab.className).toContain("font-medium");
+    expect(statementsTab.className).toContain("border-transparent");
+    expect(statementsTab.className).toContain("text-muted-foreground");
+  });
+
+  it("separates the entries block from the add form above it with top padding", async () => {
+    renderDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-entries")).toBeInTheDocument();
+    });
+
+    const entriesBlock = screen.getByTestId("statements-entries").parentElement;
+    expect(entriesBlock?.className).toContain("pt-4");
+    expect(entriesBlock?.className).toContain("pb-2");
+    expect(
+      screen.getByTestId("source-details-drawer-body").className,
+    ).toContain("gap-4");
+  });
+
   it("C14 — names an account that holds entries and no record apart from one that received nothing", async () => {
     await ledgerRepository.upsertEvents([
       makeAcquisitionEvent({ id: "evt_a", sourceId: "src_strike" }),

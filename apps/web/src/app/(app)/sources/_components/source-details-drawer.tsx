@@ -127,7 +127,7 @@ export const SourceDetailsDrawer = ({
   };
 
   const renderEntries = (): ReactNode => (
-    <div className="flex flex-col gap-1 pb-2">
+    <div className="flex flex-col gap-1 pb-2 pt-4">
       <p className="text-xs text-muted-foreground">{t("statements.entries")}</p>
       {eventCount.status === "checking" ? (
         <p data-testid="statements-entries-checking" className="text-sm">
@@ -262,7 +262,7 @@ export const SourceDetailsDrawer = ({
               data-testid="source-details-tab-statements"
               onClick={() => handleSelectTab("statements")}
               className={cn(
-                "border-b-2 px-2 py-1 text-sm",
+                "border-b-2 cursor-pointer px-2 py-1 text-sm hover:bg-muted",
                 selectedTab === "statements"
                   ? "border-foreground font-medium"
                   : "border-transparent text-muted-foreground",
@@ -279,7 +279,7 @@ export const SourceDetailsDrawer = ({
               data-testid="source-details-tab-api-key"
               onClick={() => handleSelectTab("apiKey")}
               className={cn(
-                "border-b-2 px-2 py-1 text-sm",
+                "border-b-2 cursor-pointer px-2 py-1 text-sm hover:bg-muted",
                 selectedTab === "apiKey"
                   ? "border-foreground font-medium"
                   : "border-transparent text-muted-foreground",

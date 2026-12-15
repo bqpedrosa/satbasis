@@ -1043,6 +1043,49 @@ test.describe("sources screen", () => {
     await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(608);
   });
 
+  test("drawer tabs show a pointer cursor on hover", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await gotoSettled(page, "/sources");
+    await openStatements(page, "Strike");
+
+    for (const testId of [
+      "source-details-tab-statements",
+      "source-details-tab-api-key",
+    ]) {
+      const tab = page.getByTestId(testId);
+      await tab.hover();
+      await expect
+        .poll(async () =>
+          tab.evaluate((element) => getComputedStyle(element).cursor),
+        )
+        .toBe("pointer");
+    }
+  });
+
+  test("entries block clears the add form footer", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await gotoSettled(page, "/sources");
+    await openStatements(page, "Strike");
+
+    const drawer = page.getByTestId("source-details-drawer");
+    const entries = page.getByTestId("statements-entries");
+    await expect(entries).toBeVisible();
+
+    const footerBox = await drawer
+      .locator('[data-slot="dialog-footer"]')
+      .boundingBox();
+    const entriesBox = await entries.boundingBox();
+    expect(footerBox).not.toBeNull();
+    expect(entriesBox).not.toBeNull();
+    if (footerBox === null || entriesBox === null) {
+      throw new Error("drawer footer or entries count has no box");
+    }
+    expect(entriesBox.y).toBeGreaterThan(footerBox.y + footerBox.height);
+    expect(
+      entriesBox.y - (footerBox.y + footerBox.height),
+    ).toBeGreaterThanOrEqual(32);
+  });
+
   test("shows a key added via Add source in the drawer Api Key tab and removes it to the no-key state", async ({
     page,
   }) => {
