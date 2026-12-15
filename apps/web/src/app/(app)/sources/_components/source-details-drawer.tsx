@@ -7,7 +7,6 @@ import { Button } from "@/components/ui";
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -192,6 +191,9 @@ export const SourceDetailsDrawer = ({
 
   const renderStatementsPanel = (): ReactNode => (
     <>
+      <p className="shrink-0 px-4 text-sm text-muted-foreground">
+        {t("statements.description")}
+      </p>
       {source.kind === "strike" || source.kind === "coinbase" ? (
         <div className="flex shrink-0 flex-col gap-2 px-4">
           <p className="text-xs text-muted-foreground">
@@ -240,10 +242,7 @@ export const SourceDetailsDrawer = ({
         className="w-full sm:max-w-2xl"
       >
         <SheetHeader className="shrink-0">
-          <SheetTitle>
-            {t("statements.title", { label: source.label })}
-          </SheetTitle>
-          <SheetDescription>{t("statements.description")}</SheetDescription>
+          <SheetTitle>{source.label}</SheetTitle>
         </SheetHeader>
         {drawerTabs.length > 1 ? (
           <div

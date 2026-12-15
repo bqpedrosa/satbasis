@@ -928,6 +928,9 @@ test.describe("sources screen", () => {
 
     await openStatements(page, "September statement");
 
+    await expect(
+      page.getByRole("heading", { name: "September statement" }),
+    ).toBeVisible();
     await expect(page.getByTestId("statements-record")).toHaveCount(1);
     await expect(page.getByTestId("statements-record-file")).toHaveText(
       "statement.csv",
@@ -1085,7 +1088,11 @@ test.describe("sources screen", () => {
     await expect(skippedRows).toHaveCount(40);
     await expect(page.getByTestId("statements-entries")).toBeVisible();
     await expect(page.locator('[data-slot="sheet-title"]')).toBeVisible();
-    await expect(page.locator('[data-slot="sheet-description"]')).toBeVisible();
+    await expect(
+      page.getByText(
+        "Each file that landed on this device, and the entries the account holds today.",
+      ),
+    ).toBeVisible();
 
     const drawerBody = page.getByTestId("source-details-drawer-body");
     const lastSkippedRow = skippedRows.last();
@@ -1125,7 +1132,11 @@ test.describe("sources screen", () => {
     );
 
     await expect(page.locator('[data-slot="sheet-title"]')).toBeVisible();
-    await expect(page.locator('[data-slot="sheet-description"]')).toBeVisible();
+    await expect(
+      page.getByText(
+        "Each file that landed on this device, and the entries the account holds today.",
+      ),
+    ).toBeVisible();
     await expect(page.getByTestId("statements-entries")).toBeVisible();
     const drawer = page.getByTestId("source-details-drawer");
     const drawerBox = await drawer.boundingBox();

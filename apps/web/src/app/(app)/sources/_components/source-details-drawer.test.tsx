@@ -53,6 +53,16 @@ const renderDrawer = (source: Source = makeStrikeSource()) =>
     </NextIntlClientProvider>,
   );
 
+const renderWalletDrawer = async () => {
+  const wallet = makeSource({
+    id: "src_cold",
+    kind: "wallet",
+    label: "Cold",
+  });
+  await upsertSources([wallet]);
+  return renderDrawer(wallet);
+};
+
 const renderScreen = () =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -426,7 +436,8 @@ describe("SourceDetailsDrawer", () => {
       expect(
         screen.getByTestId("source-details-statements"),
       ).toBeInTheDocument();
-      expect(screen.getByTestId("source-details-drawer")).toHaveTextContent(
+      expect(screen.getByRole("heading", { name: label })).toBeInTheDocument();
+      expect(screen.getByTestId("source-details-drawer")).not.toHaveTextContent(
         `${label}'s statements`,
       );
 
@@ -436,6 +447,69 @@ describe("SourceDetailsDrawer", () => {
         expect(screen.queryByTestId("source-details-drawer")).toBeNull();
       });
     }
+  });
+
+  it("titles the drawer with the source label on every tab", async () => {
+    const { unmount } = renderDrawer();
+
+    expect(screen.getByRole("heading", { name: "Strike" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("source-details-tab-api-key"));
+    expect(screen.getByRole("heading", { name: "Strike" })).toBeInTheDocument();
+    unmount();
+
+    const walletDrawer = await renderWalletDrawer();
+
+    expect(screen.getByRole("heading", { name: "Cold" })).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-details-tab-api-key"),
+    ).not.toBeInTheDocument();
+    walletDrawer.unmount();
+
+    const manual = makeSource({
+      id: "src_manual",
+      kind: "manual",
+      label: "Manual",
+    });
+    await upsertSources([manual]);
+    renderDrawer(manual);
+
+    expect(screen.getByRole("heading", { name: "Manual" })).toBeInTheDocument();
+  });
+
+  it("shows the statements description only inside the Statements tab", async () => {
+    const description =
+      "Each file that landed on this device, and the entries the account holds today.";
+    const { unmount } = renderDrawer();
+
+    expect(screen.getByText(description)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("source-details-tab-api-key"));
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+    expect(screen.getByTestId("source-details-drawer")).not.toHaveTextContent(
+      description,
+    );
+    unmount();
+
+    const coinbase = makeSource({
+      id: "src_coinbase",
+      kind: "coinbase",
+      label: "Coinbase",
+    });
+    await upsertSources([coinbase]);
+    const coinbaseDrawer = renderDrawer(coinbase);
+
+    expect(screen.getByText(description)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("source-details-tab-api-key"));
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "The Coinbase API key feed is not available yet.",
+      ),
+    ).toBeInTheDocument();
+    coinbaseDrawer.unmount();
+
+    await renderWalletDrawer();
+
+    expect(screen.getByText(description)).toBeInTheDocument();
   });
 
   it("adds a statement to the open source without an account picker or label field", async () => {
@@ -517,14 +591,7 @@ describe("SourceDetailsDrawer", () => {
   });
 
   it("a wallet source drawer renders no add form", async () => {
-    const wallet = makeSource({
-      id: "src_cold",
-      kind: "wallet",
-      label: "Cold",
-    });
-    await upsertSources([wallet]);
-
-    renderDrawer(wallet);
+    await renderWalletDrawer();
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-wallet")).toBeInTheDocument();
