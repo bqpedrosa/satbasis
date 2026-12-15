@@ -206,12 +206,12 @@ every = "saturday"
 # (dark-factory ADR-0158 §6, ADR-0122). The ticket starts nothing.
 label = "debt"
 
-# Rendered observation (dark-factory ADR-0332/0333), measure-only in v1: the
-# target declares where the harness lives and what it measures, and sets no
-# budgets, so a run measures and records without failing on a number nobody
-# has read yet. The engine appends its rows to the series at `pr`; a manual
-# `factory observe` never writes it. The routes are inventoried in
-# apps/web/browser.toml, not here, so a new route never edits this file.
+# Rendered observation (dark-factory ADR-0332/0333): the target declares
+# where the harness lives, what it measures, and the budgets below, set
+# from the measured baseline (run 659 in the series: CLS <= 0.007341,
+# focus unreachable 0). The engine appends its rows to the series at `pr`;
+# a manual `factory observe` never writes it. The routes are inventoried
+# in apps/web/browser.toml, not here, so a new route never edits this file.
 [browser]
 series = "docs/metrics/series.ndjson"
 
@@ -220,3 +220,10 @@ id = "web"
 root = "apps/web"
 command = "node scripts/observe.mjs"
 inventory = "apps/web/browser.toml"
+# Budgets set from that baseline: cls = 0.1 gives the measured 0.007341 an
+# order of magnitude, and focusUnreachable = 0 keeps every offered control
+# reachable. `bytes` is deliberately unset: it is route-mix sensitive, so
+# one number would judge a route mix the target does not choose. `lcpMs`
+# is deliberately unset: the harness measures a mocked app, so its numbers
+# say nothing about production timing.
+budgets = { cls = 0.1, focusUnreachable = 0 }
