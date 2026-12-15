@@ -139,14 +139,14 @@ test.describe("home sidebar charts", () => {
     await waitForStablePaths(page);
 
     await resizeWindow(page, NARROW_VIEWPORT_WIDTH);
-    const collapsedPaths = await waitForStablePaths(page);
+    const narrowPaths = await waitForStablePaths(page);
 
     await resizeWindow(page, DEFAULT_VIEWPORT_WIDTH);
-    const expandedPaths = await waitForStablePaths(page);
+    const defaultPaths = await waitForStablePaths(page);
 
     await page.waitForTimeout(800);
-    expect(await readPaths(page)).toEqual(expandedPaths);
-    expect(collapsedPaths).toHaveLength(2);
+    expect(await readPaths(page)).toEqual(defaultPaths);
+    expect(narrowPaths).toHaveLength(2);
     await expectSidebarExpandedWithoutToggle(page);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
