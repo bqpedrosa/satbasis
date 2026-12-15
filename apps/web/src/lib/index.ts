@@ -78,3 +78,7 @@ export {
   type WalletChainSummary,
   type WalletSummary,
 } from "./wallet-summary";
+export {
+  deriveWalletUtxos,
+  type WalletUtxoRow,
+} from "./wallet-utxos";

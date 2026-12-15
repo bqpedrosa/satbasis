@@ -38,3 +38,4 @@ export { useUngroupLedgerEvent } from "./use-ungroup-ledger-event";
 export { useWalletScan } from "./use-wallet-scan";
 export { useWalletSummaries } from "./use-wallet-summaries";
 export { useWalletUnlinkedOutputs } from "./use-wallet-unlinked-outputs";
+export { useWalletUtxos } from "./use-wallet-utxos";

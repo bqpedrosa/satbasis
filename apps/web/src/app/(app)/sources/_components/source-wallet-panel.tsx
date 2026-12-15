@@ -2,13 +2,28 @@
 
 import type { Source } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
-import { useWalletSummaries, useWalletUnlinkedOutputs } from "@/hooks";
-import { formatSats, type WalletChainSummary } from "@/lib";
+import {
+  useWalletSummaries,
+  useWalletUnlinkedOutputs,
+  useWalletUtxos,
+} from "@/hooks";
+import {
+  formatDate,
+  formatSats,
+  type WalletChainSummary,
+  type WalletUtxoRow,
+} from "@/lib";
 import { ageParts } from "../_lib/sources";
 
 const CHAINS = ["external", "internal"] as const;
 
 type ChainName = (typeof CHAINS)[number];
+
+const BLOCK_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+};
 
 type SourceWalletPanelProps = {
   source: Source;
@@ -21,6 +36,7 @@ export const SourceWalletPanel = ({
   const locale = useLocale();
   const summaries = useWalletSummaries([source.id]);
   const unlinked = useWalletUnlinkedOutputs();
+  const walletUtxos = useWalletUtxos(source.id);
   const summary = summaries.data?.[source.id];
 
   const describeCoverage = (
@@ -66,70 +82,112 @@ export const SourceWalletPanel = ({
   const undecidedEntry = unlinked.data?.find(
     (entry) => entry.sourceId === source.id,
   );
+  const listedUtxos: WalletUtxoRow[] =
+    summary === undefined || neverScanned ? [] : (walletUtxos.data ?? []);
 
   return (
-    <div data-testid="source-wallet-panel" className="flex flex-col gap-4">
-      <p className="text-xs text-muted-foreground">{t("walletPanel.title")}</p>
-      {lowerBound ? (
-        <p data-testid="wallet-panel-lower-bound" className="text-sm">
-          {t("wallet.scanStopped")}
+    <div
+      data-testid="source-wallet-panel"
+      className="flex min-h-0 flex-1 flex-col gap-4"
+    >
+      <div className="flex shrink-0 flex-col gap-4">
+        <p className="text-xs text-muted-foreground">
+          {t("walletPanel.title")}
         </p>
-      ) : null}
-      {summary === undefined ? null : neverScanned ? (
-        <p data-testid="wallet-panel-not-scanned" className="text-sm">
-          {t("walletPanel.notScanned")}
-        </p>
-      ) : (
-        <>
-          {CHAINS.map((chain) => {
-            const chainSummary = summary.chains[chain];
-            const depth =
-              chainSummary.walkedTo === null ? 0 : chainSummary.walkedTo + 1;
+        {lowerBound ? (
+          <p data-testid="wallet-panel-lower-bound" className="text-sm">
+            {t("wallet.scanStopped")}
+          </p>
+        ) : null}
+        {summary === undefined ? null : neverScanned ? (
+          <p data-testid="wallet-panel-not-scanned" className="text-sm">
+            {t("walletPanel.notScanned")}
+          </p>
+        ) : (
+          <>
+            {CHAINS.map((chain) => {
+              const chainSummary = summary.chains[chain];
+              const depth =
+                chainSummary.walkedTo === null ? 0 : chainSummary.walkedTo + 1;
 
-            return (
-              <div
-                key={chain}
-                data-testid={`wallet-chain-${chain}`}
-                className="flex flex-col gap-1"
+              return (
+                <div
+                  key={chain}
+                  data-testid={`wallet-chain-${chain}`}
+                  className="flex flex-col gap-1"
+                >
+                  <p className="text-sm font-medium">
+                    {t(`wallet.chains.${chain}`)}
+                  </p>
+                  <p
+                    data-testid={`wallet-chain-${chain}-found`}
+                    className="text-sm"
+                  >
+                    {t("wallet.row.found", {
+                      addresses: depth,
+                      outputs: chainSummary.outputs,
+                      sats: formatSats(chainSummary.sats, locale),
+                    })}
+                  </p>
+                  <p
+                    data-testid={`wallet-chain-${chain}-coverage`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeCoverage(chain, chainSummary)}
+                  </p>
+                </div>
+              );
+            })}
+            {summary.outputs === 0 ? (
+              <p data-testid="wallet-panel-no-outputs" className="text-sm">
+                {t("walletPanel.noOutputs")}
+              </p>
+            ) : null}
+          </>
+        )}
+        {summary === undefined ||
+        undecidedEntry === undefined ||
+        undecidedEntry.count === 0 ? null : (
+          <p data-testid="wallet-panel-undecided" className="text-sm">
+            {t("wallet.row.undecided", {
+              count: undecidedEntry.count,
+              sats: formatSats(undecidedEntry.sats, locale),
+            })}
+          </p>
+        )}
+      </div>
+      {summary === undefined || neverScanned ? null : (
+        <ul
+          data-testid="wallet-utxo-list"
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto"
+        >
+          {listedUtxos.map((row) => (
+            <li
+              key={`${row.txid}:${row.vout}`}
+              data-testid="wallet-utxo-row"
+              className="flex flex-col gap-1 border-b pb-2 text-sm"
+            >
+              <span
+                data-testid="wallet-utxo-txid"
+                className="wrap-anywhere select-text"
               >
-                <p className="text-sm font-medium">
-                  {t(`wallet.chains.${chain}`)}
-                </p>
-                <p
-                  data-testid={`wallet-chain-${chain}-found`}
-                  className="text-sm"
-                >
-                  {t("wallet.row.found", {
-                    addresses: depth,
-                    outputs: chainSummary.outputs,
-                    sats: formatSats(chainSummary.sats, locale),
-                  })}
-                </p>
-                <p
-                  data-testid={`wallet-chain-${chain}-coverage`}
-                  className="text-xs text-muted-foreground"
-                >
-                  {describeCoverage(chain, chainSummary)}
-                </p>
-              </div>
-            );
-          })}
-          {summary.outputs === 0 ? (
-            <p data-testid="wallet-panel-no-outputs" className="text-sm">
-              {t("walletPanel.noOutputs")}
-            </p>
-          ) : null}
-        </>
-      )}
-      {summary === undefined ||
-      undecidedEntry === undefined ||
-      undecidedEntry.count === 0 ? null : (
-        <p data-testid="wallet-panel-undecided" className="text-sm">
-          {t("wallet.row.undecided", {
-            count: undecidedEntry.count,
-            sats: formatSats(undecidedEntry.sats, locale),
-          })}
-        </p>
+                {`${row.txid}:${row.vout}`}
+              </span>
+              <span data-testid="wallet-utxo-sats">
+                {`${formatSats(row.valueSats, locale)} sats`}
+              </span>
+              <span data-testid="wallet-utxo-chain">
+                {t(`wallet.chains.${CHAINS[row.chain]}`)}
+              </span>
+              <span data-testid="wallet-utxo-index">{row.index}</span>
+              <span data-testid="wallet-utxo-block-time">
+                {row.blockTime === null
+                  ? t("walletPanel.unconfirmed")
+                  : formatDate(row.blockTime, locale, BLOCK_TIME_FORMAT)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

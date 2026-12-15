@@ -229,7 +229,7 @@ export const SourceDetailsDrawer = ({
   const renderWalletPanel = (): ReactNode => (
     <div
       data-testid="source-details-drawer-body"
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4"
+      className="flex min-h-0 flex-1 flex-col px-4 pb-4"
     >
       <SourceWalletPanel source={source} />
     </div>

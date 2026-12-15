@@ -525,7 +525,8 @@
     "walletPanel": {
       "title": "At its addresses",
       "notScanned": "This wallet has not been scanned yet, so there is nothing to show.",
-      "noOutputs": "No outputs found at the walked addresses."
+      "noOutputs": "No outputs found at the walked addresses.",
+      "unconfirmed": "Unconfirmed"
     },
     "report": {
       "title": "Import report",

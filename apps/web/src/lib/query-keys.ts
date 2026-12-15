@@ -65,6 +65,7 @@ const WALLET_KEYS = {
     [...WALLET_KEYS.all, "summaries", [...walletIds].sort()] as const,
   chainState: (walletIds: readonly string[]) =>
     [...WALLET_KEYS.all, "chain-state", [...walletIds].sort()] as const,
+  utxos: (walletId: string) => [...WALLET_KEYS.all, "utxos", walletId] as const,
 };
 
 const RECONCILIATION_KEYS = {

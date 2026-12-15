@@ -154,6 +154,23 @@ const seedWalletHoldings = async (walletId = "src_cold"): Promise<void> => {
   ]);
 };
 
+const walletUtxoTxids = (): (string | null)[] =>
+  screen
+    .getAllByTestId("wallet-utxo-row")
+    .map((row) => within(row).getByTestId("wallet-utxo-txid").textContent);
+
+const walletUtxoRowFor = (txidVout: string): HTMLElement => {
+  const row = screen
+    .getAllByTestId("wallet-utxo-row")
+    .find((candidate) => candidate.textContent?.includes(txidVout));
+
+  if (row === undefined) {
+    throw new Error(`no UTXO row for ${txidVout}`);
+  }
+
+  return row;
+};
+
 const renderScreen = () =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -870,6 +887,113 @@ describe("SourceDetailsDrawer", () => {
     expect(internalCoverage).not.toHaveTextContent("range covered");
   });
 
+  it("lists only unspent UTXOs and they sum to the panel total", async () => {
+    await seedWalletHoldings();
+    await recordAddresses([makeAddress("src_other")]);
+    await recordUtxos([
+      makeUtxo("src_other", "tx_other_wallet", 0, {
+        valueSats: 999_000,
+        addressId: makeAddress("src_other").id,
+      }),
+    ]);
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(walletUtxoTxids()).toEqual([
+        "tx_ext_b:0",
+        "tx_ext_a:0",
+        "tx_int_a:0",
+      ]);
+    });
+    const panel = screen.getByTestId("source-wallet-panel");
+    expect(panel).not.toHaveTextContent("tx_ext_spent");
+    expect(panel).not.toHaveTextContent("tx_ext_mempool");
+    expect(panel).not.toHaveTextContent("tx_other_wallet");
+    expect(panel).not.toHaveTextContent("bc1q");
+    expect(panel).not.toHaveTextContent("m/84'");
+    const listedSats = screen
+      .getAllByTestId("wallet-utxo-sats")
+      .reduce(
+        (total, node) =>
+          total + Number((node.textContent ?? "").replace(/[^0-9]/g, "")),
+        0,
+      );
+    const headerSats = [
+      screen.getByTestId("wallet-chain-external-found").textContent,
+      screen.getByTestId("wallet-chain-internal-found").textContent,
+    ].reduce((total, line) => {
+      const match = /([0-9,]+) sats/.exec(line ?? "");
+      return total + Number((match?.[1] ?? "0").replace(/,/g, ""));
+    }, 0);
+    expect(listedSats).toBe(175_000);
+    expect(listedSats).toBe(headerSats);
+    const internal = walletUtxoRowFor("tx_int_a:0");
+    expect(within(internal).getByTestId("wallet-utxo-sats")).toHaveTextContent(
+      "25,000 sats",
+    );
+    expect(within(internal).getByTestId("wallet-utxo-chain")).toHaveTextContent(
+      "Change chain",
+    );
+    expect(within(internal).getByTestId("wallet-utxo-index")).toHaveTextContent(
+      "0",
+    );
+    expect(
+      within(internal).getByTestId("wallet-utxo-block-time"),
+    ).toHaveTextContent("Nov 14, 2023");
+  });
+
+  it("orders unconfirmed first, then newest, then txid and vout", async () => {
+    await seedWalletHoldings();
+    await recordUtxos([
+      makeUtxo("src_cold", "tx_aaa", 1, { valueSats: 1_000 }),
+      makeUtxo("src_cold", "tx_aaa", 0, { valueSats: 2_000 }),
+    ]);
+    const drawer = await renderWalletDrawer();
+    const expected = [
+      "tx_ext_b:0",
+      "tx_aaa:0",
+      "tx_aaa:1",
+      "tx_ext_a:0",
+      "tx_int_a:0",
+    ];
+
+    await waitFor(() => {
+      expect(walletUtxoTxids()).toEqual(expected);
+    });
+    expect(
+      within(walletUtxoRowFor("tx_ext_b:0")).getByTestId(
+        "wallet-utxo-block-time",
+      ),
+    ).toHaveTextContent("Unconfirmed");
+    drawer.unmount();
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(walletUtxoTxids()).toEqual(expected);
+    });
+  });
+
+  it("keeps aggregates outside the scrolling list", async () => {
+    await seedWalletHoldings();
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("wallet-utxo-list")).toBeInTheDocument();
+      expect(walletUtxoTxids()).toHaveLength(3);
+    });
+    const list = screen.getByTestId("wallet-utxo-list");
+    for (const testId of [
+      "wallet-chain-external",
+      "wallet-chain-internal",
+      "wallet-chain-external-found",
+      "wallet-chain-internal-found",
+    ]) {
+      expect(list).not.toContainElement(screen.getByTestId(testId));
+      expect(within(list).queryByTestId(testId)).toBeNull();
+    }
+    expect(list.className).toContain("overflow-y-auto");
+  });
+
   it("never-scanned wallet shows not-scanned and no zero figures", async () => {
     await ledgerRepository.upsertEvents([
       makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
@@ -884,6 +1008,8 @@ describe("SourceDetailsDrawer", () => {
     expect(screen.getByTestId("statements-entries")).toHaveTextContent("1");
     expect(screen.queryByTestId("wallet-chain-external")).toBeNull();
     expect(screen.queryByTestId("wallet-chain-internal")).toBeNull();
+    expect(screen.queryAllByTestId("wallet-utxo-row")).toHaveLength(0);
+    expect(screen.queryByTestId("wallet-utxo-list")).toBeNull();
     expect(screen.getByTestId("source-wallet-panel")).not.toHaveTextContent(
       "0 outputs",
     );
@@ -916,6 +1042,8 @@ describe("SourceDetailsDrawer", () => {
     expect(screen.getByTestId("wallet-chain-external-found")).toHaveTextContent(
       "20 addresses · 0 outputs · 0 sats",
     );
+    expect(screen.getByTestId("wallet-utxo-list")).toBeInTheDocument();
+    expect(screen.queryAllByTestId("wallet-utxo-row")).toHaveLength(0);
   });
 
   it("failed or inconclusive walk marks figures a lower bound", async () => {
@@ -1087,6 +1215,8 @@ describe("SourceDetailsDrawer", () => {
     expect(screen.queryByTestId("wallet-panel-not-scanned")).toBeNull();
     expect(screen.queryByTestId("wallet-chain-external")).toBeNull();
     expect(screen.queryByTestId("wallet-panel-no-outputs")).toBeNull();
+    expect(screen.queryAllByTestId("wallet-utxo-row")).toHaveLength(0);
+    expect(screen.queryByTestId("wallet-utxo-list")).toBeNull();
     expect(screen.getByTestId("source-wallet-panel")).not.toHaveTextContent(
       "0 sats",
     );

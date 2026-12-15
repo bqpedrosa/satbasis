@@ -276,6 +276,23 @@ test.describe("sources screen", () => {
 
   // Pacing is proved by the walk seam's unit tests, not here: DEMO_CHAIN_ANSWERS
   // fits one relay window, so this scenario passes with or without pacing.
+  test("clicking a wallet opens its holdings panel", async ({ page }) => {
+    await gotoSettled(page, "/sources");
+    await addWallet(page);
+
+    const row = page.getByTestId("source-row").filter({ hasText: "Ledger" });
+
+    await row.getByRole("button", { name: "Open details for Ledger" }).click();
+    await expect(page.getByTestId("source-details-drawer")).toBeVisible();
+    await expect(page.getByTestId("wallet-utxo-row").first()).toBeVisible();
+    await expect(page.getByTestId("wallet-utxo-row").first()).toContainText(
+      ":",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "135,000 sats",
+    );
+  });
+
   test("syncs a stored wallet and proves the boundary gap", async ({
     page,
   }) => {
