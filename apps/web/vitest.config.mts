@@ -52,6 +52,15 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: "unit-scripts",
+          environment: "node",
+          include: ["scripts/**/*.test.mjs"],
+          exclude: [...configDefaults.exclude],
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: "unit-dom",
           environment: "jsdom",
           include: ["src/**/*.test.tsx", ...JSDOM_TESTS],

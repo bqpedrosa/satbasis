@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 import {
   buildStampIsFresh,
   contextOptionsFor,
@@ -11,8 +10,8 @@ import {
 
 describe("round6", () => {
   it("rounds a layout-shift score to six decimals for a stable series", () => {
-    assert.equal(round6(0.007340613754738186), 0.007341);
-    assert.equal(round6(0), 0);
+    expect(round6(0.007340613754738186)).toBe(0.007341);
+    expect(round6(0)).toBe(0);
   });
 });
 
@@ -33,14 +32,16 @@ describe("parseInventoryRoutes", () => {
         "",
       ].join("\n"),
     );
-    assert.equal(routes.get("home").path, "/");
-    assert.equal(routes.get("activity").path, "/activity");
-    assert.equal(routes.size, 2);
+
+    expect(routes.get("home")?.path).toBe("/");
+    expect(routes.get("activity")?.path).toBe("/activity");
+    expect(routes.size).toBe(2);
   });
 
   it("leaves a route without a path pathless, for the caller to refuse", () => {
     const routes = parseInventoryRoutes('[routes.home]\npaths = ["x"]\n');
-    assert.equal(routes.get("home").path, undefined);
+
+    expect(routes.get("home")).toEqual({});
   });
 });
 
@@ -64,21 +65,22 @@ describe("contextOptionsFor", () => {
 
   it("maps desktop to a non-touch desktop context", () => {
     const options = contextOptionsFor("desktop", devices);
-    assert.deepEqual(options.viewport, { width: 1280, height: 720 });
-    assert.equal(options.isMobile, false);
-    assert.equal(options.hasTouch, false);
+
+    expect(options.viewport).toEqual({ width: 1280, height: 720 });
+    expect(options.isMobile).toBe(false);
+    expect(options.hasTouch).toBe(false);
   });
 
   it("maps mobile to a touch context", () => {
     const options = contextOptionsFor("mobile", devices);
-    assert.equal(options.isMobile, true);
-    assert.equal(options.hasTouch, true);
-    assert.equal(options.userAgent, "mobile-ua");
+
+    expect(options.isMobile).toBe(true);
+    expect(options.hasTouch).toBe(true);
+    expect(options.userAgent).toBe("mobile-ua");
   });
 
   it("refuses a profile nobody defined", () => {
-    assert.throws(
-      () => contextOptionsFor("tablet", devices),
+    expect(() => contextOptionsFor("tablet", devices)).toThrow(
       /unknown browser profile/,
     );
   });
@@ -90,11 +92,12 @@ describe("totalBytes", () => {
       { transferSize: 100, encodedBodySize: 120 },
       { transferSize: 0, encodedBodySize: 50 },
     ]);
-    assert.equal(total, 1050);
+
+    expect(total).toBe(1050);
   });
 
   it("counts a missing navigation entry as zero", () => {
-    assert.equal(totalBytes(null, []), 0);
+    expect(totalBytes(null, [])).toBe(0);
   });
 });
 
@@ -115,24 +118,25 @@ describe("groupFontBytes", () => {
       ],
       [
         {
-          name: "http://127.0.0.1:3000/_next/static/media/geist-sans.woff2",
+          name: "http://127.0.0.1:3100/_next/static/media/geist-sans.woff2",
           transferSize: 100,
           encodedBodySize: 100,
         },
         {
-          name: "http://127.0.0.1:3000/_next/static/media/geist-sans-bold.woff2",
+          name: "http://127.0.0.1:3100/_next/static/media/geist-sans-bold.woff2",
           transferSize: 0,
           encodedBodySize: 80,
         },
         {
-          name: "http://127.0.0.1:3000/_next/static/media/geist-mono.woff2",
+          name: "http://127.0.0.1:3100/_next/static/media/geist-mono.woff2",
           transferSize: 60,
           encodedBodySize: 60,
         },
       ],
       ["Geist Sans", "Geist Mono", "Unmatched Serif"],
     );
-    assert.deepEqual(fonts, [
+
+    expect(fonts).toEqual([
       { family: "Geist Mono", bytes: 60 },
       { family: "Geist Sans", bytes: 180 },
       { family: "Unmatched Serif", bytes: 0 },
@@ -148,17 +152,16 @@ describe("buildStampIsFresh", () => {
   };
 
   it("is fresh for the same origin and no newer source", () => {
-    assert.equal(buildStampIsFresh(stamp, "http://127.0.0.1:3100", 100), true);
-    assert.equal(buildStampIsFresh(stamp, "http://127.0.0.1:3100", 99), true);
+    expect(buildStampIsFresh(stamp, "http://127.0.0.1:3100", 100)).toBe(true);
+    expect(buildStampIsFresh(stamp, "http://127.0.0.1:3100", 99)).toBe(true);
   });
 
   it("is stale for another origin, mocking off, newer source, or no stamp", () => {
-    assert.equal(buildStampIsFresh(stamp, "http://127.0.0.1:3200", 100), false);
-    assert.equal(
+    expect(buildStampIsFresh(stamp, "http://127.0.0.1:3200", 100)).toBe(false);
+    expect(
       buildStampIsFresh({ ...stamp, mocking: "disabled" }, stamp.apiUrl, 100),
-      false,
-    );
-    assert.equal(buildStampIsFresh(stamp, stamp.apiUrl, 101), false);
-    assert.equal(buildStampIsFresh(null, stamp.apiUrl, 100), false);
+    ).toBe(false);
+    expect(buildStampIsFresh(stamp, stamp.apiUrl, 101)).toBe(false);
+    expect(buildStampIsFresh(null, stamp.apiUrl, 100)).toBe(false);
   });
 });
