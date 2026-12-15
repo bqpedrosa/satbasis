@@ -21,6 +21,15 @@ import {
   type LedgerMovement,
 } from "../_lib/activity";
 
+const PINNED_ROW_CLASS =
+  "bg-background hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))] has-aria-expanded:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))]";
+
+const PINNED_HEAD_CLASS =
+  "sticky left-0 z-20 border-r border-border bg-inherit";
+
+const PINNED_CELL_CLASS =
+  "sticky left-0 z-10 border-r border-border bg-inherit";
+
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
@@ -52,8 +61,11 @@ export const LedgerTable = ({
   return (
     <Table data-testid="activity-table">
       <TableHeader>
-        <TableRow>
-          <TableHead aria-sort={order === "asc" ? "ascending" : "descending"}>
+        <TableRow className={PINNED_ROW_CLASS}>
+          <TableHead
+            className={PINNED_HEAD_CLASS}
+            aria-sort={order === "asc" ? "ascending" : "descending"}
+          >
             <button
               type="button"
               data-testid="activity-sort-date"
@@ -92,10 +104,10 @@ export const LedgerTable = ({
             <TableRow
               key={movement.key}
               data-testid="activity-row"
-              className="cursor-pointer"
+              className={cn("cursor-pointer", PINNED_ROW_CLASS)}
               onClick={() => onSelect(event.id)}
             >
-              <TableCell>
+              <TableCell className={PINNED_CELL_CLASS}>
                 <button
                   type="button"
                   data-testid="activity-row-open"

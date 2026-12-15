@@ -21,6 +21,31 @@ import { gotoSettled, reloadSettled } from "./settle";
 const SEED_AT = Date.UTC(2024, 7, 1);
 const HOUR_MS = 3_600_000;
 
+const activityTableContainer = (page: Page) =>
+  page.locator("[data-slot='table-container']").first();
+
+const boxOf = async (locator: Locator) => {
+  const box = await locator.boundingBox();
+
+  if (box === null) {
+    throw new Error("expected an element with a bounding box");
+  }
+
+  return box;
+};
+
+const scrollActivityTable = async (page: Page, left: number) =>
+  activityTableContainer(page).evaluate((container, value) => {
+    container.scrollLeft = value;
+
+    return container.scrollLeft;
+  }, left);
+
+const gotoActivityAt = async (page: Page, width: number, height: number) => {
+  await page.setViewportSize({ width, height });
+  await gotoSettled(page, "/activity");
+};
+
 const seededSource = (id: string, label: string): Source => ({
   id,
   createdAt: SEED_AT,
@@ -960,5 +985,83 @@ test.describe("activity text edit", () => {
 
     await expect(detailTextRowOf(dialog, "Note")).toHaveText("rent");
     await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
+  });
+
+  test("pins the date column and its sort button after scrolling at 375px", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 375, 667);
+
+    await expect(page.getByTestId("activity-row")).not.toHaveCount(0);
+
+    const container = activityTableContainer(page);
+    const row = page.getByTestId("activity-row").first();
+    const laterCell = row.locator("td").nth(2);
+    const laterBefore = (await boxOf(laterCell)).x;
+    await expect(page.locator("th").first()).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+
+    expect(await scrollActivityTable(page, 150)).toBeGreaterThan(0);
+
+    const containerAfter = await boxOf(container);
+    const pinnedHeadAfter = await boxOf(page.locator("th").first());
+    const pinnedCellAfter = await boxOf(row.locator("td").first());
+    const sortButton = page.getByTestId("activity-sort-date");
+    const sortAfter = await boxOf(sortButton);
+    const laterAfter = await boxOf(laterCell);
+
+    expect(Math.abs(pinnedCellAfter.x - containerAfter.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(Math.abs(pinnedHeadAfter.x - containerAfter.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
+    expect(sortAfter.x).toBeLessThan(containerAfter.x + pinnedHeadAfter.width);
+    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+
+    await sortButton.click();
+
+    await expect(page).toHaveURL(/\?order=asc$/);
+    await expect(page.locator("th").first()).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+
+    await row.getByTestId("activity-row-open").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+  });
+
+  test("pins the date column at a non-mobile overflowing width", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 768, 720);
+
+    const container = activityTableContainer(page);
+    const metrics = await container.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+
+    const row = page.getByTestId("activity-row").first();
+    const laterCell = row.locator("td").nth(2);
+    const laterBefore = (await boxOf(laterCell)).x;
+
+    expect(await scrollActivityTable(page, 150)).toBeGreaterThan(0);
+
+    const containerAfter = await boxOf(container);
+    const pinnedAfter = await boxOf(row.locator("td").first());
+    const sortAfter = await boxOf(page.getByTestId("activity-sort-date"));
+    const laterAfter = await boxOf(laterCell);
+
+    expect(Math.abs(pinnedAfter.x - containerAfter.x)).toBeLessThanOrEqual(2);
+    expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
+    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
   });
 });

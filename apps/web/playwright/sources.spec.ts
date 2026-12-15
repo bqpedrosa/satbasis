@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { Source } from "@zk-sats/core";
 import {
   COINBASE_CSV_EXPORT,
   DEMO_CHAIN_FIRST_ADDRESS,
@@ -11,6 +12,7 @@ import {
   addWallet,
   expandImportReports,
   expandUnrecognisedSummary,
+  seedLedgerRows,
   waitForStoredRows,
 } from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
@@ -73,6 +75,42 @@ const popupScrollTop = async (page: Page): Promise<number> =>
 
     return dialog.scrollTop;
   });
+
+const gotoSourcesAt = async (page: Page, width: number, height: number) => {
+  await page.setViewportSize({ width, height });
+  await gotoSettled(page, "/sources");
+};
+
+const pinnedSeedSource = (id: string, label: string): Source => ({
+  id,
+  createdAt: Date.UTC(2024, 7, 1),
+  updatedAt: Date.UTC(2024, 7, 1),
+  kind: "strike",
+  label,
+  status: "active",
+  lastSyncedAt: null,
+  lastError: null,
+});
+
+const sourcesTableContainer = (page: Page) =>
+  page.locator("[data-slot='table-container']").first();
+
+const boxOf = async (locator: Locator) => {
+  const box = await locator.boundingBox();
+
+  if (box === null) {
+    throw new Error("expected an element with a bounding box");
+  }
+
+  return box;
+};
+
+const scrollSourcesTable = async (page: Page, left: number) =>
+  sourcesTableContainer(page).evaluate((container, value) => {
+    container.scrollLeft = value;
+
+    return container.scrollLeft;
+  }, left);
 
 const dialogMetrics = async (page: Page) =>
   page.getByTestId("add-source-dialog").evaluate((dialog) => {
@@ -1596,5 +1634,145 @@ test.describe("sources screen", () => {
       .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
 
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("pins the label column at the left edge after scrolling at 375px", async ({
+    page,
+  }) => {
+    await gotoSourcesAt(page, 375, 667);
+
+    const container = sourcesTableContainer(page);
+    const row = page.getByTestId("source-row").first();
+    const pinnedCell = row.locator("td").first();
+    const laterCell = row.locator("td").nth(2);
+    const pinnedHead = page.locator("th").first();
+    const laterBefore = (await boxOf(laterCell)).x;
+    const containerBefore = await boxOf(container);
+
+    expect(await scrollSourcesTable(page, 150)).toBeGreaterThan(0);
+
+    const containerAfter = await boxOf(container);
+    const pinnedHeadAfter = await boxOf(pinnedHead);
+    const pinnedCellAfter = await boxOf(pinnedCell);
+    const laterAfter = await boxOf(laterCell);
+
+    expect(Math.abs(pinnedCellAfter.x - containerAfter.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(Math.abs(pinnedHeadAfter.x - containerAfter.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+    expect(containerBefore.x).toBe(containerAfter.x);
+  });
+
+  test("pins the label column at a non-mobile overflowing width", async ({
+    page,
+  }) => {
+    await gotoSourcesAt(page, 768, 720);
+
+    const container = sourcesTableContainer(page);
+    const metrics = await container.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+
+    const row = page.getByTestId("source-row").first();
+    const laterCell = row.locator("td").nth(2);
+    const laterBefore = (await boxOf(laterCell)).x;
+
+    expect(await scrollSourcesTable(page, 150)).toBeGreaterThan(0);
+
+    const containerAfter = await boxOf(container);
+    const pinnedAfter = await boxOf(row.locator("td").first());
+    const laterAfter = await boxOf(laterCell);
+
+    expect(Math.abs(pinnedAfter.x - containerAfter.x)).toBeLessThanOrEqual(2);
+    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+  });
+
+  test("leaves the full sources table visible without scrolling at 1280px", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [
+        pinnedSeedSource("src_plain_strike", "Strike account"),
+        pinnedSeedSource("src_plain_cold", "Cold storage"),
+        pinnedSeedSource("src_plain_passport", "Passport"),
+      ],
+    });
+    await gotoSourcesAt(page, 1280, 720);
+
+    const container = sourcesTableContainer(page);
+    const metrics = await container.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+
+    const containerBox = await boxOf(container);
+    const heads = page.locator("th");
+
+    await expect(heads).toHaveCount(5);
+    for (const index of [0, 1, 2, 3, 4]) {
+      const headBox = await boxOf(heads.nth(index));
+
+      expect(headBox.x).toBeGreaterThanOrEqual(containerBox.x - 1);
+      expect(headBox.x + headBox.width).toBeLessThanOrEqual(
+        containerBox.x + containerBox.width + 1,
+      );
+    }
+    await expect(page.getByTestId("source-remove").first()).toBeVisible();
+    await expect(page.getByTestId("source-open-details").first()).toBeVisible();
+  });
+
+  test("shows the full long label in a tooltip on hover and focus only when it overflows", async ({
+    page,
+  }) => {
+    const longLabel = "A very long source label that keeps going past the cap";
+    const fittingLabel = "Long but fits";
+
+    await seedLedgerRows(page, {
+      sources: [
+        pinnedSeedSource("src_pinned_long", longLabel),
+        pinnedSeedSource("src_pinned_short", "Short"),
+        pinnedSeedSource("src_pinned_fitting", fittingLabel),
+      ],
+    });
+    await gotoSourcesAt(page, 375, 667);
+
+    const tooltip = page.locator("[data-slot='tooltip-content']");
+    const shortButton = page
+      .getByTestId("source-row")
+      .filter({ hasText: "Short" })
+      .getByTestId("source-open-details");
+    const fittingButton = page
+      .getByTestId("source-row")
+      .filter({ hasText: fittingLabel })
+      .getByTestId("source-open-details");
+    const longButton = page
+      .getByTestId("source-row")
+      .filter({ hasText: longLabel })
+      .getByTestId("source-open-details");
+
+    await shortButton.hover();
+    await expect(tooltip).toHaveCount(0);
+
+    await fittingButton.hover();
+    await expect(tooltip).toHaveCount(0);
+
+    await longButton.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText(longLabel);
+
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toHaveCount(0);
+
+    await longButton.focus();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText(longLabel);
   });
 });

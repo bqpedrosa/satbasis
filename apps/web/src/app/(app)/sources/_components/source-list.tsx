@@ -7,7 +7,7 @@ import {
 } from "@zk-sats/core";
 import { Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Badge,
   Button,
@@ -18,6 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { WalletSummary } from "@/lib";
 import { formatDate } from "@/lib";
 import type {
@@ -34,6 +39,93 @@ const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
 };
 
 const CHAINS = ["external", "internal"] as const;
+
+const PINNED_ROW_CLASS =
+  "bg-background hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))] has-aria-expanded:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))]";
+
+const PINNED_HEAD_CLASS =
+  "sticky left-0 z-20 border-r border-border bg-inherit";
+
+const PINNED_CELL_CLASS =
+  "sticky left-0 z-10 border-r border-border bg-inherit font-medium";
+
+type SourceLabelButtonProps = {
+  label: string;
+  openLabel: string;
+  onOpen: () => void;
+};
+
+const SourceLabelButton = ({
+  label,
+  openLabel,
+  onOpen,
+}: Readonly<SourceLabelButtonProps>) => {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
+
+  useEffect(() => {
+    const button = buttonRef.current;
+
+    if (button === null || label.length === 0) {
+      setOverflows(false);
+
+      return;
+    }
+    let cancelled = false;
+    const measure = () => {
+      if (!cancelled && button.clientWidth > 0) {
+        setOverflows(button.scrollWidth > button.clientWidth + 1);
+      }
+    };
+
+    measure();
+    void document.fonts?.ready.then(measure);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [label]);
+
+  const handleClick = () => onOpen();
+  const handlePointerEnter = () => setTooltipOpen(true);
+  const handlePointerLeave = () => setTooltipOpen(false);
+  const handleFocus = () => setTooltipOpen(true);
+  const handleBlur = () => setTooltipOpen(false);
+  const button = (
+    <button
+      ref={buttonRef}
+      type="button"
+      className="block max-w-[10rem] cursor-pointer truncate text-left hover:underline"
+      data-testid="source-open-details"
+      aria-label={openLabel}
+      onClick={handleClick}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+    >
+      {label}
+    </button>
+  );
+
+  if (!overflows) {
+    return button;
+  }
+
+  return (
+    <Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
+      <TooltipTrigger
+        render={button}
+        onPointerEnter={handlePointerEnter}
+        onPointerLeave={handlePointerLeave}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+};
 
 type SourceListProps = {
   sources: Source[];
@@ -115,8 +207,10 @@ export const SourceList = ({
   return (
     <Table data-testid="sources-table">
       <TableHeader>
-        <TableRow>
-          <TableHead>{t("columns.label")}</TableHead>
+        <TableRow className={PINNED_ROW_CLASS}>
+          <TableHead className={PINNED_HEAD_CLASS}>
+            {t("columns.label")}
+          </TableHead>
           <TableHead>{t("columns.kind")}</TableHead>
           <TableHead>{t("columns.status")}</TableHead>
           <TableHead>{t("columns.lastSynced")}</TableHead>
@@ -139,19 +233,15 @@ export const SourceList = ({
 
           return (
             <Fragment key={source.id}>
-              <TableRow data-testid="source-row">
-                <TableCell className="font-medium">
-                  <button
-                    type="button"
-                    className="cursor-pointer hover:underline"
-                    data-testid="source-open-details"
-                    aria-label={t("details.openLabel", {
+              <TableRow data-testid="source-row" className={PINNED_ROW_CLASS}>
+                <TableCell className={PINNED_CELL_CLASS}>
+                  <SourceLabelButton
+                    label={source.label}
+                    openLabel={t("details.openLabel", {
                       label: source.label,
                     })}
-                    onClick={() => onOpenDetails(source)}
-                  >
-                    {source.label}
-                  </button>
+                    onOpen={() => onOpenDetails(source)}
+                  />
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {t(`kinds.${source.kind}`)}

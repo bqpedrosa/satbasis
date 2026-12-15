@@ -663,6 +663,7 @@ describe("SourceList", () => {
     expect(labelControl.classList.contains("hover:underline")).toBe(true);
     expect(labelControl.classList.contains("underline")).toBe(false);
     expect(labelControl.classList.contains("cursor-pointer")).toBe(true);
+    expect(labelControl.classList.contains("max-w-[10rem]")).toBe(true);
     expect(labelControl).toHaveAccessibleName("Open details for Strike");
     expect(labelControl).toHaveTextContent("Strike");
 
