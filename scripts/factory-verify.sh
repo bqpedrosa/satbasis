@@ -175,6 +175,24 @@ if is_docs_only_change; then
   exit "$failed"
 fi
 
+# The browser-inventory gate: every page.tsx under apps/web/src/app must be
+# listed in some inventory route's paths in apps/web/browser.toml, the mock
+# page aside (test scaffolding, deliberately absent — the checker names the
+# one exemption and why). The checker prints one
+# FAIL browser-inventory:<route> per missing page, so this gate names each
+# failure as the unit gate below does rather than printing one signature.
+log="$(mktemp)"
+if node scripts/check-browser-inventory.mjs >"$log" 2>&1; then
+  printf 'PASS browser-inventory\n'
+else
+  cat "$log"
+  if ! grep -q '^FAIL browser-inventory' "$log"; then
+    printf 'FAIL browser-inventory\n'
+  fi
+  failed=1
+fi
+rm -f "$log"
+
 check typecheck pnpm typecheck
 check build pnpm build
 
