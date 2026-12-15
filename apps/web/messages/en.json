@@ -459,6 +459,7 @@
         "complete": "the 20-address gap is proven",
         "limitReachedBoundaryUsed": "the last address was in use, so further addresses may hold funds",
         "limitReachedBoundaryUnused": "the 20-address gap was not proven, so funds may still sit beyond it",
+        "inconclusive": "the walk stopped before it proved the gap",
         "asOf": "range covered {age}"
       },
       "scanning": "Deriving addresses…",
@@ -519,8 +520,12 @@
       "entriesChecking": "Checking the entries this account holds…",
       "entriesFailed": "Couldn't check the entries this account holds.",
       "empty": "No statement has landed in this account.",
-      "withoutRecord": "This account holds {count, plural, one {# entry} other {# entries}} but no statement record on this device, so no file is named here. A backup restored before statements were recorded, or an entry moved here, leaves it in this state.",
-      "wallet": "A wallet's entries come from its scanned addresses, so it carries no statement record."
+      "withoutRecord": "This account holds {count, plural, one {# entry} other {# entries}} but no statement record on this device, so no file is named here. A backup restored before statements were recorded, or an entry moved here, leaves it in this state."
+    },
+    "walletPanel": {
+      "title": "At its addresses",
+      "notScanned": "This wallet has not been scanned yet, so there is nothing to show.",
+      "noOutputs": "No outputs found at the walked addresses."
     },
     "report": {
       "title": "Import report",

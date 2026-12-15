@@ -13,15 +13,25 @@ export const BLOCK_TIME = 1_700_000_000_000;
 export const OLD_NOW = 1_700_050_000_000;
 export const VALUE_SATS = 120_000;
 
-export const makeAddress = (walletId: string): Address => ({
-  id: makeAddressId({ walletId, chain: 0, index: 0 }),
-  walletId,
-  chain: 0,
-  index: 0,
-  address: `bc1q${walletId}external0`,
-  derivationPath: "m/84'/0'/0'/0/0",
-  used: false,
-});
+export const makeAddress = (
+  walletId: string,
+  overrides: Partial<Address> = {},
+): Address => {
+  const chain = overrides.chain ?? 0;
+  const index = overrides.index ?? 0;
+  const owner = overrides.walletId ?? walletId;
+
+  return {
+    id: makeAddressId({ walletId: owner, chain, index }),
+    walletId,
+    chain,
+    index,
+    address: `bc1q${walletId}external0`,
+    derivationPath: "m/84'/0'/0'/0/0",
+    used: false,
+    ...overrides,
+  };
+};
 
 export const makeUtxo = (
   walletId: string,

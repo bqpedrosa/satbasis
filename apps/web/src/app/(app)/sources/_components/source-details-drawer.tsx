@@ -14,6 +14,7 @@ import { useSourceEventCount, useSourceStatements } from "@/hooks";
 import { cn, formatDate } from "@/lib";
 import { CoinbaseCsvForm } from "./coinbase-csv-form";
 import { SourceApiKeyTab } from "./source-api-key-tab";
+import { SourceWalletPanel } from "./source-wallet-panel";
 import { StrikeCsvForm } from "./strike-csv-form";
 import { UnrecognisedRowGroups } from "./unrecognised-rows";
 
@@ -34,7 +35,7 @@ type DrawerTab = "statements" | "apiKey";
 const DRAWER_TABS: Record<SourceKind, readonly DrawerTab[]> = {
   strike: ["statements", "apiKey"],
   coinbase: ["statements", "apiKey"],
-  wallet: ["statements"],
+  wallet: [],
   manual: ["statements"],
 };
 
@@ -125,15 +126,26 @@ export const SourceDetailsDrawer = ({
     setSelectedTab(tab);
   };
 
-  const renderNoRecords = (): ReactNode => {
-    if (source.kind === "wallet") {
-      return (
-        <p data-testid="statements-wallet" className="text-sm">
-          {t("statements.wallet")}
+  const renderEntries = (): ReactNode => (
+    <div className="flex flex-col gap-1 pb-2">
+      <p className="text-xs text-muted-foreground">{t("statements.entries")}</p>
+      {eventCount.status === "checking" ? (
+        <p data-testid="statements-entries-checking" className="text-sm">
+          {t("statements.entriesChecking")}
         </p>
-      );
-    }
+      ) : eventCount.status === "failed" ? (
+        <p data-testid="statements-entries-failed" className="text-sm">
+          {t("statements.entriesFailed")}
+        </p>
+      ) : (
+        <p data-testid="statements-entries" className="text-sm">
+          {eventCount.count}
+        </p>
+      )}
+    </div>
+  );
 
+  const renderNoRecords = (): ReactNode => {
     if (eventCount.status === "settled" && eventCount.count > 0) {
       return (
         <p data-testid="statements-without-record" className="text-sm">
@@ -209,25 +221,17 @@ export const SourceDetailsDrawer = ({
           )}
         </div>
       ) : null}
-      <div className="flex flex-col gap-1 pb-2">
-        <p className="text-xs text-muted-foreground">
-          {t("statements.entries")}
-        </p>
-        {eventCount.status === "checking" ? (
-          <p data-testid="statements-entries-checking" className="text-sm">
-            {t("statements.entriesChecking")}
-          </p>
-        ) : eventCount.status === "failed" ? (
-          <p data-testid="statements-entries-failed" className="text-sm">
-            {t("statements.entriesFailed")}
-          </p>
-        ) : (
-          <p data-testid="statements-entries" className="text-sm">
-            {eventCount.count}
-          </p>
-        )}
-      </div>
+      {renderEntries()}
       {renderStatements()}
+    </div>
+  );
+
+  const renderWalletPanel = (): ReactNode => (
+    <div
+      data-testid="source-details-drawer-body"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4"
+    >
+      <SourceWalletPanel source={source} />
     </div>
   );
 
@@ -241,6 +245,7 @@ export const SourceDetailsDrawer = ({
       >
         <SheetHeader className="shrink-0">
           <SheetTitle>{source.label}</SheetTitle>
+          {source.kind === "wallet" ? renderEntries() : null}
         </SheetHeader>
         {drawerTabs.length > 1 ? (
           <div
@@ -305,6 +310,8 @@ export const SourceDetailsDrawer = ({
               {renderStatementsPanel()}
             </div>
           )
+        ) : source.kind === "wallet" ? (
+          renderWalletPanel()
         ) : (
           renderStatementsPanel()
         )}

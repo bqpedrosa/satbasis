@@ -6,18 +6,28 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { Source, StatementRecord } from "@zk-sats/core";
+import {
+  type LedgerEvent,
+  makeCoverageId,
+  type Source,
+  type StatementRecord,
+} from "@zk-sats/core";
 import {
   COINBASE_CSV_EXPORT,
   STRIKE_CSV_STATEMENT,
 } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WalletSummary } from "@/lib";
 import {
+  clearChainState,
   clearSources,
   clearStatements,
   ledgerRepository,
   listSources,
+  recordAddresses,
+  recordCoverage,
+  recordUtxos,
   saveStatements,
   statementRepository,
   upsertSources,
@@ -29,8 +39,30 @@ import {
   makeStatementRecord,
 } from "../../../../test/backup-fixtures";
 import { failSecondFile } from "../../../../test/csv-import-failures";
+import { makeAddress, makeUtxo } from "../../../../test/wallet-fixtures";
 import { SourceDetailsDrawer } from "./source-details-drawer";
 import { SourcesScreen } from "./sources-screen";
+
+type SummariesRead = (
+  ids: readonly string[],
+) => Promise<Record<string, WalletSummary>>;
+
+const summariesGate = vi.hoisted(() => ({
+  impl: null as SummariesRead | null,
+}));
+
+vi.mock("@/lib/wallet-summary-store", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/wallet-summary-store")>();
+
+  return {
+    ...actual,
+    readWalletSummaries: (ids: readonly string[]) =>
+      summariesGate.impl === null
+        ? actual.readWalletSummaries(ids)
+        : summariesGate.impl(ids),
+  };
+});
 
 const makeStrikeSource = (overrides: Partial<Source> = {}): Source =>
   makeSource({
@@ -61,6 +93,65 @@ const renderWalletDrawer = async () => {
   });
   await upsertSources([wallet]);
   return renderDrawer(wallet);
+};
+
+const seedAddressRange = async (
+  walletId: string,
+  chain: 0 | 1,
+  count: number,
+  usedIndexes: readonly number[] = [],
+): Promise<void> => {
+  await recordAddresses(
+    Array.from({ length: count }, (_unused, index) =>
+      makeAddress(walletId, {
+        chain,
+        index,
+        used: usedIndexes.includes(index),
+        address: `bc1q${walletId}-${chain}-${index}`,
+        derivationPath: `m/84'/0'/0'/${chain}/${index}`,
+      }),
+    ),
+  );
+};
+
+const seedWalletHoldings = async (walletId = "src_cold"): Promise<void> => {
+  await seedAddressRange(walletId, 0, 21, [0]);
+  await seedAddressRange(walletId, 1, 5, [0]);
+  await recordUtxos([
+    makeUtxo(walletId, "tx_ext_a", 0, {
+      valueSats: 100_000,
+      linkedEventId: "evt_a",
+    }),
+    makeUtxo(walletId, "tx_ext_b", 0, {
+      valueSats: 50_000,
+      blockHeight: null,
+      blockTime: null,
+      linkedEventId: "evt_deleted_receipt",
+    }),
+    makeUtxo(walletId, "tx_ext_spent", 0, {
+      valueSats: 70_000,
+      spentByTxid: "tx_spend_confirmed",
+      spentBlockHeight: 800_000,
+      spentBlockTime: 1_700_000_000_000,
+    }),
+    makeUtxo(walletId, "tx_ext_mempool", 0, {
+      valueSats: 30_000,
+      spentByTxid: "tx_spend_mempool",
+    }),
+    makeUtxo(walletId, "tx_int_a", 0, {
+      valueSats: 25_000,
+      addressId: makeAddress(walletId, { chain: 1, index: 0 }).id,
+      linkedEventId: "evt_a",
+    }),
+  ]);
+  await recordCoverage([
+    {
+      id: makeCoverageId({ walletId, chain: 0 }),
+      walletId,
+      chain: 0,
+      coveredAt: Date.now() - 3 * 60_000,
+    },
+  ]);
 };
 
 const renderScreen = () =>
@@ -103,14 +194,18 @@ const coinbaseFile = (name = "coinbase-transactions.csv"): File =>
   new File([COINBASE_CSV_EXPORT], name, { type: "text/csv" });
 
 beforeEach(async () => {
+  summariesGate.impl = null;
   await clearStatements();
+  await clearChainState();
   await ledgerRepository.clear();
   await upsertSources([makeStrikeSource()]);
 });
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  summariesGate.impl = null;
   await clearStatements();
+  await clearChainState();
   await ledgerRepository.clear();
 });
 
@@ -282,7 +377,7 @@ describe("SourceDetailsDrawer", () => {
     });
   });
 
-  it("C14 — names a wallet's no-record state by its scan", async () => {
+  it("shows a wallet's scan state where its no-record line was", async () => {
     await upsertSources([
       makeStrikeSource({ id: "src_cold", kind: "wallet", label: "Cold" }),
     ]);
@@ -295,15 +390,18 @@ describe("SourceDetailsDrawer", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("statements-wallet")).toHaveTextContent(
-        "A wallet's entries come from its scanned addresses",
+      expect(screen.getByTestId("wallet-panel-not-scanned")).toHaveTextContent(
+        "This wallet has not been scanned yet",
       );
+      expect(screen.getByTestId("statements-entries")).toHaveTextContent("1");
       expect(
         screen
-          .getByTestId("statements-wallet")
+          .getByTestId("wallet-panel-not-scanned")
           .closest('[data-testid="source-details-drawer-body"]'),
       ).not.toBeNull();
     });
+    expect(screen.queryByTestId("statements-wallet")).toBeNull();
+    expect(screen.queryByTestId("source-details-statements")).toBeNull();
   });
 
   it("renders a statements read that has not settled, and one that failed, as their own states", async () => {
@@ -407,7 +505,7 @@ describe("SourceDetailsDrawer", () => {
         "This account holds 1 entry but no statement record on this device",
       );
     });
-    expect(screen.queryByTestId("statements-wallet")).toBeNull();
+    expect(screen.queryByTestId("source-wallet-panel")).toBeNull();
     expect(screen.getByTestId("source-details-statements")).toBeInTheDocument();
 
     unmount();
@@ -421,7 +519,7 @@ describe("SourceDetailsDrawer", () => {
         "No statement has landed in this account.",
       );
     });
-    expect(screen.queryByTestId("statements-wallet")).toBeNull();
+    expect(screen.queryByTestId("source-wallet-panel")).toBeNull();
   });
 
   it("clicking a source label opens the drawer on the Statements tab", async () => {
@@ -450,9 +548,14 @@ describe("SourceDetailsDrawer", () => {
       expect(
         await screen.findByTestId("source-details-drawer"),
       ).toBeInTheDocument();
-      expect(
-        screen.getByTestId("source-details-statements"),
-      ).toBeInTheDocument();
+      if (label === "Cold") {
+        expect(screen.getByTestId("source-wallet-panel")).toBeInTheDocument();
+        expect(screen.queryByTestId("source-details-statements")).toBeNull();
+      } else {
+        expect(
+          screen.getByTestId("source-details-statements"),
+        ).toBeInTheDocument();
+      }
       expect(screen.getByRole("heading", { name: label })).toBeInTheDocument();
       expect(screen.getByTestId("source-details-drawer")).not.toHaveTextContent(
         `${label}'s statements`,
@@ -526,7 +629,8 @@ describe("SourceDetailsDrawer", () => {
 
     await renderWalletDrawer();
 
-    expect(screen.getByText(description)).toBeInTheDocument();
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+    expect(screen.getByTestId("source-wallet-panel")).toBeInTheDocument();
   });
 
   it("adds a statement to the open source without an account picker or label field", async () => {
@@ -611,7 +715,7 @@ describe("SourceDetailsDrawer", () => {
     await renderWalletDrawer();
 
     await waitFor(() => {
-      expect(screen.getByTestId("statements-wallet")).toBeInTheDocument();
+      expect(screen.getByTestId("source-wallet-panel")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("sources-csv-input")).not.toBeInTheDocument();
     expect(screen.queryByTestId("strike-csv-submit")).not.toBeInTheDocument();
@@ -696,7 +800,10 @@ describe("SourceDetailsDrawer", () => {
     expect(
       screen.queryByTestId("source-details-tab-api-key"),
     ).not.toBeInTheDocument();
-    expect(await screen.findByTestId("statements-wallet")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("source-wallet-panel"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("source-details-statements")).toBeNull();
     unmount();
 
     const manual = makeSource({
@@ -732,5 +839,282 @@ describe("SourceDetailsDrawer", () => {
         "a.csv",
       );
     });
+  });
+
+  it("shows per-chain outputs, sats, walked depth and boundary for a wallet", async () => {
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
+    ]);
+    await seedWalletHoldings();
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("wallet-chain-external-found"),
+      ).toHaveTextContent("21 addresses · 2 outputs · 150,000 sats");
+    });
+    expect(screen.getByTestId("wallet-chain-internal-found")).toHaveTextContent(
+      "5 addresses · 1 output · 25,000 sats",
+    );
+    expect(
+      screen.getByTestId("wallet-chain-external-coverage"),
+    ).toHaveTextContent(
+      "External chain: 21 addresses walked · the 20-address gap is proven · range covered 3 minutes ago",
+    );
+    const internalCoverage = screen.getByTestId(
+      "wallet-chain-internal-coverage",
+    );
+    expect(internalCoverage).toHaveTextContent(
+      "Change chain: 5 addresses walked · the 20-address gap was not proven, so funds may still sit beyond it",
+    );
+    expect(internalCoverage).not.toHaveTextContent("range covered");
+  });
+
+  it("never-scanned wallet shows not-scanned and no zero figures", async () => {
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
+    ]);
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("wallet-panel-not-scanned"),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("statements-entries")).toHaveTextContent("1");
+    expect(screen.queryByTestId("wallet-chain-external")).toBeNull();
+    expect(screen.queryByTestId("wallet-chain-internal")).toBeNull();
+    expect(screen.getByTestId("source-wallet-panel")).not.toHaveTextContent(
+      "0 outputs",
+    );
+    expect(screen.getByTestId("source-wallet-panel")).not.toHaveTextContent(
+      "0 sats",
+    );
+  });
+
+  it("scanned-empty wallet shows coverage and no outputs found", async () => {
+    await seedAddressRange("src_cold", 0, 20);
+    await seedAddressRange("src_cold", 1, 20);
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("wallet-panel-no-outputs")).toHaveTextContent(
+        "No outputs found at the walked addresses.",
+      );
+    });
+    expect(screen.queryByTestId("wallet-panel-not-scanned")).toBeNull();
+    expect(
+      screen.getByTestId("wallet-chain-external-coverage"),
+    ).toHaveTextContent(
+      "External chain: 20 addresses walked · the 20-address gap is proven",
+    );
+    expect(
+      screen.getByTestId("wallet-chain-internal-coverage"),
+    ).toHaveTextContent(
+      "Change chain: 20 addresses walked · the 20-address gap is proven",
+    );
+    expect(screen.getByTestId("wallet-chain-external-found")).toHaveTextContent(
+      "20 addresses · 0 outputs · 0 sats",
+    );
+  });
+
+  it("failed or inconclusive walk marks figures a lower bound", async () => {
+    const wallet = makeSource({
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold",
+      lastError: "CHAIN_UPSTREAM_TIMEOUT",
+    });
+    await upsertSources([wallet]);
+    await seedWalletHoldings();
+    const failed = renderDrawer(wallet);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("wallet-panel-lower-bound")).toHaveTextContent(
+        "lower bound",
+      );
+    });
+    expect(screen.getByTestId("wallet-chain-external-found")).toHaveTextContent(
+      "2 outputs · 150,000 sats",
+    );
+    failed.unmount();
+
+    summariesGate.impl = async () => ({
+      src_cold: {
+        addresses: 26,
+        outputs: 3,
+        sats: 175_000,
+        offersExtension: true,
+        chains: {
+          external: {
+            addresses: 21,
+            outputs: 2,
+            sats: 150_000,
+            walkedTo: 20,
+            boundaryState: "inconclusive",
+            gapProven: false,
+            coveredAt: null,
+          },
+          internal: {
+            addresses: 5,
+            outputs: 1,
+            sats: 25_000,
+            walkedTo: 4,
+            boundaryState: "limitReachedBoundaryUnused",
+            gapProven: false,
+            coveredAt: null,
+          },
+        },
+      },
+    });
+    const inconclusive = makeSource({
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold",
+    });
+    await upsertSources([inconclusive]);
+    renderDrawer(inconclusive);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("wallet-panel-lower-bound")).toHaveTextContent(
+        "lower bound",
+      );
+    });
+    expect(screen.getByTestId("wallet-chain-external-found")).toHaveTextContent(
+      "2 outputs · 150,000 sats",
+    );
+    expect(
+      screen.getByTestId("wallet-chain-external-coverage"),
+    ).toHaveTextContent("the walk stopped before it proved the gap");
+  });
+
+  it("undecided line renders only above zero", async () => {
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
+    ]);
+    await seedAddressRange("src_cold", 0, 1, [0]);
+    await recordUtxos([
+      makeUtxo("src_cold", "tx_decided", 0, {
+        valueSats: 40_000,
+        linkedEventId: "evt_a",
+      }),
+    ]);
+    const settled = await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("wallet-chain-external-found"),
+      ).toHaveTextContent("1 output · 40,000 sats");
+    });
+    expect(screen.queryByTestId("wallet-panel-undecided")).toBeNull();
+    settled.unmount();
+
+    await clearChainState();
+    await ledgerRepository.clear();
+    await seedAddressRange("src_cold", 0, 1, [0]);
+    await recordUtxos([
+      makeUtxo("src_cold", "tx_undecided", 0, { valueSats: 40_000 }),
+    ]);
+    await renderWalletDrawer();
+
+    expect(
+      await screen.findByTestId("wallet-panel-undecided"),
+    ).toHaveTextContent("1 undecided output · 40,000 sats");
+  });
+
+  it("wallet panel replaces the statements panel and keeps the entries count", async () => {
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
+      makeAcquisitionEvent({ id: "evt_b", sourceId: "src_cold" }),
+    ]);
+    const walletDrawer = await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("source-wallet-panel")).toBeInTheDocument();
+      expect(screen.getByTestId("statements-entries")).toHaveTextContent("2");
+    });
+    expect(
+      screen
+        .getByTestId("statements-entries")
+        .closest('[data-slot="sheet-header"]'),
+    ).not.toBeNull();
+    expect(
+      screen.getByTestId("source-details-drawer-body"),
+    ).not.toContainElement(screen.getByTestId("statements-entries"));
+    expect(screen.queryByTestId("source-details-tab-statements")).toBeNull();
+    expect(screen.queryByTestId("source-details-tab-api-key")).toBeNull();
+    expect(screen.queryByTestId("source-details-statements")).toBeNull();
+    expect(screen.getByTestId("source-details-drawer")).not.toHaveTextContent(
+      "Each file that landed on this device",
+    );
+    walletDrawer.unmount();
+
+    renderDrawer();
+
+    expect(
+      screen.getByTestId("source-details-tab-statements"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("source-details-tab-api-key"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("source-details-statements")).toBeInTheDocument();
+  });
+
+  it("unsettled summary shows no aggregates and no not-scanned reading", async () => {
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
+    ]);
+    await seedAddressRange("src_cold", 0, 1, [0]);
+    await recordUtxos([
+      makeUtxo("src_cold", "tx_unsettled_undecided", 0, {
+        valueSats: 40_000,
+      }),
+    ]);
+    const settled = await renderWalletDrawer();
+
+    expect(
+      await screen.findByTestId("wallet-panel-undecided"),
+    ).toHaveTextContent("1 undecided output · 40,000 sats");
+    settled.unmount();
+
+    summariesGate.impl = () => new Promise(() => {});
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-entries")).toHaveTextContent("1");
+    });
+    expect(screen.queryByTestId("wallet-panel-undecided")).toBeNull();
+    expect(screen.queryByTestId("wallet-panel-not-scanned")).toBeNull();
+    expect(screen.queryByTestId("wallet-chain-external")).toBeNull();
+    expect(screen.queryByTestId("wallet-panel-no-outputs")).toBeNull();
+    expect(screen.getByTestId("source-wallet-panel")).not.toHaveTextContent(
+      "0 sats",
+    );
+  });
+
+  it("wallet entries keep their checking and failed readings", async () => {
+    vi.spyOn(ledgerRepository, "listEvents").mockImplementation(
+      () => new Promise<LedgerEvent[]>(() => {}),
+    );
+    const checking = await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("statements-entries-checking"),
+      ).toBeInTheDocument();
+    });
+    checking.unmount();
+
+    vi.spyOn(ledgerRepository, "listEvents").mockRejectedValue(
+      new Error("the store is unavailable"),
+    );
+    await renderWalletDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-entries-failed")).toHaveTextContent(
+        "Couldn't check the entries this account holds.",
+      );
+    });
+    expect(screen.queryByTestId("statements-entries")).toBeNull();
   });
 });
