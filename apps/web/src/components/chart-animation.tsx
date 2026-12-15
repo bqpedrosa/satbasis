@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const FREEZE_RELEASE_QUIET_MS = 250;
+const CHART_ANIMATION_SETTLE_MS = 250;
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -58,16 +58,11 @@ export const useChartAnimation = (
   const [resizing, setResizing] = useState(false);
   const reducedMotion = useReducedMotion();
   const seededSizeRef = useRef<SeededSize | null>(null);
-  const seededParentWidthRef = useRef<number | null>(null);
-  const parentWidthRef = useRef<number | null>(null);
-  const frozenRef = useRef(false);
-  const expectingReleaseRef = useRef(false);
   const signalRef = useRef(signal);
-  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   const observerRef = useRef<ResizeObserver | null>(null);
-  const parentObserverRef = useRef<ResizeObserver | null>(null);
 
   useEffect(() => {
     const previous = signalRef.current;
@@ -77,6 +72,8 @@ export const useChartAnimation = (
       !Object.is(previous.currency, signal.currency)
     ) {
       signalRef.current = signal;
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = undefined;
       setResizing(false);
     }
   }, [signal]);
@@ -84,28 +81,20 @@ export const useChartAnimation = (
   const containerRef = useCallback((node: HTMLDivElement | null) => {
     observerRef.current?.disconnect();
     observerRef.current = null;
-    parentObserverRef.current?.disconnect();
-    parentObserverRef.current = null;
-    clearTimeout(releaseTimerRef.current);
+    clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = undefined;
     seededSizeRef.current = null;
-    seededParentWidthRef.current = null;
-    parentWidthRef.current = null;
-    frozenRef.current = false;
-    expectingReleaseRef.current = false;
 
     if (node === null || typeof ResizeObserver === "undefined") {
       return;
     }
 
-    const scheduleRelease = (): void => {
-      clearTimeout(releaseTimerRef.current);
-      releaseTimerRef.current = setTimeout(() => {
-        releaseTimerRef.current = undefined;
-        frozenRef.current = false;
-        expectingReleaseRef.current =
-          parentWidthRef.current !== seededParentWidthRef.current;
-        node.style.width = "";
-      }, FREEZE_RELEASE_QUIET_MS);
+    const scheduleSettle = (): void => {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = setTimeout(() => {
+        settleTimerRef.current = undefined;
+        setResizing(false);
+      }, CHART_ANIMATION_SETTLE_MS);
     };
 
     const observer = new ResizeObserver((entries) => {
@@ -115,14 +104,6 @@ export const useChartAnimation = (
 
         if (seededSize === null) {
           seededSizeRef.current = { width, height };
-          seededParentWidthRef.current = parentWidthRef.current;
-          continue;
-        }
-
-        if (expectingReleaseRef.current) {
-          expectingReleaseRef.current = false;
-          seededSizeRef.current = { width, height };
-          seededParentWidthRef.current = parentWidthRef.current;
           continue;
         }
 
@@ -130,31 +111,14 @@ export const useChartAnimation = (
           continue;
         }
 
-        if (!frozenRef.current) {
-          frozenRef.current = true;
-          node.style.width = `${seededSize.width}px`;
-        }
+        seededSizeRef.current = { width, height };
         setResizing(true);
-        scheduleRelease();
+        scheduleSettle();
       }
     });
 
     observerRef.current = observer;
     observer.observe(node);
-
-    if (node.parentElement !== null) {
-      const parentObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          parentWidthRef.current = entry.contentRect.width;
-          if (frozenRef.current) {
-            scheduleRelease();
-          }
-        }
-      });
-
-      parentObserverRef.current = parentObserver;
-      parentObserver.observe(node.parentElement);
-    }
   }, []);
 
   return {

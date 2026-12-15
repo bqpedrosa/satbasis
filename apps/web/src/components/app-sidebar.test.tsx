@@ -67,6 +67,23 @@ describe("AppSidebar", () => {
     );
   });
 
+  it("renders no toggle button in the sidebar header while brand and links still render", () => {
+    renderSidebar();
+
+    expect(
+      screen.queryByRole("button", { name: "Toggle sidebar" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("zk-sats")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+  });
+
   it("renders the brand on the home route", () => {
     renderSidebar();
 

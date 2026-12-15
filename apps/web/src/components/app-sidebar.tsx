@@ -10,7 +10,6 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { AppSidebarTrigger } from "@/components/app-sidebar-trigger";
 import {
   Sidebar,
   SidebarContent,
@@ -50,7 +49,6 @@ export const AppSidebar = () => {
           <span className="flex-1 truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
             {t("brand")}
           </span>
-          <AppSidebarTrigger />
         </div>
       </SidebarHeader>
       <SidebarContent>

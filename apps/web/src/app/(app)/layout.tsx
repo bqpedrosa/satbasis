@@ -11,7 +11,7 @@ type AppLayoutProps = {
 export default function AppLayout({ children }: Readonly<AppLayoutProps>) {
   return (
     <TooltipProvider>
-      <SidebarProvider>
+      <SidebarProvider open>
         <AppSidebar />
         <SidebarInset className="min-w-0">
           <header className="flex h-12 items-center gap-2 border-b px-3 md:hidden">

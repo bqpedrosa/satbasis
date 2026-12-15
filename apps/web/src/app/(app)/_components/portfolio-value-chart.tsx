@@ -6,7 +6,7 @@ import {
   type RangeValue,
 } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { useChartAnimation } from "@/components/chart-animation";
 import {
@@ -38,10 +38,14 @@ export const PortfolioValueChart = ({
       color: "var(--chart-2)",
     },
   } satisfies ChartConfig;
-  const data = downsampleValuePointsLttb(points).map((point) => ({
-    timestamp: point.timestamp,
-    value: point.valueMinor,
-  }));
+  const data = useMemo(
+    () =>
+      downsampleValuePointsLttb(points).map((point) => ({
+        timestamp: point.timestamp,
+        value: point.valueMinor,
+      })),
+    [points],
+  );
   const { containerRef, isAnimationActive } = useChartAnimation({
     currency,
     range,

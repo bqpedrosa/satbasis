@@ -6,7 +6,7 @@ import {
   type RangeValue,
 } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { useChartAnimation } from "@/components/chart-animation";
 import {
@@ -39,10 +39,14 @@ export const PriceChart = ({
   const locale = useLocale();
   const t = useTranslations("Price");
   const gradientId = `price-fill-${useId().replaceAll(":", "")}`;
-  const data = downsamplePricePointsLttb(points).map((point) => ({
-    timestamp: point.timestamp,
-    price: point.price,
-  }));
+  const data = useMemo(
+    () =>
+      downsamplePricePointsLttb(points).map((point) => ({
+        timestamp: point.timestamp,
+        price: point.price,
+      })),
+    [points],
+  );
   const { containerRef, isAnimationActive } = useChartAnimation({
     points,
     range,

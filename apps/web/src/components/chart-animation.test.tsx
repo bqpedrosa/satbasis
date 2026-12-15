@@ -88,9 +88,10 @@ const renderProbe = (reducedMotion: boolean, signal = defaultSignal()) => {
 const flag = (): string =>
   screen.getByTestId("animation-flag").textContent ?? "";
 
-const frozen = (): string => screen.getByTestId("chart-wrapper").style.width;
+const wrapperWidth = (): string =>
+  screen.getByTestId("chart-wrapper").style.width;
 
-const frozenHeight = (): string =>
+const wrapperHeight = (): string =>
   screen.getByTestId("chart-wrapper").style.height;
 
 const dispatchTo = (target: Element, width: number, height: number): void => {
@@ -104,13 +105,6 @@ const reportSize = (width: number, height: number): void => {
   dispatchTo(screen.getByTestId("chart-wrapper"), width, height);
 };
 
-const reportParentSize = (width: number, height: number): void => {
-  const wrapper = screen.getByTestId("chart-wrapper");
-  if (wrapper.parentElement !== null) {
-    dispatchTo(wrapper.parentElement, width, height);
-  }
-};
-
 const advanceBy = (ms: number): void => {
   act(() => {
     vi.advanceTimersByTime(ms);
@@ -119,9 +113,15 @@ const advanceBy = (ms: number): void => {
 
 const seedProbe = (reducedMotion: boolean, signal?: ProbeSignal) => {
   const rendered = renderProbe(reducedMotion, signal);
-  reportParentSize(1000, 256);
   reportSize(800, 256);
   return rendered;
+};
+
+const resizeTo = (width: number): void => {
+  reportSize(width, 256);
+  expect(flag()).toBe("inactive");
+  expect(wrapperWidth()).toBe("");
+  expect(wrapperHeight()).toBe("");
 };
 
 describe("useChartAnimation", () => {
@@ -143,50 +143,38 @@ describe("useChartAnimation", () => {
     reportSize(800, 256);
 
     expect(flag()).toBe("active");
-    expect(frozen()).toBe("");
+    expect(wrapperWidth()).toBe("");
+    expect(wrapperHeight()).toBe("");
 
     reportSize(800, 256);
 
     expect(flag()).toBe("active");
-    expect(frozen()).toBe("");
+    expect(wrapperWidth()).toBe("");
   });
 
-  it("stays inactive after the settle until a data change", () => {
-    const points = [1, 2, 3];
-    const { rerender } = seedProbe(false, {
-      points,
-      range: "7D",
-      currency: "USD",
-    });
+  it("becomes active again after the 250 ms settle with the same signal", () => {
+    seedProbe(false);
 
-    reportParentSize(900, 256);
-    reportSize(700, 256);
-
-    expect(flag()).toBe("inactive");
-    expect(frozen()).toBe("800px");
-    expect(frozenHeight()).toBe("");
+    resizeTo(700);
 
     advanceBy(QUIET_MS - 1);
 
     expect(flag()).toBe("inactive");
 
+    resizeTo(720);
+
+    advanceBy(QUIET_MS - 1);
+
+    expect(flag()).toBe("inactive");
+    expect(wrapperWidth()).toBe("");
+
     advanceBy(1);
 
-    expect(flag()).toBe("inactive");
-    expect(frozen()).toBe("");
-
-    reportSize(880, 256);
-
-    expect(flag()).toBe("inactive");
-    expect(frozen()).toBe("");
+    expect(flag()).toBe("active");
+    expect(wrapperWidth()).toBe("");
+    expect(wrapperHeight()).toBe("");
 
     advanceBy(5_000);
-
-    expect(flag()).toBe("inactive");
-
-    rerender(
-      <Probe signal={{ points: [4, 5, 6], range: "7D", currency: "USD" }} />,
-    );
 
     expect(flag()).toBe("active");
   });
@@ -199,22 +187,7 @@ describe("useChartAnimation", () => {
       currency: "USD",
     });
 
-    const burstToSettled = (
-      parentWidth: number,
-      burstWidth: number,
-      settledWidth: number,
-    ): void => {
-      reportParentSize(parentWidth, 256);
-      reportSize(burstWidth, 256);
-      expect(flag()).toBe("inactive");
-      expect(frozenHeight()).toBe("");
-      advanceBy(QUIET_MS);
-      expect(frozen()).toBe("");
-      reportSize(settledWidth, 256);
-      expect(flag()).toBe("inactive");
-    };
-
-    burstToSettled(900, 700, 880);
+    resizeTo(700);
 
     rerender(
       <Probe signal={{ points: [...points], range: "7D", currency: "USD" }} />,
@@ -228,7 +201,7 @@ describe("useChartAnimation", () => {
 
     expect(flag()).toBe("active");
 
-    burstToSettled(1100, 990, 1080);
+    resizeTo(900);
 
     rerender(
       <Probe signal={{ points: [4, 5, 6], range: "30D", currency: "USD" }} />,
@@ -236,7 +209,7 @@ describe("useChartAnimation", () => {
 
     expect(flag()).toBe("active");
 
-    burstToSettled(1300, 1190, 1280);
+    resizeTo(1100);
 
     rerender(
       <Probe signal={{ points: [4, 5, 6], range: "30D", currency: "EUR" }} />,
@@ -256,21 +229,7 @@ describe("useChartAnimation", () => {
       currency: "USD",
     });
 
-    const burstToSettled = (
-      parentWidth: number,
-      burstWidth: number,
-      settledWidth: number,
-    ): void => {
-      reportParentSize(parentWidth, 256);
-      reportSize(burstWidth, 256);
-      expect(flag()).toBe("inactive");
-      advanceBy(QUIET_MS);
-      expect(frozen()).toBe("");
-      reportSize(settledWidth, 256);
-      expect(flag()).toBe("inactive");
-    };
-
-    burstToSettled(900, 700, 880);
+    resizeTo(700);
 
     rerender(
       <Probe
@@ -299,7 +258,7 @@ describe("useChartAnimation", () => {
 
     expect(flag()).toBe("active");
 
-    burstToSettled(1100, 990, 1080);
+    resizeTo(900);
 
     rerender(
       <Probe
@@ -318,92 +277,19 @@ describe("useChartAnimation", () => {
     expect(flag()).toBe("active");
   });
 
-  it("freezes at the pre-burst width during a burst and releases once to the settled size without re-freezing on the release entry", () => {
-    seedProbe(false);
-
-    reportParentSize(950, 256);
-    reportSize(640, 256);
-
-    expect(flag()).toBe("inactive");
-    expect(frozen()).toBe("800px");
-    expect(frozenHeight()).toBe("");
-
-    advanceBy(QUIET_MS - 10);
-    reportParentSize(920, 256);
-    advanceBy(QUIET_MS - 10);
-
-    expect(frozen()).toBe("800px");
-
-    reportParentSize(880, 256);
-    advanceBy(QUIET_MS - 1);
-
-    expect(frozen()).toBe("800px");
-
-    advanceBy(1);
-
-    expect(frozen()).toBe("");
-    expect(flag()).toBe("inactive");
-
-    reportSize(860, 256);
-
-    expect(frozen()).toBe("");
-    expect(flag()).toBe("inactive");
-
-    reportParentSize(1200, 256);
-    reportSize(1000, 256);
-
-    expect(frozen()).toBe("860px");
-    expect(flag()).toBe("inactive");
-
-    advanceBy(QUIET_MS);
-    reportSize(1180, 256);
-
-    expect(frozen()).toBe("");
-    expect(flag()).toBe("inactive");
-  });
-
-  it("releases without a release entry when the parent width is unchanged", () => {
-    seedProbe(false);
-
-    reportSize(800, 320);
-
-    expect(flag()).toBe("inactive");
-    expect(frozen()).toBe("800px");
-    expect(frozenHeight()).toBe("");
-
-    advanceBy(QUIET_MS);
-
-    expect(frozen()).toBe("");
-    expect(flag()).toBe("inactive");
-
-    reportParentSize(900, 256);
-    reportSize(700, 320);
-
-    expect(frozen()).toBe("800px");
-    expect(frozenHeight()).toBe("");
-    expect(flag()).toBe("inactive");
-
-    advanceBy(QUIET_MS);
-    reportSize(880, 320);
-
-    expect(frozen()).toBe("");
-  });
-
   it("is inactive under a reduced-motion preference", () => {
     renderProbe(true);
 
     expect(renderedFlags[0]).toBe(false);
     expect(flag()).toBe("inactive");
 
-    reportParentSize(1000, 256);
     reportSize(800, 256);
-    reportSize(640, 256);
-
-    expect(frozen()).toBe("800px");
-    expect(frozenHeight()).toBe("");
+    resizeTo(640);
 
     advanceBy(QUIET_MS * 4);
 
     expect(flag()).toBe("inactive");
+    expect(wrapperWidth()).toBe("");
+    expect(wrapperHeight()).toBe("");
   });
 });

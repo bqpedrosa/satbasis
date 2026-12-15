@@ -30,19 +30,24 @@ test.describe("app shell", () => {
     ).toBeVisible();
   });
 
-  test("collapses the sidebar to an icon rail", async ({ page }) => {
+  test("keeps the sidebar expanded on desktop with no toggle", async ({
+    page,
+  }) => {
     await gotoSettled(page, "/");
 
     const sidebar = page.locator('[data-slot="sidebar"][data-state]');
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
+    await expect(
+      page.getByRole("button", { name: "Toggle sidebar" }),
+    ).toBeHidden();
 
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await page.keyboard.press("Control+B");
 
-    await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
     await expect(
       page.locator('[data-sidebar="menu-button"] span', {
         hasText: "Activity",
       }),
-    ).toBeHidden();
+    ).toBeVisible();
   });
 });

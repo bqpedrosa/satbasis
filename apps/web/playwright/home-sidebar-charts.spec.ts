@@ -2,9 +2,9 @@ import { expect, type Page, test } from "@playwright/test";
 import type { AcquisitionEvent } from "@zk-sats/core";
 import { seedLedgerRows, seedPreferences } from "./ledger-helpers";
 
-const SAMPLE_INTERVAL_MS = 100;
-const SAMPLE_COUNT = 16;
-const LAST_CHANGE_BUDGET_MS = 1_100;
+const VIEWPORT_HEIGHT = 720;
+const DEFAULT_VIEWPORT_WIDTH = 1280;
+const NARROW_VIEWPORT_WIDTH = 1000;
 const STABLE_SAMPLE_MS = 150;
 const STABLE_ATTEMPTS = 80;
 
@@ -62,26 +62,19 @@ const waitForStablePaths = async (page: Page): Promise<string[]> => {
   return previous;
 };
 
-const toggleAndSample = async (page: Page): Promise<number> => {
-  const toggle = page.getByRole("button", { name: "Toggle sidebar" });
-  const startedAt = Date.now();
+const resizeWindow = async (page: Page, width: number): Promise<void> => {
+  await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
+};
 
-  await toggle.click();
-
-  let previous: string[] | null = null;
-  let lastChangeMs = -1;
-
-  for (let sample = 0; sample < SAMPLE_COUNT; sample += 1) {
-    await page.waitForTimeout(SAMPLE_INTERVAL_MS);
-    const current = await readPaths(page);
-    expect(current).toHaveLength(2);
-    if (previous !== null && !samePaths(current, previous)) {
-      lastChangeMs = Date.now() - startedAt;
-    }
-    previous = current;
-  }
-
-  return lastChangeMs;
+const expectSidebarExpandedWithoutToggle = async (
+  page: Page,
+): Promise<void> => {
+  await expect(
+    page.locator('[data-slot="sidebar"][data-state]'),
+  ).toHaveAttribute("data-state", "expanded");
+  await expect(
+    page.getByRole("button", { name: "Toggle sidebar" }),
+  ).toBeHidden();
 };
 
 const recordErrors = (
@@ -111,26 +104,26 @@ const seedHomeCharts = async (page: Page): Promise<void> => {
 };
 
 test.describe("home sidebar charts", () => {
-  test("toggling the sidebar on Home settles both charts without replay", async ({
+  test("resizing the window on Home settles both charts with the sidebar expanded", async ({
     page,
   }) => {
     const { pageErrors, consoleErrors } = recordErrors(page);
-    const sidebar = page.locator('[data-slot="sidebar"][data-state]');
 
     await seedHomeCharts(page);
     await waitForStablePaths(page);
+    await expectSidebarExpandedWithoutToggle(page);
 
-    const collapseLastChange = await toggleAndSample(page);
-    await expect(sidebar).toHaveAttribute("data-state", "collapsed");
-    expect(collapseLastChange).toBeLessThanOrEqual(LAST_CHANGE_BUDGET_MS);
-    await expect(areaPaths(page)).toHaveCount(2);
+    await resizeWindow(page, NARROW_VIEWPORT_WIDTH);
+    await expectSidebarExpandedWithoutToggle(page);
     await waitForStablePaths(page);
+    await expect(areaPaths(page)).toHaveCount(2);
+    await expectSidebarExpandedWithoutToggle(page);
 
-    const expandLastChange = await toggleAndSample(page);
-    await expect(sidebar).toHaveAttribute("data-state", "expanded");
-    expect(expandLastChange).toBeLessThanOrEqual(LAST_CHANGE_BUDGET_MS);
-    await expect(areaPaths(page)).toHaveCount(2);
+    await resizeWindow(page, DEFAULT_VIEWPORT_WIDTH);
+    await expectSidebarExpandedWithoutToggle(page);
     await waitForStablePaths(page);
+    await expect(areaPaths(page)).toHaveCount(2);
+    await expectSidebarExpandedWithoutToggle(page);
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -140,21 +133,21 @@ test.describe("home sidebar charts", () => {
     page,
   }) => {
     const { pageErrors, consoleErrors } = recordErrors(page);
-    const toggle = page.getByRole("button", { name: "Toggle sidebar" });
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await seedHomeCharts(page);
     await waitForStablePaths(page);
 
-    await toggle.click();
+    await resizeWindow(page, NARROW_VIEWPORT_WIDTH);
     const collapsedPaths = await waitForStablePaths(page);
 
-    await toggle.click();
+    await resizeWindow(page, DEFAULT_VIEWPORT_WIDTH);
     const expandedPaths = await waitForStablePaths(page);
 
     await page.waitForTimeout(800);
     expect(await readPaths(page)).toEqual(expandedPaths);
     expect(collapsedPaths).toHaveLength(2);
+    await expectSidebarExpandedWithoutToggle(page);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
