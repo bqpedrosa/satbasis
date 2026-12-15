@@ -160,6 +160,7 @@ report — that is the dialog's figure, not the account's (ADR-0046).
 | Element | Value | Source |
 | --- | --- | --- |
 | Row action | the row's label control, a real `<button>` on every source row showing `Source.label`, its accessible name `Sources.details.openLabel` with the account's label; it opens the source details drawer (a `Sheet` composed at `w-full sm:max-w-2xl`, the vendored primitive unedited) on its Statements tab, with no URL or query state read or written | static copy |
+| Statements: add a statement | the bound preset matching `Source.kind` — `StrikeCsvForm` for a `strike` source, `CoinbaseCsvForm` for a `coinbase` source — rendered above the entries figure and the records, with no account picker and no label field: the bound target is the drawer's stored account and the kind is fixed by the source, so a submission resolves that account (`resolveSource`) and adds no Sources row. Wallet and manual drawers render no add form. The import report shows inline in the drawer and its Done returns to the intake form. | derived from `Source.kind` |
 | Statements: file name | `StatementRecord.fileName` | stored record |
 | Statements: format | `StatementRecord.format` through `Sources.statements.formats.*`, so the screen names the dialect | stored record |
 | Statements: period | `StatementRecord.period` — the earliest and latest `occurredAt` among the file's events and its Strike deposits; `Sources.statements.noPeriod` when the file produced no dated row | stored record |

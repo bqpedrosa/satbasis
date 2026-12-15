@@ -1,13 +1,18 @@
 "use client";
 
+import type { Source } from "@zk-sats/core";
 import { useSourceIntake } from "@/hooks";
 import { StatementCsvForm } from "./statement-csv-form";
 
 type CoinbaseCsvFormProps = {
-  onDone: () => void;
+  onDone?: () => void;
+  boundAccount?: Source;
 };
 
-export const CoinbaseCsvForm = ({ onDone }: Readonly<CoinbaseCsvFormProps>) => {
+export const CoinbaseCsvForm = ({
+  onDone,
+  boundAccount,
+}: Readonly<CoinbaseCsvFormProps>) => {
   const { submitCoinbaseCsv } = useSourceIntake();
 
   return (
@@ -15,6 +20,7 @@ export const CoinbaseCsvForm = ({ onDone }: Readonly<CoinbaseCsvFormProps>) => {
       intake="coinbaseCsv"
       submit={submitCoinbaseCsv}
       onDone={onDone}
+      boundAccount={boundAccount}
     />
   );
 };

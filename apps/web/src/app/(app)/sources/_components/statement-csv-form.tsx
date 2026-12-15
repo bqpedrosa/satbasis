@@ -36,13 +36,15 @@ type StatementCsvFormProps = {
     account: Source | null;
     label: string;
   }) => Promise<CsvStatementSubmission>;
-  onDone: () => void;
+  onDone?: () => void;
+  boundAccount?: Source;
 };
 
 export const StatementCsvForm = ({
   intake,
   submit,
   onDone,
+  boundAccount,
 }: Readonly<StatementCsvFormProps>) => {
   const t = useTranslations("Sources");
   const labelId = useId();
@@ -74,7 +76,11 @@ export const StatementCsvForm = ({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (selection.isNewAccount && label.trim() === "") {
+    if (
+      boundAccount === undefined &&
+      selection.isNewAccount &&
+      label.trim() === ""
+    ) {
       setLabelError(t("labelRequired"));
       return;
     }
@@ -84,9 +90,9 @@ export const StatementCsvForm = ({
     setStorageError(false);
     setPartial(null);
     const submission = await submit({
-      account: selection.account,
+      account: boundAccount ?? selection.account,
       files,
-      label: label.trim(),
+      label: boundAccount === undefined ? label.trim() : boundAccount.label,
     });
     setIsPending(false);
 
@@ -111,6 +117,19 @@ export const StatementCsvForm = ({
 
     setReports(submission.reports);
     setReceiptFailures(submission.receiptFailures);
+  };
+
+  const handleDone = () => {
+    if (boundAccount === undefined && onDone !== undefined) {
+      onDone();
+      return;
+    }
+
+    setReports(null);
+    setPartial(null);
+    setReceiptFailures([]);
+    setFiles([]);
+    setStorageError(false);
   };
 
   if (reports !== null) {
@@ -153,7 +172,7 @@ export const StatementCsvForm = ({
           <Button
             type="button"
             data-testid={`${preset.testIdPrefix}-done`}
-            onClick={onDone}
+            onClick={handleDone}
           >
             {t(`${intake}.done`)}
           </Button>
@@ -177,14 +196,16 @@ export const StatementCsvForm = ({
         </DialogFooter>
       }
     >
-      <AccountFields
-        selection={selection}
-        testId={preset.accountTestId}
-        labelId={labelId}
-        label={label}
-        labelError={labelError}
-        onLabelChange={setLabel}
-      />
+      {boundAccount === undefined ? (
+        <AccountFields
+          selection={selection}
+          testId={preset.accountTestId}
+          labelId={labelId}
+          label={label}
+          labelError={labelError}
+          onLabelChange={setLabel}
+        />
+      ) : null}
       <CsvDropzone
         copyPrefix={intake}
         files={files}

@@ -1,9 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
+import type { Source } from "@zk-sats/core";
+import { makeDemoSource, STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearChainState, ledgerRepository, listSources } from "@/lib/db";
+import { QUERY_KEYS } from "@/lib";
+import {
+  clearChainState,
+  ledgerRepository,
+  listSources,
+  statementRepository,
+  upsertSources,
+} from "@/lib/db";
 import { db } from "@/lib/db/client";
 import messages from "../../../../../messages/en.json";
 import {
@@ -13,7 +21,7 @@ import {
 import { makeUtxo, seedWallet } from "../../../../test/wallet-fixtures";
 import { StrikeCsvForm } from "./strike-csv-form";
 
-const renderForm = (onDone = vi.fn()) => {
+const renderForm = (onDone = vi.fn(), boundAccount?: Source) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -21,13 +29,24 @@ const renderForm = (onDone = vi.fn()) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={queryClient}>
-        <StrikeCsvForm onDone={onDone} />
+        {boundAccount === undefined ? (
+          <StrikeCsvForm onDone={onDone} />
+        ) : (
+          <StrikeCsvForm boundAccount={boundAccount} />
+        )}
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 
   return { onDone, queryClient };
 };
+
+const boundStrike = (id: string): Source =>
+  makeDemoSource({
+    id,
+    kind: "strike",
+    label: "Strike bound",
+  });
 
 const statement = (name = "statement.csv"): File =>
   new File([STRIKE_CSV_STATEMENT], name, { type: "text/csv" });
@@ -249,5 +268,103 @@ describe("StrikeCsvForm", () => {
     } finally {
       await clearChainState();
     }
+  });
+
+  it("imports into the bound account without an account picker or label field, even when another strike account exists", async () => {
+    await ledgerRepository.clear();
+    await db.deposits.clear();
+    const bound = boundStrike("src_strike_bound_import");
+    await upsertSources([
+      bound,
+      makeDemoSource({
+        id: "src_strike_other",
+        kind: "strike",
+        label: "Strike other",
+      }),
+    ]);
+    const { queryClient } = renderForm(vi.fn(), bound);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    expect(
+      screen.queryByTestId("strike-account-select"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("source-label-input")).not.toBeInTheDocument();
+
+    addFile();
+    submit();
+
+    expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    expandReport();
+    expect(screen.getByTestId("report-counts")).toHaveTextContent("5 imported");
+    expect(await listSources()).toHaveLength(5);
+    expect(
+      (await ledgerRepository.listEvents()).filter(
+        (event) => event.sourceId === bound.id,
+      ),
+    ).toHaveLength(4);
+    expect(
+      await statementRepository.listStatementsForSource(bound.id),
+    ).toHaveLength(1);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.statements.all,
+    });
+
+    fireEvent.click(screen.getByTestId("strike-csv-done"));
+
+    expect(
+      screen.queryByTestId("sources-import-report"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("sources-csv-input")).toBeInTheDocument();
+  });
+
+  it("keeps the bound account and stores nothing when a bound import is refused for storage", async () => {
+    vi.spyOn(ledgerRepository, "upsertEvents").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    );
+    const bound = boundStrike("src_strike_bound_storage");
+    await upsertSources([bound]);
+    const { queryClient } = renderForm(vi.fn(), bound);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    addFile();
+    submit();
+
+    expect(
+      await screen.findByTestId("strike-csv-write-error"),
+    ).toHaveTextContent("Couldn't save that change in this browser.");
+    expect(
+      (await listSources()).find((source) => source.id === bound.id)?.label,
+    ).toBe("Strike bound");
+    expect(
+      await statementRepository.listStatementsForSource(bound.id),
+    ).toHaveLength(0);
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.statements.all,
+    });
+  });
+
+  it("shows the bound partial refusal beside the report and keeps the landed file", async () => {
+    failSecondFile();
+    const bound = boundStrike("src_strike_bound_partial");
+    await upsertSources([bound]);
+    renderForm(vi.fn(), bound);
+
+    addFile(statement("a.csv"));
+    addFile(statement("b.csv"));
+    submit();
+
+    const refusal = await screen.findByTestId("strike-csv-partial-error");
+
+    expect(refusal).toHaveTextContent("Strike bound");
+    expect(refusal).toHaveTextContent("1 file was not imported: b.csv");
+    expect(screen.getByTestId("sources-import-report")).toBeVisible();
+    expect(
+      (await statementRepository.listStatementsForSource(bound.id)).map(
+        (record) => record.fileName,
+      ),
+    ).toEqual(["a.csv"]);
+    expect(
+      (await listSources()).find((source) => source.id === bound.id)?.label,
+    ).toBe("Strike bound");
   });
 });

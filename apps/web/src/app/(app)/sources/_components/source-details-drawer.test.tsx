@@ -7,12 +7,17 @@ import {
   within,
 } from "@testing-library/react";
 import type { Source, StatementRecord } from "@zk-sats/core";
+import {
+  COINBASE_CSV_EXPORT,
+  STRIKE_CSV_STATEMENT,
+} from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSources,
   clearStatements,
   ledgerRepository,
+  listSources,
   saveStatements,
   statementRepository,
   upsertSources,
@@ -23,6 +28,7 @@ import {
   makeSource,
   makeStatementRecord,
 } from "../../../../test/backup-fixtures";
+import { failSecondFile } from "../../../../test/csv-import-failures";
 import { SourceDetailsDrawer } from "./source-details-drawer";
 import { SourcesScreen } from "./sources-screen";
 
@@ -63,6 +69,28 @@ const renderScreen = () =>
 const expandSummary = (testId: string): void => {
   fireEvent.click(screen.getByTestId(testId));
 };
+
+const chooseFile = (file: File): void => {
+  fireEvent.change(screen.getByTestId("sources-csv-input"), {
+    target: { files: [file] },
+  });
+};
+
+const submitBoundForm = (submitTestId: string): void => {
+  const form = screen.getByTestId(submitTestId).closest("form");
+
+  if (form === null) {
+    throw new Error("the submit button is not inside a form");
+  }
+
+  fireEvent.submit(form);
+};
+
+const strikeFile = (name = "statement.csv"): File =>
+  new File([STRIKE_CSV_STATEMENT], name, { type: "text/csv" });
+
+const coinbaseFile = (name = "coinbase-transactions.csv"): File =>
+  new File([COINBASE_CSV_EXPORT], name, { type: "text/csv" });
 
 beforeEach(async () => {
   await clearStatements();
@@ -408,5 +436,167 @@ describe("SourceDetailsDrawer", () => {
         expect(screen.queryByTestId("source-details-drawer")).toBeNull();
       });
     }
+  });
+
+  it("adds a statement to the open source without an account picker or label field", async () => {
+    const coinbase = makeSource({
+      id: "src_coinbase",
+      kind: "coinbase",
+      label: "Coinbase main",
+    });
+    await upsertSources([coinbase]);
+    const sourcesBefore = await listSources();
+
+    renderDrawer(coinbase);
+
+    expect(screen.getByText("Add a statement")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("coinbase-account-select"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("strike-account-select"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("source-label-input")).not.toBeInTheDocument();
+
+    chooseFile(coinbaseFile());
+    submitBoundForm("coinbase-csv-submit");
+
+    expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-record-file")).toHaveTextContent(
+        "coinbase-transactions.csv",
+      );
+    });
+    expect(await listSources()).toHaveLength(sourcesBefore.length);
+    expect(
+      (await listSources()).find((source) => source.id === coinbase.id)
+        ?.lastSyncedAt,
+    ).not.toBeNull();
+    expect(
+      (await ledgerRepository.listEvents()).filter(
+        (event) => event.sourceId === coinbase.id,
+      ),
+    ).toHaveLength(5);
+  });
+
+  it("shows the import report in the tab and the new record first in history after importing", async () => {
+    await saveStatements([
+      makeStatementRecord({
+        fileName: "older.csv",
+        importedAt: Date.UTC(2026, 0, 10, 12),
+      }),
+    ]);
+
+    renderDrawer();
+    chooseFile(strikeFile("new-statement.csv"));
+    submitBoundForm("strike-csv-submit");
+
+    expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getAllByTestId("statements-record")).toHaveLength(2);
+    });
+    expect(
+      screen
+        .getAllByTestId("statements-record-file")
+        .map((element) => element.textContent),
+    ).toEqual(["new-statement.csv", "older.csv"]);
+
+    const firstRecord = screen.getAllByTestId("statements-record")[0];
+
+    expect(firstRecord).toBeDefined();
+    if (firstRecord === undefined) {
+      throw new Error("the new record is missing");
+    }
+    expect(
+      within(firstRecord).queryAllByTestId("statements-unrecognised-row"),
+    ).toHaveLength(0);
+    fireEvent.click(within(firstRecord).getByTestId("statements-unrecognised"));
+    expect(
+      within(firstRecord).getAllByTestId("statements-unrecognised-row"),
+    ).toHaveLength(5);
+  });
+
+  it("a wallet source drawer renders no add form", async () => {
+    const wallet = makeSource({
+      id: "src_cold",
+      kind: "wallet",
+      label: "Cold",
+    });
+    await upsertSources([wallet]);
+
+    renderDrawer(wallet);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-wallet")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("sources-csv-input")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("strike-csv-submit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("coinbase-csv-submit")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add a statement")).not.toBeInTheDocument();
+  });
+
+  it("a manual source drawer renders no add form", async () => {
+    const manual = makeSource({
+      id: "src_manual",
+      kind: "manual",
+      label: "Manual",
+    });
+    await upsertSources([manual]);
+
+    renderDrawer(manual);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-empty")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("sources-csv-input")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("strike-csv-submit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("coinbase-csv-submit")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add a statement")).not.toBeInTheDocument();
+  });
+
+  it("re-importing the same file into the bound source updates its one record in place", async () => {
+    renderDrawer();
+
+    chooseFile(strikeFile());
+    submitBoundForm("strike-csv-submit");
+    await screen.findByTestId("sources-import-report");
+    await waitFor(() => {
+      expect(screen.getAllByTestId("statements-record")).toHaveLength(1);
+    });
+
+    fireEvent.click(screen.getByTestId("strike-csv-done"));
+    chooseFile(strikeFile());
+    submitBoundForm("strike-csv-submit");
+    await screen.findByTestId("sources-import-report");
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("statements-record")).toHaveLength(1);
+    });
+    expect(screen.getByTestId("statements-record-file")).toHaveTextContent(
+      "statement.csv",
+    );
+    expect(
+      await statementRepository.listStatementsForSource("src_strike"),
+    ).toHaveLength(1);
+  });
+
+  it("shows a bound partial refusal in the tab beside the landed file's record", async () => {
+    failSecondFile();
+
+    renderDrawer();
+    chooseFile(strikeFile("a.csv"));
+    chooseFile(strikeFile("b.csv"));
+    submitBoundForm("strike-csv-submit");
+
+    const refusal = await screen.findByTestId("strike-csv-partial-error");
+
+    expect(refusal).toHaveTextContent("Strike");
+    expect(refusal).toHaveTextContent("1 file was not imported: b.csv");
+    expect(screen.getByTestId("sources-import-report")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-record-file")).toHaveTextContent(
+        "a.csv",
+      );
+    });
   });
 });

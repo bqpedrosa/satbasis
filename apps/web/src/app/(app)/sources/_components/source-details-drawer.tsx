@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/sheet";
 import { useSourceEventCount, useSourceStatements } from "@/hooks";
 import { formatDate } from "@/lib";
+import { CoinbaseCsvForm } from "./coinbase-csv-form";
+import { StrikeCsvForm } from "./strike-csv-form";
 import { UnrecognisedRowGroups } from "./unrecognised-rows";
 
 const DAY_FORMAT: Intl.DateTimeFormatOptions = {
@@ -192,6 +194,18 @@ export const SourceDetailsDrawer = ({
           </SheetTitle>
           <SheetDescription>{t("statements.description")}</SheetDescription>
         </SheetHeader>
+        {source.kind === "strike" || source.kind === "coinbase" ? (
+          <div className="shrink-0 px-4">
+            <p className="text-xs text-muted-foreground">
+              {t("statements.addTitle")}
+            </p>
+            {source.kind === "strike" ? (
+              <StrikeCsvForm boundAccount={source} />
+            ) : (
+              <CoinbaseCsvForm boundAccount={source} />
+            )}
+          </div>
+        ) : null}
         <div className="flex shrink-0 flex-col gap-1 px-4">
           <p className="text-xs text-muted-foreground">
             {t("statements.entries")}

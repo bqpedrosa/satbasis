@@ -986,6 +986,35 @@ test.describe("sources screen", () => {
     ).toContainText("unreadable amount");
   });
 
+  test("adds a statement from inside the drawer and still lists it after a reload", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/sources");
+    await openStatements(page, "Strike");
+
+    const drawer = page.getByTestId("source-details-drawer");
+
+    await expect(drawer.getByTestId("strike-account-select")).toHaveCount(0);
+    await expect(drawer.getByTestId("source-label-input")).toHaveCount(0);
+    await addStatement(page, "drawer-statement.csv", STRIKE_CSV_STATEMENT);
+    await drawer.getByTestId("strike-csv-submit").click();
+
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expect(page.getByTestId("statements-record-file")).toHaveText(
+      "drawer-statement.csv",
+    );
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("source-details-drawer")).toBeHidden();
+
+    await reloadSettled(page);
+    await openStatements(page, "Strike");
+
+    await expect(page.getByTestId("statements-record-file")).toHaveText(
+      "drawer-statement.csv",
+    );
+  });
+
   test("source details drawer scrolls a tall record to its last skipped row", async ({
     page,
   }) => {

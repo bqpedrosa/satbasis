@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { Source } from "@zk-sats/core";
 import {
   COINBASE_CSV_EXPORT,
   COINBASE_CSV_OTHER_ASSET,
@@ -7,10 +8,12 @@ import {
 } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { QUERY_KEYS } from "@/lib";
 import {
   clearChainState,
   ledgerRepository,
   listSources,
+  statementRepository,
   upsertSources,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
@@ -19,7 +22,7 @@ import { failSecondFile } from "../../../../test/csv-import-failures";
 import { makeUtxo, seedWallet } from "../../../../test/wallet-fixtures";
 import { CoinbaseCsvForm } from "./coinbase-csv-form";
 
-const renderForm = (onDone = vi.fn()) => {
+const renderForm = (onDone = vi.fn(), boundAccount?: Source) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -27,13 +30,24 @@ const renderForm = (onDone = vi.fn()) => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={queryClient}>
-        <CoinbaseCsvForm onDone={onDone} />
+        {boundAccount === undefined ? (
+          <CoinbaseCsvForm onDone={onDone} />
+        ) : (
+          <CoinbaseCsvForm boundAccount={boundAccount} />
+        )}
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 
   return { onDone, queryClient };
 };
+
+const boundCoinbase = (id: string): Source =>
+  makeDemoSource({
+    id,
+    kind: "coinbase",
+    label: "Coinbase main",
+  });
 
 const statement = (name = "coinbase-transactions.csv"): File =>
   new File([COINBASE_CSV_EXPORT], name, { type: "text/csv" });
@@ -221,5 +235,75 @@ describe("CoinbaseCsvForm", () => {
     } finally {
       await clearChainState();
     }
+  });
+
+  it("imports into the bound account without an account picker or label field, even when another coinbase account exists", async () => {
+    const bound = boundCoinbase("src_coinbase_bound_import");
+    await upsertSources([
+      bound,
+      makeDemoSource({
+        id: "src_coinbase_other",
+        kind: "coinbase",
+        label: "Coinbase other",
+      }),
+    ]);
+    const { queryClient } = renderForm(vi.fn(), bound);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    expect(
+      screen.queryByTestId("coinbase-account-select"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("source-label-input")).not.toBeInTheDocument();
+
+    addFile();
+    submit();
+
+    expect(await screen.findByTestId("sources-import-report")).toBeVisible();
+    expandReport();
+    expect(screen.getByTestId("report-counts")).toHaveTextContent("5 imported");
+    expect(await listSources()).toHaveLength(5);
+    expect(
+      (await ledgerRepository.listEvents()).filter(
+        (event) => event.sourceId === bound.id,
+      ),
+    ).toHaveLength(5);
+    expect(
+      await statementRepository.listStatementsForSource(bound.id),
+    ).toHaveLength(1);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.statements.all,
+    });
+
+    fireEvent.click(screen.getByTestId("coinbase-csv-done"));
+
+    expect(
+      screen.queryByTestId("sources-import-report"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("sources-csv-input")).toBeInTheDocument();
+  });
+
+  it("shows the bound partial refusal beside the report and keeps the bound account", async () => {
+    failSecondFile();
+    const bound = boundCoinbase("src_coinbase_bound_partial");
+    await upsertSources([bound]);
+    renderForm(vi.fn(), bound);
+
+    addFile(statement("a.csv"));
+    addFile(statement("b.csv"));
+    submit();
+
+    const refusal = await screen.findByTestId("coinbase-csv-partial-error");
+
+    expect(refusal).toHaveTextContent("Coinbase main");
+    expect(refusal).toHaveTextContent("1 file was not imported: b.csv");
+    expect(screen.getByTestId("sources-import-report")).toBeVisible();
+    expect(
+      (await statementRepository.listStatementsForSource(bound.id)).map(
+        (record) => record.fileName,
+      ),
+    ).toEqual(["a.csv"]);
+    expect(
+      (await listSources()).find((source) => source.id === bound.id)?.label,
+    ).toBe("Coinbase main");
   });
 });

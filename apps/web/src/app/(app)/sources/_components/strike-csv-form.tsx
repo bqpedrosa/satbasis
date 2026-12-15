@@ -1,13 +1,18 @@
 "use client";
 
+import type { Source } from "@zk-sats/core";
 import { useSourceIntake } from "@/hooks";
 import { StatementCsvForm } from "./statement-csv-form";
 
 type StrikeCsvFormProps = {
-  onDone: () => void;
+  onDone?: () => void;
+  boundAccount?: Source;
 };
 
-export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
+export const StrikeCsvForm = ({
+  onDone,
+  boundAccount,
+}: Readonly<StrikeCsvFormProps>) => {
   const { submitStrikeCsv } = useSourceIntake();
 
   return (
@@ -15,6 +20,7 @@ export const StrikeCsvForm = ({ onDone }: Readonly<StrikeCsvFormProps>) => {
       intake="strikeCsv"
       submit={submitStrikeCsv}
       onDone={onDone}
+      boundAccount={boundAccount}
     />
   );
 };

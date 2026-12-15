@@ -503,6 +503,7 @@
     "statements": {
       "title": "{label}'s statements",
       "description": "Each file that landed on this device, and the entries the account holds today.",
+      "addTitle": "Add a statement",
       "checking": "Reading this account's statements…",
       "failed": "Couldn't read this account's statements.",
       "retry": "Retry",
