@@ -81,7 +81,12 @@ describe("SourceApiKeyTab", () => {
       await screen.findByText("A key is kept on this device for this account."),
     ).toBeInTheDocument();
     expect(screen.getByTestId("source-api-key-add")).toBeDisabled();
-    expect(screen.getByTestId("source-api-key-remove")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Delete API Key" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove key" }),
+    ).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain(SECRET);
   });
 
@@ -106,6 +111,15 @@ describe("SourceApiKeyTab", () => {
       await screen.findByText("No key is kept for this account."),
     ).toBeInTheDocument();
     expect(screen.getByTestId("source-api-key-add")).toBeEnabled();
+    expect(
+      screen.queryByTestId("source-api-key-add-disabled"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-api-key-masked"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete API Key" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId("strike-key-input")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("source-api-key-add"));
@@ -178,7 +192,7 @@ describe("SourceApiKeyTab", () => {
     );
   });
 
-  it("confirmed remove forgets persisted and session values for this source only and returns to the no-key state with Add enabled", async () => {
+  it("delete icon beside the mask opens the confirm and confirming forgets both states; cancelling forgets nothing", async () => {
     const source = makeStrikeSource();
     const other = makeStrikeSource({ id: "src_other", label: "Other" });
     await saveStrikeKey(source.id, SECRET);
@@ -188,7 +202,7 @@ describe("SourceApiKeyTab", () => {
     renderTab(source);
 
     await screen.findByText("A key is kept on this device for this account.");
-    fireEvent.click(screen.getByTestId("source-api-key-remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete API Key" }));
     fireEvent.click(screen.getByTestId("source-api-key-remove-confirm"));
 
     expect(
@@ -210,7 +224,7 @@ describe("SourceApiKeyTab", () => {
     renderTab(source);
 
     await screen.findByText("A key is kept on this device for this account.");
-    fireEvent.click(screen.getByTestId("source-api-key-remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete API Key" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep the key" }));
 
     await waitFor(() => {
@@ -235,7 +249,7 @@ describe("SourceApiKeyTab", () => {
     renderTab(source);
 
     await screen.findByText("A key is kept on this device for this account.");
-    fireEvent.click(screen.getByTestId("source-api-key-remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete API Key" }));
     fireEvent.click(screen.getByTestId("source-api-key-remove-confirm"));
 
     expect(
@@ -266,7 +280,10 @@ describe("SourceApiKeyTab", () => {
     expect(screen.queryByTestId("strike-key-input")).not.toBeInTheDocument();
     expect(screen.queryByTestId("source-api-key-add")).not.toBeInTheDocument();
     expect(
-      screen.queryByTestId("source-api-key-remove"),
+      screen.queryByTestId("source-api-key-masked"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete API Key" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("strike-key-submit")).not.toBeInTheDocument();
   });
@@ -279,12 +296,80 @@ describe("SourceApiKeyTab", () => {
     await screen.findByText(
       "A key is kept for this session only for this account.",
     );
-    fireEvent.click(screen.getByTestId("source-api-key-remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete API Key" }));
     fireEvent.click(screen.getByTestId("source-api-key-remove-confirm"));
 
     await waitFor(() => {
       expect(screen.getByTestId("source-api-key-add")).toBeEnabled();
     });
     expect(readSessionStrikeKey(source.id)).toBeNull();
+  });
+
+  it("shows the same constant mask in a disabled input for a persisted and for a session-only key", async () => {
+    const source = makeStrikeSource();
+    await saveStrikeKey(source.id, SECRET);
+    rememberStrikeKey(source.id, SECRET);
+    const persisted = renderTab(source);
+
+    await screen.findByText("A key is kept on this device for this account.");
+    const persistedMask = screen.getByTestId("source-api-key-masked");
+    expect(persistedMask).toBeDisabled();
+    const persistedValue = (persistedMask as HTMLInputElement).value;
+    expect(persistedValue.length).toBeGreaterThan(0);
+    expect(persistedValue).not.toContain(SECRET);
+    persisted.unmount();
+
+    forgetAllSessionStrikeKeys();
+    await clearStrikeKeys();
+    rememberStrikeKey(source.id, SECRET);
+    renderTab(source);
+
+    await screen.findByText(
+      "A key is kept for this session only for this account.",
+    );
+    const sessionMask = screen.getByTestId("source-api-key-masked");
+    expect(sessionMask).toBeDisabled();
+    expect((sessionMask as HTMLInputElement).value).toBe(persistedValue);
+    expect(document.body.textContent).not.toContain(SECRET);
+  });
+
+  it("delete icon is named 'Delete API Key'", async () => {
+    const source = makeStrikeSource();
+    await saveStrikeKey(source.id, SECRET);
+    renderTab(source);
+
+    await screen.findByText("A key is kept on this device for this account.");
+    const deleteButton = screen.getByRole("button", {
+      name: "Delete API Key",
+    });
+    expect(deleteButton.tagName).toBe("BUTTON");
+    expect(deleteButton).toBeEnabled();
+    fireEvent.pointerEnter(deleteButton);
+    fireEvent.mouseOver(deleteButton);
+    expect(
+      await screen.findByText("Delete API Key", undefined, {
+        timeout: 3000,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("disabled Add key explains itself", async () => {
+    const source = makeStrikeSource();
+    await saveStrikeKey(source.id, SECRET);
+    renderTab(source);
+
+    await screen.findByText("A key is kept on this device for this account.");
+    expect(screen.getByTestId("source-api-key-add")).toBeDisabled();
+    const wrapper = screen.getByTestId("source-api-key-add-disabled");
+    expect(wrapper).toHaveClass("cursor-not-allowed");
+    fireEvent.pointerEnter(wrapper);
+    fireEvent.mouseOver(wrapper);
+    expect(
+      await screen.findByText(
+        "A key is already present for this account. Remove it to add another.",
+        undefined,
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
   });
 });

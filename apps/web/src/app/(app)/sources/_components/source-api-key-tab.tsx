@@ -2,18 +2,23 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import type { Source } from "@zk-sats/core";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { PendingConfirmDialog } from "@/components/pending-confirm-dialog";
 import { StorageWriteError } from "@/components/storage-write-error";
-import { Button } from "@/components/ui";
+import { Button, buttonVariants, Input } from "@/components/ui";
 import {
   AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { type StrikeKeyPresence, useStrikeKeyPresence } from "@/hooks";
 import { usePendingSubmission } from "@/hooks/use-pending-submission";
 import { forgetSessionStrikeKey, QUERY_KEYS } from "@/lib";
@@ -23,6 +28,8 @@ import { StrikeKeyForm } from "./strike-key-form";
 type SourceApiKeyTabProps = {
   source: Source;
 };
+
+const MASKED_KEY_PLACEHOLDER = "••••••••";
 
 const presenceKey = (
   presence: StrikeKeyPresence,
@@ -36,6 +43,8 @@ export const SourceApiKeyTab = ({ source }: Readonly<SourceApiKeyTabProps>) => {
   const [showForm, setShowForm] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [addTooltipOpen, setAddTooltipOpen] = useState(false);
+  const [deleteTooltipOpen, setDeleteTooltipOpen] = useState(false);
   const { isPending, run } = usePendingSubmission();
 
   if (source.kind === "coinbase") {
@@ -101,27 +110,59 @@ export const SourceApiKeyTab = ({ source }: Readonly<SourceApiKeyTabProps>) => {
           {t("add")}
         </Button>
       ) : (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-testid="source-api-key-add"
-          disabled
-        >
-          {t("add")}
-        </Button>
+        <Tooltip open={addTooltipOpen} onOpenChange={setAddTooltipOpen}>
+          <TooltipTrigger
+            onPointerEnter={() => setAddTooltipOpen(true)}
+            onPointerLeave={() => setAddTooltipOpen(false)}
+            onFocus={() => setAddTooltipOpen(true)}
+            onBlur={() => setAddTooltipOpen(false)}
+            render={
+              <span
+                data-testid="source-api-key-add-disabled"
+                className="cursor-not-allowed"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="source-api-key-add"
+                  disabled
+                >
+                  {t("add")}
+                </Button>
+              </span>
+            }
+          />
+          <TooltipContent>{t("addDisabled")}</TooltipContent>
+        </Tooltip>
       )}
       {presence === "none" || showForm ? null : (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-testid="source-api-key-remove"
-          onClick={handleOpenRemove}
-        >
-          <KeyRound className="size-4" aria-hidden="true" />
-          {t("remove")}
-        </Button>
+        <div className="flex w-full items-center gap-2">
+          <Input
+            data-testid="source-api-key-masked"
+            value={MASKED_KEY_PLACEHOLDER}
+            disabled
+          />
+          <Tooltip open={deleteTooltipOpen} onOpenChange={setDeleteTooltipOpen}>
+            <TooltipTrigger
+              type="button"
+              data-testid="source-api-key-delete"
+              aria-label={t("delete")}
+              className={buttonVariants({
+                variant: "outline",
+                size: "icon-sm",
+              })}
+              onClick={handleOpenRemove}
+              onPointerEnter={() => setDeleteTooltipOpen(true)}
+              onPointerLeave={() => setDeleteTooltipOpen(false)}
+              onFocus={() => setDeleteTooltipOpen(true)}
+              onBlur={() => setDeleteTooltipOpen(false)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>{t("delete")}</TooltipContent>
+          </Tooltip>
+        </div>
       )}
       <PendingConfirmDialog
         cancelLabel={t("removeCancel")}

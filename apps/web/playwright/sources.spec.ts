@@ -1038,9 +1038,14 @@ test.describe("sources screen", () => {
       "A key is kept on this device for this account.",
     );
     await expect(page.getByTestId("source-api-key-add")).toBeDisabled();
+    await expect(page.getByTestId("source-api-key-masked")).toBeVisible();
+    await expect(page.getByTestId("source-api-key-masked")).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Delete API Key" }),
+    ).toBeVisible();
     expect(await readStoredKey(page, sourceId)).toBe(apiKey);
 
-    await page.getByTestId("source-api-key-remove").click();
+    await page.getByRole("button", { name: "Delete API Key" }).click();
     await expect(
       page.getByTestId("source-api-key-remove-dialog"),
     ).toBeVisible();
