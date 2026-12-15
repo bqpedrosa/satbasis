@@ -221,6 +221,111 @@ describe("SourceList", () => {
     expect(screen.getByText("Error")).toBeInTheDocument();
   });
 
+  it("badges a never-synced active source as Never synced", () => {
+    const stampedAt = syncedAgo(5 * MINUTE_MS);
+    renderList({
+      sources: [
+        makeDemoSource({
+          id: "src_fresh_strike",
+          label: "Fresh Strike",
+          status: "active",
+          lastSyncedAt: null,
+        }),
+        makeDemoSource({
+          id: "src_synced_strike",
+          label: "Synced Strike",
+          status: "active",
+          lastSyncedAt: stampedAt,
+        }),
+        makeDemoSource({
+          id: "src_fresh_wallet",
+          kind: "wallet",
+          label: "Fresh Wallet",
+          status: "active",
+          lastSyncedAt: null,
+        }),
+        makeDemoSource({
+          id: "src_synced_wallet",
+          kind: "wallet",
+          label: "Synced Wallet",
+          status: "active",
+          lastSyncedAt: stampedAt,
+        }),
+      ],
+      summaries: { src_fresh_wallet: EMPTY, src_synced_wallet: COMPLETE },
+    });
+
+    for (const label of ["Fresh Strike", "Fresh Wallet"]) {
+      const row = rowFor(label);
+
+      expect(within(row).getByText("Never synced")).toBeInTheDocument();
+      expect(within(row).queryByText("Active")).toBeNull();
+      expect(within(row).getByText("Never")).toBeInTheDocument();
+    }
+
+    for (const label of ["Synced Strike", "Synced Wallet"]) {
+      const row = rowFor(label);
+
+      expect(within(row).getByText("Active")).toBeInTheDocument();
+      expect(within(row).queryByText("Never synced")).toBeNull();
+      expect(within(row).queryByText("Never")).toBeNull();
+    }
+
+    expect(
+      within(rowFor("Synced Wallet")).getByText("5 minutes ago"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps syncing, error and disconnected badges unchanged in either stamp reading", () => {
+    const stampedAt = syncedAgo(5 * MINUTE_MS);
+    const readings = [
+      { status: "syncing", badge: "Syncing" },
+      { status: "error", badge: "Error" },
+      { status: "disconnected", badge: "Disconnected" },
+    ] as const;
+    const sources: Source[] = [];
+    const summaries: Record<string, WalletSummary> = {};
+    let caseIndex = 0;
+
+    for (const reading of readings) {
+      for (const lastSyncedAt of [null, stampedAt]) {
+        caseIndex += 1;
+        const id = `src_case_${caseIndex}`;
+        sources.push(
+          makeDemoSource({
+            id,
+            kind: "wallet",
+            label: `${reading.badge} ${lastSyncedAt === null ? "unstamped" : "stamped"}`,
+            status: reading.status,
+            lastSyncedAt,
+            lastError: reading.status === "error" ? "CHAIN_RATE_LIMITED" : null,
+          }),
+        );
+        summaries[id] = EMPTY;
+      }
+    }
+
+    renderList({ sources, summaries });
+
+    for (const reading of readings) {
+      for (const stamp of ["unstamped", "stamped"]) {
+        const row = rowFor(`${reading.badge} ${stamp}`);
+
+        expect(within(row).getByText(reading.badge)).toBeInTheDocument();
+        expect(within(row).queryByText("Never synced")).toBeNull();
+        expect(within(row).queryByText("Active")).toBeNull();
+        if (stamp === "unstamped") {
+          expect(within(row).getByText("Never")).toBeInTheDocument();
+        }
+        if (reading.status === "error") {
+          expect(within(row).getByTestId("source-error")).toHaveTextContent(
+            "Too many requests were made in a short time. Wait a minute and try again.",
+          );
+        }
+      }
+    }
+  });
+
   it("states a wallet's age from its stored timestamp", () => {
     renderList();
 

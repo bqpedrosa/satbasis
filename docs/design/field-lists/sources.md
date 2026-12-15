@@ -37,7 +37,7 @@ consequences worth carrying into #43:
 | Column headers: source, type, status, last synced, actions | `Sources.columns.*` | static copy |
 | Row: label | `Source.label` | user input at creation, fetched from the port afterwards |
 | Row: type | `Source.kind` (`strike`, `coinbase`, `wallet`, `manual`), translated via `Sources.kinds.*` | fetched |
-| Row: status badge | `Source.status`, translated via `Sources.statuses.*` | fetched |
+| Row: status badge | `Source.status` together with `Source.lastSyncedAt`: an `active` source whose `lastSyncedAt` is `null` renders `Sources.statuses.neverSynced` ("Never synced"); every other reading renders `Source.status` translated via `Sources.statuses.*` — `active` carrying a stamp renders "Active", and `syncing`, `error` and `disconnected` render exactly as stored in either stamp reading, uniformly across kinds | fetched + derived |
 | Row: last synced | `Source.lastSyncedAt`; a wallet row states the elapsed age derived from that timestamp and the clock through `Sources.wallet.row.age`, and `null` renders `Sources.neverSynced` | fetched + derived |
 | Row: last error | `Source.lastError` | fetched |
 | Row: sync now | label, offered for a wallet in every status | static copy |

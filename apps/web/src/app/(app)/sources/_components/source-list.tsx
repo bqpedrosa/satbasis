@@ -158,7 +158,9 @@ export const SourceList = ({
                 </TableCell>
                 <TableCell>
                   <Badge variant={STATUS_VARIANTS[source.status]}>
-                    {t(`statuses.${source.status}`)}
+                    {source.status === "active" && source.lastSyncedAt === null
+                      ? t("statuses.neverSynced")
+                      : t(`statuses.${source.status}`)}
                   </Badge>
                   {source.lastError === null ? null : (
                     <p

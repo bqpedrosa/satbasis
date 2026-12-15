@@ -345,7 +345,8 @@
       "active": "Active",
       "syncing": "Syncing",
       "error": "Error",
-      "disconnected": "Disconnected"
+      "disconnected": "Disconnected",
+      "neverSynced": "Never synced"
     },
     "neverSynced": "Never",
     "lastError": "Last error: {message}",
