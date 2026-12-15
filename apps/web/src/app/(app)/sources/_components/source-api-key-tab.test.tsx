@@ -264,7 +264,7 @@ describe("SourceApiKeyTab", () => {
     );
   });
 
-  it("coinbase Api Key tab states the feed is not available yet and renders no form", async () => {
+  it("coinbase API Key tab states the feed is not available yet and renders no form", async () => {
     const coinbase = makeSource({
       id: "src_coinbase",
       kind: "coinbase",

@@ -1086,7 +1086,7 @@ test.describe("sources screen", () => {
     ).toBeGreaterThanOrEqual(32);
   });
 
-  test("shows a key added via Add source in the drawer Api Key tab and removes it to the no-key state", async ({
+  test("shows a key added via Add source in the drawer API Key tab and removes it to the no-key state", async ({
     page,
   }) => {
     const apiKey = "fake-strike-key-for-tests";
@@ -1100,7 +1100,7 @@ test.describe("sources screen", () => {
     });
 
     await openStatements(page, "Drawer key");
-    await page.getByTestId("source-details-tab-api-key").click();
+    await page.getByRole("tab", { name: "API Key" }).click();
 
     await expect(page.getByTestId("source-api-key-state")).toHaveText(
       "A key is kept on this device for this account.",

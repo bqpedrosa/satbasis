@@ -364,7 +364,7 @@ describe("SourceDetailsDrawer", () => {
     renderDrawer();
 
     const statementsTab = screen.getByTestId("source-details-tab-statements");
-    const apiKeyTab = screen.getByTestId("source-details-tab-api-key");
+    const apiKeyTab = screen.getByRole("tab", { name: "API Key" });
     for (const tab of [statementsTab, apiKeyTab]) {
       expect(tab.className).toContain("cursor-pointer");
       expect(tab.className).toContain("hover:bg-muted");
@@ -830,11 +830,11 @@ describe("SourceDetailsDrawer", () => {
     ).toHaveLength(1);
   });
 
-  it("opens an exchange drawer on Statements with an Api Key tab after it", async () => {
+  it("opens an exchange drawer on Statements with an API Key tab after it", async () => {
     renderDrawer();
 
     const statementsTab = screen.getByTestId("source-details-tab-statements");
-    const apiKeyTab = screen.getByTestId("source-details-tab-api-key");
+    const apiKeyTab = screen.getByRole("tab", { name: "API Key" });
     expect(statementsTab).toHaveAttribute("aria-selected", "true");
     expect(apiKeyTab).toHaveAttribute("aria-selected", "false");
     expect(screen.getByTestId("source-details-statements")).toBeInTheDocument();
@@ -851,7 +851,7 @@ describe("SourceDetailsDrawer", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders no Api Key tab in a wallet or manual drawer", async () => {
+  it("renders no API Key tab in a wallet or manual drawer", async () => {
     const wallet = makeSource({
       id: "src_wallet",
       kind: "wallet",

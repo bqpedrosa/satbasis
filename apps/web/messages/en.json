@@ -599,7 +599,7 @@
     "drawer": {
       "tabs": "Source sections",
       "statements": "Statements",
-      "apiKey": "Api Key"
+      "apiKey": "API Key"
     },
     "apiKeyTab": {
       "persisted": "A key is kept on this device for this account.",
