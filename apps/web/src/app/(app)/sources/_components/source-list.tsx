@@ -169,7 +169,7 @@ export const SourceList = ({
                 <TableCell className="font-medium">
                   <button
                     type="button"
-                    className="cursor-pointer underline"
+                    className="cursor-pointer hover:underline"
                     data-testid="source-open-details"
                     aria-label={t("details.openLabel", {
                       label: source.label,

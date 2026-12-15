@@ -593,12 +593,13 @@ describe("SourceList", () => {
     expect(onOpenDetails).toHaveBeenCalledWith(sources[0]);
   });
 
-  it("renders the source label as an underlined pointer button that opens the drawer", () => {
+  it("renders the source label as a pointer button underlined only on hover", () => {
     const { sources, onOpenDetails } = renderList();
     const row = rowFor("Strike account");
     const labelControl = within(row).getByTestId("source-open-details");
 
-    expect(labelControl.classList.contains("underline")).toBe(true);
+    expect(labelControl.classList.contains("hover:underline")).toBe(true);
+    expect(labelControl.classList.contains("underline")).toBe(false);
     expect(labelControl.classList.contains("cursor-pointer")).toBe(true);
     expect(labelControl).toHaveAccessibleName("Open details for Strike");
     expect(labelControl).toHaveTextContent("Strike");
