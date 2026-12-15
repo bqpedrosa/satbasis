@@ -501,8 +501,6 @@
       "done": "Done"
     },
     "statements": {
-      "open": "Statements",
-      "openLabel": "Open {label}'s statements",
       "title": "{label}'s statements",
       "description": "Each file that landed on this device, and the entries the account holds today.",
       "checking": "Reading this account's statements…",
@@ -590,6 +588,9 @@
         "amountDiffers": "{amount} — the imported row holds {stored}",
         "currencyDiffers": "{amount} — the imported row settles in {storedCurrency}"
       }
+    },
+    "details": {
+      "openLabel": "Open details for {label}"
     }
   },
   "Range": {

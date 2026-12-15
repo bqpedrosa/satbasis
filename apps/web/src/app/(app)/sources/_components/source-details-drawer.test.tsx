@@ -10,6 +10,7 @@ import type { Source, StatementRecord } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clearSources,
   clearStatements,
   ledgerRepository,
   saveStatements,
@@ -22,7 +23,8 @@ import {
   makeSource,
   makeStatementRecord,
 } from "../../../../test/backup-fixtures";
-import { SourceStatementsDialog } from "./source-statements-dialog";
+import { SourceDetailsDrawer } from "./source-details-drawer";
+import { SourcesScreen } from "./sources-screen";
 
 const makeStrikeSource = (overrides: Partial<Source> = {}): Source =>
   makeSource({
@@ -32,7 +34,7 @@ const makeStrikeSource = (overrides: Partial<Source> = {}): Source =>
     ...overrides,
   });
 
-const renderDialog = (source: Source = makeStrikeSource()) =>
+const renderDrawer = (source: Source = makeStrikeSource()) =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider
@@ -40,7 +42,20 @@ const renderDialog = (source: Source = makeStrikeSource()) =>
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
         }
       >
-        <SourceStatementsDialog source={source} onOpenChange={() => {}} />
+        <SourceDetailsDrawer source={source} onOpenChange={() => {}} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+
+const renderScreen = () =>
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <SourcesScreen />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -61,7 +76,7 @@ afterEach(async () => {
   await ledgerRepository.clear();
 });
 
-describe("SourceStatementsDialog", () => {
+describe("SourceDetailsDrawer", () => {
   it("names the rows a file could not read apart from the entries the account holds today", async () => {
     await ledgerRepository.upsertEvents([
       makeAcquisitionEvent({ id: "evt_a", sourceId: "src_strike" }),
@@ -82,7 +97,7 @@ describe("SourceStatementsDialog", () => {
       }),
     ]);
 
-    renderDialog();
+    renderDrawer();
 
     await waitFor(
       () => {
@@ -130,7 +145,22 @@ describe("SourceStatementsDialog", () => {
     );
   });
 
-  it("record cards sit inside dialog-body while the entries count stays outside it", async () => {
+  it("renders the no-period copy exactly when a record's period is null", async () => {
+    await saveStatements([makeStatementRecord({ period: null })]);
+
+    renderDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-record-period")).toHaveTextContent(
+        "No row in this file carried a date",
+      );
+    });
+    expect(
+      screen.getByTestId("statements-record-period"),
+    ).not.toHaveTextContent("Rows from");
+  });
+
+  it("record cards sit inside the drawer body while the entries count stays outside it", async () => {
     await saveStatements([
       makeStatementRecord({
         unrecognisedRows: [
@@ -139,7 +169,7 @@ describe("SourceStatementsDialog", () => {
       }),
     ]);
 
-    renderDialog();
+    renderDrawer();
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-record")).toBeInTheDocument();
@@ -148,18 +178,18 @@ describe("SourceStatementsDialog", () => {
     expect(
       screen
         .getByTestId("statements-record")
-        .closest('[data-slot="dialog-body"]'),
+        .closest('[data-testid="source-details-drawer-body"]'),
     ).not.toBeNull();
     expandSummary("statements-unrecognised");
     expect(
       screen
         .getByTestId("statements-unrecognised-row")
-        .closest('[data-slot="dialog-body"]'),
+        .closest('[data-testid="source-details-drawer-body"]'),
     ).not.toBeNull();
     expect(
       screen
         .getByTestId("statements-entries")
-        .closest('[data-slot="dialog-body"]'),
+        .closest('[data-testid="source-details-drawer-body"]'),
     ).toBeNull();
   });
 
@@ -168,7 +198,7 @@ describe("SourceStatementsDialog", () => {
       makeAcquisitionEvent({ id: "evt_a", sourceId: "src_strike" }),
     ]);
 
-    const { unmount } = renderDialog();
+    const { unmount } = renderDrawer();
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-without-record")).toHaveTextContent(
@@ -177,13 +207,13 @@ describe("SourceStatementsDialog", () => {
       expect(
         screen
           .getByTestId("statements-without-record")
-          .closest('[data-slot="dialog-body"]'),
+          .closest('[data-testid="source-details-drawer-body"]'),
       ).not.toBeNull();
     });
 
     unmount();
     await ledgerRepository.clear();
-    renderDialog(makeStrikeSource({ id: "src_empty", label: "Empty" }));
+    renderDrawer(makeStrikeSource({ id: "src_empty", label: "Empty" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-empty")).toHaveTextContent(
@@ -192,7 +222,7 @@ describe("SourceStatementsDialog", () => {
       expect(
         screen
           .getByTestId("statements-empty")
-          .closest('[data-slot="dialog-body"]'),
+          .closest('[data-testid="source-details-drawer-body"]'),
       ).not.toBeNull();
     });
   });
@@ -205,7 +235,7 @@ describe("SourceStatementsDialog", () => {
       makeAcquisitionEvent({ id: "evt_a", sourceId: "src_cold" }),
     ]);
 
-    renderDialog(
+    renderDrawer(
       makeStrikeSource({ id: "src_cold", kind: "wallet", label: "Cold" }),
     );
 
@@ -216,7 +246,7 @@ describe("SourceStatementsDialog", () => {
       expect(
         screen
           .getByTestId("statements-wallet")
-          .closest('[data-slot="dialog-body"]'),
+          .closest('[data-testid="source-details-drawer-body"]'),
       ).not.toBeNull();
     });
   });
@@ -226,14 +256,14 @@ describe("SourceStatementsDialog", () => {
       () => new Promise<readonly StatementRecord[]>(() => {}),
     );
 
-    const { unmount } = renderDialog();
+    const { unmount } = renderDrawer();
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-checking")).toBeInTheDocument();
       expect(
         screen
           .getByTestId("statements-checking")
-          .closest('[data-slot="dialog-body"]'),
+          .closest('[data-testid="source-details-drawer-body"]'),
       ).not.toBeNull();
     });
 
@@ -241,7 +271,7 @@ describe("SourceStatementsDialog", () => {
     vi.spyOn(statementRepository, "listStatementsForSource").mockRejectedValue(
       new Error("the store is unavailable"),
     );
-    renderDialog();
+    renderDrawer();
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-failed")).toBeInTheDocument();
@@ -250,12 +280,12 @@ describe("SourceStatementsDialog", () => {
     expect(
       screen
         .getByTestId("statements-retry")
-        .closest('[data-slot="dialog-body"]'),
+        .closest('[data-testid="source-details-drawer-body"]'),
     ).not.toBeNull();
     expect(screen.queryByTestId("statements-empty")).toBeNull();
   });
 
-  it("retries a failed read without reloading the dialog", async () => {
+  it("retries a failed read without reloading the drawer", async () => {
     vi.spyOn(statementRepository, "listStatementsForSource")
       .mockRejectedValueOnce(new Error("the store is unavailable"))
       .mockResolvedValue([
@@ -268,7 +298,7 @@ describe("SourceStatementsDialog", () => {
         }),
       ]);
 
-    renderDialog();
+    renderDrawer();
 
     await waitFor(() => {
       expect(screen.getByTestId("statements-failed")).toBeInTheDocument();
@@ -279,5 +309,104 @@ describe("SourceStatementsDialog", () => {
     await waitFor(() => {
       expect(screen.getByTestId("statements-record")).toBeInTheDocument();
     });
+  });
+  it("orders records most-recently-landed first regardless of file name", async () => {
+    await saveStatements([
+      makeStatementRecord({
+        fileName: "a-earlier.csv",
+        importedAt: Date.UTC(2026, 0, 10, 12),
+      }),
+      makeStatementRecord({
+        fileName: "z-later.csv",
+        importedAt: Date.UTC(2026, 8, 30, 12),
+      }),
+    ]);
+
+    renderDrawer();
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("statements-record")).toHaveLength(2);
+    });
+
+    expect(
+      screen
+        .getAllByTestId("statements-record-file")
+        .map((element) => element.textContent),
+    ).toEqual(["z-later.csv", "a-earlier.csv"]);
+  });
+
+  it("never shows a manual source the wallet copy", async () => {
+    await upsertSources([
+      makeStrikeSource({ id: "src_manual", kind: "manual", label: "Manual" }),
+    ]);
+    await ledgerRepository.upsertEvents([
+      makeAcquisitionEvent({ id: "evt_a", sourceId: "src_manual" }),
+    ]);
+
+    const { unmount } = renderDrawer(
+      makeStrikeSource({ id: "src_manual", kind: "manual", label: "Manual" }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-without-record")).toHaveTextContent(
+        "This account holds 1 entry but no statement record on this device",
+      );
+    });
+    expect(screen.queryByTestId("statements-wallet")).toBeNull();
+    expect(screen.getByTestId("source-details-statements")).toBeInTheDocument();
+
+    unmount();
+    await ledgerRepository.clear();
+    renderDrawer(
+      makeStrikeSource({ id: "src_manual", kind: "manual", label: "Manual" }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-empty")).toHaveTextContent(
+        "No statement has landed in this account.",
+      );
+    });
+    expect(screen.queryByTestId("statements-wallet")).toBeNull();
+  });
+
+  it("clicking a source label opens the drawer on the Statements tab", async () => {
+    await clearSources();
+    await upsertSources([
+      makeStrikeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
+      makeStrikeSource({
+        id: "src_coinbase",
+        kind: "coinbase",
+        label: "Coinbase",
+      }),
+      makeStrikeSource({ id: "src_cold", kind: "wallet", label: "Cold" }),
+    ]);
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("source-row")).toHaveLength(3);
+    });
+
+    for (const label of ["Strike", "Coinbase", "Cold"]) {
+      fireEvent.click(
+        screen.getByRole("button", { name: `Open details for ${label}` }),
+      );
+
+      expect(
+        await screen.findByTestId("source-details-drawer"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId("source-details-statements"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("source-details-drawer")).toHaveTextContent(
+        `${label}'s statements`,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId("source-details-drawer")).toBeNull();
+      });
+    }
   });
 });

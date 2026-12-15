@@ -914,8 +914,10 @@ test.describe("sources screen", () => {
       .getByTestId("source-row")
       .filter({ has: page.getByText(label, { exact: true }) });
 
-    await row.getByTestId("source-statements").click();
-    await expect(page.getByTestId("source-statements-dialog")).toBeVisible();
+    await row
+      .getByRole("button", { name: `Open details for ${label}` })
+      .click();
+    await expect(page.getByTestId("source-details-drawer")).toBeVisible();
   };
 
   test("C15 — opens a source's statements and the entries it holds after an import, and keeps both across a reload", async ({
@@ -942,7 +944,7 @@ test.describe("sources screen", () => {
     await expect(page.getByTestId("statements-entries")).toHaveText("4");
 
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("source-statements-dialog")).toBeHidden();
+    await expect(page.getByTestId("source-details-drawer")).toBeHidden();
 
     await reloadSettled(page);
     await openStatements(page, "September statement");
@@ -984,7 +986,7 @@ test.describe("sources screen", () => {
     ).toContainText("unreadable amount");
   });
 
-  test("statements dialog scrolls a tall record to its last skipped row", async ({
+  test("source details drawer scrolls a tall record to its last skipped row", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 800, height: 600 });
@@ -1018,14 +1020,12 @@ test.describe("sources screen", () => {
     const skippedRows = page.getByTestId("statements-unrecognised-row");
     await expect(skippedRows).toHaveCount(40);
     await expect(page.getByTestId("statements-entries")).toBeVisible();
-    await expect(page.locator('[data-slot="dialog-title"]')).toBeVisible();
-    await expect(
-      page.locator('[data-slot="dialog-description"]'),
-    ).toBeVisible();
+    await expect(page.locator('[data-slot="sheet-title"]')).toBeVisible();
+    await expect(page.locator('[data-slot="sheet-description"]')).toBeVisible();
 
-    const dialogBody = page.locator('[data-slot="dialog-body"]');
+    const drawerBody = page.getByTestId("source-details-drawer-body");
     const lastSkippedRow = skippedRows.last();
-    const beforeOverflow = await dialogBody.evaluate((element) => ({
+    const beforeOverflow = await drawerBody.evaluate((element) => ({
       scrollHeight: element.scrollHeight,
       clientHeight: element.clientHeight,
     }));
@@ -1033,52 +1033,50 @@ test.describe("sources screen", () => {
       beforeOverflow.clientHeight,
     );
 
-    const bodyBefore = await dialogBody.boundingBox();
+    const bodyBefore = await drawerBody.boundingBox();
     const lastBefore = await lastSkippedRow.boundingBox();
     expect(bodyBefore).not.toBeNull();
     expect(lastBefore).not.toBeNull();
     if (bodyBefore === null || lastBefore === null) {
-      throw new Error("dialog body or last skipped row has no box");
+      throw new Error("drawer body or last skipped row has no box");
     }
     expect(lastBefore.y + lastBefore.height).toBeGreaterThan(
       bodyBefore.y + bodyBefore.height,
     );
 
-    await dialogBody.evaluate((element) => {
+    await drawerBody.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
 
-    const bodyAfter = await dialogBody.boundingBox();
+    const bodyAfter = await drawerBody.boundingBox();
     const lastAfter = await lastSkippedRow.boundingBox();
     expect(bodyAfter).not.toBeNull();
     expect(lastAfter).not.toBeNull();
     if (bodyAfter === null || lastAfter === null) {
-      throw new Error("dialog body or last skipped row has no box");
+      throw new Error("drawer body or last skipped row has no box");
     }
     expect(lastAfter.y).toBeGreaterThanOrEqual(bodyAfter.y);
     expect(lastAfter.y + lastAfter.height).toBeLessThanOrEqual(
       bodyAfter.y + bodyAfter.height + 1,
     );
 
-    await expect(page.locator('[data-slot="dialog-title"]')).toBeVisible();
-    await expect(
-      page.locator('[data-slot="dialog-description"]'),
-    ).toBeVisible();
+    await expect(page.locator('[data-slot="sheet-title"]')).toBeVisible();
+    await expect(page.locator('[data-slot="sheet-description"]')).toBeVisible();
     await expect(page.getByTestId("statements-entries")).toBeVisible();
-    const dialog = page.getByTestId("source-statements-dialog");
-    const dialogBox = await dialog.boundingBox();
+    const drawer = page.getByTestId("source-details-drawer");
+    const drawerBox = await drawer.boundingBox();
     const entriesBox = await page
       .getByTestId("statements-entries")
       .boundingBox();
-    expect(dialogBox).not.toBeNull();
+    expect(drawerBox).not.toBeNull();
     expect(entriesBox).not.toBeNull();
-    if (dialogBox === null || entriesBox === null) {
-      throw new Error("dialog or entries count has no box");
+    if (drawerBox === null || entriesBox === null) {
+      throw new Error("drawer or entries count has no box");
     }
-    expect(dialogBox.height).toBeLessThanOrEqual(568);
-    expect(entriesBox.y).toBeGreaterThanOrEqual(dialogBox.y);
+    expect(drawerBox.height).toBeLessThanOrEqual(600);
+    expect(entriesBox.y).toBeGreaterThanOrEqual(drawerBox.y);
     expect(entriesBox.y + entriesBox.height).toBeLessThanOrEqual(
-      dialogBox.y + dialogBox.height,
+      drawerBox.y + drawerBox.height,
     );
   });
 

@@ -16,10 +16,10 @@ import { useOnlineStatus } from "@/hooks/use-online-status";
 import { isSourceRemovalError } from "@/lib/sources-store";
 import { AddSourceDialog } from "./add-source-dialog";
 import { RemoveSourceDialog } from "./remove-source-dialog";
+import { SourceDetailsDrawer } from "./source-details-drawer";
 import { SourceList } from "./source-list";
 import { SourceListSkeleton } from "./source-list-skeleton";
 import { SourceReconciliationDialog } from "./source-reconciliation-dialog";
-import { SourceStatementsDialog } from "./source-statements-dialog";
 
 export const SourcesScreen = () => {
   const t = useTranslations("Sources");
@@ -40,7 +40,7 @@ export const SourcesScreen = () => {
   const removeSource = useRemoveSource();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<Source | null>(null);
-  const [statementsSource, setStatementsSource] = useState<Source | null>(null);
+  const [detailsSource, setDetailsSource] = useState<Source | null>(null);
   const [reconcileSource, setReconcileSource] = useState<Source | null>(null);
 
   const handleScan = (source: Source, extend: boolean): void => {
@@ -102,7 +102,7 @@ export const SourcesScreen = () => {
             scanResult={walletScan.result}
             isScanning={walletScan.isScanning}
             onScan={handleScan}
-            onStatements={setStatementsSource}
+            onOpenDetails={setDetailsSource}
             onReconcile={setReconcileSource}
             onRemove={(source) => {
               removeSource.reset();
@@ -113,12 +113,12 @@ export const SourcesScreen = () => {
       </div>
 
       <AddSourceDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
-      {statementsSource === null ? null : (
-        <SourceStatementsDialog
-          source={statementsSource}
+      {detailsSource === null ? null : (
+        <SourceDetailsDrawer
+          source={detailsSource}
           onOpenChange={(open) => {
             if (!open) {
-              setStatementsSource(null);
+              setDetailsSource(null);
             }
           }}
         />

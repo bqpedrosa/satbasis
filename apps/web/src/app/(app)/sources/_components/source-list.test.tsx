@@ -145,14 +145,14 @@ type RenderOptions = {
   scanProgress?: (sourceId: string) => WalletScan | null;
   scanResult?: (sourceId: string) => WalletScanRunResult | null;
   onScan?: (source: Source, deeper: boolean) => void;
-  onStatements?: (source: Source) => void;
+  onOpenDetails?: (source: Source) => void;
   onReconcile?: (source: Source) => void;
   onRemove?: (source: Source) => void;
 };
 
 const renderList = (options: RenderOptions = {}) => {
   const onScan = options.onScan ?? vi.fn();
-  const onStatements = options.onStatements ?? vi.fn();
+  const onOpenDetails = options.onOpenDetails ?? vi.fn();
   const onReconcile = options.onReconcile ?? vi.fn();
   const onRemove = options.onRemove ?? vi.fn();
   const sources = options.sources ?? makeSources();
@@ -167,14 +167,14 @@ const renderList = (options: RenderOptions = {}) => {
         scanProgress={options.scanProgress ?? (() => null)}
         scanResult={options.scanResult ?? (() => null)}
         onScan={onScan}
-        onStatements={onStatements}
+        onOpenDetails={onOpenDetails}
         onReconcile={onReconcile}
         onRemove={onRemove}
       />
     </NextIntlClientProvider>,
   );
 
-  return { sources, onScan, onStatements, onReconcile, onRemove };
+  return { sources, onScan, onOpenDetails, onReconcile, onRemove };
 };
 
 const renderExtensionAnswer = (extension: ExtensionAnswer = EXTENSION) =>
@@ -585,12 +585,33 @@ describe("SourceList", () => {
     expect(within(row).getByText("—")).toBeInTheDocument();
   });
 
-  it("opens an account's statements from its row", () => {
-    const { sources, onStatements } = renderList();
+  it("opens an account's details from its label", () => {
+    const { sources, onOpenDetails } = renderList();
 
-    within(rowFor("Strike account")).getByTestId("source-statements").click();
+    within(rowFor("Strike account")).getByTestId("source-open-details").click();
 
-    expect(onStatements).toHaveBeenCalledWith(sources[0]);
+    expect(onOpenDetails).toHaveBeenCalledWith(sources[0]);
+  });
+
+  it("renders no Statements button and a real button naming each source as its label control", () => {
+    const { sources } = renderList();
+
+    for (const source of sources) {
+      const row = rowFor(source.label);
+      const labelControl = within(row).getByTestId("source-open-details");
+
+      expect(within(row).queryByTestId("source-statements")).toBeNull();
+      expect(
+        within(row).queryByRole("button", { name: "Statements" }),
+      ).toBeNull();
+      expect(labelControl.tagName).toBe("BUTTON");
+      expect(
+        within(row).getByRole("button", {
+          name: `Open details for ${source.label}`,
+        }),
+      ).toBe(labelControl);
+      expect(labelControl).toHaveTextContent(source.label);
+    }
   });
 
   it("opens an account's reconciliation from a strike row alone", () => {
@@ -604,12 +625,12 @@ describe("SourceList", () => {
     ).toBeNull();
   });
 
-  it("opens a wallet's statements too, so the no-record state is reachable", () => {
-    const { sources, onStatements } = renderList();
+  it("opens a wallet's details too, so the no-record state is reachable", () => {
+    const { sources, onOpenDetails } = renderList();
 
-    within(rowFor("Cold storage")).getByTestId("source-statements").click();
+    within(rowFor("Cold storage")).getByTestId("source-open-details").click();
 
-    expect(onStatements).toHaveBeenCalledWith(sources[1]);
+    expect(onOpenDetails).toHaveBeenCalledWith(sources[1]);
   });
 
   it("reports the source a removal was requested for", () => {

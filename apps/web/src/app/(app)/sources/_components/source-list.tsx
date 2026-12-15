@@ -48,7 +48,7 @@ type SourceListProps = {
   scanResult: (sourceId: string) => WalletScanRunResult | null;
   isScanning: (sourceId: string) => boolean;
   onScan: (source: Source, extend: boolean) => void;
-  onStatements: (source: Source) => void;
+  onOpenDetails: (source: Source) => void;
   onReconcile: (source: Source) => void;
   onRemove: (source: Source) => void;
 };
@@ -61,7 +61,7 @@ export const SourceList = ({
   scanResult,
   isScanning,
   onScan,
-  onStatements,
+  onOpenDetails,
   onReconcile,
   onRemove,
 }: Readonly<SourceListProps>) => {
@@ -166,7 +166,18 @@ export const SourceList = ({
           return (
             <Fragment key={source.id}>
               <TableRow data-testid="source-row">
-                <TableCell className="font-medium">{source.label}</TableCell>
+                <TableCell className="font-medium">
+                  <button
+                    type="button"
+                    data-testid="source-open-details"
+                    aria-label={t("details.openLabel", {
+                      label: source.label,
+                    })}
+                    onClick={() => onOpenDetails(source)}
+                  >
+                    {source.label}
+                  </button>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
                   {t(`kinds.${source.kind}`)}
                 </TableCell>
@@ -308,18 +319,6 @@ export const SourceList = ({
                         {t("reconcile.open")}
                       </Button>
                     ) : null}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-testid="source-statements"
-                      aria-label={t("statements.openLabel", {
-                        label: source.label,
-                      })}
-                      onClick={() => onStatements(source)}
-                    >
-                      {t("statements.open")}
-                    </Button>
                     <Button
                       type="button"
                       variant="ghost"

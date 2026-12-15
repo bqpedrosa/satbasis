@@ -1,13 +1,18 @@
 "use client";
 
-import type { Source, StatementRecord } from "@zk-sats/core";
+import type { Source, SourceKind, StatementRecord } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui";
-import { DialogBody } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useSourceEventCount, useSourceStatements } from "@/hooks";
 import { formatDate } from "@/lib";
-import { SourceDialog } from "./source-dialog";
 import { UnrecognisedRowGroups } from "./unrecognised-rows";
 
 const DAY_FORMAT: Intl.DateTimeFormatOptions = {
@@ -22,7 +27,16 @@ const LANDED_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
-type SourceStatementsDialogProps = {
+type DrawerTab = "statements";
+
+const DRAWER_TABS: Record<SourceKind, readonly DrawerTab[]> = {
+  strike: ["statements"],
+  coinbase: ["statements"],
+  wallet: ["statements"],
+  manual: ["statements"],
+};
+
+type SourceDetailsDrawerProps = {
   source: Source;
   onOpenChange: (open: boolean) => void;
 };
@@ -91,13 +105,14 @@ const StatementRecordCard = ({
   );
 };
 
-export const SourceStatementsDialog = ({
+export const SourceDetailsDrawer = ({
   source,
   onOpenChange,
-}: Readonly<SourceStatementsDialogProps>) => {
+}: Readonly<SourceDetailsDrawerProps>) => {
   const t = useTranslations("Sources");
   const eventCount = useSourceEventCount(source.id);
   const statements = useSourceStatements(source.id);
+  const drawerTabs = DRAWER_TABS[source.kind];
 
   const renderNoRecords = (): ReactNode => {
     if (source.kind === "wallet") {
@@ -123,16 +138,61 @@ export const SourceStatementsDialog = ({
     );
   };
 
-  return (
-    <SourceDialog
-      testId="source-statements-dialog"
-      closeLabel={t("close")}
-      title={t("statements.title", { label: source.label })}
-      description={t("statements.description")}
-      onOpenChange={onOpenChange}
+  const renderStatements = (): ReactNode => (
+    <div
+      data-testid="source-details-statements"
+      className="flex flex-col gap-2"
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-        <div className="flex shrink-0 flex-col gap-1">
+      <p className="text-xs text-muted-foreground">{t("statements.records")}</p>
+      {statements.status === "checking" ? (
+        <p data-testid="statements-checking" className="text-sm">
+          {t("statements.checking")}
+        </p>
+      ) : statements.status === "failed" ? (
+        <div className="flex flex-col items-start gap-2">
+          <p data-testid="statements-failed" className="text-sm">
+            {t("statements.failed")}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="statements-retry"
+            onClick={statements.retry}
+          >
+            {t("statements.retry")}
+          </Button>
+        </div>
+      ) : statements.records.length === 0 ? (
+        renderNoRecords()
+      ) : (
+        [...statements.records]
+          .sort((a, b) => b.importedAt - a.importedAt)
+          .map((record) => (
+            <StatementRecordCard
+              key={`${record.sourceId}/${record.fileName}`}
+              record={record}
+            />
+          ))
+      )}
+    </div>
+  );
+
+  return (
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent
+        data-testid="source-details-drawer"
+        side="right"
+        closeLabel={t("close")}
+        className="w-full sm:max-w-2xl"
+      >
+        <SheetHeader className="shrink-0">
+          <SheetTitle>
+            {t("statements.title", { label: source.label })}
+          </SheetTitle>
+          <SheetDescription>{t("statements.description")}</SheetDescription>
+        </SheetHeader>
+        <div className="flex shrink-0 flex-col gap-1 px-4">
           <p className="text-xs text-muted-foreground">
             {t("statements.entries")}
           </p>
@@ -150,43 +210,13 @@ export const SourceStatementsDialog = ({
             </p>
           )}
         </div>
-        <DialogBody>
-          <div className="flex flex-col gap-2">
-            <p className="text-xs text-muted-foreground">
-              {t("statements.records")}
-            </p>
-            {statements.status === "checking" ? (
-              <p data-testid="statements-checking" className="text-sm">
-                {t("statements.checking")}
-              </p>
-            ) : statements.status === "failed" ? (
-              <div className="flex flex-col items-start gap-2">
-                <p data-testid="statements-failed" className="text-sm">
-                  {t("statements.failed")}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="statements-retry"
-                  onClick={statements.retry}
-                >
-                  {t("statements.retry")}
-                </Button>
-              </div>
-            ) : statements.records.length === 0 ? (
-              renderNoRecords()
-            ) : (
-              statements.records.map((record) => (
-                <StatementRecordCard
-                  key={`${record.sourceId}/${record.fileName}`}
-                  record={record}
-                />
-              ))
-            )}
-          </div>
-        </DialogBody>
-      </div>
-    </SourceDialog>
+        <div
+          data-testid="source-details-drawer-body"
+          className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+        >
+          {drawerTabs.includes("statements") ? renderStatements() : null}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 };

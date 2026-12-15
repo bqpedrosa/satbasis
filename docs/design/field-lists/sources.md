@@ -45,7 +45,7 @@ consequences worth carrying into #43:
 | Row: coverage | per chain: the depth walked and the boundary (`Sources.wallet.coverage.chain`), and the instant the last walk that covered the range ran (`Sources.wallet.coverage.asOf`, "range covered {age}"). Beside the found totals the coverage line is bounded and truncates with an ellipsis rather than stretching the column, and the full per-chain statements are reachable through a tooltip on the truncated, keyboard-focusable line | derived from chain state and the stored `coverage` row (ADR-0084) |
 | Row: extend | `Sources.wallet.row.extend` — "Search the next 100" — offered whenever either chain has not proven its 20-address gap, at any depth, with no address count read — a chain that stopped before proving its gap offers it whichever address the stop landed on, and a walk whose stored rows prove the gap does not (ADR-0031's row-derived rule, ADR-0078, ADR-0084) | derived from chain state |
 | Row: extension answer | per chain: the boundary branch or the `observedBeyond` fact that replaces it, the depth walked, whether addresses beyond the previous range were in use, and the addresses, outputs and receipts the walk reached | derived, transient |
-| Row: statements button label | `Sources.statements.openLabel` with `Source.label`, offered on every row; it opens the account's statement records (ADR-0075) | derived |
+| Row: label button | `Sources.details.openLabel` with `Source.label` as the accessible name of the row's label control — a real button on every row showing `Source.label`; it opens the account's source details drawer on its Statements tab (ADR-0075) | derived |
 | Row: reconcile button label | `Sources.reconcile.openLabel` with `Source.label`, offered on a `strike` row alone; it opens the account's reconciliation record (ADR-0085) | derived |
 | Row: remove button label | `Sources.remove` with `Source.label` | derived |
 | Empty state | `Sources.empty` | static copy |
@@ -159,11 +159,11 @@ report — that is the dialog's figure, not the account's (ADR-0046).
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Row action | `Sources.statements.open` on every source row, labelled `Sources.statements.openLabel` with the account's label | static copy |
+| Row action | the row's label control, a real `<button>` on every source row showing `Source.label`, its accessible name `Sources.details.openLabel` with the account's label; it opens the source details drawer (a `Sheet` composed at `w-full sm:max-w-2xl`, the vendored primitive unedited) on its Statements tab, with no URL or query state read or written | static copy |
 | Statements: file name | `StatementRecord.fileName` | stored record |
 | Statements: format | `StatementRecord.format` through `Sources.statements.formats.*`, so the screen names the dialect | stored record |
 | Statements: period | `StatementRecord.period` — the earliest and latest `occurredAt` among the file's events and its Strike deposits; `Sources.statements.noPeriod` when the file produced no dated row | stored record |
-| Statements: landed | `StatementRecord.importedAt`, the submission's `now` the delivery stamp also took (ADR-0023 R5) | stored record |
+| Statements: landed | `StatementRecord.importedAt`, the submission's `now` the delivery stamp also took (ADR-0023 R5); records render most-recently-landed first (descending `importedAt` at presentation only — the store, key and read contract are unchanged) | stored record |
 | Statements: unreadable rows | `StatementRecord.unrecognisedRows[]` grouped by `csvImportRowClass(reason)`, each non-empty class starting as a collapsed summary naming its derived count (`aria-expanded`); expanding a summary reveals only that class's compact one-line rows (line number and translated reason), with the raw text behind its starts-closed disclosure; no count of either class is stored beside them (ADR-0045, ADR-0046) | stored record |
 | Statements: entries attributed today | `useSourceEventCount` — the ledger entries whose `sourceId` is the account's, named apart from the record's own rows so ADR-0057's reassignment and ADR-0062's tombstone cannot contradict them | derived |
 | Statements: no record | `Sources.statements.withoutRecord` when the account holds entries and no record, `Sources.statements.wallet` for a wallet, whose entries come from its scan, and `Sources.statements.empty` when it holds neither | derived |
