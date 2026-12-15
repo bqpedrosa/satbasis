@@ -198,7 +198,7 @@ describe("SourceDetailsDrawer", () => {
     ).not.toHaveTextContent("Rows from");
   });
 
-  it("record cards sit inside the drawer body while the entries count stays outside it", async () => {
+  it("record cards and the entries count sit inside the drawer body", async () => {
     await saveStatements([
       makeStatementRecord({
         unrecognisedRows: [
@@ -228,7 +228,24 @@ describe("SourceDetailsDrawer", () => {
       screen
         .getByTestId("statements-entries")
         .closest('[data-testid="source-details-drawer-body"]'),
-    ).toBeNull();
+    ).not.toBeNull();
+  });
+
+  it("separates the panel blocks with a consistent vertical gap", async () => {
+    renderDrawer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("statements-entries")).toBeInTheDocument();
+    });
+
+    const panel = screen.getByTestId("source-details-drawer-body");
+    expect(panel.className).toContain("gap-4");
+    expect(panel.className).toContain("overflow-y-auto");
+    expect(panel.className).toContain("min-h-0");
+    expect(panel.className).toContain("flex-1");
+    expect(
+      screen.getByTestId("statements-entries").parentElement?.className,
+    ).toContain("pb-2");
   });
 
   it("C14 — names an account that holds entries and no record apart from one that received nothing", async () => {

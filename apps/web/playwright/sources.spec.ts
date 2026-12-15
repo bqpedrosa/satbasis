@@ -1109,6 +1109,33 @@ test.describe("sources screen", () => {
       beforeOverflow.clientHeight,
     );
 
+    const drawer = page.getByTestId("source-details-drawer");
+    const drawerBox = await drawer.boundingBox();
+    const entriesBox = await page
+      .getByTestId("statements-entries")
+      .boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(entriesBox).not.toBeNull();
+    if (drawerBox === null || entriesBox === null) {
+      throw new Error("drawer or entries count has no box");
+    }
+    expect(drawerBox.height).toBeLessThanOrEqual(600);
+    expect(entriesBox.y).toBeGreaterThanOrEqual(drawerBox.y);
+    expect(entriesBox.y + entriesBox.height).toBeLessThanOrEqual(
+      drawerBox.y + drawerBox.height,
+    );
+
+    const statementsReceivedBox = await page
+      .getByText("Statements received", { exact: true })
+      .boundingBox();
+    expect(statementsReceivedBox).not.toBeNull();
+    if (statementsReceivedBox === null) {
+      throw new Error("Statements received label has no box");
+    }
+    expect(
+      statementsReceivedBox.y - (entriesBox.y + entriesBox.height),
+    ).toBeGreaterThanOrEqual(20);
+
     const bodyBefore = await drawerBody.boundingBox();
     const lastBefore = await lastSkippedRow.boundingBox();
     expect(bodyBefore).not.toBeNull();
@@ -1137,27 +1164,6 @@ test.describe("sources screen", () => {
     );
 
     await expect(page.locator('[data-slot="sheet-title"]')).toBeVisible();
-    await expect(
-      page.getByText(
-        "Each file that landed on this device, and the entries the account holds today.",
-      ),
-    ).toBeVisible();
-    await expect(page.getByTestId("statements-entries")).toBeVisible();
-    const drawer = page.getByTestId("source-details-drawer");
-    const drawerBox = await drawer.boundingBox();
-    const entriesBox = await page
-      .getByTestId("statements-entries")
-      .boundingBox();
-    expect(drawerBox).not.toBeNull();
-    expect(entriesBox).not.toBeNull();
-    if (drawerBox === null || entriesBox === null) {
-      throw new Error("drawer or entries count has no box");
-    }
-    expect(drawerBox.height).toBeLessThanOrEqual(600);
-    expect(entriesBox.y).toBeGreaterThanOrEqual(drawerBox.y);
-    expect(entriesBox.y + entriesBox.height).toBeLessThanOrEqual(
-      drawerBox.y + drawerBox.height,
-    );
   });
 
   test("adds a key to the account that already holds statements", async ({

@@ -190,12 +190,15 @@ export const SourceDetailsDrawer = ({
   );
 
   const renderStatementsPanel = (): ReactNode => (
-    <>
-      <p className="shrink-0 px-4 text-sm text-muted-foreground">
+    <div
+      data-testid="source-details-drawer-body"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4"
+    >
+      <p className="text-sm text-muted-foreground">
         {t("statements.description")}
       </p>
       {source.kind === "strike" || source.kind === "coinbase" ? (
-        <div className="flex shrink-0 flex-col gap-2 px-4">
+        <div className="flex flex-col gap-2">
           <p className="text-xs text-muted-foreground">
             {t("statements.addTitle")}
           </p>
@@ -206,7 +209,7 @@ export const SourceDetailsDrawer = ({
           )}
         </div>
       ) : null}
-      <div className="flex shrink-0 flex-col gap-1 px-4">
+      <div className="flex flex-col gap-1 pb-2">
         <p className="text-xs text-muted-foreground">
           {t("statements.entries")}
         </p>
@@ -224,13 +227,8 @@ export const SourceDetailsDrawer = ({
           </p>
         )}
       </div>
-      <div
-        data-testid="source-details-drawer-body"
-        className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
-      >
-        {renderStatements()}
-      </div>
-    </>
+      {renderStatements()}
+    </div>
   );
 
   return (
