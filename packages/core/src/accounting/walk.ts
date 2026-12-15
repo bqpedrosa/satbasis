@@ -111,6 +111,29 @@ const counterpartOf = (
   return counterpart;
 };
 
+const opensNullBasisLotFor = (
+  event: SelfTransferInEvent,
+  byId: ReadonlyMap<string, LedgerEvent>,
+  isGroupMember: boolean,
+): boolean => !isGroupMember && counterpartOf(event, byId) === null;
+
+export const opensNullBasisLot = (
+  event: LedgerEvent,
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+): boolean => {
+  if (event.type !== "selfTransferIn") {
+    return false;
+  }
+
+  const byId = new Map(events.map((candidate) => [candidate.id, candidate]));
+  const isGroupMember = resolveGroups(events, groups).some((group) =>
+    group.members.some((member) => member.id === event.id),
+  );
+
+  return opensNullBasisLotFor(event, byId, isGroupMember);
+};
+
 const sliceOf = (
   draw: LotDraw,
   sats: number,
@@ -434,15 +457,11 @@ const applyInflow = (
   event: SelfTransferInEvent,
   walk: LogWalk,
 ): void => {
-  if (walk.memberGroup.has(event.id)) {
+  if (!opensNullBasisLotFor(event, walk.byId, walk.memberGroup.has(event.id))) {
     return;
   }
 
   if (event.pairingStatus === "paired") {
-    if (counterpartOf(event, walk.byId) !== null) {
-      return;
-    }
-
     state.brokenPairEventIds.push(event.id);
   }
 

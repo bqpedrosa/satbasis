@@ -56,3 +56,4 @@ export {
   valuationCurrency,
   valueSeries,
 } from "./valuation";
+export { opensNullBasisLot } from "./walk";

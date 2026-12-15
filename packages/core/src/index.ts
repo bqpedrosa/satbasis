@@ -28,6 +28,7 @@ export {
   type Lots,
   type MovementSummary,
   matchStatementLag,
+  opensNullBasisLot,
   type PortfolioComposition,
   type PortfolioInputs,
   type PortfolioValuation,

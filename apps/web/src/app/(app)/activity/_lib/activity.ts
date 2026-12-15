@@ -8,8 +8,6 @@ import {
   type LedgerEvent,
   type PairingStatus,
   readMovement,
-  resolveGroups,
-  type SelfTransferInEvent,
   type Source,
   type TransferEvent,
   type TransferGroup,
@@ -36,43 +34,6 @@ export const isTransferWithoutRecordedCounterpart = (
 
 export const isOpenTransfer = (event: LedgerEvent): event is TransferEvent =>
   isOpenOutflow(event) || isOpenInflow(event);
-
-const hasValidCounterpart = (
-  event: SelfTransferInEvent,
-  events: readonly LedgerEvent[],
-): boolean => {
-  if (event.pairingStatus !== "paired" || event.pairedEventId === null) {
-    return false;
-  }
-
-  const counterpart = events.find(
-    (candidate) => candidate.id === event.pairedEventId,
-  );
-
-  return (
-    counterpart !== undefined &&
-    isTransfer(counterpart) &&
-    counterpart.pairingStatus === "paired" &&
-    counterpart.pairedEventId === event.id &&
-    counterpart.type !== event.type
-  );
-};
-
-export const opensNullBasisLot = (
-  event: LedgerEvent,
-  events: readonly LedgerEvent[],
-  groups: readonly TransferGroup[],
-): boolean => {
-  if (event.type !== "selfTransferIn") {
-    return false;
-  }
-
-  const isGroupMember = resolveGroups(events, groups).some((group) =>
-    group.members.some((member) => member.id === event.id),
-  );
-
-  return !isGroupMember && !hasValidCounterpart(event, events);
-};
 
 export const isSourceRemoved = (
   sourceId: string | null,

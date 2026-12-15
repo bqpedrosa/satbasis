@@ -9,6 +9,7 @@ import {
   isOpenOutflow,
   isTransfer,
   type LedgerEvent,
+  opensNullBasisLot,
   type PriceSeries,
   priceAtOrBefore,
   RECEIPT_CLASSIFICATIONS,
@@ -70,7 +71,6 @@ import {
   isOpenTransfer,
   isSourceRemoved,
   isTransferWithoutRecordedCounterpart,
-  opensNullBasisLot,
   type ResidueReading,
 } from "../_lib/activity";
 import { DeleteLedgerEventDialog } from "./delete-ledger-event-dialog";
