@@ -12,18 +12,28 @@ page header alone is the pinned chrome at the top of the viewport.
 
 - The mobile top bar is the existing `h-12 md:hidden` element holding the
   sidebar trigger in `apps/web/src/app/(app)/layout.tsx`. It stays pinned at
-  the top of the viewport while the document scrolls.
+  the top of the viewport while the document scrolls and keeps its own
+  bottom hairline (`border-b`).
 - The page header is the shared `PageHeader` in
-  `apps/web/src/components/page-header.tsx`: one block holding the level-1
-  heading and, where present, the optional description. On mobile it sits
-  directly beneath the mobile top bar; on desktop it is the top of the
-  pinned chrome.
-- Both elements are opaque with `bg-background`, so scrolled table rows,
-  cards and other content never paint over or show through them.
-- Both carry the bottom hairline (`border-b`), which separates the stack
-  from the document scrolling beneath it.
+  `apps/web/src/components/page-header.tsx`: a full-bleed, opaque band
+  spanning the main content region edge to edge. On mobile it spans the full
+  viewport width and sits directly beneath the mobile top bar; on desktop it
+  spans from the sidebar edge to the viewport's right edge and is the top of
+  the pinned chrome.
+- The band's horizontal inset matches the page content inset: 16px on mobile
+  and 24px from `md`, the same `p-4 md:p-6` inset the shell gives the page
+  content. Its own vertical padding keeps the same positive spacing above
+  and below the heading, and below the Settings description, at rest and
+  while stuck beneath the mobile top bar.
+- The page-header band draws no bottom hairline (`border-b`) at rest or while
+  stuck; the mobile top bar keeps its own bottom border as the only hairline
+  in the stack.
+- Both the mobile top bar and the page-header band are opaque with
+  `bg-background`, so scrolled table rows, cards and other content never
+  paint over or show through them.
 - The title and optional description stay together as part of the single
-  pinned page-header block.
+  pinned page-header block; on Settings the description stays inside the
+  band below the title.
 
 Every screen composes the shared `PageHeader` and shell layout; a screen
 does not add its own sticky header rule, and `PageHeader`'s public props

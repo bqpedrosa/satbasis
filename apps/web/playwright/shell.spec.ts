@@ -7,7 +7,13 @@ import {
 import { boxOf, seedLedgerRows } from "./ledger-helpers";
 import { gotoSettled } from "./settle";
 
-const ROUTES = [
+type ShellRoute = {
+  path: string;
+  heading: string;
+  description?: string;
+};
+
+const ROUTES: readonly ShellRoute[] = [
   { path: "/", heading: "Home" },
   { path: "/activity", heading: "Activity" },
   { path: "/sources", heading: "Sources" },
@@ -24,6 +30,14 @@ const TABLET_VIEWPORT = { width: 700, height: 800 };
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const PINNED_SCROLL_DISTANCE = 300;
 const EXTRA_SOURCE_COUNT = 16;
+const MOBILE_CONTENT_INSET = 16;
+const DESKTOP_CONTENT_INSET = 24;
+
+type Box = Awaited<ReturnType<typeof boxOf>>;
+
+const expectNear = (actual: number, expected: number): void => {
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
+};
 
 const seedScrollableShell = async (page: Page): Promise<void> => {
   await seedLedgerRows(page, {
@@ -53,7 +67,12 @@ const scrollDocument = async (page: Page): Promise<void> => {
   expect(scrollY).toBeGreaterThan(32);
 };
 
-const expectPinnedPaint = async (element: Locator): Promise<void> => {
+const bottomBorderWidth = (locator: Locator): Promise<number> =>
+  locator.evaluate((node) =>
+    Number.parseFloat(getComputedStyle(node).borderBottomWidth),
+  );
+
+const expectPinnedOpaque = async (element: Locator): Promise<void> => {
   const box = await boxOf(element);
   const result = await element.evaluate((node, rect) => {
     const points = [10, rect.width / 2, rect.width - 10].map((offset) => ({
@@ -72,13 +91,161 @@ const expectPinnedPaint = async (element: Locator): Promise<void> => {
       opaque:
         style.backgroundColor === bodyStyle.backgroundColor &&
         style.backgroundColor !== "rgba(0, 0, 0, 0)",
-      hairline: Number.parseFloat(style.borderBottomWidth) > 0,
     };
   }, box);
 
   expect(result.hits).toEqual([true, true, true]);
   expect(result.opaque).toBe(true);
-  expect(result.hairline).toBe(true);
+};
+
+type MobileHeaderState = {
+  trigger: Locator;
+  title: Locator;
+  phoneBar: Locator;
+  pageHeader: Locator;
+  bar: Box;
+  header: Box;
+  titleBox: Box;
+  triggerBox: Box;
+  description: Box | null;
+  descriptionNode: Locator | null;
+  headerBottomBorder: number;
+  barBottomBorder: number;
+};
+
+const readMobileState = async (
+  page: Page,
+  { heading, description }: ShellRoute,
+): Promise<MobileHeaderState> => {
+  const trigger = page.getByRole("button", { name: "Toggle sidebar" });
+  const title = page.getByRole("heading", { name: heading, level: 1 });
+  const phoneBar = page.locator("header").filter({ has: trigger });
+  const pageHeader = page.locator("header").filter({ has: title });
+  const headerBox = await boxOf(pageHeader);
+  const descriptionNode =
+    description === undefined ? null : pageHeader.getByText(description);
+
+  return {
+    trigger,
+    title,
+    phoneBar,
+    pageHeader,
+    bar: await boxOf(phoneBar),
+    header: headerBox,
+    titleBox: await boxOf(title),
+    triggerBox: await boxOf(trigger),
+    description: descriptionNode === null ? null : await boxOf(descriptionNode),
+    descriptionNode,
+    headerBottomBorder: await bottomBorderWidth(pageHeader),
+    barBottomBorder: await bottomBorderWidth(phoneBar),
+  };
+};
+
+const mobileGapAboveHeading = (state: MobileHeaderState): number =>
+  state.titleBox.y - (state.bar.y + state.bar.height);
+
+const expectMobileBand = async (state: MobileHeaderState): Promise<void> => {
+  const { header, titleBox, description, pageHeader, phoneBar } = state;
+
+  expectNear(header.x, 0);
+  expectNear(header.x + header.width, MOBILE_VIEWPORT.width);
+  expectNear(titleBox.x - header.x, MOBILE_CONTENT_INSET);
+  expect(mobileGapAboveHeading(state)).toBeGreaterThan(0);
+
+  const contentBottom =
+    description === null
+      ? titleBox.y + titleBox.height
+      : description.y + description.height;
+  expect(header.y + header.height - contentBottom).toBeGreaterThan(0);
+
+  expect(state.headerBottomBorder).toBe(0);
+  expect(state.barBottomBorder).toBeGreaterThan(0);
+
+  if (description !== null) {
+    expect(description.y).toBeGreaterThanOrEqual(
+      titleBox.y + titleBox.height - 1,
+    );
+    expect(description.y + description.height).toBeLessThanOrEqual(
+      header.y + header.height + 1,
+    );
+  }
+
+  await expectPinnedOpaque(phoneBar);
+  await expectPinnedOpaque(pageHeader);
+};
+
+const expectMobileTriggerUsable = async (
+  state: MobileHeaderState,
+): Promise<void> => {
+  await expect(state.trigger).toBeVisible();
+  expectNear(state.bar.y, 0);
+  expect(state.triggerBox.y).toBeGreaterThanOrEqual(state.bar.y);
+  expect(state.triggerBox.y + state.triggerBox.height).toBeLessThanOrEqual(
+    state.bar.y + state.bar.height,
+  );
+};
+
+type DesktopHeaderState = {
+  title: Locator;
+  pageHeader: Locator;
+  main: Box;
+  header: Box;
+  titleBox: Box;
+  description: Box | null;
+  descriptionNode: Locator | null;
+};
+
+const readDesktopState = async (
+  page: Page,
+  { heading, description }: ShellRoute,
+): Promise<DesktopHeaderState> => {
+  const title = page.getByRole("heading", { name: heading, level: 1 });
+  const pageHeader = page.locator("header").filter({ has: title });
+  const descriptionNode =
+    description === undefined ? null : pageHeader.getByText(description);
+
+  return {
+    title,
+    pageHeader,
+    main: await boxOf(page.locator('[data-slot="sidebar-inset"]')),
+    header: await boxOf(pageHeader),
+    titleBox: await boxOf(title),
+    description: descriptionNode === null ? null : await boxOf(descriptionNode),
+    descriptionNode,
+  };
+};
+
+const desktopHeadingGaps = (state: DesktopHeaderState) => ({
+  top: state.titleBox.y - state.header.y,
+  bottom:
+    state.header.y +
+    state.header.height -
+    (state.titleBox.y + state.titleBox.height),
+});
+
+const expectDesktopBand = (state: DesktopHeaderState): void => {
+  expectNear(state.header.x, state.main.x);
+  expectNear(state.header.x + state.header.width, DESKTOP_VIEWPORT.width);
+  expectNear(state.main.x + state.main.width, DESKTOP_VIEWPORT.width);
+};
+
+const expectDescriptionInBand = async (state: {
+  header: Box;
+  titleBox: Box;
+  description: Box | null;
+  descriptionNode: Locator | null;
+}): Promise<void> => {
+  if (state.description === null || state.descriptionNode === null) {
+    return;
+  }
+
+  await expect(state.descriptionNode).toBeVisible();
+  expect(state.description.y).toBeGreaterThanOrEqual(
+    state.titleBox.y + state.titleBox.height - 1,
+  );
+  expect(state.description.y + state.description.height).toBeLessThanOrEqual(
+    state.header.y + state.header.height + 1,
+  );
 };
 
 test.describe("app shell", () => {
@@ -88,62 +255,38 @@ test.describe("app shell", () => {
     await page.setViewportSize(MOBILE_VIEWPORT);
     await seedScrollableShell(page);
 
-    for (const { path, heading, description } of ROUTES) {
-      await gotoSettled(page, path);
+    for (const route of ROUTES) {
+      await gotoSettled(page, route.path);
 
-      const trigger = page.getByRole("button", { name: "Toggle sidebar" });
-      const title = page.getByRole("heading", { name: heading, level: 1 });
-      const mobileBar = page.locator("header").filter({ has: trigger });
-      const pageHeader = page.locator("header").filter({ has: title });
-
-      await expect(mobileBar).toBeVisible();
-      await expect(pageHeader).toBeVisible();
+      const restState = await readMobileState(page, route);
+      await expect(restState.phoneBar).toBeVisible();
+      await expect(restState.pageHeader).toBeVisible();
+      await expect(restState.title).toBeVisible();
+      await expectMobileBand(restState);
+      await expectDescriptionInBand(restState);
 
       await scrollDocument(page);
 
-      await expect(title).toBeVisible();
-      await expect(title).toBeInViewport({ ratio: 1 });
-      await expect(trigger).toBeVisible();
+      const stuckState = await readMobileState(page, route);
+      await expect(stuckState.trigger).toBeVisible();
+      await expect(stuckState.title).toBeVisible();
+      await expect(stuckState.title).toBeInViewport({ ratio: 1 });
+      await expectMobileBand(stuckState);
+      await expectMobileTriggerUsable(stuckState);
+      await expectDescriptionInBand(stuckState);
 
-      const barBox = await boxOf(mobileBar);
-      const headerBox = await boxOf(pageHeader);
-      const titleBox = await boxOf(title);
-      const triggerBox = await boxOf(trigger);
-
-      expect(barBox.y).toBeLessThanOrEqual(1);
-      expect(headerBox.y).toBeGreaterThanOrEqual(barBox.y + barBox.height - 1);
-      expect(titleBox.y).toBeGreaterThanOrEqual(barBox.y + barBox.height - 1);
-      expect(titleBox.y).toBeGreaterThanOrEqual(headerBox.y - 1);
-      expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(
-        headerBox.y + headerBox.height + 1,
+      expectNear(
+        mobileGapAboveHeading(stuckState),
+        mobileGapAboveHeading(restState),
       );
-      expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(
-        MOBILE_VIEWPORT.height,
-      );
-      expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(
-        MOBILE_VIEWPORT.height,
-      );
-      expect(triggerBox.y).toBeGreaterThanOrEqual(barBox.y);
-      expect(triggerBox.y + triggerBox.height).toBeLessThanOrEqual(
-        barBox.y + barBox.height,
-      );
+      expect(
+        stuckState.header.y + stuckState.header.height,
+      ).toBeLessThanOrEqual(MOBILE_VIEWPORT.height);
+      expect(
+        stuckState.titleBox.y + stuckState.titleBox.height,
+      ).toBeLessThanOrEqual(MOBILE_VIEWPORT.height);
 
-      await expectPinnedPaint(mobileBar);
-      await expectPinnedPaint(pageHeader);
-
-      if (description !== undefined) {
-        const descriptionNode = pageHeader.getByText(description);
-        await expect(descriptionNode).toBeVisible();
-        const descriptionBox = await boxOf(descriptionNode);
-        expect(descriptionBox.y).toBeGreaterThanOrEqual(
-          titleBox.y + titleBox.height - 1,
-        );
-        expect(descriptionBox.y + descriptionBox.height).toBeLessThanOrEqual(
-          headerBox.y + headerBox.height + 1,
-        );
-      }
-
-      await trigger.click();
+      await stuckState.trigger.click();
       await expect(page.locator('[data-mobile="true"]')).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.locator('[data-mobile="true"]')).toBeHidden();
@@ -156,35 +299,37 @@ test.describe("app shell", () => {
     await page.setViewportSize(DESKTOP_VIEWPORT);
     await seedScrollableShell(page);
 
-    for (const { path, heading } of ROUTES) {
-      await gotoSettled(page, path);
+    for (const route of ROUTES) {
+      await gotoSettled(page, route.path);
 
-      const title = page.getByRole("heading", { name: heading, level: 1 });
-      const pageHeader = page.locator("header").filter({ has: title });
-
-      await expect(title).toBeVisible();
+      const restState = await readDesktopState(page, route);
+      await expect(restState.title).toBeVisible();
+      await expectDescriptionInBand(restState);
+      expectDesktopBand(restState);
+      const restGaps = desktopHeadingGaps(restState);
+      expect(restGaps.top).toBeGreaterThan(0);
+      expect(restGaps.bottom).toBeGreaterThan(0);
 
       await scrollDocument(page);
 
-      await expect(title).toBeVisible();
-      await expect(title).toBeInViewport({ ratio: 1 });
-
-      const headerBox = await boxOf(pageHeader);
-      const titleBox = await boxOf(title);
-
-      expect(headerBox.y).toBeLessThanOrEqual(1);
-      expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(
-        DESKTOP_VIEWPORT.height,
-      );
-      expect(titleBox.y).toBeGreaterThanOrEqual(headerBox.y - 1);
-      expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(
-        headerBox.y + headerBox.height + 1,
-      );
-      expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(
-        DESKTOP_VIEWPORT.height,
+      const stuckState = await readDesktopState(page, route);
+      await expect(stuckState.title).toBeVisible();
+      await expect(stuckState.title).toBeInViewport({ ratio: 1 });
+      await expectDescriptionInBand(stuckState);
+      expectDesktopBand(stuckState);
+      expect(stuckState.header.y).toBeLessThanOrEqual(1);
+      expectNear(
+        stuckState.titleBox.x - stuckState.header.x,
+        DESKTOP_CONTENT_INSET,
       );
 
-      await expectPinnedPaint(pageHeader);
+      const stuckGaps = desktopHeadingGaps(stuckState);
+      expect(stuckGaps.top).toBeGreaterThan(0);
+      expect(stuckGaps.bottom).toBeGreaterThan(0);
+      expectNear(stuckGaps.top, restGaps.top);
+      expectNear(stuckGaps.bottom, restGaps.bottom);
+
+      await expectPinnedOpaque(stuckState.pageHeader);
     }
   });
 
