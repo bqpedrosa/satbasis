@@ -296,174 +296,183 @@ export const PortfolioCard = ({
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
-            <span className="text-sm text-muted-foreground">
-              {t("gainTitle")}
-            </span>
-            {gain === null ? (
-              gainUnavailable
-            ) : (
-              <>
+        <div data-testid="portfolio-summary" className="@container/summary">
+          <div
+            data-testid="portfolio-summary-grid"
+            className="grid grid-cols-1 gap-4 @min-[24rem]/summary:grid-cols-2 @min-[44rem]/summary:grid-cols-3"
+          >
+            <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
+              <span className="text-sm text-muted-foreground">
+                {t("gainTitle")}
+              </span>
+              {gain === null ? (
+                gainUnavailable
+              ) : (
+                <>
+                  <span
+                    data-testid="portfolio-gain"
+                    className={cn(
+                      "flex min-w-0 flex-wrap items-center gap-2 text-lg font-medium tabular-nums",
+                      isGainPositive
+                        ? "text-emerald-600 dark:text-emerald-500"
+                        : "text-destructive",
+                    )}
+                  >
+                    {isGainPositive ? (
+                      <TrendingUp className="size-4" aria-hidden="true" />
+                    ) : (
+                      <TrendingDown className="size-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {formatSignedDelta(gain.gainMinor, locale, {
+                        unit: "fiat",
+                        currency,
+                        scale: "minor",
+                      })}
+                    </span>
+                    <span className="text-sm">
+                      {formatSignedDelta(gain.percent, locale, {
+                        unit: "percent",
+                      })}
+                    </span>
+                  </span>
+                  <span
+                    data-testid="portfolio-gain-btc"
+                    className="text-sm text-muted-foreground tabular-nums"
+                  >
+                    {t("gainBtcComponent", {
+                      amount: formatSignedDelta(
+                        gain.btcComponentMinor,
+                        locale,
+                        {
+                          unit: "fiat",
+                          currency,
+                          scale: "minor",
+                        },
+                      ),
+                    })}
+                  </span>
+                  <span
+                    data-testid="portfolio-gain-fx"
+                    className="text-sm text-muted-foreground tabular-nums"
+                  >
+                    {t("gainFxImpact", {
+                      amount: formatSignedDelta(gain.fxImpactMinor, locale, {
+                        unit: "fiat",
+                        currency,
+                        scale: "minor",
+                      }),
+                    })}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
+              <span className="text-sm text-muted-foreground">
+                {t("realisedTitle")}
+              </span>
+              {realised.kind === "absent" ? (
                 <span
-                  data-testid="portfolio-gain"
+                  data-testid="portfolio-realised-absent"
+                  className="text-sm text-muted-foreground"
+                >
+                  {t("notComputed")}
+                </span>
+              ) : realised.kind === "withheld" ? (
+                <span
+                  data-testid="portfolio-realised-absent"
+                  className="text-sm text-muted-foreground"
+                >
+                  {t("realisedWithheld", {
+                    currencies: formatList(realised.currencies, locale),
+                  })}
+                </span>
+              ) : realised.kind === "cost" ? (
+                <div className="flex flex-col gap-1">
+                  <span
+                    data-testid="portfolio-realised-cost"
+                    className="text-sm text-muted-foreground tabular-nums"
+                  >
+                    {t("realisedCost", {
+                      basis: formatFiat(realised.basisMinor, currency, locale, {
+                        scale: "minor",
+                      }),
+                    })}
+                  </span>
+                  {realised.unbackedSats > 0 ? (
+                    <span
+                      data-testid="portfolio-realised-unbacked"
+                      className="text-xs text-muted-foreground tabular-nums"
+                    >
+                      {t("realisedUnbacked", {
+                        sats: formatSats(realised.unbackedSats, locale),
+                      })}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <span
+                  data-testid="portfolio-realised"
                   className={cn(
                     "flex items-center gap-2 text-lg font-medium tabular-nums",
-                    isGainPositive
+                    realised.gainMinor >= 0
                       ? "text-emerald-600 dark:text-emerald-500"
                       : "text-destructive",
                   )}
                 >
-                  {isGainPositive ? (
+                  {realised.gainMinor >= 0 ? (
                     <TrendingUp className="size-4" aria-hidden="true" />
                   ) : (
                     <TrendingDown className="size-4" aria-hidden="true" />
                   )}
                   <span>
-                    {formatSignedDelta(gain.gainMinor, locale, {
+                    {formatSignedDelta(realised.gainMinor, locale, {
+                      unit: "fiat",
+                      currency: realised.currency,
+                      scale: "minor",
+                    })}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
+              <span className="text-sm text-muted-foreground">
+                {t("changeTitle")}
+              </span>
+              {view.change === null ? (
+                <span
+                  data-testid="portfolio-change-empty"
+                  className="text-sm text-muted-foreground"
+                >
+                  {t("insufficientData")}
+                </span>
+              ) : (
+                <span
+                  data-testid="portfolio-change"
+                  className={cn(
+                    "flex min-w-0 flex-wrap items-center gap-2 text-lg font-medium tabular-nums",
+                    view.change.absolute >= 0
+                      ? "text-emerald-600 dark:text-emerald-500"
+                      : "text-destructive",
+                  )}
+                >
+                  <span>
+                    {formatSignedDelta(view.change.absolute, locale, {
                       unit: "fiat",
                       currency,
                       scale: "minor",
                     })}
                   </span>
                   <span className="text-sm">
-                    {formatSignedDelta(gain.percent, locale, {
+                    {formatSignedDelta(view.change.percent, locale, {
                       unit: "percent",
                     })}
                   </span>
                 </span>
-                <span
-                  data-testid="portfolio-gain-btc"
-                  className="text-sm text-muted-foreground tabular-nums"
-                >
-                  {t("gainBtcComponent", {
-                    amount: formatSignedDelta(gain.btcComponentMinor, locale, {
-                      unit: "fiat",
-                      currency,
-                      scale: "minor",
-                    }),
-                  })}
-                </span>
-                <span
-                  data-testid="portfolio-gain-fx"
-                  className="text-sm text-muted-foreground tabular-nums"
-                >
-                  {t("gainFxImpact", {
-                    amount: formatSignedDelta(gain.fxImpactMinor, locale, {
-                      unit: "fiat",
-                      currency,
-                      scale: "minor",
-                    }),
-                  })}
-                </span>
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
-            <span className="text-sm text-muted-foreground">
-              {t("realisedTitle")}
-            </span>
-            {realised.kind === "absent" ? (
-              <span
-                data-testid="portfolio-realised-absent"
-                className="text-sm text-muted-foreground"
-              >
-                {t("notComputed")}
-              </span>
-            ) : realised.kind === "withheld" ? (
-              <span
-                data-testid="portfolio-realised-absent"
-                className="text-sm text-muted-foreground"
-              >
-                {t("realisedWithheld", {
-                  currencies: formatList(realised.currencies, locale),
-                })}
-              </span>
-            ) : realised.kind === "cost" ? (
-              <div className="flex flex-col gap-1">
-                <span
-                  data-testid="portfolio-realised-cost"
-                  className="text-sm text-muted-foreground tabular-nums"
-                >
-                  {t("realisedCost", {
-                    basis: formatFiat(realised.basisMinor, currency, locale, {
-                      scale: "minor",
-                    }),
-                  })}
-                </span>
-                {realised.unbackedSats > 0 ? (
-                  <span
-                    data-testid="portfolio-realised-unbacked"
-                    className="text-xs text-muted-foreground tabular-nums"
-                  >
-                    {t("realisedUnbacked", {
-                      sats: formatSats(realised.unbackedSats, locale),
-                    })}
-                  </span>
-                ) : null}
-              </div>
-            ) : (
-              <span
-                data-testid="portfolio-realised"
-                className={cn(
-                  "flex items-center gap-2 text-lg font-medium tabular-nums",
-                  realised.gainMinor >= 0
-                    ? "text-emerald-600 dark:text-emerald-500"
-                    : "text-destructive",
-                )}
-              >
-                {realised.gainMinor >= 0 ? (
-                  <TrendingUp className="size-4" aria-hidden="true" />
-                ) : (
-                  <TrendingDown className="size-4" aria-hidden="true" />
-                )}
-                <span>
-                  {formatSignedDelta(realised.gainMinor, locale, {
-                    unit: "fiat",
-                    currency: realised.currency,
-                    scale: "minor",
-                  })}
-                </span>
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 p-3">
-            <span className="text-sm text-muted-foreground">
-              {t("changeTitle")}
-            </span>
-            {view.change === null ? (
-              <span
-                data-testid="portfolio-change-empty"
-                className="text-sm text-muted-foreground"
-              >
-                {t("insufficientData")}
-              </span>
-            ) : (
-              <span
-                data-testid="portfolio-change"
-                className={cn(
-                  "flex items-center gap-2 text-lg font-medium tabular-nums",
-                  view.change.absolute >= 0
-                    ? "text-emerald-600 dark:text-emerald-500"
-                    : "text-destructive",
-                )}
-              >
-                <span>
-                  {formatSignedDelta(view.change.absolute, locale, {
-                    unit: "fiat",
-                    currency,
-                    scale: "minor",
-                  })}
-                </span>
-                <span className="text-sm">
-                  {formatSignedDelta(view.change.percent, locale, {
-                    unit: "percent",
-                  })}
-                </span>
-              </span>
-            )}
+              )}
+            </div>
           </div>
         </div>
 

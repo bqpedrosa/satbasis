@@ -1014,6 +1014,28 @@ describe("PortfolioCard", () => {
     );
   });
 
+  it("lays the summary cards out from their container's width and wraps the value and percentage rows", () => {
+    renderCard([recorded()]);
+
+    const summary = screen.getByTestId("portfolio-summary");
+    const grid = screen.getByTestId("portfolio-summary-grid");
+    const gridClass = grid.getAttribute("class") ?? "";
+
+    expect(summary).toHaveClass("@container/summary");
+    expect(grid).toHaveClass("grid-cols-1");
+    expect(gridClass).toMatch(/@min-\[[^\]]+\]\/summary:grid-cols-2/);
+    expect(gridClass).toMatch(/@min-\[[^\]]+\]\/summary:grid-cols-3/);
+    expect(gridClass).not.toMatch(/(?:^|\s)sm:/);
+    expect(screen.getByTestId("portfolio-gain")).toHaveClass(
+      "flex-wrap",
+      "min-w-0",
+    );
+    expect(screen.getByTestId("portfolio-change")).toHaveClass(
+      "flex-wrap",
+      "min-w-0",
+    );
+  });
+
   it("reads every new caption from the message catalogue", () => {
     const catalogue = {
       ...messages,

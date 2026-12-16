@@ -128,6 +128,110 @@ const unpairedOutflow = (
   pairedEventId: null,
 });
 
+const disposal = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+  amountMinor: number,
+  currency = "USD",
+): LedgerEvent => ({
+  id,
+  type: "disposal",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: currency,
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  amountMinor,
+  basisProvenance: "recorded",
+});
+
+const summaryLedger = (): LedgerEvent[] => [
+  acquisition("evt_summary_buy", JANUARY_10, 1_234_567, 123_456_789),
+  disposal("evt_summary_sell", FEBRUARY_20, 234_567, 45_678_900),
+];
+
+const summaryOverflows = (page: Page) =>
+  page.evaluate(() => {
+    const testIds = [
+      "portfolio-gain",
+      "portfolio-realised",
+      "portfolio-change",
+    ];
+
+    return testIds.flatMap((testId) => {
+      const row = document.querySelector(`[data-testid='${testId}']`);
+      const card = row?.parentElement ?? null;
+
+      if (row === null || card === null) {
+        return [`${testId}: missing`];
+      }
+
+      const cardBox = card.getBoundingClientRect();
+
+      return Array.from(row.querySelectorAll("span")).flatMap((figure) => {
+        const box = figure.getBoundingClientRect();
+        const inside =
+          box.left >= cardBox.left &&
+          box.right <= cardBox.right &&
+          box.top >= cardBox.top &&
+          box.bottom <= cardBox.bottom;
+
+        return inside
+          ? []
+          : [`${testId}: ${figure.textContent ?? ""} crosses its card box`];
+      });
+    });
+  });
+
+type SummaryCardBox = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+const summaryCardBoxes = async (
+  page: Page,
+): Promise<[SummaryCardBox, SummaryCardBox, SummaryCardBox]> => {
+  const boxes = await page.evaluate(() =>
+    ["portfolio-gain", "portfolio-realised", "portfolio-change"].map(
+      (testId) => {
+        const card = document.querySelector(
+          `[data-testid='${testId}']`,
+        )?.parentElement;
+
+        if (card === null || card === undefined) {
+          throw new Error(`missing ${testId}`);
+        }
+
+        const box = card.getBoundingClientRect();
+
+        return {
+          left: box.left,
+          right: box.right,
+          top: box.top,
+          bottom: box.bottom,
+        };
+      },
+    ),
+  );
+  const [gain, realised, change] = boxes;
+
+  if (gain === undefined || realised === undefined || change === undefined) {
+    throw new Error("expected three summary cards");
+  }
+
+  return [gain, realised, change];
+};
+
 const STORED_SERIES_ROW: StoredPriceRow = {
   currency: "USD",
   points: [
@@ -304,6 +408,52 @@ test.describe("portfolio card", () => {
 
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+
+  test("keeps every summary card's value and percentage inside its own box at narrow widths", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, summaryLedger());
+
+    const viewports = [
+      { width: 375, height: 667 },
+      { width: 672, height: 800 },
+      { width: 816, height: 800 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+
+      if (viewport.width === 816) {
+        await expect(
+          page.locator('[data-slot="sidebar"][data-state]'),
+        ).toHaveAttribute("data-state", "expanded");
+      }
+
+      await expect.poll(() => summaryOverflows(page)).toEqual([]);
+    }
+  });
+
+  test("keeps the three summary cards three across at 1280x800", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, summaryLedger());
+
+    await expect(page.getByTestId("portfolio-gain")).toBeVisible();
+    await expect(page.getByTestId("portfolio-realised")).toBeVisible();
+    await expect(page.getByTestId("portfolio-change")).toBeVisible();
+
+    const [gain, realised, change] = await summaryCardBoxes(page);
+    const sharedTop = Math.max(gain.top, realised.top, change.top);
+    const sharedBottom = Math.min(gain.bottom, realised.bottom, change.bottom);
+
+    expect(sharedBottom).toBeGreaterThan(sharedTop);
+    expect(gain.left).toBeLessThan(realised.left);
+    expect(realised.left).toBeLessThan(change.left);
   });
 
   test("renders the realised figure of a log that holds a disposal", async ({
