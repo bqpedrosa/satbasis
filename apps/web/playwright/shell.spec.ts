@@ -20,6 +20,7 @@ const ROUTES = [
 ];
 
 const MOBILE_VIEWPORT = { width: 375, height: 667 };
+const TABLET_VIEWPORT = { width: 700, height: 800 };
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const PINNED_SCROLL_DISTANCE = 300;
 const EXTRA_SOURCE_COUNT = 16;
@@ -214,7 +215,7 @@ test.describe("app shell", () => {
     const sheet = page.locator('[data-mobile="true"]');
     const trigger = page.getByRole("button", { name: "Toggle sidebar" });
 
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize(MOBILE_VIEWPORT);
     await gotoSettled(page, "/");
     await trigger.click();
 
@@ -224,7 +225,7 @@ test.describe("app shell", () => {
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
 
-    await page.setViewportSize({ width: 700, height: 800 });
+    await page.setViewportSize(TABLET_VIEWPORT);
     await trigger.click();
 
     await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(700);
@@ -240,7 +241,7 @@ test.describe("app shell", () => {
       name: "Close sidebar",
     });
 
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize(MOBILE_VIEWPORT);
     await gotoSettled(page, "/");
     await trigger.click();
     await expect(sheet).toBeVisible();
