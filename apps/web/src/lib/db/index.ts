@@ -64,6 +64,12 @@ export {
   savePriceSeries,
 } from "./price-repository";
 export {
+  ALL_STORE_NAMES,
+  clearRawDatabase,
+  openRawDatabase,
+  snapshotDatabase,
+} from "./raw-database";
+export {
   clearReconciliations,
   listReconciliations,
   readReconciliation,

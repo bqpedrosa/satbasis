@@ -1,4 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { DATABASE_NAME, DEMO_SEEDED_KEY } from "../src/lib/db/database-names";
+import {
+  REAL_ONLY_EVENT_ID,
+  REAL_ONLY_SOURCE_ID,
+  readStoreRows,
+  seedRealSentinelRows,
+} from "./indexed-db";
 import { gotoSettled, reloadSettled } from "./settle";
 import { slowClear } from "./slow-clear";
 import { addStrikeKey, readStoredKey } from "./strike-key-helpers";
@@ -342,6 +349,137 @@ test.describe("settings screen", () => {
 
     await gotoSettled(page, "/sources");
     await expect(page.getByText("Strike stored")).toBeVisible();
+  });
+
+  test("exports and restores the demo data only, leaving the real database unchanged", async ({
+    page,
+  }) => {
+    const passphrase = "correct horse battery staple";
+
+    await gotoSettled(page, "/");
+    await seedRealSentinelRows(page);
+
+    const realSourcesBefore = await readStoreRows<{ id: string }>(
+      page,
+      "sources",
+      DATABASE_NAME,
+    );
+    const realEventsBefore = await readStoreRows<{ id: string }>(
+      page,
+      "events",
+      DATABASE_NAME,
+    );
+
+    expect(realSourcesBefore.map((source) => source.id)).toEqual([
+      REAL_ONLY_SOURCE_ID,
+    ]);
+    expect(realEventsBefore.map((event) => event.id)).toEqual([
+      REAL_ONLY_EVENT_ID,
+    ]);
+
+    await gotoSettled(page, "/settings");
+    await page.getByTestId("backup-export").click();
+    await page.getByTestId("backup-passphrase").fill(passphrase);
+    await page.getByTestId("backup-passphrase-confirm").fill(passphrase);
+
+    const exportDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-export-submit").click();
+
+    const backup = await exportDownload;
+    const backupPath = await backup.path();
+
+    expect(backup.suggestedFilename()).toMatch(/\.zksats$/);
+    expect(backupPath).not.toBeNull();
+    expect(await readStoreRows(page, "sources", DATABASE_NAME)).toEqual(
+      realSourcesBefore,
+    );
+    expect(await readStoreRows(page, "events", DATABASE_NAME)).toEqual(
+      realEventsBefore,
+    );
+
+    await page.getByTestId("settings-delete-open").click();
+    await page.getByTestId("settings-delete-confirm").click();
+
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("sources-empty")).toBeVisible();
+
+    await gotoSettled(page, "/settings");
+    await page.getByTestId("backup-restore").click();
+    await page.getByLabel("Backup file").setInputFiles(backupPath as string);
+    await page.getByTestId("backup-restore-passphrase").fill(passphrase);
+
+    const safetyDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-restore-submit").click();
+    await safetyDownload;
+
+    await expect(page.getByTestId("backup-restore-dialog")).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
+
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect(page.getByTestId("activity-row")).toHaveCount(19);
+
+    expect(await readStoreRows(page, "sources", DATABASE_NAME)).toEqual(
+      realSourcesBefore,
+    );
+    expect(await readStoreRows(page, "events", DATABASE_NAME)).toEqual(
+      realEventsBefore,
+    );
+  });
+
+  test("clears the demo data only without reseeding it, leaving the real database unchanged", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/");
+    await seedRealSentinelRows(page);
+
+    const realSourcesBefore = await readStoreRows<{ id: string }>(
+      page,
+      "sources",
+      DATABASE_NAME,
+    );
+    const realEventsBefore = await readStoreRows<{ id: string }>(
+      page,
+      "events",
+      DATABASE_NAME,
+    );
+
+    expect(realSourcesBefore.map((source) => source.id)).toEqual([
+      REAL_ONLY_SOURCE_ID,
+    ]);
+    expect(realEventsBefore.map((event) => event.id)).toEqual([
+      REAL_ONLY_EVENT_ID,
+    ]);
+
+    await gotoSettled(page, "/settings");
+    await page.getByTestId("settings-delete-open").click();
+    await page.getByTestId("settings-delete-confirm").click();
+
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("sources-empty")).toBeVisible();
+
+    const seededFlag = await page.evaluate(
+      (key) => window.localStorage.getItem(key),
+      DEMO_SEEDED_KEY,
+    );
+
+    expect(seededFlag).not.toBeNull();
+
+    await reloadSettled(page);
+    await expect(page.getByTestId("sources-empty")).toBeVisible();
+
+    expect(await readStoreRows(page, "sources", DATABASE_NAME)).toEqual(
+      realSourcesBefore,
+    );
+    expect(await readStoreRows(page, "events", DATABASE_NAME)).toEqual(
+      realEventsBefore,
+    );
   });
 
   test("does not scroll the page sideways", async ({ page }) => {

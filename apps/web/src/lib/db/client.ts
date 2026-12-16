@@ -25,7 +25,7 @@ export type { Collection } from "dexie";
 
 export { DATABASE_NAME, DEMO_DATABASE_NAME } from "./database-names";
 
-const SCHEMA_VERSION_WITH_SOURCE_INDEX = 13;
+export const SCHEMA_VERSION_WITH_SOURCE_INDEX = 13;
 const SCHEMA_VERSION_WITH_FX_SERIES = 12;
 const SCHEMA_VERSION_WITH_RECONCILIATIONS = 11;
 const SCHEMA_VERSION_WITH_COVERAGE = 10;

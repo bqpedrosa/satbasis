@@ -24,9 +24,18 @@ import {
   strikeKeyRepository,
   upsertDeposits,
 } from "@/lib/db";
-import { db } from "@/lib/db/client";
+import { DATABASE_NAME, DEMO_DATABASE_NAME, db } from "@/lib/db/client";
+import { DEMO_SEEDED_KEY } from "@/lib/db/database-names";
 import { resetSourceStore } from "@/mocks/source-store";
-import { makeStatementRecord } from "../test/backup-fixtures";
+import { makeSource, makeStatementRecord } from "../test/backup-fixtures";
+import {
+  ALL_STORE_NAMES,
+  closeDemoStores,
+  openDemoGraph,
+  openRawDatabase,
+  seedDemoAndRealStores,
+  snapshotDatabase,
+} from "../test/demo-store";
 import { makeReconciliationRecord } from "../test/reconciliation-fixtures";
 import {
   clearLocalData,
@@ -249,5 +258,156 @@ describe("a clear that refuses part-way", () => {
 
     unregisterRefusing();
     unregisterLater();
+  });
+});
+
+describe("clearLocalData with the demo store open", () => {
+  it("empties the demo parts, keeps the demo-seeded flag and leaves the real store untouched", async () => {
+    await openDemoGraph();
+    const client = await import("./db/client");
+    const demo = await openRawDatabase(DEMO_DATABASE_NAME);
+    const raw = await openRawDatabase(DATABASE_NAME);
+    const unregisters: (() => void)[] = [];
+
+    try {
+      expect(client.db.name).toBe(DEMO_DATABASE_NAME);
+
+      const {
+        clearLocalData: clearDemoLocalData,
+        registerLocalDataClearer: registerDemoClearer,
+      } = await import("./local-data");
+      const repositories = await import("@/lib/db");
+      const { seedDemoFixtures } = await import("./db/seed");
+
+      unregisters.push(
+        registerDemoClearer("ledger", repositories.ledgerRepository.clear),
+        registerDemoClearer("deposits", repositories.clearDeposits),
+        registerDemoClearer("sources", repositories.sourceRepository.clear),
+        registerDemoClearer(
+          "strikeKeys",
+          repositories.strikeKeyRepository.clear,
+        ),
+        registerDemoClearer(
+          "statements",
+          repositories.statementRepository.clear,
+        ),
+        registerDemoClearer(
+          "chainState",
+          repositories.chainStateRepository.clear,
+        ),
+        registerDemoClearer("prices", repositories.clearPriceSeries),
+        registerDemoClearer("fxSeries", repositories.clearFxSeries),
+        registerDemoClearer(
+          "reconciliations",
+          repositories.reconciliationRepository.clear,
+        ),
+      );
+
+      await seedDemoAndRealStores(
+        demo,
+        raw,
+        {
+          events: makeDemoLedgerEvents(),
+          deposit: { ...DEPOSIT, settlementCurrency: "EUR" },
+          wallet: makeSource({
+            id: "src_demoonly_wallet",
+            kind: "wallet",
+            label: "Demo wallet",
+          }),
+          strike: makeSource({
+            id: "src_demoonly_strike",
+            kind: "strike",
+            label: "Demo Strike",
+          }),
+          group: {
+            id: "grp_demoonly",
+            createdAt: 100,
+            updatedAt: 100,
+            outflowEventIds: ["evt_demoonly_out"],
+            inflowEventIds: ["evt_demoonly_in"],
+            redecidedInflowIds: [],
+          },
+          deletedEvents: [{ id: "evt_demoonly_gone", deletedAt: 120 }],
+          statement: makeStatementRecord({
+            sourceId: "src_demoonly_strike",
+            fileName: "demoonly.csv",
+          }),
+          strikeKey: "demoonly-key",
+          chain: {
+            token: "demoonly",
+            valueSats: 1_000,
+            timestamp: 100,
+            price: 90_000,
+            rate: 1.1,
+            coveredAt: 1_760_000_000_000,
+          },
+        },
+        {
+          events: makeDemoLedgerEvents(),
+          deposit: {
+            ...DEPOSIT,
+            transactionId: "txn_realonly",
+            settlementCurrency: "EUR",
+          },
+          wallet: makeSource({
+            id: "src_realonly_wallet",
+            kind: "wallet",
+            label: "Real only wallet",
+          }),
+          strike: makeSource({
+            id: "src_realonly_strike",
+            kind: "strike",
+            label: "Real only Strike",
+          }),
+          group: {
+            id: "grp_realonly",
+            createdAt: 200,
+            updatedAt: 200,
+            outflowEventIds: ["evt_realonly_out"],
+            inflowEventIds: ["evt_realonly_in"],
+            redecidedInflowIds: [],
+          },
+          deletedEvents: [{ id: "evt_realonly_gone", deletedAt: 220 }],
+          statement: makeStatementRecord({
+            sourceId: "src_realonly_strike",
+            fileName: "realonly.csv",
+          }),
+          strikeKey: "realonly-key",
+          chain: {
+            token: "realonly",
+            valueSats: 2_000,
+            blockHeight: 800_001,
+            timestamp: 200,
+            price: 91_000,
+            rate: 1.2,
+            coveredAt: 1_760_000_000_001,
+          },
+        },
+      );
+
+      const realBefore = await snapshotDatabase(raw);
+
+      window.localStorage.setItem(DEMO_SEEDED_KEY, "1");
+
+      await clearDemoLocalData();
+
+      for (const store of ALL_STORE_NAMES) {
+        expect(await demo.table(store).toArray()).toEqual([]);
+      }
+      expect(window.localStorage.getItem(DEMO_SEEDED_KEY)).toBe("1");
+
+      await seedDemoFixtures({ demo: true });
+
+      expect(await demo.table("events").toArray()).toEqual([]);
+      expect(await demo.table("sources").toArray()).toEqual([]);
+      expect(window.localStorage.getItem(DEMO_SEEDED_KEY)).toBe("1");
+      expect(await snapshotDatabase(raw)).toEqual(realBefore);
+    } finally {
+      for (const unregister of unregisters) {
+        unregister();
+      }
+      window.localStorage.removeItem(DEMO_SEEDED_KEY);
+      await closeDemoStores([demo, raw]);
+    }
   });
 });

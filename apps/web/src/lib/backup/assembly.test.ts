@@ -19,14 +19,21 @@ import {
   upsertDeposits,
   upsertEvents,
 } from "@/lib/db";
-import { db } from "@/lib/db/client";
+import { DATABASE_NAME, DEMO_DATABASE_NAME, db } from "@/lib/db/client";
 import {
   makeBackupDeps,
   makeDeposit,
   makeLedgerEvents,
   makeSource,
   makeStatementRecord,
+  makeTransferGroup,
 } from "../../test/backup-fixtures";
+import {
+  closeDemoStores,
+  openDemoGraph,
+  openRawDatabase,
+  seedDemoAndRealStores,
+} from "../../test/demo-store";
 import { readBackupPayload } from "./assembly";
 
 const CHAIN_UTXO_TXID = "c0ffee00c0ffee00c0ffee00c0ffee00";
@@ -254,6 +261,120 @@ describe("readBackupPayload source membership", () => {
     expect(JSON.stringify(payload)).not.toContain(
       "zk-sats.storage-persist-asked",
     );
+  });
+});
+
+describe("readBackupPayload with the demo store open", () => {
+  it("reads demo rows only from the open demo store", async () => {
+    await openDemoGraph();
+    const client = await import("../db/client");
+    const demo = await openRawDatabase(DEMO_DATABASE_NAME);
+    const raw = await openRawDatabase(DATABASE_NAME);
+
+    try {
+      expect(client.db.name).toBe(DEMO_DATABASE_NAME);
+
+      const { readBackupPayload: readDemoPayload } = await import("./assembly");
+
+      const demoEvents = makeLedgerEvents();
+      const realEvent = {
+        ...demoEvents[0],
+        id: "evt_realonly",
+        sourceId: "src_realonly_strike",
+        sourceLabel: "Real only",
+        externalId: "realonly-purchase",
+      };
+      const seeded = await seedDemoAndRealStores(
+        demo,
+        raw,
+        {
+          events: demoEvents,
+          deposit: makeDeposit({ transactionId: "txn_demoonly" }),
+          wallet: makeSource({
+            id: "src_demo_wallet",
+            kind: "wallet",
+            label: "Demo wallet",
+          }),
+          strike: makeSource({
+            id: "src_demo_strike",
+            kind: "strike",
+            label: "Demo Strike",
+          }),
+          descriptor: "zpub-demoonly",
+          group: makeTransferGroup({ id: "grp_demoonly" }),
+          deletedEvents: [
+            { id: "evt_demoonly_gone", deletedAt: 1_700_000_400_000 },
+          ],
+          statement: makeStatementRecord({
+            sourceId: "src_demo_strike",
+            fileName: "demoonly.csv",
+          }),
+          strikeKey: "demoonly-key",
+        },
+        {
+          events: [realEvent],
+          deposit: makeDeposit({ transactionId: "txn_realonly" }),
+          wallet: makeSource({
+            id: "src_realonly_wallet",
+            kind: "wallet",
+            label: "Real only wallet",
+          }),
+          strike: makeSource({
+            id: "src_realonly_strike",
+            kind: "strike",
+            label: "Real only Strike",
+          }),
+          descriptor: "zpub-realonly",
+          group: makeTransferGroup({
+            id: "grp_realonly",
+            outflowEventIds: ["evt_realonly"],
+            inflowEventIds: ["evt_realonly_in"],
+          }),
+          deletedEvents: [
+            { id: "evt_realonly_gone", deletedAt: 1_700_000_500_000 },
+          ],
+          statement: makeStatementRecord({
+            sourceId: "src_realonly_strike",
+            fileName: "realonly.csv",
+          }),
+          strikeKey: "realonly-key",
+        },
+      );
+      const demoDeposit = seeded.demo.deposit;
+      const demoWallet = seeded.demo.wallet;
+      const demoStrike = seeded.demo.strike;
+      const demoGroup = seeded.demo.group;
+      const demoDeleted = seeded.demo.deletedEvents;
+      const demoStatement = seeded.demo.statement;
+
+      const payload = await readDemoPayload();
+      const byId = (left: { id: string }, right: { id: string }): number =>
+        left.id.localeCompare(right.id);
+
+      expect([...payload.events].sort(byId)).toEqual(
+        [...demoEvents].sort(byId),
+      );
+      expect(payload.deposits).toEqual([demoDeposit]);
+      expect(payload.sources.map((source) => source.id).sort()).toEqual([
+        "src_demo_strike",
+        "src_demo_wallet",
+      ]);
+      expect(
+        payload.sources.find((source) => source.id === "src_demo_wallet"),
+      ).toEqual({ ...demoWallet, descriptor: "zpub-demoonly" });
+      expect(
+        payload.sources.find((source) => source.id === "src_demo_strike"),
+      ).toEqual(demoStrike);
+      expect(payload.groups).toEqual([demoGroup]);
+      expect(payload.deletedEvents).toEqual(demoDeleted);
+      expect(payload.statements).toEqual([demoStatement]);
+      expect(payload.strikeKeys).toEqual([
+        { sourceId: "src_demo_strike", key: "demoonly-key" },
+      ]);
+      expect(JSON.stringify(payload)).not.toContain("realonly");
+    } finally {
+      await closeDemoStores([demo, raw]);
+    }
   });
 });
 

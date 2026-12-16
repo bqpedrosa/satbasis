@@ -32,13 +32,14 @@ import {
   statementRepository,
   strikeKeyRepository,
 } from "@/lib/db";
-import { db } from "@/lib/db/client";
+import { DATABASE_NAME, DEMO_DATABASE_NAME, db } from "@/lib/db/client";
 import {
   frameHeader,
   makeAcquisitionEvent,
   makeBackupPayload,
   makeDeposit,
   makeLedgerEvents,
+  makeSelfTransferInEvent,
   makeSelfTransferOutEvent,
   makeSource,
   makeStatementRecord,
@@ -49,6 +50,13 @@ import {
   tamperIterations,
   tamperVersion,
 } from "../../test/backup-fixtures";
+import {
+  closeDemoStores,
+  openDemoGraph,
+  openRawDatabase,
+  seedDemoAndRealStores,
+  snapshotDatabase,
+} from "../../test/demo-store";
 import { BACKUP_FORMAT_VERSION, encryptBackup } from "./codec";
 import {
   type RestoreDeps,
@@ -1323,5 +1331,240 @@ describe("restoreBackup payload fields", () => {
     expect(await sourceRepository.listSources()).toEqual([fileSource]);
     expect(await readStrikeKey("src_strike")).toBe("file-key");
     expect(await readStrikeKey("src_local")).toBeNull();
+  });
+});
+
+describe("restoreBackup with the demo store open", () => {
+  it("replaces demo rows only, safety export included, real store byte-identical", async () => {
+    await openDemoGraph();
+    const client = await import("../db/client");
+    const demo = await openRawDatabase(DEMO_DATABASE_NAME);
+    const raw = await openRawDatabase(DATABASE_NAME);
+
+    try {
+      expect(client.db.name).toBe(DEMO_DATABASE_NAME);
+
+      const { restoreBackup: restoreDemoBackup } = await import("./restore");
+
+      const demoEvents = [
+        makeAcquisitionEvent({
+          id: "evt_demoonly_acq",
+          sourceId: "src_demoonly_strike",
+          sourceLabel: "Demo Strike",
+          externalId: "demoonly-purchase",
+        }),
+        makeSelfTransferOutEvent({
+          id: "evt_demoonly_out",
+          sourceId: "src_demoonly_wallet",
+        }),
+        makeSelfTransferInEvent({
+          id: "evt_demoonly_in",
+          sourceId: "src_demoonly_wallet",
+          pairedEventId: "evt_demoonly_out",
+        }),
+      ];
+      const seeded = await seedDemoAndRealStores(
+        demo,
+        raw,
+        {
+          events: demoEvents,
+          deposit: makeDeposit({ transactionId: "txn_demoonly" }),
+          wallet: makeSource({
+            id: "src_demoonly_wallet",
+            kind: "wallet",
+            label: "Demo wallet",
+          }),
+          strike: makeSource({
+            id: "src_demoonly_strike",
+            kind: "strike",
+            label: "Demo Strike",
+          }),
+          descriptor: "zpub-demoonly",
+          group: makeTransferGroup({
+            id: "grp_demoonly",
+            outflowEventIds: ["evt_demoonly_out"],
+            inflowEventIds: ["evt_demoonly_in"],
+          }),
+          deletedEvents: [
+            { id: "evt_demoonly_gone", deletedAt: 1_700_000_400_000 },
+          ],
+          statement: makeStatementRecord({
+            sourceId: "src_demoonly_strike",
+            fileName: "demoonly.csv",
+          }),
+          strikeKey: "demoonly-key",
+          chain: {
+            token: "demoonly",
+            valueSats: 1_000,
+            timestamp: 100,
+            price: 90_000,
+            rate: 1.1,
+            coveredAt: 1_760_000_000_000,
+          },
+        },
+        {
+          events: [
+            makeAcquisitionEvent({
+              id: "evt_realonly_acq",
+              sourceId: "src_realonly_strike",
+              sourceLabel: "Real only Strike",
+              externalId: "realonly-purchase",
+            }),
+          ],
+          deposit: makeDeposit({ transactionId: "txn_realonly" }),
+          wallet: makeSource({
+            id: "src_realonly_wallet",
+            kind: "wallet",
+            label: "Real only wallet",
+          }),
+          strike: makeSource({
+            id: "src_realonly_strike",
+            kind: "strike",
+            label: "Real only Strike",
+          }),
+          descriptor: "zpub-realonly",
+          group: makeTransferGroup({
+            id: "grp_realonly",
+            outflowEventIds: ["evt_realonly_out"],
+            inflowEventIds: ["evt_realonly_in"],
+          }),
+          deletedEvents: [
+            { id: "evt_realonly_gone", deletedAt: 1_700_000_500_000 },
+          ],
+          statement: makeStatementRecord({
+            sourceId: "src_realonly_strike",
+            fileName: "realonly.csv",
+          }),
+          strikeKey: "realonly-key",
+          chain: {
+            token: "realonly",
+            valueSats: 2_000,
+            blockHeight: 800_001,
+            timestamp: 200,
+            price: 91_000,
+            rate: 1.2,
+            coveredAt: 1_760_000_000_001,
+          },
+        },
+      );
+      const demoWallet = seeded.demo.wallet;
+      const demoStrike = seeded.demo.strike;
+      const demoGroup = seeded.demo.group;
+      const demoDeleted = seeded.demo.deletedEvents;
+      const demoStatement = seeded.demo.statement;
+      const demoDeposit = seeded.demo.deposit;
+      const demoPrices = seeded.demo.prices;
+      const demoFx = seeded.demo.fxSeries;
+
+      const realBefore = await snapshotDatabase(raw);
+
+      const fileEvents = [
+        makeAcquisitionEvent({
+          id: "evt_fileonly_acq",
+          sourceId: "src_fileonly_strike",
+          sourceLabel: "File Strike",
+          externalId: "fileonly-purchase",
+        }),
+        makeSelfTransferOutEvent({
+          id: "evt_fileonly_out",
+          sourceId: "src_fileonly_wallet",
+        }),
+        makeSelfTransferInEvent({
+          id: "evt_fileonly_in",
+          sourceId: "src_fileonly_wallet",
+          pairedEventId: "evt_fileonly_out",
+        }),
+      ];
+      const fileWallet = makeSource({
+        id: "src_fileonly_wallet",
+        kind: "wallet",
+        label: "File wallet",
+      });
+      const fileStrike = makeSource({
+        id: "src_fileonly_strike",
+        kind: "strike",
+        label: "File Strike",
+      });
+      const fileGroup = makeTransferGroup({
+        id: "grp_fileonly",
+        outflowEventIds: ["evt_fileonly_out"],
+        inflowEventIds: ["evt_fileonly_in"],
+      });
+      const fileDeleted = [
+        { id: "evt_fileonly_gone", deletedAt: 1_700_000_600_000 },
+      ];
+      const fileStatement = makeStatementRecord({
+        sourceId: "src_fileonly_strike",
+        fileName: "fileonly.csv",
+      });
+      const fileDeposit = makeDeposit({ transactionId: "txn_fileonly" });
+      const filePayload: BackupPayload = {
+        events: fileEvents,
+        deposits: [fileDeposit],
+        sources: [{ ...fileWallet, descriptor: "zpub-fileonly" }, fileStrike],
+        strikeKeys: [{ sourceId: "src_fileonly_strike", key: "fileonly-key" }],
+        groups: [fileGroup],
+        deletedEvents: fileDeleted,
+        statements: [fileStatement],
+        preferences: { currency: "EUR", lastBackupAt: null },
+      };
+
+      const bytes = await encryptPayload(filePayload);
+      const download = vi.fn();
+
+      await restoreDemoBackup(bytes, PASSPHRASE, { download });
+
+      expect(download).toHaveBeenCalledOnce();
+      const [safetyFileName, safetyBytes] = download.mock.calls[0] as [
+        string,
+        Uint8Array,
+      ];
+
+      expect(safetyFileName).toMatch(/\.zksats$/);
+      const safety = await decryptBackup(safetyBytes, PASSPHRASE);
+
+      expect(sortEvents(safety.events)).toEqual(sortEvents(demoEvents));
+      expect(safety.deposits).toEqual([demoDeposit]);
+      expect(
+        safety.sources.find((source) => source.id === "src_demoonly_wallet"),
+      ).toEqual({ ...demoWallet, descriptor: "zpub-demoonly" });
+      expect(
+        safety.sources.find((source) => source.id === "src_demoonly_strike"),
+      ).toEqual(demoStrike);
+      expect(safety.strikeKeys).toEqual([
+        { sourceId: "src_demoonly_strike", key: "demoonly-key" },
+      ]);
+      expect(safety.groups).toEqual([demoGroup]);
+      expect(safety.deletedEvents).toEqual(demoDeleted);
+      expect(safety.statements).toEqual([demoStatement]);
+      expect(JSON.stringify(safety)).not.toContain("realonly");
+      expect(JSON.stringify(safety)).not.toContain("fileonly");
+
+      expect(sortEvents(await demo.table("events").toArray())).toEqual(
+        sortEvents(fileEvents),
+      );
+      expect(await demo.table("deposits").toArray()).toEqual([fileDeposit]);
+      expect(sortById(await demo.table("sources").toArray())).toEqual(
+        sortById([{ ...fileWallet, descriptor: "zpub-fileonly" }, fileStrike]),
+      );
+      expect(await demo.table("strike-keys").toArray()).toEqual([
+        { sourceId: "src_fileonly_strike", key: "fileonly-key" },
+      ]);
+      expect(await demo.table("transfer-groups").toArray()).toEqual([
+        fileGroup,
+      ]);
+      expect(await demo.table("deleted-events").toArray()).toEqual(fileDeleted);
+      expect(await demo.table("statements").toArray()).toEqual([fileStatement]);
+      expect(await demo.table("addresses").toArray()).toEqual([]);
+      expect(await demo.table("utxos").toArray()).toEqual([]);
+      expect(await demo.table("coverage").toArray()).toEqual([]);
+      expect(await demo.table("reconciliations").toArray()).toEqual([]);
+      expect(await demo.table("prices").toArray()).toEqual(demoPrices);
+      expect(await demo.table("fx-series").toArray()).toEqual(demoFx);
+
+      expect(await snapshotDatabase(raw)).toEqual(realBefore);
+    } finally {
+      await closeDemoStores([demo, raw]);
+    }
   });
 });
