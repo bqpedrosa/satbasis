@@ -15,9 +15,9 @@ gates = ["plan"]
 # right-censored at its own bound, the one stage past 80 minutes being a kill
 # rather than a completion, and the bound is also the dead zone the driver's
 # window ends in: it refuses a dispatch unless `now + bound <= windowEnd`
-# (dark-factory `canFinish`) and, with the window widened to 24h, that end
-# is next midnight, so 4 800 s would stop dispatching at 22:40 and leave
-# 80 minutes idle where 3 600 s stops at 23:00 and leaves 60. The price of
+# (dark-factory `canFinish`) and, with the window closing at 01:00, that end
+# is 01:00, so 4 800 s would stop dispatching at 23:40 and leave
+# 80 minutes idle where 3 600 s stops at 00:00 and leaves 60. The price of
 # those 60 minutes a night is stated rather than hidden: two completed stages
 # of the 1 758 (0.11 %) sat in the 60 to 80 minute band and are killed at
 # this bound.
@@ -109,7 +109,7 @@ commitCheck = "node scripts/check-commits.mjs --stdin < {file}"
 
 [agent]
 command = "pi"
-provider = "meta"
+provider = "opencode-go"
 # A stage runs with extension discovery off, so a resource reaches it only
 # when it is named here. `builtin:mcp` connects the codebase-memory server and
 # `builtin:codemode` exposes its graph tools; pi-rtk filters tool output before
@@ -158,10 +158,10 @@ review = 2
 preflight = true
 
 [models]
-gather-context = "muse-ember-1.1:high"
-plan = "muse-ember-1.1:high"
-implement = "muse-ember-1.1:high"
-review = "muse-ember-1.1:high"
+gather-context = "deepseek-v4.1-flash:high"
+plan = "deepseek-v4.1-flash:high"
+implement = "deepseek-v4.1-flash:high"
+review = "deepseek-v4.1-flash:high"
 
 [retro]
 # A finished run records its lessons in the ledger, and the runs that repeat one
@@ -171,7 +171,7 @@ review = "muse-ember-1.1:high"
 # caused is filed there as an issue, instead of by hand from here.
 auto = true
 owner = "bqpedrosa/dark-factory"
-model = "muse-ember-1.1:high"
+model = "deepseek-v4.1-flash:high"
 
 [standards]
 # Handed to every stage, so a rule the agent never opens is not a rule.
