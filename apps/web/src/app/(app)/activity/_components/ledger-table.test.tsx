@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { LedgerEvent, Source } from "@zk-sats/core";
 import {
   makeConsolidationChain,
@@ -16,7 +16,6 @@ import {
   receiptWithoutAmount,
 } from "../../../../test/ledger-helpers";
 import { buildLedgerMovements } from "../_lib/activity";
-import { ActivityPagination } from "./activity-pagination";
 import { LedgerTable } from "./ledger-table";
 
 const renderTable = (
@@ -503,97 +502,4 @@ describe("LedgerTable signed BTC amount", () => {
       expect(within(amount).getByText("₿")).toHaveClass("sr-only");
     },
   );
-});
-
-describe("ActivityPagination", () => {
-  const renderPagination = (page: number, totalPages: number) => {
-    const onPageChange = vi.fn();
-
-    render(
-      <NextIntlClientProvider locale="en" messages={messages}>
-        <ActivityPagination
-          page={page}
-          totalPages={totalPages}
-          onPageChange={onPageChange}
-        />
-      </NextIntlClientProvider>,
-    );
-
-    return onPageChange;
-  };
-
-  it("states page X of Y and disables first and previous on page 1", () => {
-    const onPageChange = renderPagination(1, 3);
-
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
-      "Page 1 of 3",
-    );
-    expect(screen.getByTestId("activity-first-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-previous-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-next-page")).toBeEnabled();
-    expect(screen.getByTestId("activity-last-page")).toBeEnabled();
-    expect(screen.getByTestId("activity-page-number-1")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-
-    fireEvent.click(screen.getByTestId("activity-next-page"));
-    fireEvent.click(screen.getByTestId("activity-page-number-3"));
-    fireEvent.click(screen.getByTestId("activity-last-page"));
-
-    expect(onPageChange).toHaveBeenCalledWith(2);
-    expect(onPageChange).toHaveBeenCalledWith(3);
-  });
-
-  it("disables next and last on the last page and reaches earlier pages", () => {
-    const onPageChange = renderPagination(3, 3);
-
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
-      "Page 3 of 3",
-    );
-    expect(screen.getByTestId("activity-next-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-last-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-first-page")).toBeEnabled();
-    expect(screen.getByTestId("activity-previous-page")).toBeEnabled();
-    expect(screen.getByTestId("activity-page-number-3")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-
-    fireEvent.click(screen.getByTestId("activity-first-page"));
-    fireEvent.click(screen.getByTestId("activity-previous-page"));
-    fireEvent.click(screen.getByTestId("activity-page-number-1"));
-
-    expect(onPageChange).toHaveBeenCalledWith(1);
-    expect(onPageChange).toHaveBeenCalledWith(2);
-  });
-
-  it("shows a five-page window around the current page", () => {
-    renderPagination(10, 20);
-
-    expect(screen.getByTestId("activity-page-number-8")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page-number-10")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByTestId("activity-page-number-12")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("activity-page-number-7"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("activity-page-number-13"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("states page 1 of 1 with every control disabled", () => {
-    renderPagination(1, 1);
-
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
-      "Page 1 of 1",
-    );
-    expect(screen.getByTestId("activity-first-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-previous-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-next-page")).toBeDisabled();
-    expect(screen.getByTestId("activity-last-page")).toBeDisabled();
-  });
 });

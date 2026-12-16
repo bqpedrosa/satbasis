@@ -336,7 +336,7 @@ describe("ActivityScreen URL paging", () => {
     renderScreen();
 
     expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent(
       "Page 2 of 2",
     );
     expect(queryEventPage).toHaveBeenCalledWith(
@@ -358,7 +358,7 @@ describe("ActivityScreen URL paging", () => {
       renderScreen();
 
       expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
-      expect(screen.getByTestId("activity-page")).toHaveTextContent(
+      expect(screen.getByTestId("pagination-page")).toHaveTextContent(
         "Page 1 of 1",
       );
       expect(queryEventPage).toHaveBeenCalledWith(
@@ -382,7 +382,7 @@ describe("ActivityScreen URL paging", () => {
     renderScreen();
 
     expect(await screen.findByTestId("activity-row")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent(
       "Page 2 of 2",
     );
     expect(navigation.replace).toHaveBeenCalledTimes(1);
@@ -399,7 +399,7 @@ describe("ActivityScreen URL paging", () => {
     renderScreen();
 
     expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent(
       "Page 1 of 1",
     );
     expect(navigation.replace).toHaveBeenCalledWith("/activity", {
@@ -487,7 +487,7 @@ describe("ActivityScreen source filter", () => {
     renderScreen();
 
     expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent(
       "Page 2 of 2",
     );
     expect(queryEventPage).toHaveBeenCalledWith(
@@ -754,7 +754,7 @@ describe("ActivityScreen no recorded basis filter", () => {
     renderScreen();
 
     expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent(
       "Page 1 of 1",
     );
     expect(navigation.replace).toHaveBeenCalledWith(
@@ -829,7 +829,7 @@ describe("ActivityScreen no recorded basis filter", () => {
     renderScreen();
 
     expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("activity-page")).toHaveTextContent(
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent(
       "Page 1 of 1",
     );
     expect(navigation.replace).toHaveBeenCalledWith(

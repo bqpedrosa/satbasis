@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { Pagination } from "@/components/pagination";
 import { ScreenErrorCard } from "@/components/screen-error-card";
 import { Button } from "@/components/ui";
 import {
@@ -20,7 +21,6 @@ import { usePreferences } from "@/hooks/use-preferences";
 import { cn } from "@/lib";
 import { buildLedgerMovements, residueOf } from "../_lib/activity";
 import { useActivityFilters } from "../_lib/use-activity-filters";
-import { ActivityPagination } from "./activity-pagination";
 import { LedgerBasisFilter } from "./ledger-basis-filter";
 import { LedgerDateFilter } from "./ledger-date-filter";
 import { LedgerEventDetail } from "./ledger-event-detail";
@@ -225,7 +225,7 @@ export const ActivityScreen = () => {
             onSelect={setSelectedId}
           />
         )}
-        <ActivityPagination
+        <Pagination
           page={displayedPage}
           totalPages={totalPages}
           onPageChange={handlePageChange}

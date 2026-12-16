@@ -3,6 +3,16 @@
     "title": "zk-sats",
     "description": "Bitcoin-native trading and explorer dashboard"
   },
+  "Pagination": {
+    "label": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page",
+    "first": "First page",
+    "last": "Last page",
+    "pageOf": "Page {page} of {totalPages}",
+    "goToPage": "Go to page {page}",
+    "morePages": "More pages"
+  },
   "Errors": {
     "demoSeedFailed": "The demo data did not load, so this build cannot show anything yet. Reload the page to try again.",
     "demoSeedStalled": "The demo data has not loaded yet. This page will update as soon as it is ready.",
@@ -200,13 +210,6 @@
     "removedSource": "{label} (removed source)",
     "sort": {
       "toggle": "Toggle sort direction"
-    },
-    "pagination": {
-      "previous": "Previous",
-      "next": "Next",
-      "pageOf": "Page {page} of {totalPages}",
-      "first": "First",
-      "last": "Last"
     },
     "empty": "No transactions match this filter.",
     "error": "Couldn't load your activity.",

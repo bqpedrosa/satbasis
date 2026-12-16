@@ -243,7 +243,7 @@ test.describe("activity screen", () => {
     );
 
     await expect(page.getByTestId("activity-row")).toHaveCount(20);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 2");
     await expect(page.getByLabel("From date")).toHaveValue("2026-03-10");
     await expect(page.getByLabel("To date")).toHaveValue("2026-03-10");
     await expect(
@@ -256,12 +256,12 @@ test.describe("activity screen", () => {
       page.getByTestId("activity-row").filter({ hasText: "Other source row" }),
     ).toHaveCount(0);
 
-    await page.getByTestId("activity-last-page").click();
+    await page.getByTestId("pagination-last-page").click();
 
     await expect(page).toHaveURL(
       /\?sourceId=src_dest&from=2026-03-10&to=2026-03-10&page=2$/,
     );
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
     await expect(page.getByTestId("activity-row")).toHaveCount(5);
 
     const lastPage = await page.getByTestId("activity-row").allTextContents();
@@ -271,7 +271,7 @@ test.describe("activity screen", () => {
     await expect(page).toHaveURL(
       /\?sourceId=src_dest&from=2026-03-10&to=2026-03-10&page=2$/,
     );
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
     expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
       lastPage,
     );
@@ -281,50 +281,68 @@ test.describe("activity screen", () => {
     await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row")).toHaveCount(19);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
-    await expect(page.getByTestId("activity-first-page")).toBeDisabled();
-    await expect(page.getByTestId("activity-previous-page")).toBeDisabled();
-    await expect(page.getByTestId("activity-next-page")).toBeEnabled();
-    await expect(page.getByTestId("activity-last-page")).toBeEnabled();
-    await expect(page.getByTestId("activity-page-number-1")).toHaveAttribute(
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("pagination-first-page")).toBeDisabled();
+    await expect(page.getByTestId("pagination-previous-page")).toBeDisabled();
+    await expect(page.getByTestId("pagination-next-page")).toBeEnabled();
+    await expect(page.getByTestId("pagination-last-page")).toBeEnabled();
+    await expect(page.getByTestId("pagination-page-number-1")).toHaveAttribute(
       "aria-current",
       "page",
     );
 
     const firstPage = await page.getByTestId("activity-row").allTextContents();
 
-    await page.getByTestId("activity-last-page").click();
+    await page.getByTestId("pagination-last-page").click();
 
     await expect(page).toHaveURL(/\?page=2$/);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
     await expect(page.getByTestId("activity-row")).toHaveCount(10);
-    await expect(page.getByTestId("activity-next-page")).toBeDisabled();
-    await expect(page.getByTestId("activity-last-page")).toBeDisabled();
-    await expect(page.getByTestId("activity-first-page")).toBeEnabled();
-    await expect(page.getByTestId("activity-previous-page")).toBeEnabled();
+    await expect(page.getByTestId("pagination-next-page")).toBeDisabled();
+    await expect(page.getByTestId("pagination-last-page")).toBeDisabled();
+    await expect(page.getByTestId("pagination-first-page")).toBeEnabled();
+    await expect(page.getByTestId("pagination-previous-page")).toBeEnabled();
+    await expect(page.getByTestId("pagination-page-number-2")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page.getByTestId("pagination-page-number-1"),
+    ).not.toHaveAttribute("aria-current", "page");
 
     const lastPage = await page.getByTestId("activity-row").allTextContents();
 
     await reloadSettled(page);
 
     await expect(page).toHaveURL(/\?page=2$/);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
     expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
       lastPage,
     );
 
-    await page.getByTestId("activity-first-page").click();
+    await page.getByTestId("pagination-first-page").click();
 
     await expect(page).toHaveURL(/\/activity$/);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("pagination-page-number-1")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page.getByTestId("pagination-page-number-2"),
+    ).not.toHaveAttribute("aria-current", "page");
     expect(await page.getByTestId("activity-row").allTextContents()).toEqual(
       firstPage,
     );
 
-    await page.getByTestId("activity-page-number-2").click();
+    await page.getByTestId("pagination-page-number-2").click();
 
     await expect(page).toHaveURL(/\?page=2$/);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page-number-2")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   test("keeps rendering the local feed when the browser goes offline", async ({
@@ -1114,17 +1132,39 @@ test.describe("activity text edit", () => {
   test("shows exactly Previous, the page-of label and Next on one row at 375px, with Next fully in the viewport and tappable to page 2", async ({
     page,
   }) => {
+    const events = Array.from({ length: 141 }, (_, index): AcquisitionEvent => {
+      const occurredAt = SEED_AT + index * HOUR_MS;
+
+      return {
+        ...eventBase,
+        id: `evt_many_${index}`,
+        type: "acquisition",
+        occurredAt,
+        updatedAt: occurredAt,
+        sats: 10_000 + index,
+        amountMinor: 1_000 + index,
+        description: `Row ${index}`,
+        sourceId: "src_live",
+        sourceLabel: "Strike",
+      };
+    });
+
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_live", "Strike")],
+      events,
+    });
     await gotoAt(page, 375, 667, "/activity");
 
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
-    await expect(page.getByTestId("activity-previous-page")).toBeVisible();
-    await expect(page.getByTestId("activity-page")).toBeVisible();
-    await expect(page.getByTestId("activity-next-page")).toBeVisible();
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 8");
+    await expect(page.getByTestId("pagination-previous-page")).toBeVisible();
+    await expect(page.getByTestId("pagination-page")).toBeVisible();
+    await expect(page.getByTestId("pagination-next-page")).toBeVisible();
     for (const testId of [
-      "activity-first-page",
-      "activity-last-page",
-      "activity-page-number-1",
-      "activity-page-number-2",
+      "pagination-first-page",
+      "pagination-last-page",
+      "pagination-page-number-1",
+      "pagination-page-number-2",
+      "pagination-ellipsis",
     ]) {
       const hiddenControl = page.getByTestId(testId);
       await expect(hiddenControl).toHaveCount(1);
@@ -1137,9 +1177,9 @@ test.describe("activity text edit", () => {
       expect(focused).toBe(false);
     }
 
-    const previous = await boxOf(page.getByTestId("activity-previous-page"));
-    const label = await boxOf(page.getByTestId("activity-page"));
-    const next = await boxOf(page.getByTestId("activity-next-page"));
+    const previous = await boxOf(page.getByTestId("pagination-previous-page"));
+    const label = await boxOf(page.getByTestId("pagination-page"));
+    const next = await boxOf(page.getByTestId("pagination-next-page"));
 
     expect(previous.height).toBeGreaterThanOrEqual(44);
     expect(next.height).toBeGreaterThanOrEqual(44);
@@ -1151,10 +1191,17 @@ test.describe("activity text edit", () => {
     expect(label.y + label.height).toBeGreaterThan(previous.y);
     expect(label.y).toBeLessThan(previous.y + previous.height);
 
-    await page.getByTestId("activity-next-page").click();
+    await page.getByTestId("pagination-next-page").click();
 
     await expect(page).toHaveURL(/\?page=2$/);
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 8");
+    await expect(page.getByTestId("pagination-page-number-2")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page.getByTestId("pagination-page-number-1"),
+    ).not.toHaveAttribute("aria-current", "page");
   });
 
   test("shows First, Previous, the page-of label, the numbered window, Next and Last in one left-aligned cluster at 1280px", async ({
@@ -1163,20 +1210,20 @@ test.describe("activity text edit", () => {
     await gotoAt(page, 1280, 800, "/activity");
 
     const testIds = [
-      "activity-first-page",
-      "activity-previous-page",
-      "activity-page",
-      "activity-page-number-1",
-      "activity-page-number-2",
-      "activity-next-page",
-      "activity-last-page",
+      "pagination-first-page",
+      "pagination-previous-page",
+      "pagination-page",
+      "pagination-page-number-1",
+      "pagination-page-number-2",
+      "pagination-next-page",
+      "pagination-last-page",
     ];
     for (const testId of testIds) {
       await expect(page.getByTestId(testId)).toBeVisible();
     }
-    await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 2");
 
-    const cluster = page.getByTestId("activity-first-page").locator("..");
+    const cluster = page.getByTestId("pagination-first-page").locator("..");
     const clusterBox = await boxOf(cluster);
     const clusterPaddingLeft = await cluster.evaluate((element) =>
       Number.parseFloat(getComputedStyle(element).paddingLeft),
@@ -1207,6 +1254,18 @@ test.describe("activity text edit", () => {
     }
     expect(last.x + last.width).toBeLessThan(1080);
     expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThanOrEqual(1);
+
+    await page.getByTestId("pagination-last-page").click();
+
+    await expect(page).toHaveURL(/\?page=2$/);
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
+    await expect(page.getByTestId("pagination-page-number-2")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page.getByTestId("pagination-page-number-1"),
+    ).not.toHaveAttribute("aria-current", "page");
   });
 });
 
