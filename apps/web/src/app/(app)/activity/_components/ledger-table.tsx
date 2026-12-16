@@ -25,10 +25,10 @@ const PINNED_ROW_CLASS =
   "bg-background hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))] has-aria-expanded:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))]";
 
 const PINNED_HEAD_CLASS =
-  "sticky left-0 z-20 border-r border-border bg-inherit";
+  "sticky left-0 z-20 shadow-[inset_-1px_0_0_0_var(--border)] bg-inherit";
 
 const PINNED_CELL_CLASS =
-  "sticky left-0 z-10 border-r border-border bg-inherit";
+  "sticky left-0 z-10 shadow-[inset_-1px_0_0_0_var(--border)] bg-inherit";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   month: "short",

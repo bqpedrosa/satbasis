@@ -16,6 +16,7 @@ import {
   seedLedgerRows,
   waitForStoredEventText,
 } from "./ledger-helpers";
+import { expectPinnedSeparator } from "./pinned-separator-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 
 const SEED_AT = Date.UTC(2024, 7, 1);
@@ -1066,6 +1067,8 @@ test.describe("activity text edit", () => {
     expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
     expect(sortAfter.x).toBeLessThan(containerAfter.x + pinnedHeadAfter.width);
     expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+    await expectPinnedSeparator(page.locator("th").first());
+    await expectPinnedSeparator(row.locator("td").first());
 
     await sortButton.click();
 
@@ -1108,6 +1111,26 @@ test.describe("activity text edit", () => {
     expect(Math.abs(pinnedAfter.x - containerAfter.x)).toBeLessThanOrEqual(2);
     expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
     expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+  });
+
+  test("leaves the full activity table visible without scrolling at 1280px", async ({
+    page,
+  }) => {
+    await gotoActivityAt(page, 1280, 800);
+
+    await expect(page.getByTestId("activity-row")).not.toHaveCount(0);
+
+    const container = activityTableContainer(page);
+    const metrics = await container.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+    await expectPinnedSeparator(page.locator("th").first());
+    await expectPinnedSeparator(
+      page.getByTestId("activity-row").first().locator("td").first(),
+    );
   });
 
   test("collapses the filters behind the toggle at 375px and expands them full-width (C1, C2, C3)", async ({

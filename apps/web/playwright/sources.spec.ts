@@ -15,6 +15,7 @@ import {
   seedLedgerRows,
   waitForStoredRows,
 } from "./ledger-helpers";
+import { expectPinnedSeparator } from "./pinned-separator-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 import {
   addStrikeKey,
@@ -1664,6 +1665,8 @@ test.describe("sources screen", () => {
     );
     expect(laterAfter.x).toBeLessThan(laterBefore - 50);
     expect(containerBefore.x).toBe(containerAfter.x);
+    await expectPinnedSeparator(pinnedHead);
+    await expectPinnedSeparator(pinnedCell);
   });
 
   test("pins the label column at a non-mobile overflowing width", async ({
@@ -1727,6 +1730,10 @@ test.describe("sources screen", () => {
     }
     await expect(page.getByTestId("source-remove").first()).toBeVisible();
     await expect(page.getByTestId("source-open-details").first()).toBeVisible();
+    await expectPinnedSeparator(page.locator("th").first());
+    await expectPinnedSeparator(
+      page.getByTestId("source-row").first().locator("td").first(),
+    );
   });
 
   test("shows the full long label in a tooltip on hover and focus only when it overflows", async ({
