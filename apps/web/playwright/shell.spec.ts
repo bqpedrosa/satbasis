@@ -32,11 +32,12 @@ const PINNED_SCROLL_DISTANCE = 300;
 const EXTRA_SOURCE_COUNT = 16;
 const MOBILE_CONTENT_INSET = 16;
 const DESKTOP_CONTENT_INSET = 24;
+const BOX_TOLERANCE_PX = 1;
 
 type Box = Awaited<ReturnType<typeof boxOf>>;
 
 const expectNear = (actual: number, expected: number): void => {
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(BOX_TOLERANCE_PX);
 };
 
 const seedScrollableShell = async (page: Page): Promise<void> => {
@@ -161,15 +162,6 @@ const expectMobileBand = async (state: MobileHeaderState): Promise<void> => {
   expect(state.headerBottomBorder).toBe(0);
   expect(state.barBottomBorder).toBeGreaterThan(0);
 
-  if (description !== null) {
-    expect(description.y).toBeGreaterThanOrEqual(
-      titleBox.y + titleBox.height - 1,
-    );
-    expect(description.y + description.height).toBeLessThanOrEqual(
-      header.y + header.height + 1,
-    );
-  }
-
   await expectPinnedOpaque(phoneBar);
   await expectPinnedOpaque(pageHeader);
 };
@@ -241,10 +233,10 @@ const expectDescriptionInBand = async (state: {
 
   await expect(state.descriptionNode).toBeVisible();
   expect(state.description.y).toBeGreaterThanOrEqual(
-    state.titleBox.y + state.titleBox.height - 1,
+    state.titleBox.y + state.titleBox.height - BOX_TOLERANCE_PX,
   );
   expect(state.description.y + state.description.height).toBeLessThanOrEqual(
-    state.header.y + state.header.height + 1,
+    state.header.y + state.header.height + BOX_TOLERANCE_PX,
   );
 };
 
