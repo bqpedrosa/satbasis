@@ -227,3 +227,7 @@ inventory = "apps/web/browser.toml"
 # is deliberately unset: the harness measures a mocked app, so its numbers
 # say nothing about production timing.
 budgets = { cls = 0.1, focusUnreachable = 0 }
+
+# Schedules the driver's weekly audit.
+[schedule]
+audit = "weekly"
