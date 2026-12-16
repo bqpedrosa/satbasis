@@ -26,6 +26,12 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "firefox",
+      testMatch: "activity.spec.ts",
+      grep: /signed BTC icon/,
+      use: { ...devices["Desktop Firefox"] },
+    },
   ],
   webServer: {
     command: `pnpm build && pnpm start --port ${PORT}`,

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   Currency,
   FxSeries,
@@ -289,6 +289,37 @@ describe("LedgerEventDetail amount", () => {
     expect(
       screen.queryByTestId("activity-detail-amount-missing"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("LedgerEventDetail signed BTC amount", () => {
+  it.each([
+    ["evt_buy_1", "+₿0.00079000"],
+    ["evt_sale_1", "-₿0.00100000"],
+  ])(
+    "renders %s with a decorative SVG and the unchanged signed text",
+    (id, expected) => {
+      renderDetail(id);
+
+      const amount = screen.getByTestId("signed-btc-amount");
+
+      expect(amount.textContent).toBe(expected);
+      expect(amount.querySelector("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      expect(within(amount).getByText("₿")).toHaveClass("sr-only");
+    },
+  );
+
+  it("keeps the link candidate label as the plain signed BTC string", async () => {
+    renderDetail("evt_transfer_out_unpaired");
+
+    fireEvent.click(screen.getByTestId("activity-link-candidate"));
+    const option = await screen.findByRole("option");
+
+    expect(option.textContent).toContain("+₿0.00250000");
+    expect(option.querySelector("svg")).toBeNull();
   });
 });
 

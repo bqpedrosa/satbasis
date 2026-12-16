@@ -387,6 +387,31 @@ test.describe("activity screen", () => {
     await expect(page.getByText("Not provided").first()).toBeVisible();
   });
 
+  test("shows the signed BTC icon in the BTC column and detail sheet", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/activity");
+
+    const rowAmount = page
+      .getByTestId("activity-row")
+      .first()
+      .getByTestId("signed-btc-amount");
+
+    await expect(rowAmount).toContainText("+₿0.00079000");
+    await expect(rowAmount.locator("svg")).toBeVisible();
+
+    await page.getByTestId("activity-row-open").first().click();
+
+    await expect(page.getByRole("dialog")).toBeVisible();
+
+    const detailAmount = page
+      .getByRole("dialog")
+      .getByTestId("signed-btc-amount");
+
+    await expect(detailAmount).toContainText("+₿0.00079000");
+    await expect(detailAmount.locator("svg")).toBeVisible();
+  });
+
   test("links an unpaired transfer and folds the pair into one movement", async ({
     page,
   }) => {

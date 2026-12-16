@@ -14,12 +14,12 @@ import {
 } from "@/components/ui";
 import { cn, formatDate, formatSignedDelta } from "@/lib";
 import {
-  formatSignedBtc,
   getFiatAmountMinor,
   isIncoming,
   isSourceRemoved,
   type LedgerMovement,
 } from "../_lib/activity";
+import { SignedBtcAmount } from "./signed-btc-amount";
 
 const PINNED_ROW_CLASS =
   "bg-background hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))] has-aria-expanded:bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))]";
@@ -163,7 +163,11 @@ export const LedgerTable = ({
                   incoming && "text-emerald-600 dark:text-emerald-500",
                 )}
               >
-                {formatSignedBtc(event.sats, locale, incoming)}
+                <SignedBtcAmount
+                  sats={event.sats}
+                  locale={locale}
+                  incoming={incoming}
+                />
               </TableCell>
               <TableCell className="max-w-[16rem] truncate text-muted-foreground">
                 {event.description ??

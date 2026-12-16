@@ -178,6 +178,16 @@ describe("LedgerTable", () => {
   });
 });
 
+const btcCellOf = (row: HTMLElement): HTMLElement => {
+  const cell = within(row).getAllByRole("cell")[3];
+
+  if (cell === undefined) {
+    throw new Error("the row must render a BTC cell");
+  }
+
+  return cell;
+};
+
 const sourceCellOf = (row: HTMLElement): HTMLElement => {
   const cell = within(row).getAllByRole("cell").at(-1);
 
@@ -472,6 +482,27 @@ describe("LedgerTable amount cell", () => {
       ),
     ).toBe(false);
   });
+});
+
+describe("LedgerTable signed BTC amount", () => {
+  it.each([
+    ["evt_buy_1", "+₿0.00079000"],
+    ["evt_sale_1", "-₿0.00100000"],
+  ])(
+    "renders %s with a decorative SVG and the unchanged signed text",
+    (id, expected) => {
+      const { movements } = renderTable();
+      const cell = btcCellOf(rowOf(movements, id));
+      const amount = within(cell).getByTestId("signed-btc-amount");
+
+      expect(amount.textContent).toBe(expected);
+      expect(amount.querySelector("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      expect(within(amount).getByText("₿")).toHaveClass("sr-only");
+    },
+  );
 });
 
 describe("ActivityPagination", () => {

@@ -11,7 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:unit": "vitest run",
     "test:integration": "playwright test",
-    "test:integration:setup": "playwright install --with-deps chromium"
+    "test:integration:setup": "playwright install --with-deps chromium firefox"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

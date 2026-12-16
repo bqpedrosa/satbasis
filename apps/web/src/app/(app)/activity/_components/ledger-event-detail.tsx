@@ -76,6 +76,7 @@ import {
 import { DeleteLedgerEventDialog } from "./delete-ledger-event-dialog";
 import { EditLedgerEventText } from "./edit-ledger-event-text";
 import { ReassignLedgerEvent } from "./reassign-ledger-event";
+import { SignedBtcAmount } from "./signed-btc-amount";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   dateStyle: "long",
@@ -326,7 +327,11 @@ export const LedgerEventDetail = ({
               </span>
             )}
             <span className="text-sm text-muted-foreground tabular-nums">
-              {formatSignedBtc(event.sats, locale, isIncoming(event))}
+              <SignedBtcAmount
+                sats={event.sats}
+                locale={locale}
+                incoming={isIncoming(event)}
+              />
             </span>
           </div>
 
