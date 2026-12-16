@@ -49,7 +49,16 @@ export const expectPinnedSeparator = async (locator: Locator) => {
     );
   });
 
-  expect(effective).toHaveLength(1);
-  expect(rightEdgeInset).toHaveLength(1);
-  expect(Number.parseFloat(separator.borderRightWidth)).toBe(0);
+  expect(
+    effective,
+    "pinned separator has one effective box-shadow",
+  ).toHaveLength(1);
+  expect(
+    rightEdgeInset,
+    "pinned separator has one inset -1px right-edge shadow",
+  ).toHaveLength(1);
+  expect(
+    Number.parseFloat(separator.borderRightWidth),
+    "pinned separator has no right border",
+  ).toBe(0);
 };
