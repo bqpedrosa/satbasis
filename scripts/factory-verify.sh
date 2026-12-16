@@ -246,11 +246,12 @@ retain_artifacts() {
   printf '%s\n' "$dir"
 }
 
-# Preflight: ensure the exact browser the integration gate launches is
+# Preflight: ensure the exact browsers the integration gate launches are
 # installed before any scenario runs. `playwright install
-# chromium-headless-shell`, resolved through apps/web's lockfile-pinned
-# @playwright/test, installs the one revision that version launches and is
-# a no-op when it is already present — no revision is hardcoded here, so a
+# chromium-headless-shell` and `playwright install firefox` (the scoped
+# Firefox project, #690), resolved through apps/web's lockfile-pinned
+# @playwright/test, install the revisions that version launches and are
+# no-ops when already present — no revision is hardcoded here, so a
 # Playwright bump in the lockfile moves the requirement with it. Silent on
 # success (the gate's own PASS line is the record); on failure it prints the
 # install output and one `FAIL browser` signature, and the integration gate
@@ -259,7 +260,8 @@ retain_artifacts() {
 # binary).
 browser_ok=1
 log="$(mktemp)"
-if ! pnpm --filter @zk-sats/web exec playwright install chromium-headless-shell >"$log" 2>&1; then
+if ! pnpm --filter @zk-sats/web exec playwright install chromium-headless-shell >"$log" 2>&1 ||
+  ! pnpm --filter @zk-sats/web exec playwright install firefox >>"$log" 2>&1; then
   cat "$log"
   printf 'FAIL browser\n'
   failed=1
