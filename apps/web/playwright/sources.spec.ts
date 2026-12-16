@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import type { Source } from "@zk-sats/core";
 import {
   COINBASE_CSV_EXPORT,
@@ -10,9 +10,13 @@ import {
 import { countAddressRowsForWallet } from "./chain-state-helpers";
 import {
   addWallet,
+  boxOf,
   expandImportReports,
   expandUnrecognisedSummary,
+  gotoAt,
+  scrollTable,
   seedLedgerRows,
+  tableContainer,
   waitForStoredRows,
 } from "./ledger-helpers";
 import { expectPinnedSeparator } from "./pinned-separator-helpers";
@@ -77,11 +81,6 @@ const popupScrollTop = async (page: Page): Promise<number> =>
     return dialog.scrollTop;
   });
 
-const gotoSourcesAt = async (page: Page, width: number, height: number) => {
-  await page.setViewportSize({ width, height });
-  await gotoSettled(page, "/sources");
-};
-
 const pinnedSeedSource = (id: string, label: string): Source => ({
   id,
   createdAt: Date.UTC(2024, 7, 1),
@@ -92,26 +91,6 @@ const pinnedSeedSource = (id: string, label: string): Source => ({
   lastSyncedAt: null,
   lastError: null,
 });
-
-const sourcesTableContainer = (page: Page) =>
-  page.locator("[data-slot='table-container']").first();
-
-const boxOf = async (locator: Locator) => {
-  const box = await locator.boundingBox();
-
-  if (box === null) {
-    throw new Error("expected an element with a bounding box");
-  }
-
-  return box;
-};
-
-const scrollSourcesTable = async (page: Page, left: number) =>
-  sourcesTableContainer(page).evaluate((container, value) => {
-    container.scrollLeft = value;
-
-    return container.scrollLeft;
-  }, left);
 
 const dialogMetrics = async (page: Page) =>
   page.getByTestId("add-source-dialog").evaluate((dialog) => {
@@ -1640,9 +1619,9 @@ test.describe("sources screen", () => {
   test("pins the label column at the left edge after scrolling at 375px", async ({
     page,
   }) => {
-    await gotoSourcesAt(page, 375, 667);
+    await gotoAt(page, 375, 667, "/sources");
 
-    const container = sourcesTableContainer(page);
+    const container = tableContainer(page);
     const row = page.getByTestId("source-row").first();
     const pinnedCell = row.locator("td").first();
     const laterCell = row.locator("td").nth(2);
@@ -1650,7 +1629,7 @@ test.describe("sources screen", () => {
     const laterBefore = (await boxOf(laterCell)).x;
     const containerBefore = await boxOf(container);
 
-    expect(await scrollSourcesTable(page, 150)).toBeGreaterThan(0);
+    expect(await scrollTable(page, 150)).toBeGreaterThan(0);
 
     const containerAfter = await boxOf(container);
     const pinnedHeadAfter = await boxOf(pinnedHead);
@@ -1672,9 +1651,9 @@ test.describe("sources screen", () => {
   test("pins the label column at a non-mobile overflowing width", async ({
     page,
   }) => {
-    await gotoSourcesAt(page, 768, 720);
+    await gotoAt(page, 768, 720, "/sources");
 
-    const container = sourcesTableContainer(page);
+    const container = tableContainer(page);
     const metrics = await container.evaluate((element) => ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
@@ -1686,7 +1665,7 @@ test.describe("sources screen", () => {
     const laterCell = row.locator("td").nth(2);
     const laterBefore = (await boxOf(laterCell)).x;
 
-    expect(await scrollSourcesTable(page, 150)).toBeGreaterThan(0);
+    expect(await scrollTable(page, 150)).toBeGreaterThan(0);
 
     const containerAfter = await boxOf(container);
     const pinnedAfter = await boxOf(row.locator("td").first());
@@ -1706,9 +1685,9 @@ test.describe("sources screen", () => {
         pinnedSeedSource("src_plain_passport", "Passport"),
       ],
     });
-    await gotoSourcesAt(page, 1280, 720);
+    await gotoAt(page, 1280, 720, "/sources");
 
-    const container = sourcesTableContainer(page);
+    const container = tableContainer(page);
     const metrics = await container.evaluate((element) => ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
@@ -1749,7 +1728,7 @@ test.describe("sources screen", () => {
         pinnedSeedSource("src_pinned_fitting", fittingLabel),
       ],
     });
-    await gotoSourcesAt(page, 375, 667);
+    await gotoAt(page, 375, 667, "/sources");
 
     const tooltip = page.locator("[data-slot='tooltip-content']");
     const shortButton = page

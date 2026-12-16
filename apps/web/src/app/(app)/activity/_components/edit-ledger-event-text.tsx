@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
 import { Button, Input } from "@/components/ui";
 
@@ -26,10 +26,17 @@ export const EditLedgerEventText = ({
 }: Readonly<EditLedgerEventTextProps>) => {
   const t = useTranslations("Activity");
   const [open, setOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [draftNote, setDraftNote] = useState(note ?? "");
   const [draftCounterparty, setDraftCounterparty] = useState(
     counterparty ?? "",
   );
+
+  useEffect(() => {
+    if (open) {
+      panelRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
+    }
+  }, [open]);
 
   const handleOpen = (): void => {
     setDraftNote(note ?? "");
@@ -61,7 +68,7 @@ export const EditLedgerEventText = ({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={panelRef} className="flex flex-col gap-2">
       <Input
         aria-label={t("detail.note")}
         placeholder={t("detail.note")}

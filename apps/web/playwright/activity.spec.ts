@@ -11,9 +11,13 @@ import {
   STRIKE_CSV_QUOTED_BOM_CRLF,
 } from "@zk-sats/core/fixtures";
 import {
+  boxOf,
   expandImportReports,
+  gotoAt,
   importStatement,
+  scrollTable,
   seedLedgerRows,
+  tableContainer,
   waitForStoredEventText,
 } from "./ledger-helpers";
 import { expectPinnedSeparator } from "./pinned-separator-helpers";
@@ -21,31 +25,6 @@ import { gotoSettled, reloadSettled } from "./settle";
 
 const SEED_AT = Date.UTC(2024, 7, 1);
 const HOUR_MS = 3_600_000;
-
-const activityTableContainer = (page: Page) =>
-  page.locator("[data-slot='table-container']").first();
-
-const boxOf = async (locator: Locator) => {
-  const box = await locator.boundingBox();
-
-  if (box === null) {
-    throw new Error("expected an element with a bounding box");
-  }
-
-  return box;
-};
-
-const scrollActivityTable = async (page: Page, left: number) =>
-  activityTableContainer(page).evaluate((container, value) => {
-    container.scrollLeft = value;
-
-    return container.scrollLeft;
-  }, left);
-
-const gotoActivityAt = async (page: Page, width: number, height: number) => {
-  await page.setViewportSize({ width, height });
-  await gotoSettled(page, "/activity");
-};
 
 const FILTER_CONTROL_TEST_IDS = [
   "activity-type-filter",
@@ -1033,94 +1012,14 @@ test.describe("activity text edit", () => {
     await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
   });
 
-  test("pins the date column and its sort button after scrolling at 375px", async ({
-    page,
-  }) => {
-    await gotoActivityAt(page, 375, 667);
-
-    await expect(page.getByTestId("activity-row")).not.toHaveCount(0);
-
-    const container = activityTableContainer(page);
-    const row = page.getByTestId("activity-row").first();
-    const laterCell = row.locator("td").nth(2);
-    const laterBefore = (await boxOf(laterCell)).x;
-    await expect(page.locator("th").first()).toHaveAttribute(
-      "aria-sort",
-      "descending",
-    );
-
-    expect(await scrollActivityTable(page, 150)).toBeGreaterThan(0);
-
-    const containerAfter = await boxOf(container);
-    const pinnedHeadAfter = await boxOf(page.locator("th").first());
-    const pinnedCellAfter = await boxOf(row.locator("td").first());
-    const sortButton = page.getByTestId("activity-sort-date");
-    const sortAfter = await boxOf(sortButton);
-    const laterAfter = await boxOf(laterCell);
-
-    expect(Math.abs(pinnedCellAfter.x - containerAfter.x)).toBeLessThanOrEqual(
-      2,
-    );
-    expect(Math.abs(pinnedHeadAfter.x - containerAfter.x)).toBeLessThanOrEqual(
-      2,
-    );
-    expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
-    expect(sortAfter.x).toBeLessThan(containerAfter.x + pinnedHeadAfter.width);
-    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
-    await expectPinnedSeparator(page.locator("th").first());
-    await expectPinnedSeparator(row.locator("td").first());
-
-    await sortButton.click();
-
-    await expect(page).toHaveURL(/\?order=asc$/);
-    await expect(page.locator("th").first()).toHaveAttribute(
-      "aria-sort",
-      "ascending",
-    );
-
-    await row.getByTestId("activity-row-open").click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toBeHidden();
-  });
-
-  test("pins the date column at a non-mobile overflowing width", async ({
-    page,
-  }) => {
-    await gotoActivityAt(page, 768, 720);
-
-    const container = activityTableContainer(page);
-    const metrics = await container.evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }));
-
-    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
-
-    const row = page.getByTestId("activity-row").first();
-    const laterCell = row.locator("td").nth(2);
-    const laterBefore = (await boxOf(laterCell)).x;
-
-    expect(await scrollActivityTable(page, 150)).toBeGreaterThan(0);
-
-    const containerAfter = await boxOf(container);
-    const pinnedAfter = await boxOf(row.locator("td").first());
-    const sortAfter = await boxOf(page.getByTestId("activity-sort-date"));
-    const laterAfter = await boxOf(laterCell);
-
-    expect(Math.abs(pinnedAfter.x - containerAfter.x)).toBeLessThanOrEqual(2);
-    expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
-    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
-  });
-
   test("leaves the full activity table visible without scrolling at 1280px", async ({
     page,
   }) => {
-    await gotoActivityAt(page, 1280, 800);
+    await gotoAt(page, 1280, 800, "/activity");
 
     await expect(page.getByTestId("activity-row")).not.toHaveCount(0);
 
-    const container = activityTableContainer(page);
+    const container = tableContainer(page);
     const metrics = await container.evaluate((element) => ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
@@ -1136,7 +1035,7 @@ test.describe("activity text edit", () => {
   test("collapses the filters behind the toggle at 375px and expands them full-width (C1, C2, C3)", async ({
     page,
   }) => {
-    await gotoActivityAt(page, 375, 667);
+    await gotoAt(page, 375, 667, "/activity");
 
     await expect(page.getByTestId("activity-filter-toggle")).toBeVisible();
     await expectFilterControlsHidden(page);
@@ -1181,7 +1080,7 @@ test.describe("activity text edit", () => {
   test("shows the filter bar with no toggle at 1280px (C5)", async ({
     page,
   }) => {
-    await gotoActivityAt(page, 1280, 800);
+    await gotoAt(page, 1280, 800, "/activity");
 
     await expect(page.getByTestId("activity-filter-toggle")).toBeHidden();
     await expectFilterControlsVisible(page);
@@ -1190,7 +1089,7 @@ test.describe("activity text edit", () => {
   test("remembers the expanded panel across the sm crossing (C6)", async ({
     page,
   }) => {
-    await gotoActivityAt(page, 375, 667);
+    await gotoAt(page, 375, 667, "/activity");
     await page.getByTestId("activity-filter-toggle").click();
     await expectFilterControlsVisible(page);
 
@@ -1215,7 +1114,7 @@ test.describe("activity text edit", () => {
   test("shows exactly Previous, the page-of label and Next on one row at 375px, with Next fully in the viewport and tappable to page 2", async ({
     page,
   }) => {
-    await gotoActivityAt(page, 375, 667);
+    await gotoAt(page, 375, 667, "/activity");
 
     await expect(page.getByTestId("activity-page")).toHaveText("Page 1 of 2");
     await expect(page.getByTestId("activity-previous-page")).toBeVisible();
@@ -1261,7 +1160,7 @@ test.describe("activity text edit", () => {
   test("shows First, Previous, the page-of label, the numbered window, Next and Last in one left-aligned cluster at 1280px", async ({
     page,
   }) => {
-    await gotoActivityAt(page, 1280, 800);
+    await gotoAt(page, 1280, 800, "/activity");
 
     const testIds = [
       "activity-first-page",
@@ -1308,5 +1207,87 @@ test.describe("activity text edit", () => {
     }
     expect(last.x + last.width).toBeLessThan(1080);
     expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("activity pinned date column", () => {
+  test("pins the date column and its sort button after scrolling at 375px", async ({
+    page,
+  }) => {
+    await gotoAt(page, 375, 667, "/activity");
+
+    await expect(page.getByTestId("activity-row")).not.toHaveCount(0);
+
+    const container = tableContainer(page);
+    const row = page.getByTestId("activity-row").first();
+    const laterCell = row.locator("td").nth(2);
+    const laterBefore = (await boxOf(laterCell)).x;
+    await expect(page.locator("th").first()).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+
+    expect(await scrollTable(page, 150)).toBeGreaterThan(0);
+
+    const containerAfter = await boxOf(container);
+    const pinnedHeadAfter = await boxOf(page.locator("th").first());
+    const pinnedCellAfter = await boxOf(row.locator("td").first());
+    const sortButton = page.getByTestId("activity-sort-date");
+    const sortAfter = await boxOf(sortButton);
+    const laterAfter = await boxOf(laterCell);
+
+    expect(Math.abs(pinnedCellAfter.x - containerAfter.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(Math.abs(pinnedHeadAfter.x - containerAfter.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
+    expect(sortAfter.x).toBeLessThan(containerAfter.x + pinnedHeadAfter.width);
+    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
+    await expectPinnedSeparator(page.locator("th").first());
+    await expectPinnedSeparator(row.locator("td").first());
+
+    await sortButton.click();
+
+    await expect(page).toHaveURL(/\?order=asc$/);
+    await expect(page.locator("th").first()).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+
+    await row.getByTestId("activity-row-open").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+  });
+
+  test("pins the date column at a non-mobile overflowing width", async ({
+    page,
+  }) => {
+    await gotoAt(page, 768, 720, "/activity");
+
+    const container = tableContainer(page);
+    const metrics = await container.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+
+    const row = page.getByTestId("activity-row").first();
+    const laterCell = row.locator("td").nth(2);
+    const laterBefore = (await boxOf(laterCell)).x;
+
+    expect(await scrollTable(page, 150)).toBeGreaterThan(0);
+
+    const containerAfter = await boxOf(container);
+    const pinnedAfter = await boxOf(row.locator("td").first());
+    const sortAfter = await boxOf(page.getByTestId("activity-sort-date"));
+    const laterAfter = await boxOf(laterCell);
+
+    expect(Math.abs(pinnedAfter.x - containerAfter.x)).toBeLessThanOrEqual(2);
+    expect(sortAfter.x).toBeGreaterThanOrEqual(containerAfter.x - 1);
+    expect(laterAfter.x).toBeLessThan(laterBefore - 50);
   });
 });

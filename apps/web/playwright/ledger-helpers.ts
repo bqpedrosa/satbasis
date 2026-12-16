@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type {
   Address,
   ChainStateUtxo,
@@ -13,6 +13,36 @@ import {
   DEMO_SEEDED_KEY,
 } from "../src/lib/db/database-names";
 import { gotoSettled } from "./settle";
+
+export const tableContainer = (page: Page) =>
+  page.locator("[data-slot='table-container']").first();
+
+export const boxOf = async (locator: Locator) => {
+  const box = await locator.boundingBox();
+
+  if (box === null) {
+    throw new Error("expected an element with a bounding box");
+  }
+
+  return box;
+};
+
+export const scrollTable = async (page: Page, left: number) =>
+  tableContainer(page).evaluate((container, value) => {
+    container.scrollLeft = value;
+
+    return container.scrollLeft;
+  }, left);
+
+export const gotoAt = async (
+  page: Page,
+  width: number,
+  height: number,
+  path: string,
+) => {
+  await page.setViewportSize({ width, height });
+  await gotoSettled(page, path);
+};
 
 export const skipDemoSeed = async (page: Page): Promise<void> => {
   await page.addInitScript((key: string) => {

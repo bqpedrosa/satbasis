@@ -29,7 +29,7 @@ export default defineConfig({
     {
       name: "firefox",
       testMatch: "activity.spec.ts",
-      grep: /signed BTC icon/,
+      grep: /signed BTC icon|edits both fields from the keyboard alone/,
       use: { ...devices["Desktop Firefox"] },
     },
   ],

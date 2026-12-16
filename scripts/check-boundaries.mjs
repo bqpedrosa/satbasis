@@ -52,6 +52,12 @@ const CROSS_APP = /(\.\.\/)+apps\//;
 // The one place allowed to know about the mock worker: the composition root.
 const MOCK_ALLOWLIST = new Set(["apps/web/src/components/mock-provider.tsx"]);
 
+// The Dexie singleton takes env from its sibling leaf: through the @/lib
+// barrel it would load the whole barrel into the db module.
+const SIBLING_LEAF_ALLOWLIST = new Set([
+  "apps/web/src/lib/db/client.ts:../env",
+]);
+
 const read = (file) => {
   try {
     return readFileSync(file, "utf8");
@@ -400,6 +406,10 @@ for (const file of files) {
       const leavesDirectory = specifier.startsWith("..");
 
       if (!isAlias && !leavesDirectory) {
+        continue;
+      }
+
+      if (SIBLING_LEAF_ALLOWLIST.has(`${relativeFile}:${specifier}`)) {
         continue;
       }
 

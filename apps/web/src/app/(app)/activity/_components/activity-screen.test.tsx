@@ -889,6 +889,13 @@ describe("ActivityScreen filters disclosure toggle", () => {
     return screen.getByTestId("activity-filter-toggle");
   };
 
+  const expectNoActiveFilterCount = (toggle: HTMLElement) => {
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(
+      screen.queryByTestId("activity-filter-toggle-count"),
+    ).not.toBeInTheDocument();
+  };
+
   it("speaks 5 and shows the count when all five validated filters are set (C7)", async () => {
     navigation.search =
       "type=disposal&sourceId=wallet_floor&from=2026-03-10&to=2026-03-12&basis=noRecordedBasis";
@@ -910,37 +917,25 @@ describe("ActivityScreen filters disclosure toggle", () => {
 
   it("shows no count figure and claims no count when none are set (C8)", async () => {
     const toggle = await renderSettled();
-    expect(toggle).toHaveAccessibleName("Filters");
-    expect(
-      screen.queryByTestId("activity-filter-toggle-count"),
-    ).not.toBeInTheDocument();
+    expectNoActiveFilterCount(toggle);
   });
 
   it("counts unrecognised values as zero (C9)", async () => {
     navigation.search = "type=bogus&basis=bogus&from=not-a-date&to=2026-02-30";
     const toggle = await renderSettled();
-    expect(toggle).toHaveAccessibleName("Filters");
-    expect(
-      screen.queryByTestId("activity-filter-toggle-count"),
-    ).not.toBeInTheDocument();
+    expectNoActiveFilterCount(toggle);
   });
 
   it("counts a sourceId naming no stored account as zero (C10)", async () => {
     navigation.search = "sourceId=src_gone";
     const toggle = await renderSettled();
-    expect(toggle).toHaveAccessibleName("Filters");
-    expect(
-      screen.queryByTestId("activity-filter-toggle-count"),
-    ).not.toBeInTheDocument();
+    expectNoActiveFilterCount(toggle);
   });
 
   it("never counts an ids selection on its own (C11)", async () => {
     navigation.search = "ids=evt_one&ids=evt_two";
     const toggle = await renderSettled();
-    expect(toggle).toHaveAccessibleName("Filters");
-    expect(
-      screen.queryByTestId("activity-filter-toggle-count"),
-    ).not.toBeInTheDocument();
+    expectNoActiveFilterCount(toggle);
   });
 
   it("still counts one beside an ids selection (C11)", async () => {

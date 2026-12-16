@@ -245,6 +245,26 @@ describe("check-boundaries", () => {
     assert.equal(run(root).status, 0);
   });
 
+  it("keeps the db singleton's sibling env leaf legal and refuses it elsewhere", () => {
+    const root = writeTree({
+      "apps/web/src/lib/index.ts": 'export { env } from "./env";\n',
+      "apps/web/src/lib/env.ts": "export const env = {};\n",
+      "apps/web/src/lib/db/client.ts":
+        'import { env } from "../env";\nexport const readEnv = () => env;\n',
+      "apps/web/src/lib/features/probe.ts":
+        'import { env } from "../env";\nexport const read = () => env;\n',
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 1);
+    assert.match(
+      result.output,
+      /§4\.8 apps\/web\/src\/lib\/features\/probe\.ts/,
+    );
+    assert.doesNotMatch(result.output, /lib\/db\/client\.ts/);
+  });
+
   it("leaves a same-directory specifier alone in apps/api", () => {
     const root = writeTree({
       ...chainBarrel(),

@@ -16,7 +16,7 @@ import type {
   WalletCoverage,
 } from "@zk-sats/core";
 import Dexie, { type Table } from "dexie";
-import { env } from "@/lib";
+import { env } from "../env";
 import { DATABASE_NAME, DEMO_DATABASE_NAME } from "./database-names";
 import type { StoredSourceKind } from "./source-kind";
 import { spendFigureUpdates } from "./spend-figure-upgrade";
