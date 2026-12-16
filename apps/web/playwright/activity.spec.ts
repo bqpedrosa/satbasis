@@ -17,6 +17,7 @@ import {
   importStatement,
   scrollTable,
   seedLedgerRows,
+  seedMultiPageActivity,
   tableContainer,
   waitForStoredEventText,
 } from "./ledger-helpers";
@@ -66,6 +67,126 @@ const eventBase = {
   txid: null,
   basisProvenance: "recorded" as const,
   classification: null,
+};
+
+const PAGER_FULL_TEST_IDS = [
+  "pagination-first-page",
+  "pagination-previous-page",
+  "pagination-page",
+  "pagination-page-number-1",
+  "pagination-page-number-2",
+  "pagination-page-number-3",
+  "pagination-page-number-4",
+  "pagination-page-number-5",
+  "pagination-ellipsis",
+  "pagination-page-number-8",
+  "pagination-next-page",
+  "pagination-last-page",
+] as const;
+
+const pagerOf = (page: Page) =>
+  page.getByRole("navigation", { name: "Pagination" });
+
+const computedPagerStyle = (
+  page: Page,
+  property: "position" | "zIndex" | "backgroundColor",
+) =>
+  pagerOf(page).evaluate(
+    (element, name) => getComputedStyle(element)[name],
+    property,
+  );
+
+const expectSidebarExpanded = async (page: Page): Promise<void> => {
+  await expect(
+    page.locator('[data-slot="sidebar"][data-state]'),
+  ).toHaveAttribute("data-state", "expanded");
+};
+
+const expectCompactPager = async (page: Page): Promise<void> => {
+  const nav = pagerOf(page);
+  await expect(nav).toHaveCount(1);
+  await expect(page.getByTestId("pagination-page")).toBeVisible();
+  await expect(page.getByTestId("pagination-previous-page")).toBeVisible();
+  await expect(page.getByTestId("pagination-next-page")).toBeVisible();
+
+  for (const testId of [
+    "pagination-first-page",
+    "pagination-last-page",
+    "pagination-page-number-1",
+    "pagination-page-number-2",
+    "pagination-ellipsis",
+  ]) {
+    const hiddenControl = page.getByTestId(testId);
+    await expect(hiddenControl).toHaveCount(1);
+    await expect(hiddenControl).toBeAttached();
+    await expect(hiddenControl).toBeHidden();
+    const focused = await hiddenControl.evaluate((element) => {
+      element.focus();
+      return document.activeElement === element;
+    });
+    expect(focused).toBe(false);
+  }
+
+  await expect
+    .poll(
+      async () =>
+        (await boxOf(page.getByTestId("pagination-previous-page"))).height,
+    )
+    .toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(
+      async () =>
+        (await boxOf(page.getByTestId("pagination-next-page"))).height,
+    )
+    .toBeGreaterThanOrEqual(44);
+
+  const cardBox = await boxOf(page.getByTestId("activity-ledger-card"));
+  const navBox = await boxOf(nav);
+  const previous = await boxOf(page.getByTestId("pagination-previous-page"));
+  const labelLocator = page.getByTestId("pagination-page");
+  const label = await boxOf(labelLocator);
+  const next = await boxOf(page.getByTestId("pagination-next-page"));
+
+  expect(navBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+  expect(navBox.x + navBox.width).toBeLessThanOrEqual(
+    cardBox.x + cardBox.width + 1,
+  );
+  expect(previous.height).toBeGreaterThanOrEqual(44);
+  expect(next.height).toBeGreaterThanOrEqual(44);
+  expect(previous.x).toBeGreaterThanOrEqual(cardBox.x);
+  expect(next.x + next.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  expect(label.x).toBeGreaterThan(previous.x + previous.width);
+  expect(next.x).toBeGreaterThan(label.x + label.width);
+  expect(Math.abs(previous.y - next.y)).toBeLessThanOrEqual(1);
+  expect(label.height).toBeLessThan(32);
+  expect(label.y).toBeLessThan(previous.y + previous.height);
+  expect(label.y + label.height).toBeGreaterThan(previous.y);
+
+  const navMetrics = await nav.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(navMetrics.scrollWidth).toBeLessThanOrEqual(navMetrics.clientWidth);
+  expect(
+    await labelLocator.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
+
+  await expect.poll(() => computedPagerStyle(page, "position")).toBe("sticky");
+  await expect.poll(() => computedPagerStyle(page, "zIndex")).toBe("25");
+  expect(await computedPagerStyle(page, "backgroundColor")).not.toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+};
+
+const expectFullPager = async (page: Page): Promise<void> => {
+  await expect(pagerOf(page)).toHaveCount(1);
+  for (const testId of PAGER_FULL_TEST_IDS) {
+    await expect(page.getByTestId(testId)).toBeVisible();
+  }
+  await expect.poll(() => computedPagerStyle(page, "position")).toBe("static");
+  expect(await computedPagerStyle(page, "zIndex")).toBe("auto");
 };
 
 test.describe("activity screen", () => {
@@ -1132,64 +1253,11 @@ test.describe("activity text edit", () => {
   test("shows exactly Previous, the page-of label and Next on one row at 375px, with Next fully in the viewport and tappable to page 2", async ({
     page,
   }) => {
-    const events = Array.from({ length: 141 }, (_, index): AcquisitionEvent => {
-      const occurredAt = SEED_AT + index * HOUR_MS;
-
-      return {
-        ...eventBase,
-        id: `evt_many_${index}`,
-        type: "acquisition",
-        occurredAt,
-        updatedAt: occurredAt,
-        sats: 10_000 + index,
-        amountMinor: 1_000 + index,
-        description: `Row ${index}`,
-        sourceId: "src_live",
-        sourceLabel: "Strike",
-      };
-    });
-
-    await seedLedgerRows(page, {
-      sources: [seededSource("src_live", "Strike")],
-      events,
-    });
+    await seedMultiPageActivity(page);
     await gotoAt(page, 375, 667, "/activity");
 
     await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 8");
-    await expect(page.getByTestId("pagination-previous-page")).toBeVisible();
-    await expect(page.getByTestId("pagination-page")).toBeVisible();
-    await expect(page.getByTestId("pagination-next-page")).toBeVisible();
-    for (const testId of [
-      "pagination-first-page",
-      "pagination-last-page",
-      "pagination-page-number-1",
-      "pagination-page-number-2",
-      "pagination-ellipsis",
-    ]) {
-      const hiddenControl = page.getByTestId(testId);
-      await expect(hiddenControl).toHaveCount(1);
-      await expect(hiddenControl).toBeAttached();
-      await expect(hiddenControl).toBeHidden();
-      const focused = await hiddenControl.evaluate((element) => {
-        element.focus();
-        return document.activeElement === element;
-      });
-      expect(focused).toBe(false);
-    }
-
-    const previous = await boxOf(page.getByTestId("pagination-previous-page"));
-    const label = await boxOf(page.getByTestId("pagination-page"));
-    const next = await boxOf(page.getByTestId("pagination-next-page"));
-
-    expect(previous.height).toBeGreaterThanOrEqual(44);
-    expect(next.height).toBeGreaterThanOrEqual(44);
-    expect(next.x).toBeGreaterThanOrEqual(0);
-    expect(next.x + next.width).toBeLessThanOrEqual(375);
-    expect(label.x).toBeGreaterThan(previous.x + previous.width);
-    expect(next.x).toBeGreaterThan(label.x + label.width);
-    expect(Math.abs(previous.y - next.y)).toBeLessThanOrEqual(1);
-    expect(label.y + label.height).toBeGreaterThan(previous.y);
-    expect(label.y).toBeLessThan(previous.y + previous.height);
+    await expectCompactPager(page);
 
     await page.getByTestId("pagination-next-page").click();
 
@@ -1204,25 +1272,16 @@ test.describe("activity text edit", () => {
     ).not.toHaveAttribute("aria-current", "page");
   });
 
-  test("shows First, Previous, the page-of label, the numbered window, Next and Last in one left-aligned cluster at 1280px", async ({
+  test("shows First, Previous, the page-of label, the boundary/ellipsis numbered window, Next and Last in one left-aligned cluster at 1280px", async ({
     page,
   }) => {
+    await seedMultiPageActivity(page);
     await gotoAt(page, 1280, 800, "/activity");
 
-    const testIds = [
-      "pagination-first-page",
-      "pagination-previous-page",
-      "pagination-page",
-      "pagination-page-number-1",
-      "pagination-page-number-2",
-      "pagination-next-page",
-      "pagination-last-page",
-    ];
-    for (const testId of testIds) {
-      await expect(page.getByTestId(testId)).toBeVisible();
-    }
-    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 2");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 8");
+    await expectFullPager(page);
 
+    const testIds = [...PAGER_FULL_TEST_IDS];
     const cluster = page.getByTestId("pagination-first-page").locator("..");
     const clusterBox = await boxOf(cluster);
     const clusterPaddingLeft = await cluster.evaluate((element) =>
@@ -1257,15 +1316,106 @@ test.describe("activity text edit", () => {
 
     await page.getByTestId("pagination-last-page").click();
 
-    await expect(page).toHaveURL(/\?page=2$/);
-    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 2");
-    await expect(page.getByTestId("pagination-page-number-2")).toHaveAttribute(
+    await expect(page).toHaveURL(/\?page=8$/);
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 8 of 8");
+    await expect(page.getByTestId("pagination-page-number-8")).toHaveAttribute(
       "aria-current",
       "page",
     );
     await expect(
       page.getByTestId("pagination-page-number-1"),
     ).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test("chooses the compact pager from the ledger card's container at 822x1231 with the sidebar expanded", async ({
+    page,
+  }) => {
+    await seedMultiPageActivity(page);
+    await gotoAt(page, 822, 1231, "/activity");
+    await expectSidebarExpanded(page);
+
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 8");
+    await expectCompactPager(page);
+  });
+
+  test("switches the pager from full to compact on a live 1280x800 to 822x1231 resize without reloading", async ({
+    page,
+  }) => {
+    await seedMultiPageActivity(page);
+    await gotoAt(page, 1280, 800, "/activity");
+    await expectSidebarExpanded(page);
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 8");
+    await expectFullPager(page);
+    await page.evaluate(() => {
+      (
+        window as unknown as { __pagerResizeMarker?: string }
+      ).__pagerResizeMarker = "kept";
+    });
+
+    await page.setViewportSize({ width: 822, height: 1231 });
+    await expectSidebarExpanded(page);
+    await expectCompactPager(page);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __pagerResizeMarker?: string })
+            .__pagerResizeMarker,
+      ),
+    ).toBe("kept");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expectSidebarExpanded(page);
+    await expectFullPager(page);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __pagerResizeMarker?: string })
+            .__pagerResizeMarker,
+      ),
+    ).toBe("kept");
+  });
+
+  test("keeps the compact pager sticky and tappable through the table at 375x667 and settles it below the last row", async ({
+    page,
+  }) => {
+    await seedMultiPageActivity(page);
+    await gotoAt(page, 375, 667, "/activity");
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 1 of 8");
+    await expectCompactPager(page);
+
+    const rows = page.getByTestId("activity-row");
+    const middleRow = rows.nth(10);
+    await middleRow.scrollIntoViewIfNeeded();
+    const middleBox = await boxOf(middleRow);
+    expect(middleBox.y).toBeLessThan(667);
+    expect(middleBox.y + middleBox.height).toBeGreaterThan(0);
+    const stickyNav = await boxOf(pagerOf(page));
+    expect(Math.abs(stickyNav.y + stickyNav.height - 667)).toBeLessThanOrEqual(
+      2,
+    );
+
+    await page.getByTestId("pagination-next-page").click();
+    await expect(page).toHaveURL(/\?page=2$/);
+    await expect(page.getByTestId("pagination-page")).toHaveText("Page 2 of 8");
+    await expect(rows.first()).toContainText("Row 120");
+
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    const lastRow = rows.last();
+    await expect(lastRow).toBeVisible();
+    const lastRowBox = await boxOf(lastRow);
+    const cardBox = await boxOf(page.getByTestId("activity-ledger-card"));
+    const settledNavBox = await boxOf(pagerOf(page));
+    expect(settledNavBox.y).toBeGreaterThanOrEqual(
+      lastRowBox.y + lastRowBox.height - 1,
+    );
+    expect(settledNavBox.y + settledNavBox.height).toBeLessThanOrEqual(668);
+    expect(
+      Math.abs(
+        settledNavBox.y + settledNavBox.height - (cardBox.y + cardBox.height),
+      ),
+    ).toBeLessThanOrEqual(2);
   });
 });
 

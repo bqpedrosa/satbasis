@@ -144,7 +144,10 @@ export const ActivityScreen = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div
+        data-testid="activity-ledger-card"
+        className="@container/ledger overflow-clip rounded-xl border bg-card"
+      >
         <div className="border-b">
           <button
             type="button"

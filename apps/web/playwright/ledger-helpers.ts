@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type {
+  AcquisitionEvent,
   Address,
   ChainStateUtxo,
   LedgerEvent,
@@ -198,6 +199,55 @@ export const seedLedgerRows = async (
   );
 
   await gotoSettled(page, reloadPath);
+};
+
+const MULTI_PAGE_START_MS = Date.UTC(2024, 7, 1);
+const MULTI_PAGE_HOUR_MS = 3_600_000;
+
+const multiPageActivityEvents = (count: number): AcquisitionEvent[] =>
+  Array.from({ length: count }, (_, index): AcquisitionEvent => {
+    const occurredAt = MULTI_PAGE_START_MS + index * MULTI_PAGE_HOUR_MS;
+
+    return {
+      settlementCurrency: "EUR",
+      feeSats: null,
+      note: null,
+      counterparty: null,
+      externalId: null,
+      txid: null,
+      basisProvenance: "recorded",
+      classification: null,
+      id: `evt_many_${index}`,
+      type: "acquisition",
+      occurredAt,
+      updatedAt: occurredAt,
+      sats: 10_000 + index,
+      amountMinor: 1_000 + index,
+      description: `Row ${index}`,
+      sourceId: "src_live",
+      sourceLabel: "Strike",
+    };
+  });
+
+export const seedMultiPageActivity = async (
+  page: Page,
+  eventCount = 141,
+): Promise<void> => {
+  await seedLedgerRows(page, {
+    sources: [
+      {
+        id: "src_live",
+        createdAt: MULTI_PAGE_START_MS,
+        updatedAt: MULTI_PAGE_START_MS,
+        kind: "strike",
+        label: "Strike",
+        status: "active",
+        lastSyncedAt: null,
+        lastError: null,
+      },
+    ],
+    events: multiPageActivityEvents(eventCount),
+  });
 };
 
 type StoredEventText = { note: string | null; counterparty: string | null };

@@ -129,4 +129,43 @@ describe("Pagination", () => {
       "Page 5 of 37",
     );
   });
+
+  it("selects full or compact presentation from the ledger container and keeps the narrow pager sticky", () => {
+    renderPagination(1, 37);
+
+    const nav = screen.getByRole("navigation", { name: "Pagination" });
+    expect(nav).toHaveClass(
+      "sticky",
+      "bottom-0",
+      "z-[25]",
+      "bg-card",
+      "border-t",
+      "flex-nowrap",
+      "@min-[40rem]/ledger:static",
+      "@min-[40rem]/ledger:z-auto",
+    );
+    expect(screen.getByTestId("pagination-page")).toHaveClass(
+      "whitespace-nowrap",
+    );
+    for (const testId of ["pagination-previous-page", "pagination-next-page"]) {
+      expect(screen.getByTestId(testId)).toHaveClass(
+        "min-h-11",
+        "@min-[40rem]/ledger:min-h-0",
+      );
+    }
+    for (const testId of [
+      "pagination-first-page",
+      "pagination-last-page",
+      "pagination-page-number-1",
+      "pagination-ellipsis",
+    ]) {
+      expect(screen.getByTestId(testId)).toHaveClass(
+        "hidden",
+        "@min-[40rem]/ledger:inline-flex",
+      );
+    }
+    for (const element of nav.querySelectorAll("[class]")) {
+      expect(element.getAttribute("class") ?? "").not.toMatch(/(^|\s)sm:/);
+    }
+  });
 });

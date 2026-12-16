@@ -81,13 +81,13 @@ export const Pagination = ({
   return (
     <nav
       aria-label={t("label")}
-      className="flex items-center gap-2 border-t p-3"
+      className="sticky bottom-0 z-[25] flex flex-nowrap items-center gap-2 border-t bg-card p-3 @min-[40rem]/ledger:static @min-[40rem]/ledger:z-auto"
     >
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className="hidden sm:inline-flex"
+        className="hidden @min-[40rem]/ledger:inline-flex"
         data-testid="pagination-first-page"
         aria-label={t("first")}
         disabled={page <= 1}
@@ -99,7 +99,7 @@ export const Pagination = ({
         type="button"
         variant="outline"
         size="sm"
-        className="max-sm:min-h-11"
+        className="min-h-11 @min-[40rem]/ledger:min-h-0"
         data-testid="pagination-previous-page"
         aria-label={t("previous")}
         disabled={page <= 1}
@@ -109,7 +109,7 @@ export const Pagination = ({
       </Button>
       <span
         data-testid="pagination-page"
-        className="text-sm text-muted-foreground"
+        className="whitespace-nowrap text-sm text-muted-foreground"
       >
         {t("pageOf", { page, totalPages })}
       </span>
@@ -118,7 +118,7 @@ export const Pagination = ({
           <span
             key={item}
             data-testid="pagination-ellipsis"
-            className="hidden px-1 text-sm text-muted-foreground sm:inline-flex"
+            className="hidden px-1 text-sm text-muted-foreground @min-[40rem]/ledger:inline-flex"
           >
             <span aria-hidden="true">…</span>
             <span className="sr-only">{t("morePages")}</span>
@@ -129,7 +129,7 @@ export const Pagination = ({
             type="button"
             variant={item === page ? "default" : "outline"}
             size="sm"
-            className="hidden sm:inline-flex"
+            className="hidden @min-[40rem]/ledger:inline-flex"
             data-testid={`pagination-page-number-${item}`}
             aria-label={t("goToPage", { page: item })}
             aria-current={item === page ? "page" : undefined}
@@ -144,7 +144,7 @@ export const Pagination = ({
         type="button"
         variant="outline"
         size="sm"
-        className="max-sm:min-h-11"
+        className="min-h-11 @min-[40rem]/ledger:min-h-0"
         data-testid="pagination-next-page"
         aria-label={t("next")}
         disabled={page >= totalPages}
@@ -156,7 +156,7 @@ export const Pagination = ({
         type="button"
         variant="outline"
         size="sm"
-        className="hidden sm:inline-flex"
+        className="hidden @min-[40rem]/ledger:inline-flex"
         data-testid="pagination-last-page"
         aria-label={t("last")}
         disabled={page >= totalPages}

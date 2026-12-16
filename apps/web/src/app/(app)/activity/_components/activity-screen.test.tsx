@@ -328,6 +328,21 @@ describe("ActivityScreen over a stored chain state", () => {
   });
 });
 
+describe("ActivityScreen pagination presentation", () => {
+  it("makes the ledger card the pager's query container and mounts one pagination landmark", async () => {
+    queryEventPage.mockResolvedValue(pageOf([], 25));
+
+    renderScreen();
+    expect(await screen.findByTestId("activity-empty")).toBeInTheDocument();
+
+    const card = screen.getByTestId("activity-ledger-card");
+    expect(card).toHaveClass("@container/ledger", "overflow-clip");
+    const landmarks = screen.getAllByRole("navigation", { name: "Pagination" });
+    expect(landmarks).toHaveLength(1);
+    expect(card).toContainElement(landmarks[0]);
+  });
+});
+
 describe("ActivityScreen URL paging", () => {
   it("drives the offset query from the page param beside type and order", async () => {
     navigation.search = "type=disposal&page=2";
