@@ -167,7 +167,11 @@ const summaryOverflows = (page: Page) =>
     ];
 
     return testIds.flatMap((testId) => {
-      const row = document.querySelector(`[data-testid='${testId}']`);
+      const row =
+        document.querySelector(`[data-testid='${testId}']`) ??
+        (testId === "portfolio-realised"
+          ? document.querySelector("[data-testid='portfolio-realised-absent']")
+          : null);
       const card = row?.parentElement ?? null;
 
       if (row === null || card === null) {
@@ -1197,6 +1201,126 @@ test.describe("portfolio card", () => {
     await expect(
       breakdown.locator("li").filter({ hasText: "Cold storage" }),
     ).toContainText("100,000 sats");
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("shows Change over range matching the Bitcoin price change when an unexplained check sits inside the 1D window", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+    const head = FEBRUARY_29;
+    const windowStart = head - DAY_MS;
+    const checkedAt = windowStart + HOUR_MS;
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_window_buy_one",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        acquisition(
+          "evt_window_buy_two",
+          JANUARY_10,
+          500_000,
+          10_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+      ],
+      {
+        sources: [STRIKE_ACCOUNT],
+        reconciliations: [
+          {
+            sourceId: "src_kept",
+            checkedAt,
+            ledgerSats: 1_500_000,
+            currentSats: 800_000,
+            pendingSats: 0,
+            reservedSats: 0,
+            outgoingSats: 0,
+            availableSats: 800_000,
+            stacks: [],
+            exchangeDeposits: [],
+          },
+        ],
+        reloadPath: "/?range=1D",
+      },
+    );
+
+    const checkedWarning = new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(checkedAt);
+    const warning = page.getByRole("link", {
+      name: `Strike: 700,000 sats checked ${checkedWarning} are not counted in the totals until a statement or a fresh check explains them`,
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/sources");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "800,000 sats",
+    );
+    await expect(page.getByTestId("portfolio-value")).toHaveText("$492.00");
+    await expect(page.getByTestId("price-change")).toHaveText("+0.04%");
+    await expect(page.getByTestId("portfolio-change")).toContainText("+0.04%");
+
+    const strikeRow = page
+      .getByTestId("portfolio-breakdown")
+      .locator("li")
+      .filter({ hasText: "Strike" });
+
+    await expect(strikeRow).toContainText("800,000 sats (counted)");
+    await expect(strikeRow).toContainText("Observed 800,000 sats");
+    await expect(strikeRow).toContainText("700,000 sats not counted");
+    expect(await summaryOverflows(page)).toEqual([]);
+
+    const layout = await page.evaluate(() => {
+      const box = (testId: string) => {
+        const rect = document
+          .querySelector(`[data-testid='${testId}']`)
+          ?.getBoundingClientRect();
+
+        return rect === undefined
+          ? null
+          : {
+              top: rect.top + window.scrollY,
+              bottom: rect.bottom + window.scrollY,
+            };
+      };
+
+      return {
+        card: box("portfolio-card"),
+        breakdown: box("portfolio-breakdown"),
+        warnings: box("portfolio-warnings"),
+      };
+    });
+    const chartBox = await page
+      .getByLabel("Portfolio value over the selected range")
+      .boundingBox();
+
+    if (
+      layout.card === null ||
+      layout.breakdown === null ||
+      layout.warnings === null
+    ) {
+      throw new Error("expected the portfolio cards to lay out");
+    }
+
+    expect(layout.card.bottom).toBeLessThanOrEqual(
+      Math.min(layout.breakdown.top, layout.warnings.top),
+    );
+    expect(chartBox?.height).toBe(256);
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

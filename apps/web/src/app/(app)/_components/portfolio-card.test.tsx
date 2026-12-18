@@ -1005,7 +1005,7 @@ describe("PortfolioCard", () => {
 
     expect(snapshot.points.at(-1)).toEqual({
       timestamp: FEBRUARY_20,
-      valueMinor: 90_000,
+      valueMinor: 48_000,
     });
     expect(snapshot.totalValueMinor).toBe(54_000);
     expect(screen.getByTestId("portfolio-value")).toHaveTextContent("$540.00");

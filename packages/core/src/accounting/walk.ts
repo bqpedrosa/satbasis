@@ -44,6 +44,7 @@ export type VirtualOutflow = {
   sourceId: string;
   sats: number;
   appliedAt: number;
+  boundAt: number;
   candidateAcquisitionEventIds: readonly string[];
 };
 

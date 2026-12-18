@@ -234,32 +234,48 @@ describe("valueSeries points", () => {
 });
 
 describe("valueSeries statement lag after the head", () => {
-  it("points before the check keep point-in-time holdings", () => {
+  it("points before the drawn lots' acquisition keep point-in-time holdings", () => {
     const events = [
       makeAcquisition({
-        id: "evt_buy",
+        id: "evt_wallet_buy",
         occurredAt: T0,
+        sats: 500_000,
+        amountMinor: 10_000,
+        sourceId: "src_wallet",
+      }),
+      makeAcquisition({
+        id: "evt_strike_buy_one",
+        occurredAt: T0 + DAY_MS,
         sats: 1_000_000,
         amountMinor: 20_000,
         sourceId: "src_strike",
       }),
       makeAcquisition({
-        id: "evt_buy_between_head_and_check",
-        occurredAt: T0 + DAY_MS + 1_000,
+        id: "evt_strike_buy_two",
+        occurredAt: T0 + 2 * DAY_MS,
         sats: 200_000,
         amountMinor: 4_000,
+        sourceId: "src_strike",
+      }),
+      makeAcquisition({
+        id: "evt_strike_buy_after_head",
+        occurredAt: T0 + 3 * DAY_MS,
+        sats: 100_000,
+        amountMinor: 2_000,
         sourceId: "src_strike",
       }),
     ];
     const prices = makePrices([
       [T0, 60_000],
       [T0 + DAY_MS, 60_000],
+      [T0 + 2 * DAY_MS, 60_000],
+      [T0 + 3 * DAY_MS, 60_000],
     ]);
     const exclusion: StatementLagExclusion = {
       sourceId: "src_strike",
       sats: 700_000,
-      checkedAt: T0 + 2 * DAY_MS,
-      ledgerSats: 1_200_000,
+      checkedAt: T0 + 4 * DAY_MS,
+      ledgerSats: 1_300_000,
       statementLandedAt: [],
     };
 
@@ -268,11 +284,13 @@ describe("valueSeries statement lag after the head", () => {
     ]);
 
     expect(valuation.series.points).toEqual([
-      { timestamp: T0, valueMinor: 60_000 },
-      { timestamp: T0 + DAY_MS, valueMinor: 60_000 },
+      { timestamp: T0, valueMinor: 30_000 },
+      { timestamp: T0 + DAY_MS, valueMinor: 48_000 },
+      { timestamp: T0 + 2 * DAY_MS, valueMinor: 60_000 },
+      { timestamp: T0 + 3 * DAY_MS, valueMinor: 66_000 },
     ]);
-    expect(valuation.holdingsSats).toBe(500_000);
-    expect(valuation.referenceTimestamp).toBe(T0 + DAY_MS);
+    expect(valuation.holdingsSats).toBe(1_100_000);
+    expect(valuation.referenceTimestamp).toBe(T0 + 3 * DAY_MS);
   });
 });
 

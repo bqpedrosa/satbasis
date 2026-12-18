@@ -499,6 +499,124 @@ describe("the statement-lag correction in the portfolio readings", () => {
     );
   });
 
+  it("anchors an unexplained exclusion at the acquisition time of the lots it draws, not at checkedAt", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_draw_one",
+        occurredAt: 1_000,
+        sats: 400_000,
+        amountMinor: 8_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      makeAcquisition({
+        id: "evt_draw_two",
+        occurredAt: 2_000,
+        sats: 600_000,
+        amountMinor: 12_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      makeAcquisition({
+        id: "evt_draw_after",
+        occurredAt: 3_000,
+        sats: 50_000,
+        amountMinor: 1_500,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+    ];
+    const prices = makePrices([
+      [1_000, 60_000],
+      [2_000, 60_000],
+      [3_000, 60_000],
+    ]);
+    const beforeHead = exclusionFor({
+      sats: 900_000,
+      checkedAt: 2_500,
+      ledgerSats: 1_050_000,
+      statementLandedAt: [],
+    });
+    const afterHead = exclusionFor({
+      sats: 900_000,
+      checkedAt: 10_000,
+      ledgerSats: 1_050_000,
+      statementLandedAt: [],
+    });
+    const early = valueSeries(events, prices, "ALL", [], undefined, [
+      beforeHead,
+    ]);
+    const late = valueSeries(events, prices, "ALL", [], undefined, [afterHead]);
+
+    expect(early.series.points).toEqual([
+      { timestamp: 1_000, valueMinor: 24_000 },
+      { timestamp: 2_000, valueMinor: 6_000 },
+      { timestamp: 3_000, valueMinor: 9_000 },
+    ]);
+    expect(late.series).toEqual(early.series);
+    expect(late.change).toEqual(early.change);
+    expect(early.holdingsSats).toBe(150_000);
+    expect(late.holdingsSats).toBe(150_000);
+  });
+
+  it("draws a shortfall from the lots actually drawn and anchors at their latest acquisition", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_short_one",
+        occurredAt: 1_000,
+        sats: 200_000,
+        amountMinor: 4_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      makeAcquisition({
+        id: "evt_short_two",
+        occurredAt: 1_500,
+        sats: 300_000,
+        amountMinor: 6_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      makeAcquisition({
+        id: "evt_short_late",
+        occurredAt: 4_000,
+        sats: 300_000,
+        amountMinor: 6_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+    ];
+    const prices = makePrices([
+      [1_000, 60_000],
+      [1_500, 60_000],
+      [2_000, 60_000],
+      [4_000, 60_000],
+    ]);
+    const exclusion = exclusionFor({
+      sats: 800_000,
+      checkedAt: 3_000,
+      ledgerSats: 800_000,
+      statementLandedAt: [],
+    });
+    const valuation = valueSeries(events, prices, "ALL", [], undefined, [
+      exclusion,
+    ]);
+
+    expect(valuation.series.points).toEqual([
+      { timestamp: 1_000, valueMinor: 12_000 },
+      { timestamp: 1_500, valueMinor: 0 },
+      { timestamp: 2_000, valueMinor: 0 },
+      { timestamp: 4_000, valueMinor: 18_000 },
+    ]);
+    expect(valuation.holdingsSats).toBe(300_000);
+  });
+
   it("applies nothing when a statement landed after the check", () => {
     const dormant = composeLag(
       lagLog(),
@@ -839,9 +957,9 @@ describe("the statement-lag correction in the portfolio readings", () => {
     });
 
     expect(series.series.points).toEqual([
-      { timestamp: 1_000, valueMinor: 60_000 },
-      { timestamp: 3_000, valueMinor: 108_000 },
-      { timestamp: 4_500, valueMinor: 156_000 },
+      { timestamp: 1_000, valueMinor: 18_000 },
+      { timestamp: 3_000, valueMinor: 66_000 },
+      { timestamp: 4_500, valueMinor: 114_000 },
       { timestamp: 5_000, valueMinor: 114_000 },
       { timestamp: 10_000, valueMinor: 114_000 },
     ]);

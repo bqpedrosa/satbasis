@@ -1,4 +1,6 @@
 import {
+  buildPortfolioRangeView,
+  buildRangeView,
   type ChainStateUtxo,
   groupLedgerEvents,
   type LedgerEvent,
@@ -1787,7 +1789,7 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.sats).toBe(900_000);
     expect(snapshot.points.at(-1)).toEqual({
       timestamp: FEBRUARY_20,
-      valueMinor: 90_000,
+      valueMinor: 48_000,
     });
     expect(snapshot.totalValueMinor).toBe(54_000);
     expect(snapshot.gain?.valueMinor).toBe(54_000);
@@ -1802,6 +1804,48 @@ describe("derivePortfolioSnapshot", () => {
 
     expect(ordinary.totalValueMinor).toBe(92_250);
     expect(ordinary.totalValueMinor).toBe(ordinary.points.at(-1)?.valueMinor);
+  });
+
+  it("range change matches the price change when an unexplained check falls inside the 1D window", () => {
+    const dayMs = 86_400_000;
+    const head = FEBRUARY_29;
+    const prices = makePriceSeries({
+      points: [
+        makePricePoint(head - dayMs, 60_000),
+        makePricePoint(head, 55_000),
+      ],
+    });
+    const snapshot = deriveSnapshot({
+      events: lagEvents().slice(0, 2),
+      prices,
+      groups: [],
+      sources: [source(), coldWallet()],
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: head - dayMs + HOUR_MS,
+          ledgerSats: 1_500_000,
+          currentSats: 800_000,
+          availableSats: 800_000,
+        }),
+      ],
+      statements: [],
+    });
+    const view = buildPortfolioRangeView(
+      { currency: snapshot.currency, points: snapshot.points },
+      "1D",
+      head,
+    );
+    const priceChange = buildRangeView(prices, "1D", head).change;
+
+    expect(view.points.map((point) => point.valueMinor)).toEqual([
+      48_000, 44_000,
+    ]);
+    expect(view.change?.absolute).toBe(-4_000);
+    expect(view.change?.percent).toBeCloseTo(
+      priceChange?.percent ?? Number.NaN,
+      12,
+    );
   });
 
   it("excludes a coinbase-kind source through the identical unexplained path", () => {

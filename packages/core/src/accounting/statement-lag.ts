@@ -6,8 +6,12 @@ import type { Lot } from "./lots";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
   advanceTo,
+  createLotState,
+  initialMovements,
   type LogWalk,
   type LotState,
+  orderLog,
+  summariseLots,
   type VirtualOutflow,
 } from "./walk";
 
@@ -81,7 +85,7 @@ export const latestAppliedLagInstant = (
   outflows: readonly VirtualOutflow[],
 ): number =>
   outflows.reduce(
-    (latest, outflow) => Math.max(latest, outflow.appliedAt),
+    (latest, outflow) => Math.max(latest, outflow.boundAt),
     Number.NEGATIVE_INFINITY,
   );
 
@@ -142,25 +146,51 @@ export const resolveStatementLagCorrections = (
     exclusionSourceIds.add(exclusion.sourceId);
     return !isDormantStatementLagCorrection(events, groups, exclusion);
   });
-  const correctionOutflows = applied.map((correction, index) => ({
-    id: `${correction.sourceId}:${correction.checkedAt}:${index}`,
-    sourceId: correction.sourceId,
-    sats: correction.match.explainedSats,
-    appliedAt: correction.match.candidateLots.reduce(
+  const correctionOutflows = applied.map((correction, index) => {
+    const appliedAt = correction.match.candidateLots.reduce(
       (latest, lot) => Math.max(latest, lot.acquiredAt),
       Number.NEGATIVE_INFINITY,
-    ),
-    candidateAcquisitionEventIds: correction.match.candidateLots.map(
-      (lot) => lot.acquisitionEventId,
-    ),
-  }));
-  const exclusionOutflows = appliedExclusions.map((exclusion, index) => ({
-    id: `${exclusion.sourceId}:${exclusion.checkedAt}:exclusion:${index}`,
-    sourceId: exclusion.sourceId,
-    sats: exclusion.sats,
-    appliedAt: exclusion.checkedAt,
-    candidateAcquisitionEventIds: [] as readonly string[],
-  }));
+    );
+
+    return {
+      id: `${correction.sourceId}:${correction.checkedAt}:${index}`,
+      sourceId: correction.sourceId,
+      sats: correction.match.explainedSats,
+      appliedAt,
+      boundAt: appliedAt,
+      candidateAcquisitionEventIds: correction.match.candidateLots.map(
+        (lot) => lot.acquisitionEventId,
+      ),
+    };
+  });
+  let exclusionWalk: LogWalk | null = null;
+  const anchorOfExclusion = (exclusion: StatementLagExclusion): number => {
+    exclusionWalk ??= orderLog(events, FIFO_LOT_STRATEGY, groups);
+    const state = createLotState(initialMovements(exclusionWalk));
+    advanceTo(state, exclusionWalk, 0, exclusion.checkedAt);
+    const atSource = summariseLots(state)
+      .lots.filter((lot) => lot.sourceId === exclusion.sourceId)
+      .sort((left, right) => left.acquiredAt - right.acquiredAt);
+    const { draws } = drawLots(atSource, exclusion.sats, FIFO_LOT_STRATEGY);
+    const anchor = draws.reduce(
+      (latest, draw) => Math.max(latest, draw.lot.acquiredAt),
+      Number.NEGATIVE_INFINITY,
+    );
+
+    return anchor === Number.NEGATIVE_INFINITY ? exclusion.checkedAt : anchor;
+  };
+  const exclusionOutflows = appliedExclusions.map((exclusion, index) => {
+    const appliedAt = anchorOfExclusion(exclusion);
+
+    return {
+      id: `${exclusion.sourceId}:${exclusion.checkedAt}:exclusion:${index}`,
+      sourceId: exclusion.sourceId,
+      sats: exclusion.sats,
+      appliedAt,
+      boundAt: Math.max(exclusion.checkedAt, appliedAt),
+      candidateAcquisitionEventIds: [] as readonly string[],
+    };
+  });
 
   return {
     outflows: [...correctionOutflows, ...exclusionOutflows],

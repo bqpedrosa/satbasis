@@ -5,6 +5,7 @@ import type {
   PriceSeries,
 } from "../contract";
 import { buildPortfolioRangeView } from "../portfolio/range";
+import { buildRangeView } from "../price";
 import { RANGE_OPTIONS, type RangeValue } from "../range";
 import { makeAcquisition } from "../test/ledger-events";
 import type { StatementLagExclusion } from "./statement-lag";
@@ -164,7 +165,7 @@ describe("a value series reproduces its own range change", () => {
     expect(valuation.holdingsSats).toBe(500_000);
     expect(valuation.series.points.at(-1)).toEqual({
       timestamp: head,
-      valueMinor: 60_000,
+      valueMinor: 18_000,
     });
     expect(rangeChange(valuation.series, "ALL")).toEqual({
       absolute: 0,
@@ -174,6 +175,56 @@ describe("a value series reproduces its own range change", () => {
     expect(view.points.map((point) => point.timestamp)).toEqual([T0, head]);
     expect(view.points.at(-1)?.timestamp).toBe(head);
     expect(view.change).toEqual({ absolute: 0, percent: 0 });
+  });
+
+  it("a constant stack with an unexplained exclusion reads the head-price change after the drawn lots are acquired", () => {
+    const head = T0 + 400 * DAY_MS;
+    const events = [
+      makeAcquisition({
+        id: "evt_stack_buy",
+        occurredAt: T0,
+        sats: 1_000_000,
+        amountMinor: 20_000,
+        sourceId: "src_strike",
+      }),
+    ];
+    const controlEvents = [
+      makeAcquisition({
+        id: "evt_stack_control",
+        occurredAt: T0,
+        sats: 300_000,
+        amountMinor: 6_000,
+        sourceId: "src_strike",
+      }),
+    ];
+    const prices: PriceSeries = {
+      currency: "USD",
+      points: Array.from({ length: 401 }, (_, index) => ({
+        timestamp: T0 + index * DAY_MS,
+        price: 20_000 + index * 10,
+      })),
+    };
+    const exclusion: StatementLagExclusion = {
+      sourceId: "src_strike",
+      sats: 700_000,
+      checkedAt: head - 2 * 3_600_000,
+      ledgerSats: 1_000_000,
+      statementLandedAt: [],
+    };
+
+    for (const range of RANGE_OPTIONS) {
+      const valuation = valueSeries(events, prices, range, [], undefined, [
+        exclusion,
+      ]);
+      const expected = valueSeries(controlEvents, prices, range, []);
+      const priceChange = buildRangeView(prices, range, head).change;
+
+      expect(valuation.change).toEqual(expected.change);
+      expect(valuation.change?.percent).toBeCloseTo(
+        priceChange?.percent ?? Number.NaN,
+        12,
+      );
+    }
   });
 
   it("keeps the head price point as the right edge", () => {

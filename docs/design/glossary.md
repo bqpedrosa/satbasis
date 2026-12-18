@@ -175,7 +175,14 @@ integer `valueMinor` figures the series carries, whatever each point's own floor
 was; `ALL` starts at the first event even when a price point exists earlier, and
 the change is `null` when fewer than two usable points remain (ADR-0034,
 `rangeChange` in `packages/core/src/accounting/valuation.ts`). It is not the
-unrealised gain, which compares value with basis rather than two values.
+unrealised gain, which compares value with basis rather than two values. An
+unexplained statement-lag exclusion is anchored at the latest acquisition time
+of the source lots its FIFO draw consumes, not at the check's `checkedAt`: a
+point before those lots were acquired keeps its point-in-time holdings, points
+on or after the anchor count the excluded sats as not held, and refreshing only
+`checkedAt` while the FIFO draw consumes the same lots leaves every point and
+the range change identical, while `checkedAt` still bounds the final walk and
+dates dormancy and warnings (ADR-0122).
 
 ## Basis and confidence
 
@@ -207,9 +214,10 @@ difference is that movement and labels it statement-pending, with the check
 date the label belongs to — without promoting the wallet lot's estimated basis
 to known and without writing any provenance (ADR-0109). A difference no
 explained subset accounts for is instead not counted: the source is counted
-at the figure the exchange reported from the check onward, and the warning
-names the uncounted sats until a statement or a fresh check explains them
-(ADR-0112).
+at the figure the exchange reported from the acquisition time of the oldest
+source lots the exclusion's FIFO draw consumes, and the warning names the
+uncounted sats until a statement or a fresh check explains them (ADR-0112,
+ADR-0122).
 
 **Lot** — a parcel of sats with a single basis, and the unit the engine computes
 holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the
