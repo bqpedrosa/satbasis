@@ -1,0 +1,379 @@
+# App
+
+The top-level design target for the four surfaces of `apps/web` under browser
+target `web`: Home (`/`), Activity (`/activity`), Sources (`/sources`) and
+Settings (`/settings`). Rendered-state and geometry claims in this page are
+proved by the project's `integration` gate; no committed reference images
+exist, so the target is stated in observable terms rather than screenshots.
+Guidance ids named under each surface are reading references only, never
+criteria. Vocabulary follows [`glossary.md`](glossary.md), the shared frame is
+owned by [`shell.md`](shell.md), and the per-screen field lists under
+[`field-lists/`](field-lists/) remain the element-level authority.
+
+## Shared shell
+
+All four screens render inside the shell defined in
+[`docs/design/shell.md`](shell.md), and that page owns the geometry and
+layering details:
+
+- The shared pinned chrome is the mobile top bar (`h-12`, below the mobile
+  shell breakpoint) above the shared `PageHeader` band, with the title and
+  optional description kept together. On desktop the mobile bar is hidden and
+  the page header is the pinned chrome; both bands are opaque
+  `bg-background`, and only the mobile bar carries a bottom hairline.
+- The shell owns the desktop sidebar and the mobile-shell breakpoint, and the
+  page content inset is 16px on mobile and 24px from `md`; the page header band
+  matches that inset.
+- The pinned chrome paints at `z-30`, above the tables' pinned identifying
+  columns (`z-20`) and below `Sheet` and `Dialog` overlays (`z-50`). A narrow
+  container's sticky shared pager paints at `z-[25]`, above the pinned columns
+  and below the pinned chrome and overlays.
+- The shared `Pagination` presentation is chosen by its containing card's own
+  inline size through a container query, not by a viewport breakpoint.
+
+## Home
+
+Route: `/` — the dashboard.
+
+### Composition
+
+The page header carries the Home title. Below it, the range selector
+(`1D`, `1W`, `1M`, `1Y`, `ALL`) sits right-aligned above one vertical stack:
+
+- **Portfolio section.** An empty ledger renders the empty card explaining
+  that there is nothing to value yet and linking to Sources. A pending read
+  renders the portfolio card skeleton; an error or offline read renders the
+  error card with retry. With data, the portfolio card sits above the
+  Breakdown and Warnings cards.
+  - The portfolio card holds the total value and holdings, cost basis,
+    unrealised gain, realised P&L line and range change, with the summary
+    cards wrapping their own values and percentages and choosing one, two or
+    three columns from the summary region's inline size.
+  - Known and estimated cost-basis figures stay always visible under Cost
+    basis, with their definition controls opening tooltip overlays outside
+    the card on hover, focus or tap, and adding no in-flow definition row.
+  - The value chart keeps a fixed `h-64` frame. An empty or single-point
+    series leaves the frame without plotted marks, while the card's
+    unavailable or insufficient-data copy explains the state.
+  - Breakdown and Warnings share a two-column `lg` grid while the warnings
+    card renders. When there are no warnings, the Breakdown card spans both
+    `lg` columns rather than remaining in the grid's first column.
+- **Price section.** The price card renders the spot price and freshness,
+  range change, and the price chart. Loading, error/offline, unavailable spot
+  and insufficient-data states are the same observable states as the field
+  list defines.
+
+### Viewport ladder
+
+- **Base / mobile:** one column and a 16px shell inset. Summary cards use the
+  summary region's container width rather than viewport classes, and the
+  charts fill the card width in their fixed height frame.
+- **From `md`:** the top bar is gone, the page header is the pinned chrome,
+  and the content inset becomes 24px.
+- **From `lg`:** Breakdown and Warnings form two columns while Warnings is
+  present; the portfolio and price sections remain stacked. The page never
+  scrolls sideways.
+
+### Rendered states
+
+- Portfolio empty, loading skeleton, error/offline with retry, and shown.
+- Price loading skeleton, error/offline with retry, unavailable spot,
+  insufficient range change, and shown.
+- Portfolio warnings card with warning links, and no warnings card when the
+  list is empty.
+- Cost-basis definition overlay opened by hover, keyboard focus and tap,
+  without moving the layout below the card.
+- Charts in fixed frames with data marks only when the series has more than
+  one plotted point; unavailable and insufficient-data copy otherwise.
+
+What must not happen: a chart must not reserve a different height for empty
+or single-point data or plot invented marks; a definition must not add an
+in-flow row or hide the known/estimated figures; retired currency,
+comparability or coverage captions must not return; and a warnings-absent
+Breakdown must not stay confined to one grid column.
+
+### What to match
+
+The four display states, the fixed chart frame and its empty/single-point
+behavior, the overlay definition controls, the summary cards containing their
+values at narrow widths, and the two-column Breakdown/Warnings grid with the
+full-width Breakdown fallback.
+
+### What not to match
+
+Exact tooltip placement or animation timing is not a criterion. Do not
+reintroduce the retired portfolio captions or verdicts, and do not treat the
+current one-column Breakdown placement as the target.
+
+### Implementation references
+
+Guides retrieved for this sitting: `accessibility`, `responsive-design`,
+`interest-triggered-tooltips`, `size-aware-styling`. Reference only, never
+criteria.
+
+## Activity
+
+Route: `/activity` — the ledger movement list.
+
+### Composition
+
+The page header carries the Activity title. The ledger card contains the
+filters, the movement table and the shared pager, and the undo bar sits
+full-width below the card when the most recent deletion can still be undone.
+
+- **Filters bar:** type, stored source, from date, to date and
+  no-recorded-basis controls write the URL filters and reset the page when
+  changed. Below `sm` the controls live behind a disclosure toggle that shows
+  the active filter count; expanding it stacks the five controls
+  full-width in one column, each at least 44px tall. From `sm` the bar is
+  always shown and wraps.
+- **Table:** date, type with pairing/group badges, unsigned-or-signed amount,
+  BTC, description and source. The Date column, including its sort control,
+  is pinned at the left edge with its inset separator. Rows open the shared
+  event detail sheet.
+- **Pagination:** the shared `Pagination` component, mounted once inside the
+  ledger card. Its full row appears at and above the ledger card's 40rem
+  inline size; below that, the compact Previous / page label / Next row is
+  used with buttons at least 44px tall and the pager sticks to the bottom of
+  the card while the table is in view.
+- **Detail sheet:** the shared `Sheet` geometry — `w-3/4`, `sm:max-w-sm`,
+  full height and internal scroll — never a custom Activity sheet.
+- **Undo bar:** full-width below the table, wrapping its message and action
+  without horizontal overflow at 375px; the undo action is at least 44px tall
+  on mobile.
+
+### Viewport ladder
+
+- **Below `sm` (including 375px):** filters are behind the disclosure toggle
+  and open as one full-width column with 44px-minimum controls; the ledger
+  table may scroll horizontally with native scrolling while Date stays
+  pinned; the compact pager sticks to the card bottom; the undo bar wraps; the
+  page itself never scrolls sideways.
+- **From `sm`:** the filter toggle is absent and the filters are always in the
+  wrapping bar.
+- **Card inline width 40rem:** the pager switches between compact and full
+  presentation by container query, independently of the viewport.
+- **Narrow and mid-width desktop (including 768px):** the table may still
+  scroll horizontally with the Date column pinned and native scrolling only.
+  At a wide enough width the full table is visible without horizontal scroll.
+  No custom edge fade or extra scroll hint is added.
+
+### Rendered states
+
+- Loading skeleton, error/offline with retry, empty filtered result, and
+  populated movement rows with paired, grouped, pending, unpaired, dismissed
+  and disposed badges as applicable.
+- Filter disclosure collapsed and expanded, active-count visible only when
+  non-zero, and URL state surviving reload while a filter change resets the
+  page.
+- Detail sheet open and closed, including edit pending/disabled states,
+  classify, pair, group, ungroup, unlink, declare-disposal, delete and
+  reassign controls, with write errors shown at the control that failed.
+- Deletion confirmation pending, undo bar shown and enabled, undo pending
+  disabled, and undo refusal when the source is gone.
+
+What must not happen: the Date column and separator must not scroll away
+while the table scrolls; the page must not scroll sideways; the detail sheet
+must not substitute custom geometry; the ledger must not add a custom fade or
+extra scroll hint; and the undo action must not fall below 44px on mobile.
+
+### What to match
+
+Shared Sheet geometry and internal scroll, full-width wrapping undo bar with a
+44px mobile action, native horizontal scrolling with a pinned Date column and
+inset separator, container-query pagination, and the mobile filter disclosure
+with 44px controls.
+
+### What not to match
+
+Do not match a custom Activity sheet, custom scroll-edge effects or scroll
+hints, or a compact undo action below 44px on mobile.
+
+### Implementation references
+
+Guides retrieved for this sitting: `responsive-table`, `dialog`,
+`accessibility`, `form-factor-adaptation`. Reference only, never criteria.
+
+## Sources
+
+Route: `/sources` — accounts and their intake/detail flows.
+
+### Composition
+
+The page header carries the Sources title. An Add source action is right
+aligned above the card holding the source table; loading, error/offline with
+retry and empty states replace the table as the field list defines.
+
+- **Table:** label, type, status, last synced and actions. The Source label
+  column is pinned at the left edge with its inset separator. A source row's
+  label control opens the Source details drawer; actions are offered by
+  source kind (wallet sync/extend, Strike reconcile and remove on every row).
+- **Overflow:** while the table overflows horizontally below `lg`, the table
+  exposes a visible horizontal scroll affordance — a scrollbar, edge fade or
+  hint — while the Source label column stays pinned with its inset separator
+  and the page never scrolls sideways.
+- **Source details drawer:** a shared `Sheet` that is full-width below `sm`,
+  capped at 42rem (`max-w-2xl`) from `sm`, full height and internally
+  scrollable. Strike and Coinbase sources show Statements and Api Key tabs;
+  manual sources show the Statements panel alone; wallet sources show the
+  wallet panel alone. Close remains reachable after scrolling in every source
+  kind and drawer state.
+- **Add source dialog:** the shared dialog with the intake selector, account
+  and label rules, kind-specific fields, validation/refusal copy, import
+  report disclosures and partial/refused results defined in the field list.
+- **Row-label tooltip:** appears only when the rendered label actually
+  overflows its 10rem cap, after font-ready and resize measurement, and closes
+  on pointer leave or blur. Fitting labels show no tooltip.
+
+### Viewport ladder
+
+- **Below `sm` (including 375px):** the table is single-column in the shell
+  inset and may overflow horizontally with its label column pinned; the
+  source details drawer spans the full viewport width; row labels are capped
+  at 10rem; the page never scrolls sideways.
+- **From `sm` (640px):** the drawer is capped at 42rem (`max-w-2xl`).
+- **Below `lg` (including 768px):** horizontal table overflow, when present,
+  must show the visible scroll affordance and keep the label column pinned.
+- **From `lg`:** the five-column table fits without horizontal overflow.
+
+### Rendered states
+
+- Loading skeleton, error/offline with retry, empty, and populated rows with
+  status badges, `Never synced`, translated failure text, wallet scanning
+  progress, extension answers and refusal rows.
+- Source details drawer for every source kind and tab/panel, with entries
+  checking/failed/settled states, statement records and unreadable-row
+  disclosures, wallet no-scan/no-output/lower-bound/undecided/UTXO states,
+  and API-key presence, add, remove, pending and error states.
+- Add source dialog for every intake, with label/descriptor validation,
+  duplicate refusals, file selection, import report expansion, pending
+  submit/disabled confirm, partial import and separate receipt-write
+  failures.
+- Remove confirmation, Strike reconciliation dialog states, and row-label
+  tooltip shown only for an overflowing label.
+
+What must not happen: the label column must not unpin; a tooltip must not
+appear for a fitting label or before measurement; a source row must not push
+page-level horizontal scrolling; the drawer's close control must not become
+unreachable after scrolling; and horizontal table overflow must not be left
+without any visible affordance.
+
+### What to match
+
+The pinned label column and inset separator, a visible horizontal overflow
+affordance below `lg`, the full-width-below-`sm` / `max-w-2xl`-from-`sm`
+drawer with internal scroll and reachable Close, the add-source dialog
+geometry, and the measured overflow-only label tooltip.
+
+### What not to match
+
+Do not prescribe one particular overflow cue beyond the requirement that a
+cue is visible. Do not show the row-label tooltip for labels that fit.
+
+### Implementation references
+
+Guides retrieved for this sitting: `responsive-table`, `dialog`,
+`interest-triggered-tooltips`, `forms`. Reference only, never criteria.
+
+## Settings
+
+Route: `/settings` — local preferences, deployment facts, backup, trust and
+danger actions.
+
+### Composition
+
+The page header carries the Settings title and description inside the pinned
+band. Cards stack below it in this order: Preferences, Deployment and Backup,
+Trust, the conditional stored Strike key card, and Delete all local data.
+
+- **Preferences:** display currency, language and theme selects with their
+  existing help copy. Language remains the shipped enabled single-option
+  selector (`English`); no fake extra locale and no disabled state.
+- **Deployment:** read-only rows showing the relay endpoint and the
+  `Configured by the relay` price-provider and node-endpoint statements. No
+  runtime hosted/self-hosted mode badge appears.
+- **Backup:** last-backup age and date, with export and restore flows in the
+  shared dialog geometry.
+- **Trust:** self-hosted and hosted columns describing both modes plus the
+  shared, storage and eviction statements. It states both modes without
+  claiming which is active.
+- **Dialogs:** fit within `calc(100% - 2rem)` width and `calc(100dvh - 2rem)`
+  height with internal scroll, so no action is clipped at narrow widths or
+  short viewports.
+
+### Viewport ladder
+
+- **Below `sm` (including 375px):** cards stack full-width inside the shell's
+  16px inset; Preferences is one column; Trust is one column; Deployment and
+  Backup are stacked single-column; dialogs fit within the margins above with
+  internal scroll; the page never scrolls sideways.
+- **From `sm` (640px):** Preferences uses three columns and Trust uses two
+  columns.
+- **From `lg` (1024px):** Deployment and Backup sit side by side in two
+  columns.
+
+### Rendered states
+
+- Backup never-backed-up and age states; export and restore dialogs with
+  passphrase mismatch, pending, disabled and failure messages; restore failure
+  reasons from the field list.
+- Stored Strike key card hidden when none is stored, shown with forget
+  confirmation pending and storage-write failure states.
+- Delete-all confirmation, pending confirmation replacing the action,
+  partial-clear report naming what was removed, and refusal-with-nothing-
+  removed error.
+- Preference writes persisting currency/theme/language, and storage-write
+  errors shown beside the failed control.
+
+What must not happen: no extra or fake locale option, no disabled language
+selector, no runtime mode badge, no editable deployment fields, no page-level
+sideways scroll, and no dialog overflowing the width/height budget or clipping
+its actions instead of scrolling internally.
+
+### What to match
+
+The card stacking and breakpoint columns, the single enabled English
+selector and its help copy, read-only Deployment rows, Trust's two-mode
+description without a mode badge, and dialogs constrained to the viewport
+with internal scroll.
+
+### What not to match
+
+Do not match a fake second locale, a disabled language control, a
+hosted/self-hosted mode badge, editable deployment configuration, or the
+current unconstrained confirmation-dialog geometry.
+
+### Implementation references
+
+Guides retrieved for this sitting: `forms`, `responsive-design`, `dialog`,
+`accessibility`, `form-factor-adaptation`. Reference only, never criteria.
+
+## Known gaps
+
+- **Home — warnings-absent Breakdown stays in one column.** The portfolio
+  section currently wraps Breakdown and Warnings in a two-column `lg` grid
+  unconditionally, so when `PortfolioWarnings` returns `null` the Breakdown
+  still occupies only the first column instead of spanning both. The chart
+  frame and marker behavior for empty/single-point series already matches the
+  target.
+- **Activity — undo action is below 44px on mobile.** The undo button uses
+  the compact `size="sm"` button (`h-7`, 28px), below the 44px mobile minimum.
+  The bar's placement and wrapping below the table already match.
+- **Sources — table overflow has no visible affordance.** Below `lg`, the
+  table exposes only native horizontal overflow in the shared table wrapper;
+  it has no visible scrollbar treatment, edge fade or hint, so the required
+  visible affordance is not yet present. The pinned label column and inset
+  separator already match.
+- **Sources — row-label tooltip does not re-measure on resize.** The label
+  control measures on mount and after `document.fonts.ready`, but has no
+  resize observation, so a label whose available width changes with a layout
+  resize can keep a stale overflow verdict. Overflow-only display and closing
+  on leave/blur already match.
+- **Settings — confirmation alert dialogs do not carry the viewport-bounded
+  dialog geometry.** The delete-all and stored-key confirmation
+  `AlertDialog` content uses the default small alert width and has no
+  `calc(100dvh - 2rem)` height limit or internal scroll region, unlike the
+  export/restore `Dialog` content, so tall content can overflow rather than
+  scroll inside the dialog. Preferences, Trust, Deployment and Backup
+  breakpoints already match, and the export/restore dialogs already satisfy
+  the geometry.

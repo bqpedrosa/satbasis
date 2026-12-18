@@ -277,6 +277,8 @@ Folder structures inside `apps/web/src/app/` map directly to URLs. Colocate priv
 
 Oracle: review.
 
+The design target is [`docs/design/app.md`](docs/design/app.md); rendered-state and geometry criteria are verified by `integration`.
+
 Consult the guidance corpus with `pnpm -w mwg search "<2–5 word query>"` or `pnpm -w mwg retrieve "<comma-separated guide ids>"`; a guide too large to print is saved under the repository's `.factory/tmp`, whichever directory the command ran from, and that path is read with the file-reading tool.
 
 - **Component Installation:** Adding a primitive with the shadcn CLI is a person's step, run outside an agent session — a session's guard refuses a runner that installs code the tree does not pin, and `@latest` would make the generated files unreproducible besides. The CLI is `apps/web`'s devDependency (`shadcn` `^4.24.1`, resolved to `4.24.1` by `pnpm-lock.yaml`), so the version comes from the lockfile:
