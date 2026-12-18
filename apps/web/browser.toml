@@ -6,8 +6,7 @@
 
 alsoWatch = [
   "apps/web/browser.toml",
-  "apps/web/scripts/observe.mjs",
-  "apps/web/scripts/observe-helpers.mjs",
+  "apps/web/playwright.config.ts",
   "apps/web/src/app/layout.tsx",
   "apps/web/src/app/globals.css",
   "apps/web/package.json",

@@ -1,30 +1,34 @@
 #!/usr/bin/env node
 /**
- * The browser-inventory gate `scripts/factory-verify.sh` runs: every
- * `page.tsx` under `apps/web/src/app` must appear in some inventory route's
- * `paths` in `apps/web/browser.toml`, so a new route cannot land without an
- * inventory row. Prints nothing and exits 0 when every page is inventoried;
- * otherwise prints one `FAIL browser-inventory:<route>` per missing page —
- * `<route>` is the page's URL path, with app-router groups such as `(app)`
- * not part of it — and exits 1. A TOML it cannot read or parse fails closed
- * as the single signature `FAIL browser-inventory` rather than passing on
- * an empty comparison.
+ * The route-inventory completeness gate the shipped verify runner wires into
+ * `scripts/factory-verify.sh` (ADR-0333 §5): every app-router `page.tsx`
+ * under each declared `[[browser.targets]]` target's `src/app` directory
+ * must appear in some inventory route's `paths` in the inventory the target
+ * declares, so a new route cannot land without an inventory row. Prints
+ * nothing and exits 0 when every page is inventoried; otherwise prints one
+ * `FAIL browser-inventory:<route>` per missing page — `<route>` is the
+ * page's URL path, with app-router groups such as `(app)` not part of it —
+ * with the row shape to add, and exits 1. An inventory it cannot read or
+ * parse fails closed as the single signature `FAIL browser-inventory`
+ * rather than passing on an empty comparison.
+ *
+ * Every path is derived from the target's declared root and inventory in
+ * `factory.toml`; the app-router convention is `<root>/src/app`, and the
+ * test-scaffolding mock page there is exempt.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const APP_DIR = "apps/web/src/app";
-const INVENTORY_PATH = "apps/web/browser.toml";
+const CONFIG_PATH = "factory.toml";
+const TARGETS_HEADER = /^\s*\[\[\s*browser\.targets\s*\]\]\s*(?:#.*)?$/;
+const TARGET_KEY = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/;
+const DOUBLE_QUOTED = /^"((?:[^"\\]|\\.)*)"(?:\s*#.*)?$/;
+const SINGLE_QUOTED = /^'([^']*)'(?:\s*#.*)?$/;
 const PAGE_FILE = "page.tsx";
 const SECTION = /^\[\s*([^\]]+?)\s*\]\s*(?:#.*)?$/;
 const PATHS_KEY = /^\s*paths\s*=\s*\[/;
-
-// The mock page is test scaffolding, deliberately absent from the inventory
-// (browser.toml's header says so), so it never trips this gate and is never
-// forced into the inventory. Every other page.tsx is required.
-const EXEMPT_PAGES = ["apps/web/src/app/mock/page.tsx"];
 
 const read = (file) => {
   try {
@@ -32,6 +36,69 @@ const read = (file) => {
   } catch {
     return null;
   }
+};
+
+/** One TOML string value, or null when the line carries something else. */
+const tomlString = (raw) => {
+  const text = raw.trim();
+  const double = DOUBLE_QUOTED.exec(text);
+
+  if (double !== null) {
+    try {
+      return JSON.parse(`"${double[1]}"`);
+    } catch {
+      return double[1].replace(/\\(["\\])/g, "$1");
+    }
+  }
+
+  const single = SINGLE_QUOTED.exec(text);
+  return single === null ? null : single[1];
+};
+
+/**
+ * The `[[browser.targets]]` tables' declared `id`, `root` and `inventory`,
+ * or a failure naming what could not be read. A project declaring no target
+ * yields an empty list, which the gate treats as silence.
+ */
+export const browserTargets = (source) => {
+  const targets = [];
+  let current = null;
+
+  for (const line of source.split(/\r?\n/)) {
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith("[")) {
+      if (TARGETS_HEADER.test(line)) {
+        current = { id: "", root: "", inventory: "" };
+        targets.push(current);
+      } else {
+        current = null;
+      }
+      continue;
+    }
+
+    if (current === null) continue;
+
+    const key = TARGET_KEY.exec(trimmed);
+
+    if (key === null) continue;
+
+    const name = key[1];
+
+    if (name !== "id" && name !== "root" && name !== "inventory") continue;
+
+    const value = tomlString(key[2]);
+
+    if (value === null) {
+      return {
+        failure: `browser target \`${name}\` is not a string`,
+      };
+    }
+
+    current[name] = value;
+  }
+
+  return { targets };
 };
 
 /**
@@ -210,9 +277,9 @@ export const pageFiles = (dir) => {
 };
 
 /** A page's URL path: its folder under the app dir, route groups dropped. */
-export const routeOf = (page) => {
+export const routeOf = (page, appDir) => {
   const segments = page
-    .slice(APP_DIR.length + 1)
+    .slice(appDir.length + 1)
     .split("/")
     .slice(0, -1)
     .filter((segment) => !(segment.startsWith("(") && segment.endsWith(")")));
@@ -221,43 +288,113 @@ export const routeOf = (page) => {
 };
 
 /** The pages neither exempt nor inventoried, in the order given. */
-export const missingPages = (pages, inventoried) =>
-  pages.filter(
-    (page) => !EXEMPT_PAGES.includes(page) && !inventoried.has(page),
-  );
+export const missingPages = (pages, inventoried, exemptPages = []) =>
+  pages.filter((page) => !exemptPages.includes(page) && !inventoried.has(page));
 
-const failClosed = (reason) => {
+/** A declared target root as a repository-relative prefix, or "" for the root itself. */
+const rootPrefix = (root) => {
+  const trimmed = root
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/\/+$/, "");
+
+  return trimmed === "." ? "" : trimmed;
+};
+
+const failClosed = (reasons) => {
   process.stdout.write("FAIL browser-inventory\n");
-  process.stdout.write(`  ${INVENTORY_PATH}: ${reason}\n`);
+  for (const reason of reasons) {
+    process.stdout.write(`  ${reason}\n`);
+  }
   process.exitCode = 1;
 };
 
 const main = () => {
-  const source = read(INVENTORY_PATH);
+  const config = read(CONFIG_PATH);
 
-  if (source === null) {
-    failClosed(`cannot read ${INVENTORY_PATH}`);
-  } else {
+  if (config === null) {
+    failClosed([`${CONFIG_PATH}: cannot read ${CONFIG_PATH}`]);
+    return;
+  }
+
+  const parsed = browserTargets(config);
+
+  if (parsed.failure !== undefined) {
+    failClosed([`${CONFIG_PATH}: ${parsed.failure}`]);
+    return;
+  }
+
+  if (parsed.targets.length === 0) return;
+
+  const reasons = [];
+  const missing = [];
+
+  for (const [index, target] of parsed.targets.entries()) {
+    const label =
+      target.id === ""
+        ? `browser target ${index + 1}`
+        : `browser target ${target.id}`;
+
+    if (target.root === "") {
+      reasons.push(`${CONFIG_PATH}: ${label} declares no \`root\``);
+      continue;
+    }
+
+    if (target.inventory === "") {
+      reasons.push(`${CONFIG_PATH}: ${label} declares no \`inventory\``);
+      continue;
+    }
+
+    const source = read(target.inventory);
+
+    if (source === null) {
+      reasons.push(`${target.inventory}: cannot read ${target.inventory}`);
+      continue;
+    }
+
     const inventory = inventoryPaths(source);
 
     if (inventory.failure !== undefined) {
-      failClosed(inventory.failure);
-    } else {
-      const pages = pageFiles(APP_DIR);
+      reasons.push(`${target.inventory}: ${inventory.failure}`);
+      continue;
+    }
 
-      if (pages === null) {
-        failClosed(`cannot read ${APP_DIR}`);
-      } else {
-        const missing = missingPages(pages, inventory.paths);
+    const prefix = rootPrefix(target.root);
+    const appDir = prefix === "" ? "src/app" : `${prefix}/src/app`;
+    const pages = pageFiles(appDir);
 
-        for (const page of missing) {
-          process.stdout.write(`FAIL browser-inventory:${routeOf(page)}\n`);
-        }
+    if (pages === null) {
+      reasons.push(`${appDir}: cannot read ${appDir}`);
+      continue;
+    }
 
-        process.exitCode = missing.length === 0 ? 0 : 1;
-      }
+    const exempt = [`${appDir}/mock/${PAGE_FILE}`];
+
+    for (const page of missingPages(pages, inventory.paths, exempt)) {
+      missing.push({
+        page,
+        route: routeOf(page, appDir),
+        inventory: target.inventory,
+      });
     }
   }
+
+  if (reasons.length > 0) {
+    failClosed(reasons);
+    return;
+  }
+
+  for (const one of missing) {
+    process.stdout.write(`FAIL browser-inventory:${one.route}\n`);
+    process.stdout.write(
+      `  ${one.page} is not in any [routes.<id>] paths in ${one.inventory}\n`,
+    );
+    process.stdout.write(
+      `  add a [routes.<id>] row (route id, path = "${one.route}", paths = ["${one.page}"], profiles = ["desktop"], flows = []) to ${one.inventory}\n`,
+    );
+  }
+
+  process.exitCode = missing.length === 0 ? 0 : 1;
 };
 
 const invoked =

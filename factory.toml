@@ -218,7 +218,6 @@ series = "docs/metrics/series.ndjson"
 [[browser.targets]]
 id = "web"
 root = "apps/web"
-command = "node scripts/observe.mjs"
 inventory = "apps/web/browser.toml"
 # Budgets set from that baseline: cls = 0.1 gives the measured 0.007341 an
 # order of magnitude, and focusUnreachable = 0 keeps every offered control

@@ -47,4 +47,18 @@ describe("factory-verify.sh browser preflight", () => {
     assert.notEqual(PROJECT_GATES.indexOf("browser_ok=0"), -1);
     assert.equal(PROJECT_GATES.split("printf 'FAIL browser\\n'").length - 1, 1);
   });
+
+  it("carries exactly one engine browser-inventory gate below the marker", () => {
+    assert.equal(
+      PROJECT_GATES.split(
+        "check browser-inventory node scripts/check-browser-inventory.mjs",
+      ).length - 1,
+      1,
+    );
+    assert.equal(PROJECT_GATES.indexOf("printf 'PASS browser-inventory"), -1);
+    assert.match(
+      PROJECT_GATES,
+      /\\\[\\\[browser\\\.targets\\\]\\\][\s\S]*inventory[\s\S]*check browser-inventory node scripts\/check-browser-inventory\.mjs/,
+    );
+  });
 });

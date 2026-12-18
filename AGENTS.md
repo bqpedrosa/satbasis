@@ -50,6 +50,18 @@ A gap a change finds is fixed in that change, and the decision the fix took is r
 A gap the change defers is a record rather than prose: an issue carrying its acceptance criteria, its out-of-scope section and the readiness marker this repository's labels name, without which it is a gap nothing picks up; the week the beat that week is owed opens that issue for; or the delivery that already landed the work, named so a reader can check it. Deferring the work is a decision; losing the gap is not.
 
 A change that writes a decision record is approved by a person on the diff rather than on a description of it, at the approval paths this repository's own configuration names.
+
+## The generic UI criteria rule is the engine's
+
+A project's UI roots are the `root`s it declares under `[[browser.targets]]`.
+A project declaring no browser target has no design pass. A change touching a
+path under a declared root is a UI change and carries rendered state/geometry
+criteria naming the viewport, the observable state and the project's gate
+oracle, or records `design: not applicable — no path under <root>` when it
+touches no path under any root. A touched surface with no top-level
+`docs/design/*.md` design entry stops in the existing blocker naming the surface
+and the questions the person owns. The project's `CONTRIBUTING.md` names only
+its design page path, gate oracle spelling and any deviations from this rule.
 <!-- END:factory-contract -->
 
 ## This repository's own facts
