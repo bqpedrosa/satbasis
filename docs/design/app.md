@@ -30,6 +30,14 @@ layering details:
   and below the pinned chrome and overlays.
 - The shared `Pagination` presentation is chosen by its containing card's own
   inline size through a container query, not by a viewport breakpoint.
+- Every overlay — `Sheet`, `Dialog` and confirm `AlertDialog` — is modal:
+  while one is open the page behind it does not scroll, Escape dismisses the
+  topmost overlay unless a pending action holds it open, and focus returns to
+  the control that opened it.
+- Checked viewports are 375×667 and 412×915 (the mobile `observe` profile)
+  for phones, 700×800 for tablet, and 1024×768, 1280×800 and 1280×720 (the
+  desktop `observe` profile) for desktop; the breakpoints are `sm` 640px,
+  `md` 768px and `lg` 1024px.
 
 ## Home
 
