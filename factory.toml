@@ -213,26 +213,13 @@ label = "debt"
 # report-only (dark-factory ADR-0343).
 label = "security"
 
-# Rendered observation (dark-factory ADR-0332/0333): the target declares
-# where the harness lives, what it measures, and the budgets below, set
-# from the measured baseline (run 659 in the series: CLS <= 0.007341,
-# focus unreachable 0). The engine appends its rows to the series at `pr`;
-# a manual `factory observe` never writes it. The routes are inventoried
-# in apps/web/browser.toml, not here, so a new route never edits this file.
-[browser]
-series = "docs/metrics/series.ndjson"
-
-[[browser.targets]]
-id = "web"
-root = "apps/web"
-inventory = "apps/web/browser.toml"
-# Budgets set from that baseline: cls = 0.1 gives the measured 0.007341 an
-# order of magnitude, and focusUnreachable = 0 keeps every offered control
-# reachable. `bytes` is deliberately unset: it is route-mix sensitive, so
-# one number would judge a route mix the target does not choose. `lcpMs`
-# is deliberately unset: the harness measures a mocked app, so its numbers
-# say nothing about production timing.
-budgets = { cls = 0.1, focusUnreachable = 0 }
+# The generic document context the engine renders for design work. The paths
+# are this repository's own; declaring them explicitly keeps the generic
+# defaults from reaching for a removed UI default.
+[design]
+adrDir = "docs/design/adr"
+specDirs = ["docs/design", "docs/design/field-lists"]
+pinned = ["docs/design/glossary.md"]
 
 # Schedules the driver's weekly audit.
 [schedule]

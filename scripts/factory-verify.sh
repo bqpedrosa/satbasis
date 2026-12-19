@@ -99,6 +99,10 @@ check() {
 }
 
 # BEGIN:project-gates
+# BEGIN:df-observe
+# Managed by @dark-factory/observe setup. Do not edit.
+node scripts/factory-observe.mjs "$run_id" || failed=1
+# END:df-observe
 # This project's gates, preserved from its pre-template runner with
 # their exact behaviour and PASS/FAIL signatures. The template helpers above
 # the marker are reused only where they behave identically — `attempts_of`,
@@ -176,16 +180,6 @@ check lint pnpm lint
 # so they print nothing.
 if is_lint_only_change; then
   exit "$failed"
-fi
-
-# The route-inventory completeness gate (ADR-0333 §5) runs only when this
-# project declares a browser target with an inventory, so a project without a
-# browser surface prints no line for it. A declared target with no local copy
-# of `scripts/check-browser-inventory.mjs` fails its gate rather than passing by
-# silence.
-if grep -q '^[[:space:]]*\[\[browser\.targets\]\]' factory.toml 2>/dev/null &&
-  grep -q '^[[:space:]]*inventory[[:space:]]*=' factory.toml 2>/dev/null; then
-  check browser-inventory node scripts/check-browser-inventory.mjs
 fi
 
 check typecheck pnpm typecheck

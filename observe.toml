@@ -1,0 +1,21 @@
+# Project-owned configuration for @dark-factory/observe.
+# `setup` creates this starter only when absent and never overwrites it.
+
+series = "docs/metrics/series.ndjson"
+
+[[targets]]
+id = "web"
+root = "apps/web"
+inventory = "apps/web/browser.toml"
+# `command` is deliberately unset: the target is measured through the project's
+# own Playwright setup. The routes are inventoried in apps/web/browser.toml, not
+# here, so a new route never edits this file.
+
+# Budgets set from the measured baseline (run 659 in the series: CLS <= 0.007341,
+# focus unreachable 0): cls = 0.1 gives the measured 0.007341 an order of
+# magnitude, and focusUnreachable = 0 keeps every offered control reachable.
+# `bytes` is deliberately unset: it is route-mix sensitive, so one number would
+# judge a route mix the target does not choose. `lcpMs` is deliberately unset:
+# the harness measures a mocked app, so its numbers say nothing about production
+# timing.
+budgets = { cls = 0.1, focusUnreachable = 0 }
