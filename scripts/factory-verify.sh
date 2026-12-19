@@ -117,12 +117,13 @@ check() {
 # default mechanism gates are not repeated here: adding them would print
 # new PASS/FAIL signatures and run those checks twice.
 #
-# A docs-only delivery runs lint alone (docs/agents/adr/0029): when every
-# changed path is markdown the gates below do not run and print nothing.
-# The changed set is the committed diff against the merge-base with
-# `origin/master` unioned with the uncommitted diff against HEAD; any
-# failure in determining it reads as not docs-only. Lint stays: it carries
-# the standards-oracle, boundary and catalogue checks a docs diff can fail.
+# A lint-only delivery runs lint alone (docs/agents/adr/0032): when every
+# changed path is markdown or the root `factory.toml` the gates below do not
+# run and print nothing. The changed set is the committed diff against the
+# merge-base with `origin/master` unioned with the uncommitted diff against
+# HEAD; any failure in determining it reads as not lint-only. Lint stays: it
+# carries the standards-oracle, standards-window, boundary and catalogue
+# checks a markdown change or factory.toml can fail.
 #
 # Scenario tests are verified by the Playwright suite, which binds a port
 # derived from the run id (3111 plus its leading digits modulo 40, clear of
@@ -152,27 +153,28 @@ check() {
   fi
 }
 
-# Whether this delivery changed only markdown. The changed set is the committed
-# diff against the merge-base with `origin/master` unioned with the uncommitted
-# diff against HEAD; any failure in determining it — no merge-base, a failed
-# diff, the classifier itself failing — reads as not docs-only, so the caller
-# runs the full sequence. The classifier also reads an empty set that way.
-is_docs_only_change() {
+# Whether this delivery changed only markdown or the root factory.toml. The
+# changed set is the committed diff against the merge-base with `origin/master`
+# unioned with the uncommitted diff against HEAD; any failure in determining
+# it — no merge-base, a failed diff, the classifier itself failing — reads as
+# not lint-only, so the caller runs the full sequence. The classifier also
+# reads an empty set that way.
+is_lint_only_change() {
   local base committed uncommitted
   base="$(git merge-base HEAD origin/master 2>/dev/null)" || return 1
   [ -n "$base" ] || return 1
   committed="$(git diff --name-only "$base..HEAD" 2>/dev/null)" || return 1
   uncommitted="$(git diff --name-only HEAD 2>/dev/null)" || return 1
   { printf '%s\n' "$committed"; printf '%s\n' "$uncommitted"; } |
-    node scripts/docs-only-change.mjs >/dev/null 2>&1
+    node scripts/lint-only-change.mjs >/dev/null 2>&1
 }
 
 # Checks without test names carry the check itself as the signature.
 check lint pnpm lint
 
-# A docs-only delivery exits with lint's verdict: the gates below did not run,
+# A lint-only delivery exits with lint's verdict: the gates below did not run,
 # so they print nothing.
-if is_docs_only_change; then
+if is_lint_only_change; then
   exit "$failed"
 fi
 
