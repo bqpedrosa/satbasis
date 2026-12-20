@@ -107,6 +107,9 @@ validate = "pnpm check:commits && pnpm check:pr --run {id}"
 # the refused subject.
 commitCheck = "node scripts/check-commits.mjs --stdin < {file}"
 
+[series]
+dir = "metrics/runs"
+
 [agent]
 command = "pi"
 provider = "opencode-go"
