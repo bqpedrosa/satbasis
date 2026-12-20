@@ -135,8 +135,7 @@ both.
 | Element | Value | Source |
 | --- | --- | --- |
 | Section title, description | `Settings.trust.title`, `.description` | static copy |
-| Self-hosted column | `Settings.trust.selfHosted.title`, `.body` | static copy |
-| Hosted column | `Settings.trust.hosted.title`, `.body` | static copy |
+| Instance statement | `Settings.trust.instance` states that the app talks only to the relay at this address, that whoever runs that relay can see which addresses are queried and nothing else, and that Strike is called directly from the browser | static copy |
 | Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, that the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` file a person exports, and that a read-only Strike key kept on this device leaves it only inside the encrypted backup file a person exports and in the request that asks Strike about that account directly from the browser | static copy |
 | Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.zksats` file is | static copy |
 | Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
@@ -159,9 +158,9 @@ both.
   proxies price lookups. Both are `apps/api` operator configuration, which the
   browser must not hold (§5.4). This screen shows them read-only rather than
   inventing an editable contract. #43 should hand the fields to #33.
-- **How is the deployment mode detected?** The screen describes both modes and
-  does not claim which one is active. A hosted/self-hosted flag does not exist
-  yet.
+- **No deployment-mode flag — the screen states one instance.** The Trust card
+  describes the instance the person is on — whoever runs the relay at this
+  address — and has no hosted/self-hosted flag, badge or column (#731).
 - **Resolved — the backup format and membership are fixed.** Export writes a
   `.zksats` v1 file ([ADR-0020](../adr/0020-zksats-v1-backup-format.md)):
   events, deposits, sources with their wallet descriptors, the opt-in Strike

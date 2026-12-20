@@ -65,15 +65,27 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("settings-delete")).toBeInTheDocument();
   });
 
-  it("states what each deployment mode can see", () => {
+  it("renders one trust statement about this instance and no deployment mode columns", () => {
     renderScreen();
 
-    expect(screen.getByTestId("settings-trust-self-hosted")).toHaveTextContent(
-      "your queries never reach us",
+    const instance = screen.getByTestId("settings-trust-instance");
+
+    expect(instance).toHaveTextContent(
+      /talks only to the relay at this address/i,
     );
-    expect(screen.getByTestId("settings-trust-hosted")).toHaveTextContent(
-      "It can see which addresses you query — and nothing else.",
+    expect(instance).toHaveTextContent(
+      /whoever runs the relay at this address/i,
     );
+    expect(instance).toHaveTextContent(/nothing else/i);
+    expect(instance).toHaveTextContent(
+      /Strike is called directly from the browser/i,
+    );
+    expect(
+      screen.queryByTestId("settings-trust-self-hosted"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("settings-trust-hosted"),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("settings-trust-storage")).toHaveTextContent(
       "Data in this browser is not encrypted",
     );
@@ -93,6 +105,7 @@ describe("SettingsScreen", () => {
     expect(shared).toHaveTextContent(
       "only individual addresses are ever queried",
     );
+    expect(shared).not.toHaveTextContent("both modes");
     expect(shared).not.toHaveTextContent("never transmitted");
     expect(shared).not.toHaveTextContent("never leaves this device");
     expect(shared).toHaveTextContent("encrypted backup file you export");

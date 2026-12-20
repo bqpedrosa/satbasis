@@ -40,15 +40,17 @@ test.describe("settings screen", () => {
     await expect(page.getByTestId("price-spot")).toContainText("€");
   });
 
-  test("states what each deployment mode can see", async ({ page }) => {
+  test("states what this instance's relay can see", async ({ page }) => {
     await gotoSettled(page, "/settings");
 
-    await expect(page.getByTestId("settings-trust-self-hosted")).toContainText(
-      "your queries never reach us",
+    await expect(page.getByTestId("settings-trust-instance")).toContainText(
+      /whoever runs the relay at this address/i,
     );
-    await expect(page.getByTestId("settings-trust-hosted")).toContainText(
-      "It can see which addresses you query — and nothing else.",
+    await expect(page.getByTestId("settings-trust-instance")).toContainText(
+      /nothing else/i,
     );
+    await expect(page.getByTestId("settings-trust-self-hosted")).toHaveCount(0);
+    await expect(page.getByTestId("settings-trust-hosted")).toHaveCount(0);
     await expect(page.getByTestId("settings-trust-storage")).toContainText(
       "Data in this browser is not encrypted",
     );

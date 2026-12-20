@@ -129,17 +129,10 @@
       "confirmPending": "Forgetting…"
     },
     "trust": {
-      "title": "What each mode can see",
-      "description": "zk-sats is local-first. The app calls the relay for chain queries and prices, and Strike for the account checks you start.",
-      "selfHosted": {
-        "title": "Self-hosted",
-        "body": "You run the web app and the relay yourself, so your queries never reach us."
-      },
-      "hosted": {
-        "title": "Hosted",
-        "body": "You use our relay. It can see which addresses you query — and nothing else. It never receives your exchange key, your ledger or your descriptor."
-      },
-      "shared": "In both modes: only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export, and in the request that asks Strike about that account directly from this browser.",
+      "title": "What this relay can see",
+      "description": "zk-sats is local-first. The app calls the relay at this address for chain queries and prices, and Strike for the account checks you start.",
+      "instance": "This app talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. Strike is called directly from the browser with your own read-only API key, so it never reaches a server at all.",
+      "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export, and in the request that asks Strike about that account directly from this browser.",
       "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
       "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }

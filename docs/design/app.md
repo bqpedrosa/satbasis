@@ -302,9 +302,11 @@ Trust, the conditional stored Strike key card, and Delete all local data.
   runtime hosted/self-hosted mode badge appears.
 - **Backup:** last-backup age and date, with export and restore flows in the
   shared dialog geometry.
-- **Trust:** self-hosted and hosted columns describing both modes plus the
-  shared, storage and eviction statements. It states both modes without
-  claiming which is active.
+- **Trust:** one statement about the instance the person is on — the app talks
+  only to the relay at this address, whoever runs that relay can see which
+  addresses are queried and nothing else, and Strike is called directly from
+  the browser — plus the shared, storage and eviction statements. No
+  self-hosted/hosted columns and no mode badge.
 - **Dialogs:** fit within `calc(100% - 2rem)` width and `calc(100dvh - 2rem)`
   height with internal scroll, so no action is clipped at narrow widths or
   short viewports.
@@ -312,11 +314,10 @@ Trust, the conditional stored Strike key card, and Delete all local data.
 ### Viewport ladder
 
 - **Below `sm` (including 375px):** cards stack full-width inside the shell's
-  16px inset; Preferences is one column; Trust is one column; Deployment and
-  Backup are stacked single-column; dialogs fit within the margins above with
-  internal scroll; the page never scrolls sideways.
-- **From `sm` (640px):** Preferences uses three columns and Trust uses two
-  columns.
+  16px inset; Preferences is one column; Deployment and Backup are stacked
+  single-column; dialogs fit within the margins above with internal scroll; the
+  page never scrolls sideways.
+- **From `sm` (640px):** Preferences uses three columns.
 - **From `lg` (1024px):** Deployment and Backup sit side by side in two
   columns.
 
@@ -341,15 +342,15 @@ its actions instead of scrolling internally.
 ### What to match
 
 The card stacking and breakpoint columns, the single enabled English
-selector and its help copy, read-only Deployment rows, Trust's two-mode
-description without a mode badge, and dialogs constrained to the viewport
-with internal scroll.
+selector and its help copy, read-only Deployment rows, Trust's single instance
+statement without a mode badge, and dialogs constrained to the viewport with
+internal scroll.
 
 ### What not to match
 
 Do not match a fake second locale, a disabled language control, a
-hosted/self-hosted mode badge, editable deployment configuration, or the
-current unconstrained confirmation-dialog geometry.
+hosted/self-hosted mode badge or columns, editable deployment configuration, or
+the current unconstrained confirmation-dialog geometry.
 
 ### Implementation references
 
@@ -382,6 +383,6 @@ Guides retrieved for this sitting: `forms`, `responsive-design`, `dialog`,
   `AlertDialog` content uses the default small alert width and has no
   `calc(100dvh - 2rem)` height limit or internal scroll region, unlike the
   export/restore `Dialog` content, so tall content can overflow rather than
-  scroll inside the dialog. Preferences, Trust, Deployment and Backup
-  breakpoints already match, and the export/restore dialogs already satisfy
+  scroll inside the dialog. Preferences, Deployment and Backup breakpoints
+  already match, and the export/restore dialogs already satisfy
   the geometry.
