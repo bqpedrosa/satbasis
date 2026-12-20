@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
-    "@dark-factory/observe": "github:bqpedrosa/dark-factory#observe-v0.1.0&path:plugins/observe",
+    "@dark-factory/observe": "github:bqpedrosa/dark-factory#observe-v0.2.1&path:plugins/observe",
     "knip": "6.52.0",
     "modern-web-guidance": "1.0.3",
     "turbo": "^2.11.13"
