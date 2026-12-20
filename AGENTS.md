@@ -31,6 +31,10 @@ Nothing here restates the factory. A sentence in this file, or in the standard, 
 
 A section whose own heading carries `held by: pnpm test` is a section a check decides, so it is not handed to a stage at all: stating the marker is how a project spends no line on that rule, and the marker is stripped either way. Naming nothing (`held by: —`) is a rule nothing decides but a person reading it, and that section is handed as if it carried no marker. The marker is a way for a project to say what holds a rule, not a spelling its standard owes: a standard that names each rule's oracle another way — beside the rule, with its sections still handed — is one this contract says nothing about.
 
+## An ordinary request for new work is a request for decomposition
+
+A person asking for a new feature, behavior or multi-part change with no issue yet is asking for the factory's decomposition conversation: applicable specialist references are consulted and their decisions recorded before a spec, tickets or readiness. An explicit instruction not to use decomposition is honored.
+
 ## A driver decides nothing a person owns
 
 A driver composes a run and brings its decisions to a person; it does not make one. That includes the findings a review decided: the engine asks a person where each one went, and refuses a home that is not there ([dark-factory ADR-0070](https://github.com/bqpedrosa/dark-factory/blob/main/docs/adr/0070-a-decided-judgement-finding-is-disposed-of-before-the-run-ends.md)). Which findings count, and what a home is, is this repository's, and the standard states it.
@@ -50,18 +54,6 @@ A gap a change finds is fixed in that change, and the decision the fix took is r
 A gap the change defers is a record rather than prose: an issue carrying its acceptance criteria, its out-of-scope section and the readiness marker this repository's labels name, without which it is a gap nothing picks up; the week the beat that week is owed opens that issue for; or the delivery that already landed the work, named so a reader can check it. Deferring the work is a decision; losing the gap is not.
 
 A change that writes a decision record is approved by a person on the diff rather than on a description of it, at the approval paths this repository's own configuration names.
-
-## The generic UI criteria rule is the engine's
-
-A project's UI roots are the `root`s it declares under `[[browser.targets]]`.
-A project declaring no browser target has no design pass. A change touching a
-path under a declared root is a UI change and carries rendered state/geometry
-criteria naming the viewport, the observable state and the project's gate
-oracle, or records `design: not applicable — no path under <root>` when it
-touches no path under any root. A touched surface with no top-level
-`docs/design/*.md` design entry stops in the existing blocker naming the surface
-and the questions the person owns. The project's `CONTRIBUTING.md` names only
-its design page path, gate oracle spelling and any deviations from this rule.
 <!-- END:factory-contract -->
 
 ## This repository's own facts
