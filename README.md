@@ -40,6 +40,61 @@ pnpm test:integration
 
 A change is worked on in a draft pull request, and marked ready for review once `pnpm verify` passes on the commit it delivers — that is when CI runs `pnpm verify` and the integration tests on it. Nothing runs them per push, and a review judges the commits the branch delivers, so an uncommitted change is part of what nobody judges. [CONTRIBUTING.md](CONTRIBUTING.md) §3.3 states when a change is ready to merge.
 
+## Self-hosting
+
+Every push to `master` that passes the trunk guard publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`. Each publish carries an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so private-package storage stays bounded.
+
+The image serves the web app and the relay from one published port, `8080`:
+
+```bash
+docker pull ghcr.io/bqpedrosa/zk-sats:latest
+docker run --detach --name zk-sats --publish 8080:8080 ghcr.io/bqpedrosa/zk-sats:latest
+```
+
+To roll back or hold a known commit, pin its `:sha-<short-sha>` tag — the publish run prints the short sha it built:
+
+```bash
+docker pull ghcr.io/bqpedrosa/zk-sats:sha-<short-sha>
+docker run --detach --name zk-sats --publish 8080:8080 ghcr.io/bqpedrosa/zk-sats:sha-<short-sha>
+```
+
+Both `http://localhost:8080/` and `http://localhost:8080/api/v1/health` answer `200`; only port `8080` is published and the relay's internal port stays inside the container.
+
+Alternatively, `compose.yaml` pulls the published image by default and falls back to building from the checkout:
+
+```bash
+docker compose up --detach
+```
+
+`ZK_SATS_PORT` changes the published host port and `ZK_SATS_IMAGE` selects another tag; the container port stays `8080`.
+
+### Image access
+
+While this repository is private, the GHCR package is private too, so a pull needs a GitHub token carrying `read:packages`:
+
+```bash
+echo "$GITHUB_TOKEN" | docker login ghcr.io --username <github-user> --password-stdin
+```
+
+Once the repository becomes public, its owner flips the package to Public once in the package settings — a one-way change — so anonymous pulls work.
+
+### Environment configuration
+
+The image reads its configuration from the environment and bakes these defaults:
+
+| Variable | Image default | Meaning |
+| --- | --- | --- |
+| `CHAIN_UPSTREAM_BASE_URL` | `https://mempool.space` | Esplora-compatible node the relay queries |
+| `CHAIN_UPSTREAM_ALLOWED_HOSTS` | `mempool.space` | Comma-separated host allowlist the relay will query |
+| `PRICE_PROVIDER_BASE_URL` | `https://mempool.space` | Price provider the relay reads |
+| `FX_PROVIDER_BASE_URL` | `https://api.frankfurter.dev/v1` | FX rate provider the relay reads |
+| `CORS_ORIGIN` | `http://localhost:8080` | Origin the relay accepts; set it to the address you serve the app at |
+| `TRUSTED_PROXY_HOPS` | `1` | Proxy hops the relay trusts; the in-image proxy is one hop, and the relay schema's own default is `0`. Override it when another proxy sits in front |
+
+Pass overrides with `docker run -e VARIABLE=value …` or the matching entries in `compose.yaml`.
+
+Self-hosting changes only who runs the relay: the browser still calls Strike directly with the read-only key the user holds, the wallet descriptor never leaves the device, and the operator's relay sees which addresses are queried and nothing else. The app talks to the relay at `/api` on the same origin and has no configurable relay URL.
+
 ## Philosophy
 
 Not your keys, not your coins. Not your database, not your privacy. Tracking what you own should not require telling anyone what you own.
