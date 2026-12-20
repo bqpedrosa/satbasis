@@ -40,7 +40,6 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       NEXT_PUBLIC_API_MOCKING: "enabled",
-      NEXT_PUBLIC_API_URL: BASE_URL,
     },
   },
 });

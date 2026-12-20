@@ -64,15 +64,17 @@ repository. Four consequences worth carrying into #43:
 
 ### Deployment (read-only)
 
-None of these is editable here; the relay owns them, and the browser cannot
-reach a node directly (`README.md`, `CONTRIBUTING.md` §5.4, #33).
+None of these is editable here; the browser cannot reach a node directly and
+issues no relay request for this card (`README.md`, `CONTRIBUTING.md` §5.4,
+#33, #734).
 
 | Element | Value | Source |
 | --- | --- | --- |
 | Section title, description | `Settings.deployment.title`, `.description` | static copy |
-| Relay endpoint | `env.NEXT_PUBLIC_API_URL` | build-time config |
-| Price provider | `Settings.deployment.managedByRelay` | static copy |
-| Node endpoint | `Settings.deployment.managedByRelay` | static copy |
+| Relay endpoint | `Settings.deployment.relayValue` (`/api` on this origin) | static copy |
+| Node endpoint | `Settings.deployment.nodeValue` (`mempool.space` unless `CHAIN_UPSTREAM_BASE_URL` is set) | static copy |
+| Price provider | `Settings.deployment.priceProviderValue` (`mempool.space` unless `PRICE_PROVIDER_BASE_URL` is set) | static copy |
+| FX provider | `Settings.deployment.fxProviderValue` (Frankfurter unless `FX_PROVIDER_BASE_URL` is set) | static copy |
 | Explanation | `Settings.deployment.note` | static copy |
 
 ### Backup

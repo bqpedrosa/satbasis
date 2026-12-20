@@ -65,6 +65,28 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("settings-delete")).toBeInTheDocument();
   });
 
+  it("renders the static deployment copy for the same-origin relay and upstream defaults", () => {
+    renderScreen();
+
+    const card = screen.getByTestId("settings-deployment");
+
+    expect(card).toHaveTextContent("Relay endpoint");
+    expect(card).toHaveTextContent("/api on this origin");
+    expect(card).toHaveTextContent("Node endpoint");
+    expect(card).toHaveTextContent(
+      "mempool.space unless CHAIN_UPSTREAM_BASE_URL is set",
+    );
+    expect(card).toHaveTextContent("Price provider");
+    expect(card).toHaveTextContent(
+      "mempool.space unless PRICE_PROVIDER_BASE_URL is set",
+    );
+    expect(card).toHaveTextContent("FX provider");
+    expect(card).toHaveTextContent(
+      "Frankfurter unless FX_PROVIDER_BASE_URL is set",
+    );
+    expect(card).not.toHaveTextContent("Configured by the relay");
+  });
+
   it("renders one trust statement about this instance and no deployment mode columns", () => {
     renderScreen();
 

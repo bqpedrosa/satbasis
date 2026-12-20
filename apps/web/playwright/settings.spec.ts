@@ -40,6 +40,30 @@ test.describe("settings screen", () => {
     await expect(page.getByTestId("price-spot")).toContainText("€");
   });
 
+  test("renders the static deployment copy for the same-origin relay and upstream defaults", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/settings");
+
+    const card = page.getByTestId("settings-deployment");
+
+    await expect(card).toContainText("Relay endpoint");
+    await expect(card).toContainText("/api on this origin");
+    await expect(card).toContainText("Node endpoint");
+    await expect(card).toContainText(
+      "mempool.space unless CHAIN_UPSTREAM_BASE_URL is set",
+    );
+    await expect(card).toContainText("Price provider");
+    await expect(card).toContainText(
+      "mempool.space unless PRICE_PROVIDER_BASE_URL is set",
+    );
+    await expect(card).toContainText("FX provider");
+    await expect(card).toContainText(
+      "Frankfurter unless FX_PROVIDER_BASE_URL is set",
+    );
+    await expect(card).not.toContainText("Configured by the relay");
+  });
+
   test("states what this instance's relay can see", async ({ page }) => {
     await gotoSettled(page, "/settings");
 

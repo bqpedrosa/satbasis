@@ -60,10 +60,14 @@
       "title": "Deployment",
       "description": "How this instance reaches a bitcoin node and a price source.",
       "relay": "Relay endpoint",
-      "priceProvider": "Price provider",
+      "relayValue": "/api on this origin",
       "nodeEndpoint": "Node endpoint",
-      "managedByRelay": "Configured by the relay",
-      "note": "The price provider and node endpoint are configured where the relay runs: by us on the hosted instance, or by you when you self-host it."
+      "nodeValue": "mempool.space unless CHAIN_UPSTREAM_BASE_URL is set",
+      "priceProvider": "Price provider",
+      "priceProviderValue": "mempool.space unless PRICE_PROVIDER_BASE_URL is set",
+      "fxProvider": "FX provider",
+      "fxProviderValue": "Frankfurter unless FX_PROVIDER_BASE_URL is set",
+      "note": "The relay serves /api on this origin; the upstreams are configured where the relay runs, with the defaults shown here."
     },
     "backup": {
       "title": "Backup",

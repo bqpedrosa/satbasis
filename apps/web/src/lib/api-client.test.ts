@@ -1,6 +1,37 @@
 import type { ApiResponse } from "@zk-sats/api";
-import { describe, expect, it } from "vitest";
-import { ApiError, unwrapApi } from "./api-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, apiClient, unwrapApi } from "./api-client";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("apiClient", () => {
+  it("builds relay requests against same-origin /api with no configured origin", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    await apiClient.api.v1.fx.series.$get({
+      query: {
+        baseCurrency: "EUR",
+        quoteCurrency: "USD",
+        startDate: "2024-01-01",
+      },
+    });
+
+    const requestedUrl = String(fetchSpy.mock.calls[0]?.[0]);
+
+    expect(requestedUrl.startsWith("/api/")).toBe(true);
+    const resolvedUrl = new URL(requestedUrl, "https://document.example");
+    expect(resolvedUrl.origin).toBe("https://document.example");
+    expect(resolvedUrl.pathname).toBe("/api/v1/fx/series");
+    expect(requestedUrl).not.toContain("localhost:4000");
+  });
+});
 
 const createResponse = <T>(
   ok: boolean,

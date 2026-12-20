@@ -3,7 +3,6 @@ export {
   buildContentSecurityPolicy,
   CSP_NONCE_HEADER,
   type CspEnvironment,
-  resolveCspApiOrigin,
   SECURITY_HEADERS,
 } from "./csp";
 export { type Currency, DEFAULT_CURRENCY } from "./currency";

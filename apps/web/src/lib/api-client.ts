@@ -1,8 +1,7 @@
 import type { ApiResponse, AppType } from "@zk-sats/api";
 import { hc } from "hono/client";
-import { env } from "./env";
 
-export const apiClient = hc<AppType>(env.NEXT_PUBLIC_API_URL);
+export const apiClient = hc<AppType>("");
 
 export class ApiError extends Error {
   constructor(

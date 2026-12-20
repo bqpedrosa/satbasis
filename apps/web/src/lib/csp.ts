@@ -13,22 +13,11 @@ export const SECURITY_HEADERS = {
 
 export type CspOptions = {
   nonce: string;
-  apiOrigin: string | null;
   environment: CspEnvironment;
-};
-
-export const resolveCspApiOrigin = (
-  apiUrl: string,
-  documentOrigin: string,
-): string | null => {
-  const { origin } = new URL(apiUrl);
-
-  return origin === documentOrigin ? null : origin;
 };
 
 export const buildContentSecurityPolicy = ({
   nonce,
-  apiOrigin,
   environment,
 }: Readonly<CspOptions>): string => {
   const scriptSources = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'"];
@@ -38,10 +27,6 @@ export const buildContentSecurityPolicy = ({
   }
 
   const connectSources = ["'self'", STRIKE_API_ORIGIN];
-
-  if (apiOrigin !== null) {
-    connectSources.push(apiOrigin);
-  }
 
   return [
     "default-src 'self'",

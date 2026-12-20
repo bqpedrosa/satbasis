@@ -8,24 +8,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
-import { env } from "@/lib";
 
 type DeploymentRowProps = {
   label: string;
   value: string;
-  mono?: boolean;
 };
 
-const DeploymentRow = ({
-  label,
-  value,
-  mono = false,
-}: Readonly<DeploymentRowProps>) => (
+const DeploymentRow = ({ label, value }: Readonly<DeploymentRowProps>) => (
   <div className="flex flex-col gap-1">
     <span className="text-xs text-muted-foreground">{label}</span>
-    <span className={mono ? "font-mono text-sm break-all" : "text-sm"}>
-      {value}
-    </span>
+    <span className="text-sm break-all">{value}</span>
   </div>
 );
 
@@ -39,13 +31,13 @@ export const DeploymentCard = () => {
         <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        <DeploymentRow label={t("relay")} value={t("relayValue")} />
+        <DeploymentRow label={t("nodeEndpoint")} value={t("nodeValue")} />
         <DeploymentRow
-          label={t("relay")}
-          value={env.NEXT_PUBLIC_API_URL}
-          mono
+          label={t("priceProvider")}
+          value={t("priceProviderValue")}
         />
-        <DeploymentRow label={t("priceProvider")} value={t("managedByRelay")} />
-        <DeploymentRow label={t("nodeEndpoint")} value={t("managedByRelay")} />
+        <DeploymentRow label={t("fxProvider")} value={t("fxProviderValue")} />
         <p className="text-xs text-muted-foreground">{t("note")}</p>
       </CardContent>
     </Card>

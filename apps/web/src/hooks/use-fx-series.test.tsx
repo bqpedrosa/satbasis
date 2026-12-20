@@ -140,9 +140,12 @@ describe("useFxSeries", () => {
 
     expect(result.current.data).toEqual(FULL_SERIES);
     expect(requests).toHaveLength(1);
-    const url = new URL(requests[0] ?? "");
-    expect(url.origin).toBe("http://localhost:4000");
+    const requested = requests[0] ?? "";
+    const url = new URL(requested, window.location.origin);
+    expect(url.origin).toBe(window.location.origin);
     expect(url.pathname).toBe("/api/v1/fx/series");
+    expect(requested).toContain("/api/v1/fx/series");
+    expect(requested).not.toContain("localhost:4000");
     expect(url.searchParams.get("baseCurrency")).toBe("EUR");
     expect(url.searchParams.get("quoteCurrency")).toBe("USD");
     expect(url.searchParams.get("startDate")).toBe("1999-01-01");

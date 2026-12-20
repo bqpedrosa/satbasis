@@ -297,9 +297,11 @@ Trust, the conditional stored Strike key card, and Delete all local data.
 - **Preferences:** display currency, language and theme selects with their
   existing help copy. Language remains the shipped enabled single-option
   selector (`English`); no fake extra locale and no disabled state.
-- **Deployment:** read-only rows showing the relay endpoint and the
-  `Configured by the relay` price-provider and node-endpoint statements. No
-  runtime hosted/self-hosted mode badge appears.
+- **Deployment:** read-only static rows naming the relay endpoint as `/api` on
+  this origin, the node and price provider defaults as `mempool.space` unless
+  `CHAIN_UPSTREAM_BASE_URL` / `PRICE_PROVIDER_BASE_URL` is set, and the FX
+  default as Frankfurter unless `FX_PROVIDER_BASE_URL` is set. No runtime
+  hosted/self-hosted mode badge appears.
 - **Backup:** last-backup age and date, with export and restore flows in the
   shared dialog geometry.
 - **Trust:** one statement about the instance the person is on — the app talks

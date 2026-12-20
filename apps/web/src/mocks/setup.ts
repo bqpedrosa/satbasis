@@ -5,6 +5,13 @@ import { resetLedgerStore } from "./ledger-store";
 import { server } from "./server";
 import { resetSourceStore } from "./source-store";
 
+if (typeof location === "undefined") {
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: new URL("http://localhost:3000/"),
+  });
+}
+
 beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });
 });
