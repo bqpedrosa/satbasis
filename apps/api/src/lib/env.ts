@@ -4,6 +4,7 @@ export const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
     .default("development"),
+  HOST: z.string().min(1).optional(),
   PORT: z.coerce.number().default(4000),
   CORS_ORIGIN: z.url().default("http://localhost:3000"),
   LOG_LEVEL: z

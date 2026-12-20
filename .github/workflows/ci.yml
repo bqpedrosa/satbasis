@@ -127,6 +127,20 @@ jobs:
         if: steps.classify.outputs.lint_only != 'true'
         run: pnpm build
 
+  image:
+    name: Image smoke
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run image smoke probes
+        run: bash scripts/image-smoke.sh
+
   integration:
     name: Integration tests
     needs: [checks]

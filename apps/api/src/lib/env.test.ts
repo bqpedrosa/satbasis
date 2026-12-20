@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { envSchema } from "./env";
 
 describe("envSchema", () => {
+  it("leaves the relay bind host unset unless HOST is configured", () => {
+    expect(envSchema.parse({}).HOST).toBeUndefined();
+    expect(envSchema.parse({ HOST: "127.0.0.1" }).HOST).toBe("127.0.0.1");
+  });
+
   it("defaults the trusted proxy hop count to zero", () => {
     expect(envSchema.parse({}).TRUSTED_PROXY_HOPS).toBe(0);
   });
