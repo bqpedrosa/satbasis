@@ -46,12 +46,12 @@ export const registerLocalDataClearer = (
   };
 };
 
-type LocalDataClearedListener = () => void;
+type LocalDataListener = () => void;
 
-const clearedListeners = new Set<LocalDataClearedListener>();
+const clearedListeners = new Set<LocalDataListener>();
 
 export const subscribeToLocalDataCleared = (
-  listener: LocalDataClearedListener,
+  listener: LocalDataListener,
 ): (() => void) => {
   clearedListeners.add(listener);
 
@@ -60,10 +60,10 @@ export const subscribeToLocalDataCleared = (
   };
 };
 
-const restoredListeners = new Set<LocalDataClearedListener>();
+const restoredListeners = new Set<LocalDataListener>();
 
 export const subscribeToLocalDataRestored = (
-  listener: LocalDataClearedListener,
+  listener: LocalDataListener,
 ): (() => void) => {
   restoredListeners.add(listener);
 
