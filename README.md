@@ -46,6 +46,8 @@ The factory's `scripts/factory-verify.sh` additionally runs the pre-landing cont
 
 Every push to `master` that passes the trunk guard publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`. Each publish carries an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so private-package storage stays bounded.
 
+The published image is a multi-platform manifest covering `linux/amd64` and `linux/arm64`, so an Apple Silicon host pulls `:latest` without a `--platform` override.
+
 The image serves the web app and the relay from one published port, `8080`:
 
 ```bash

@@ -31,7 +31,10 @@ FROM deps AS build
 
 COPY . .
 
-RUN pnpm --filter @zk-sats/web build
+# COPY . . restores the unpruned tracked root manifests, so prune them again
+# before pnpm's pre-run dependency check sees them (docs/design/adr/0126).
+RUN node scripts/prune-image-manifests.mjs . \
+  && pnpm --filter @zk-sats/web build
 
 RUN node --input-type=module -e 'import { createRequire } from "node:module"; import { realpathSync } from "node:fs"; const require = createRequire(realpathSync("apps/api/node_modules/tsx/package.json")); const { build } = await import(require.resolve("esbuild")); await build({ entryPoints: ["apps/api/src/server.ts"], bundle: true, platform: "node", format: "esm", target: "node24", outfile: "apps/api/dist/server.mjs", banner: { js: `import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);` } });'
 
