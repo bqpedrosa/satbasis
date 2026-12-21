@@ -132,6 +132,22 @@
       "confirmAction": "Forget key",
       "confirmPending": "Forgetting…"
     },
+    "deletedEntries": {
+      "title": "Deleted entries",
+      "description": "Entries you deleted stay listed here with the details captured at deletion. This list is read-only.",
+      "empty": "No deleted entries.",
+      "error": "Couldn't read the deleted entries from this browser.",
+      "unrecorded": "Not recorded",
+      "notProvided": "Not provided",
+      "columns": {
+        "deletedAt": "Deleted",
+        "occurredAt": "Entry date",
+        "type": "Type",
+        "sats": "Amount",
+        "source": "Source",
+        "description": "Description"
+      }
+    },
     "trust": {
       "title": "What this relay can see",
       "description": "zk-sats is local-first. The app calls the relay at this address for chain queries and prices, and Strike for the account checks you start.",

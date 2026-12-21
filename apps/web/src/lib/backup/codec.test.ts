@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   frameHeader,
   headerLength,
+  headerText,
   makeBackupPayload,
   makeLedgerEvents,
   tamperExportedAt,
@@ -15,6 +17,7 @@ import {
   encryptBackup,
   readBackupHeader,
   readBackupVersion,
+  SUPPORTED_BACKUP_VERSIONS,
 } from "./codec";
 
 const PASSPHRASE = "correct horse battery staple";
@@ -28,7 +31,9 @@ const containsBytes = (haystack: Uint8Array, needle: string): boolean => {
 };
 
 describe("encryptBackup header", () => {
-  it("writes a v1 header with the KDF identifier, parameters, salt and IV", async () => {
+  it("writes a v5 header with the KDF identifier, parameters, salt and IV", async () => {
+    expect(BACKUP_FORMAT_VERSION).toBe(5);
+    expect(SUPPORTED_BACKUP_VERSIONS).toEqual([1, 2, 3, 4, 5]);
     const bytes = await encryptBackup(makeBackupPayload(), PASSPHRASE, {
       iterations: 1_000,
       now: 1_700_000_000_000,
@@ -41,6 +46,34 @@ describe("encryptBackup header", () => {
     expect(header.salt).not.toHaveLength(0);
     expect(header.iv).not.toHaveLength(0);
     expect(bytes.length).toBeGreaterThan(4 + headerLength(bytes));
+  });
+
+  it("writes a v5 header a reader predating v5 refuses", async () => {
+    const bytes = await encryptBackup(makeBackupPayload(), PASSPHRASE, {
+      iterations: 1_000,
+      now: 1_700_000_000_000,
+    });
+    const previousReaderHeaderSchema = z.object({
+      version: z.union([
+        z.literal(1),
+        z.literal(2),
+        z.literal(3),
+        z.literal(4),
+      ]),
+      kdf: z.object({
+        id: z.literal(BACKUP_KDF_ID),
+        iterations: z.number().int().positive(),
+      }),
+      salt: z.string().min(1),
+      iv: z.string().min(1),
+      exportedAt: z.number().int(),
+    });
+
+    expect(readBackupHeader(bytes).version).toBe(5);
+    expect(
+      previousReaderHeaderSchema.safeParse(JSON.parse(headerText(bytes)))
+        .success,
+    ).toBe(false);
   });
 
   it("records the export timestamp", async () => {
@@ -108,7 +141,7 @@ describe("readBackupVersion", () => {
       }),
     );
 
-    expect(readBackupVersion(bytes)).toBe(5);
+    expect(readBackupVersion(bytes)).toBe(6);
     await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toThrow();
   });
 

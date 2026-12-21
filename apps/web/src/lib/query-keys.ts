@@ -20,6 +20,7 @@ const LEDGER_KEYS = {
   all: ["ledger"] as const,
   allEvents: ["ledger", "all-events"] as const,
   deletedEvents: ["ledger", "deleted-events"] as const,
+  deletedEventRecords: ["ledger", "deleted-event-records"] as const,
   eventCount: ["ledger", "event-count"] as const,
   sourceEventCount: (sourceId: string) =>
     [...LEDGER_KEYS.all, "source-event-count", sourceId] as const,

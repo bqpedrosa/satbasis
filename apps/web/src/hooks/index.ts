@@ -3,6 +3,7 @@ export { useBackupExport } from "./use-backup-export";
 export { useBackupRestore } from "./use-backup-restore";
 export { useDeclareDisposal } from "./use-declare-disposal";
 export { useDeleteLedgerEvent } from "./use-delete-ledger-event";
+export { useDeletedEvents } from "./use-deleted-events";
 export { useEditLedgerEventText } from "./use-edit-ledger-event-text";
 export { useFxSeries } from "./use-fx-series";
 export { useGroupLedgerEvents } from "./use-group-ledger-events";

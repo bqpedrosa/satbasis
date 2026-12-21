@@ -62,6 +62,7 @@ describe("SettingsScreen", () => {
     expect(screen.getByTestId("settings-deployment")).toBeInTheDocument();
     expect(screen.getByTestId("settings-backup")).toBeInTheDocument();
     expect(screen.getByTestId("settings-trust")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-deleted-entries")).toBeInTheDocument();
     expect(screen.getByTestId("settings-delete")).toBeInTheDocument();
   });
 

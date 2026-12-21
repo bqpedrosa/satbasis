@@ -58,7 +58,15 @@ describe("createBackup", () => {
         ...base.ledger,
         listEvents: async () => makeLedgerEvents(),
         listDeletedEvents: async () => [
-          { id: "evt_deleted", deletedAt: 1_700_000_600_000 },
+          {
+            id: "evt_deleted",
+            deletedAt: 1_700_000_600_000,
+            occurredAt: 1_700_000_000_000,
+            type: "acquisition" as const,
+            sats: 120_000,
+            sourceLabel: "Strike",
+            description: "Weekly buy",
+          },
         ],
       },
     };
@@ -73,7 +81,15 @@ describe("createBackup", () => {
     expect(restored.deposits).toEqual([makeDeposit()]);
     expect(restored.sources).toEqual([{ ...makeSource(), descriptor: "zpub" }]);
     expect(restored.deletedEvents).toEqual([
-      { id: "evt_deleted", deletedAt: 1_700_000_600_000 },
+      {
+        id: "evt_deleted",
+        deletedAt: 1_700_000_600_000,
+        occurredAt: 1_700_000_000_000,
+        type: "acquisition",
+        sats: 120_000,
+        sourceLabel: "Strike",
+        description: "Weekly buy",
+      },
     ]);
   });
 
@@ -89,25 +105,33 @@ describe("createBackup", () => {
     expect(await listDeposits()).toEqual(beforeDeposits);
   });
 
-  it("an export after an undo carries no tombstone for the restored entry", async () => {
+  it("C4 — an export after an undo carries no tombstone for the restored id", async () => {
     await clear();
     await upsertSources([
       makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
     ]);
     await upsertEvents(makeLedgerEvents());
     const captured = await deleteStoredLedgerEvent("evt_acquisition");
+    const remaining = await deleteStoredLedgerEvent("evt_disposal");
 
-    if (captured === null) {
-      throw new Error("the seeded entry must be captured on delete");
+    if (captured === null || remaining === null) {
+      throw new Error("the seeded entries must be captured on delete");
     }
 
     expect(await restoreStoredLedgerEvent(captured)).toEqual(captured);
-    expect(await listDeletedEvents()).toEqual([]);
+    const tombstones = await listDeletedEvents();
+
+    expect(tombstones.map((tombstone) => tombstone.id)).toEqual([
+      "evt_disposal",
+    ]);
 
     const { bytes } = await createBackup("passphrase", { iterations: 1_000 });
     const payload = await decryptBackup(bytes, "passphrase");
 
-    expect(payload.deletedEvents).toEqual([]);
+    expect(payload.deletedEvents).toEqual(tombstones);
+    expect(
+      payload.deletedEvents.map((tombstone) => tombstone.id),
+    ).not.toContain(captured.id);
     expect(payload.events).toContainEqual(captured);
   });
 });

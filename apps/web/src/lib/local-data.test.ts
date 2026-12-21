@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import {
   getPreferences,
+  notifyLocalDataRestored,
   resetPreferences,
   setPreferences,
+  subscribeToLocalDataRestored,
   writeLocaleCookie,
 } from "@/lib";
 import {
@@ -258,6 +260,30 @@ describe("a clear that refuses part-way", () => {
 
     unregisterRefusing();
     unregisterLater();
+  });
+});
+
+describe("the restore notification", () => {
+  it("notifies subscribed listeners until they unsubscribe", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeToLocalDataRestored(listener);
+
+    notifyLocalDataRestored();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    notifyLocalDataRestored();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("clearLocalData does not emit the restore notification", async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeToLocalDataRestored(listener);
+
+    await clearLocalData();
+    expect(listener).not.toHaveBeenCalled();
+
+    unsubscribe();
   });
 });
 

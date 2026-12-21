@@ -62,13 +62,21 @@ allocation order is `occurredAt`, then id, so two machines derive the same lots
 **Deletion** — a person's removal of one stored ledger event from this device's
 ledger, confirmed in Activity. The `events` row goes, and beside it — in the same
 transaction — a **tombstone** is written into the `deleted-events` store: the
-removed event's `id` and the deletion's `deletedAt`, and nothing else. It writes
-no counterpart, no `transfer-groups` row, no source and no stored key. It is a
-hard delete, so no view lists, counts or draws the tombstone; what reads it is the
-producer that wrote the entry, which then writes nothing back — a re-import of its
-statement and a wallet pass over its output both leave the entry deleted. The
-tombstone travels inside the encrypted backup, so a restore writes it back
-(ADR-0057, ADR-0062).
+removed event's `id` and the deletion's `deletedAt` beside provenance copied from
+that row at delete time — `occurredAt`, `type`, `sats`, `sourceLabel` and
+`description` (nulls copied as null, and a later source rename or removal leaving
+the captured fields unchanged). It writes no counterpart, no `transfer-groups`
+row, no source and no stored key. It is a hard delete: the ledger's own reads do
+not count or draw the tombstone, while a read-only Deleted entries list in
+Settings renders every stored tombstone with its deletion and event dates,
+type, sats, source and description, using explicit unrecorded/not-provided
+fallbacks for legacy rows whose provenance fields are absent and offering no
+restore or un-delete control. What reads the tombstone for suppression is the
+producer that wrote the entry, which then writes nothing back — a re-import of
+its statement and a wallet pass over its output both leave the entry deleted.
+Tombstones are never compacted or expired, and entries deleted before provenance
+was captured are not backfilled. The tombstone travels inside the encrypted
+backup, so a restore writes it back (ADR-0057, ADR-0062, ADR-0100, ADR-0128).
 
 **Reassignment** — a person's move of one stored ledger event to another stored
 account, written as `sourceId` and `sourceLabel` from that one `Source` row in one
@@ -481,13 +489,16 @@ rebuild. A runtime-only flip without a rebuild is unsupported.
 ## Backup
 
 **Backup file** — an encrypted `.zksats` file holding the local ledger, its
-transfer groups, its deleted entries' tombstones, its statement records,
+transfer groups, its deleted entries' tombstones (with delete-captured
+provenance at format version 5), its statement records,
 deposits, sources (with their wallet descriptors), the opt-in exchange keys and
 the preferences, and never the price cache. The format version travels in the
-authenticated header, so a v1 file (no groups) and a v2 file (no tombstones)
-still restore, while a reader that predates the tombstones refuses a v3 file,
-and one that predates the statement records refuses a v4 file, rather than strip
-a member (ADR-0020, ADR-0037, ADR-0062, ADR-0075); a build that predates a
+authenticated header, so a v1 file (no groups), a v2 file (no tombstones), a v3
+file (no statement records) and a v4 file (legacy tombstones without
+provenance) still restore, while a reader that predates the tombstones refuses a
+v3 file, one that predates the statement records refuses a v4 file, and one that
+predates tombstone provenance refuses a v5 file as `unsupported-version` rather
+than strip provenance (ADR-0020, ADR-0037, ADR-0062, ADR-0075, ADR-0128); a build that predates a
 `pairingStatus` value refuses an event carrying it at `ledgerEventSchema` rather
 than stripping the claim (ADR-0062, ADR-0089, ADR-0091). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is
@@ -503,8 +514,13 @@ forgotten one cannot be recovered (ADR-0020).
 clears the derived chain state and the reconciliation records the file does not
 carry, after exporting the current data encrypted under
 the passphrase that opened the file, and then applying the file's currency and
-export time as the preferences. A restore replaces rather than merges, and the
-reported backup age is the file header's export time (ADR-0021, ADR-0026).
+export time as the preferences. A restore replaces rather than merges, writes
+only what the file carries, and the reported backup age is the file header's
+export time (ADR-0021, ADR-0026). A landed restore — one whose swap committed —
+ends the in-session undo window at the delete hook seam, clearing the snapshot
+and its notice so a later undo press writes nothing; a restore that fails before
+its swap leaves the window open, and a preference failure after the committed
+swap still ends it (ADR-0100, ADR-0103, ADR-0129).
 
 **Price cache** — the price series the relay answered, held on this device as one
 row per currency: the points, the instant they were fetched and the timestamp of

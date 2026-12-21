@@ -302,6 +302,17 @@ describe("a stored tombstone and the ledger's reads", () => {
     ]);
   });
 
+  it("C2 — reads a seeded legacy tombstone back unchanged without provenance", async () => {
+    await db["deleted-events"].put({
+      id: "evt_legacy_gone",
+      deletedAt: 1_700_000_000_000,
+    });
+
+    expect(await ledgerRepository.listDeletedEvents()).toEqual([
+      { id: "evt_legacy_gone", deletedAt: 1_700_000_000_000 },
+    ]);
+  });
+
   it("C19 — clear empties the tombstones with the events and the groups", async () => {
     await upsertEvents(SEEDED);
     await db["deleted-events"].bulkPut([
@@ -1069,7 +1080,15 @@ describe("ledgerRepository", () => {
 
     expect(await ledgerRepository.listEvents()).toEqual([]);
     expect(await ledgerRepository.listDeletedEvents()).toEqual([
-      { id: "evt_port", deletedAt: 1_700_000_000_000 },
+      {
+        id: "evt_port",
+        deletedAt: 1_700_000_000_000,
+        occurredAt: 100,
+        type: "acquisition",
+        sats: 1_000,
+        sourceLabel: null,
+        description: null,
+      },
     ]);
 
     await ledgerRepository.clear();

@@ -3,6 +3,7 @@ import type {
   AcquisitionEvent,
   Address,
   ChainStateUtxo,
+  DeletedEvent,
   LedgerEvent,
   ReconciliationRecord,
   Source,
@@ -97,7 +98,7 @@ export const seedLedgerRows = async (
     prices?: readonly StoredPriceRow[];
     addresses?: readonly Address[];
     utxos?: readonly ChainStateUtxo[];
-    deletedEvents?: readonly { id: string; deletedAt: number }[];
+    deletedEvents?: readonly DeletedEvent[];
     statements?: readonly StatementRecord[];
     reconciliations?: readonly ReconciliationRecord[];
     reloadPath?: string;

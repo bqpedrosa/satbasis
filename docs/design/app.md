@@ -292,7 +292,8 @@ danger actions.
 
 The page header carries the Settings title and description inside the pinned
 band. Cards stack below it in this order: Preferences, Deployment and Backup,
-Trust, the conditional stored Strike key card, and Delete all local data.
+Trust, the conditional stored Strike key card, Deleted entries, and Delete all
+local data.
 
 - **Preferences:** display currency, language and theme selects with their
   existing help copy. Language remains the shipped enabled single-option
@@ -309,6 +310,11 @@ Trust, the conditional stored Strike key card, and Delete all local data.
   addresses are queried and nothing else, and Strike is called directly from
   the browser — plus the shared, storage and eviction statements. No
   self-hosted/hosted columns and no mode badge.
+- **Deleted entries:** a read-only list of every stored tombstone with its
+  deletion and entry dates, translated entry type, sats amount and source and
+  description, using explicit unrecorded/not-provided fallbacks for legacy or
+  null provenance, sorted most-recent deletion first with an explicit empty
+  state and no restore or un-delete control (ADR-0128).
 - **Dialogs:** fit within `calc(100% - 2rem)` width and `calc(100dvh - 2rem)`
   height with internal scroll, so no action is clipped at narrow widths or
   short viewports.
@@ -330,6 +336,9 @@ Trust, the conditional stored Strike key card, and Delete all local data.
   reasons from the field list.
 - Stored Strike key card hidden when none is stored, shown with forget
   confirmation pending and storage-write failure states.
+- Deleted entries list empty state, populated rows with provenance, and legacy
+  tombstones showing explicit unrecorded/not-provided fallbacks, with no
+  restore or un-delete control.
 - Delete-all confirmation, pending confirmation replacing the action,
   partial-clear report naming what was removed, and refusal-with-nothing-
   removed error.

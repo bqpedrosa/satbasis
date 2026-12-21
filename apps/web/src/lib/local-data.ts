@@ -60,6 +60,24 @@ export const subscribeToLocalDataCleared = (
   };
 };
 
+const restoredListeners = new Set<LocalDataClearedListener>();
+
+export const subscribeToLocalDataRestored = (
+  listener: LocalDataClearedListener,
+): (() => void) => {
+  restoredListeners.add(listener);
+
+  return () => {
+    restoredListeners.delete(listener);
+  };
+};
+
+export const notifyLocalDataRestored = (): void => {
+  for (const listener of restoredListeners) {
+    listener();
+  }
+};
+
 clearers.set("preferences", resetPreferences);
 clearers.set("locale", () => writeLocaleCookie(null));
 

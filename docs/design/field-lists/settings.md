@@ -115,6 +115,27 @@ add-source flow (#96). This control forgets it without touching the source.
 | Confirm, cancel | `Settings.strikeKey.confirmAction`, `.confirmCancel` | static copy |
 | Pending confirm | `Settings.strikeKey.confirmPending` replaces `Settings.strikeKey.confirmAction` on the confirm for the whole forget: from the activation until every stored row is deleted and the `strikeKeys.all` invalidation it awaits has settled | static copy |
 
+### Deleted entries
+
+The read-only list renders every tombstone stored in `deleted-events` under the
+Settings screen, after Stored exchange key and before Delete all local data
+(ADR-0128).
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Section title, description | `Settings.deletedEntries.title`, `.description` | static copy |
+| Empty state | `Settings.deletedEntries.empty` when no tombstone is stored | derived (`deleted-events` store) |
+| Error state | `Settings.deletedEntries.error` when the tombstones cannot be read | derived |
+| Row count | one row per stored tombstone, ordered `deletedAt` descending with `id` ascending as tie-break | derived (`listDeletedEvents`) |
+| Deletion date | tombstone `deletedAt` formatted through `formatDate` from `@/lib` | derived |
+| Entry date | tombstone `occurredAt` formatted through `formatDate` from `@/lib`, or `Settings.deletedEntries.unrecorded` when absent | derived |
+| Entry type | tombstone `type` translated through `Activity.types.*`, never raw enum text, or `Settings.deletedEntries.unrecorded` when absent | derived |
+| Amount | tombstone `sats` formatted with `formatSats` from `@/lib` followed by the literal ` sats`, or `Settings.deletedEntries.unrecorded` when absent — never `0 sats` for a legacy row | derived |
+| Source | tombstone `sourceLabel`, or `Settings.deletedEntries.notProvided` when `null` or absent | derived |
+| Description | tombstone `description`, or `Settings.deletedEntries.notProvided` when `null` or absent | derived |
+| Read-only surface | renders no restore or un-delete button, input or action and writes nothing to any store | internal |
+| Updates | a landed delete adds its row and a landed undo removes it through `ledger` invalidation; a landed delete-all empties the list; a landed restore replaces it with the restored file's tombstones, legacy rows included | derived |
+
 ### Delete all local data
 
 | Element | Value | Source |

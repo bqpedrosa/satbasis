@@ -6,6 +6,7 @@ import {
   readStoreRows,
   seedRealSentinelRows,
 } from "./indexed-db";
+import { seedLedgerRows, skipDemoSeed } from "./ledger-helpers";
 import { gotoSettled, reloadSettled } from "./settle";
 import { slowClear } from "./slow-clear";
 import { addStrikeKey, readStoredKey } from "./strike-key-helpers";
@@ -505,6 +506,180 @@ test.describe("settings screen", () => {
     );
     expect(await readStoreRows(page, "events", DATABASE_NAME)).toEqual(
       realEventsBefore,
+    );
+  });
+
+  test("lists a deleted entry with its provenance and removes it on undo", async ({
+    page,
+  }) => {
+    const occurredAt = Date.UTC(2024, 7, 1);
+
+    await seedLedgerRows(page, {
+      sources: [
+        {
+          id: "src_sole",
+          createdAt: occurredAt,
+          updatedAt: occurredAt,
+          kind: "strike",
+          label: "Solo Strike",
+          status: "active",
+          lastSyncedAt: null,
+          lastError: null,
+        },
+      ],
+      events: [
+        {
+          id: "evt_sole",
+          type: "acquisition",
+          occurredAt,
+          updatedAt: occurredAt,
+          settlementCurrency: "EUR",
+          sats: 123_456,
+          feeSats: null,
+          description: "Only row",
+          note: null,
+          sourceId: "src_sole",
+          sourceLabel: "Solo Strike",
+          counterparty: null,
+          externalId: null,
+          txid: null,
+          amountMinor: 6_500,
+          basisProvenance: "recorded",
+          classification: null,
+        },
+      ],
+    });
+
+    const settingsPage = await page.context().newPage();
+
+    try {
+      await skipDemoSeed(settingsPage);
+      await gotoSettled(page, "/activity");
+      await page
+        .getByTestId("activity-row")
+        .filter({ hasText: "Only row" })
+        .getByTestId("activity-row-open")
+        .click();
+      await page.getByTestId("activity-delete-open").click();
+      await page.getByTestId("activity-delete-confirm").click();
+      await expect(page.getByTestId("activity-row")).toHaveCount(0);
+
+      await gotoSettled(settingsPage, "/settings");
+      await reloadSettled(settingsPage);
+
+      const card = settingsPage.getByTestId("settings-deleted-entries");
+      const row = card.getByTestId("deleted-entry-row");
+
+      await expect(row).toHaveCount(1);
+      await expect(row.getByTestId("deleted-entry-type")).toHaveText(
+        "Acquisition",
+      );
+      await expect(row.getByTestId("deleted-entry-sats")).toHaveText(
+        "123,456 sats",
+      );
+      await expect(row.getByTestId("deleted-entry-source")).toHaveText(
+        "Solo Strike",
+      );
+      await expect(row.getByTestId("deleted-entry-description")).toHaveText(
+        "Only row",
+      );
+      await expect(row.getByTestId("deleted-entry-occurred-at")).toHaveText(
+        new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(
+          occurredAt,
+        ),
+      );
+      await expect(card.locator("button, input, select, textarea")).toHaveCount(
+        0,
+      );
+
+      await page.getByTestId("activity-undo").click();
+      await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+      await reloadSettled(settingsPage);
+      await expect(
+        settingsPage.getByTestId("settings-deleted-entries-empty"),
+      ).toBeVisible();
+      await expect(settingsPage.getByTestId("deleted-entry-row")).toHaveCount(
+        0,
+      );
+    } finally {
+      await settingsPage.close();
+    }
+  });
+
+  test("renders a legacy tombstone with fallbacks and restores the file's tombstones after delete-all", async ({
+    page,
+  }) => {
+    const passphrase = "correct horse battery staple";
+    const legacyTombstone = {
+      id: "evt_legacy_gone",
+      deletedAt: Date.UTC(2024, 8, 1),
+    };
+
+    await seedLedgerRows(page, { deletedEvents: [legacyTombstone] });
+    await gotoSettled(page, "/settings");
+
+    const card = page.getByTestId("settings-deleted-entries");
+    const row = card.getByTestId("deleted-entry-row");
+
+    await expect(row).toHaveCount(1);
+    await expect(row.getByTestId("deleted-entry-deleted-at")).toHaveText(
+      new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(
+        legacyTombstone.deletedAt,
+      ),
+    );
+    await expect(row.getByTestId("deleted-entry-occurred-at")).toHaveText(
+      "Not recorded",
+    );
+    await expect(row.getByTestId("deleted-entry-type")).toHaveText(
+      "Not recorded",
+    );
+    await expect(row.getByTestId("deleted-entry-sats")).toHaveText(
+      "Not recorded",
+    );
+    await expect(row.getByTestId("deleted-entry-source")).toHaveText(
+      "Not provided",
+    );
+    await expect(row.getByTestId("deleted-entry-description")).toHaveText(
+      "Not provided",
+    );
+    await expect(card.locator("button, input, select, textarea")).toHaveCount(
+      0,
+    );
+
+    await page.getByTestId("backup-export").click();
+    await page.getByTestId("backup-passphrase").fill(passphrase);
+    await page.getByTestId("backup-passphrase-confirm").fill(passphrase);
+    const exportDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-export-submit").click();
+
+    const backupPath = await (await exportDownload).path();
+
+    expect(backupPath).not.toBeNull();
+
+    await page.getByTestId("settings-delete-open").click();
+    await page.getByTestId("settings-delete-confirm").click();
+    await expect(
+      page.getByTestId("settings-deleted-entries-empty"),
+    ).toBeVisible();
+    await expect(page.getByTestId("deleted-entry-row")).toHaveCount(0);
+
+    await page.getByTestId("backup-restore").click();
+    await page.getByLabel("Backup file").setInputFiles(backupPath as string);
+    await page.getByTestId("backup-restore-passphrase").fill(passphrase);
+    const safetyDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-restore-submit").click();
+    await safetyDownload;
+
+    await expect(page.getByTestId("backup-restore-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("deleted-entry-row")).toHaveCount(1);
+    await expect(page.getByTestId("deleted-entry-row")).toContainText(
+      "Not recorded",
+    );
+    await expect(page.getByTestId("deleted-entry-row")).toContainText(
+      "Not provided",
     );
   });
 

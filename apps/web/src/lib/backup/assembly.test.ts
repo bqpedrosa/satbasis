@@ -89,17 +89,40 @@ describe("readBackupPayload over the repositories", () => {
     expect(payload.deposits).toEqual([makeDeposit()]);
   });
 
-  it("C11 — carries every stored tombstone", async () => {
-    await db["deleted-events"].bulkPut([
-      { id: "evt_gone", deletedAt: 1_700_000_400_000 },
-      { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
-    ]);
+  it("C11 — carries every stored tombstone's provenance", async () => {
+    const tombstones = [
+      {
+        id: "evt_gone",
+        deletedAt: 1_700_000_400_000,
+        occurredAt: 1_699_000_000_000,
+        type: "acquisition" as const,
+        sats: 150_000,
+        sourceLabel: "Strike",
+        description: "Weekly buy",
+      },
+      {
+        id: "evt_gone_legacy",
+        deletedAt: 1_700_000_450_000,
+      },
+      {
+        id: "evt_gone_later",
+        deletedAt: 1_700_000_500_000,
+        occurredAt: 1_699_000_100_000,
+        type: "disposal" as const,
+        sats: 0,
+        sourceLabel: null,
+        description: null,
+      },
+    ];
+
+    await db["deleted-events"].bulkPut(tombstones);
 
     const payload = await readBackupPayload();
 
     expect(payload.deletedEvents).toEqual([
-      { id: "evt_gone", deletedAt: 1_700_000_400_000 },
-      { id: "evt_gone_later", deletedAt: 1_700_000_500_000 },
+      tombstones[0],
+      tombstones[2],
+      tombstones[1],
     ]);
   });
 

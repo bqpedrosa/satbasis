@@ -69,7 +69,7 @@ export const tamperExportedAt = (bytes: Uint8Array): Uint8Array =>
 
 export const tamperVersion = (bytes: Uint8Array): Uint8Array =>
   replaceHeaderText(bytes, (header) =>
-    header.replace('"version":4', '"version":5'),
+    header.replace('"version":5', '"version":6'),
   );
 
 export const tamperIterations = (

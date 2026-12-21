@@ -1080,7 +1080,15 @@ describe("a deleted receipt and the wallet pass", () => {
       false,
     );
     expect(await listDeletedEvents()).toEqual([
-      { id: receiptId, deletedAt: expect.any(Number) },
+      {
+        id: receiptId,
+        deletedAt: expect.any(Number),
+        occurredAt: 1_700_000_000_000,
+        type: "unknownBasisAcquisition",
+        sats: 120_000,
+        sourceLabel: "Ledger cold",
+        description: null,
+      },
     ]);
   });
 });

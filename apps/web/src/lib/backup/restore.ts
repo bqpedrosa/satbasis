@@ -1,6 +1,10 @@
 import type { TransferGroup } from "@zk-sats/core";
 import { ZodError } from "zod";
-import { type Preferences, setPreferences } from "@/lib";
+import {
+  notifyLocalDataRestored,
+  type Preferences,
+  setPreferences,
+} from "@/lib";
 import { type ReplaceStoresInput, replaceStores } from "@/lib/db";
 import type { BackupDeps } from "./assembly";
 import {
@@ -157,5 +161,6 @@ export const restoreBackup = async (
   }
 
   await swapStores(deps, payload);
+  notifyLocalDataRestored();
   applyPreferences(deps, payload, header.exportedAt);
 };

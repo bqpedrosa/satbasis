@@ -70,8 +70,20 @@ const deleteEvents = async (
       .toArray();
     const storedIds = stored.map((event) => event.id);
     const marks = await db["deleted-events"].bulkGet(storedIds);
-    const tombstones = storedIds.flatMap((id, index) =>
-      marks[index] === undefined ? [{ id, deletedAt }] : [],
+    const tombstones = stored.flatMap((event, index) =>
+      marks[index] === undefined
+        ? [
+            {
+              id: event.id,
+              deletedAt,
+              occurredAt: event.occurredAt,
+              type: event.type,
+              sats: event.sats,
+              sourceLabel: event.sourceLabel,
+              description: event.description,
+            },
+          ]
+        : [],
     );
 
     await db["deleted-events"].bulkPut(tombstones);

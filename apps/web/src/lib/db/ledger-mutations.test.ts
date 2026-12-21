@@ -370,7 +370,15 @@ describe("restoreStoredLedgerEvent", () => {
 
     expect(captured).toEqual(before);
     expect(await listDeletedEvents()).toEqual([
-      { id: "evt_buy_1", deletedAt: expect.any(Number) },
+      {
+        id: "evt_buy_1",
+        deletedAt: expect.any(Number),
+        occurredAt: before.occurredAt,
+        type: "acquisition",
+        sats: 79_000,
+        sourceLabel: "Strike",
+        description: "Via an on-chain transaction",
+      },
     ]);
 
     await db.sources.update("src_strike", { label: "Renamed Strike" });
@@ -471,7 +479,15 @@ describe("restoreStoredLedgerEvent", () => {
       false,
     );
     expect(await listDeletedEvents()).toEqual([
-      { id: "evt_buy_1", deletedAt: expect.any(Number) },
+      {
+        id: "evt_buy_1",
+        deletedAt: expect.any(Number),
+        occurredAt: captured.occurredAt,
+        type: "acquisition",
+        sats: 79_000,
+        sourceLabel: "Strike",
+        description: "Via an on-chain transaction",
+      },
     ]);
   });
 
@@ -520,7 +536,7 @@ describe("the tombstone a deletion leaves", () => {
   const occurredAtOf = async (id: string): Promise<number | undefined> =>
     (await listEvents()).find((event) => event.id === id)?.occurredAt;
 
-  it("C1 — writes the id and its deletedAt and removes the row in one transaction", async () => {
+  it("C1 — writes provenance with the id and deletedAt and removes the row in one transaction", async () => {
     const transaction = vi.spyOn(db, "transaction");
     const occurredAt = await occurredAtOf("evt_buy_1");
     const at = Date.now();
@@ -546,7 +562,74 @@ describe("the tombstone a deletion leaves", () => {
     expect(mark?.deletedAt).toBeGreaterThanOrEqual(at);
     expect(mark?.deletedAt).toBeLessThanOrEqual(Date.now());
     expect(mark?.deletedAt).not.toBe(occurredAt);
-    expect(Object.keys(mark ?? {}).sort()).toEqual(["deletedAt", "id"]);
+    expect(mark).toEqual({
+      id: "evt_buy_1",
+      deletedAt: mark?.deletedAt,
+      occurredAt,
+      type: "acquisition",
+      sats: 79_000,
+      sourceLabel: "Strike",
+      description: "Via an on-chain transaction",
+    });
+  });
+
+  it("C1 — a later source rename leaves the captured sourceLabel unchanged", async () => {
+    await upsertSources(makeDemoSources());
+    await deleteStoredLedgerEvent("evt_buy_1");
+
+    await db.sources.update("src_strike", { label: "Renamed Strike" });
+    await db.sources.delete("src_strike");
+
+    expect(await listDeletedEvents()).toEqual([
+      {
+        id: "evt_buy_1",
+        deletedAt: expect.any(Number),
+        occurredAt: expect.any(Number),
+        type: "acquisition",
+        sats: 79_000,
+        sourceLabel: "Strike",
+        description: "Via an on-chain transaction",
+      },
+    ]);
+  });
+
+  it("C1 — copies a null sourceLabel and description as null", async () => {
+    const row: LedgerEvent = {
+      ...(await storedRow("evt_buy_1")),
+      sourceId: null,
+      sourceLabel: null,
+      description: null,
+    };
+    await clear();
+    await upsertEvents([row]);
+
+    await deleteStoredLedgerEvent("evt_buy_1");
+
+    expect(await listDeletedEvents()).toEqual([
+      {
+        id: "evt_buy_1",
+        deletedAt: expect.any(Number),
+        occurredAt: row.occurredAt,
+        type: row.type,
+        sats: row.sats,
+        sourceLabel: null,
+        description: null,
+      },
+    ]);
+  });
+
+  it("C2 — a seeded legacy tombstone with no provenance is not rewritten", async () => {
+    await db["deleted-events"].put({ id: "evt_buy_1", deletedAt: 5 });
+
+    await ledgerRepository.deleteEvents(["evt_buy_1"], 999);
+
+    expect(await db["deleted-events"].get("evt_buy_1")).toEqual({
+      id: "evt_buy_1",
+      deletedAt: 5,
+    });
+    expect(await listDeletedEvents()).toEqual([
+      { id: "evt_buy_1", deletedAt: 5 },
+    ]);
   });
 
   it("C2 — a second deletion of the same id writes nothing and keeps the first deletedAt", async () => {

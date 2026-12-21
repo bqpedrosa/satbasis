@@ -24,8 +24,10 @@ export {
   isLocalDataClearError,
   LocalDataClearError,
   type LocalDataClearPart,
+  notifyLocalDataRestored,
   registerLocalDataClearer,
   subscribeToLocalDataCleared,
+  subscribeToLocalDataRestored,
 } from "./local-data";
 export { writeLocaleCookie } from "./locale-cookie";
 export {

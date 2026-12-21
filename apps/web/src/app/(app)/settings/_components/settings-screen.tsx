@@ -2,6 +2,7 @@
 
 import { BackupCard } from "./backup-card";
 import { DeleteDataCard } from "./delete-data-card";
+import { DeletedEntriesCard } from "./deleted-entries-card";
 import { DeploymentCard } from "./deployment-card";
 import { PreferencesCard } from "./preferences-card";
 import { StrikeKeyCard } from "./strike-key-card";
@@ -16,6 +17,7 @@ export const SettingsScreen = () => (
     </div>
     <TrustStatement />
     <StrikeKeyCard />
+    <DeletedEntriesCard />
     <DeleteDataCard />
   </div>
 );

@@ -12,6 +12,7 @@ import {
   resetPreferences,
   setCurrency,
   setLastBackupAt,
+  subscribeToLocalDataRestored,
   writeLocaleCookie,
 } from "@/lib";
 import {
@@ -390,7 +391,7 @@ describe("restoreBackup away from the UI", () => {
     expect(readBackupHeader(reexport.bytes).version).toBe(
       BACKUP_FORMAT_VERSION,
     );
-    expect(BACKUP_FORMAT_VERSION).toBe(4);
+    expect(BACKUP_FORMAT_VERSION).toBe(5);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -402,6 +403,32 @@ describe("restoreBackup away from the UI", () => {
         { sourceId: "src_csv", key: "legacy-csv-key" },
       ]),
     );
+  });
+
+  it("C4 — restores legacy version-1, version-2 and version-3 files", async () => {
+    const { groups: _groups, ...versionOnePayload } = makeBackupPayload();
+    const { deletedEvents: _deletedEvents, ...versionTwoPayload } =
+      makeBackupPayload();
+    const { statements: _statements, ...versionThreePayload } =
+      makeBackupPayload();
+    const files = [
+      { version: 1, payload: versionOnePayload },
+      { version: 2, payload: versionTwoPayload },
+      { version: 3, payload: versionThreePayload },
+    ];
+
+    for (const { version, payload } of files) {
+      const bytes = await makeLegacyBackup(version, payload);
+
+      expect(readBackupHeader(bytes).version).toBe(version);
+
+      await restoreFile(bytes);
+
+      expect(sortEvents(await ledgerRepository.listEvents())).toEqual(
+        sortEvents(payload.events),
+      );
+      await wipe();
+    }
   });
 
   it("restores a version-1 file with no groups", async () => {
@@ -436,11 +463,27 @@ describe("restoreBackup away from the UI", () => {
     expect(await listDeletedEvents()).toEqual([]);
   });
 
-  it("C11, C12 — carries tombstones through the .zksats round trip and writes back exactly the file's", async () => {
+  it("C4 — carries tombstone provenance through the .zksats round trip and writes back exactly the file's", async () => {
     await seedStores();
     const tombstones = [
-      { id: "evt_deleted_earlier", deletedAt: FILE_EXPORTED_AT - 2_000 },
-      { id: "evt_deleted_later", deletedAt: FILE_EXPORTED_AT - 1_000 },
+      {
+        id: "evt_deleted_earlier",
+        deletedAt: FILE_EXPORTED_AT - 2_000,
+        occurredAt: FILE_EXPORTED_AT - 40_000,
+        type: "acquisition" as const,
+        sats: 120_000,
+        sourceLabel: "Strike",
+        description: "Weekly buy",
+      },
+      {
+        id: "evt_deleted_later",
+        deletedAt: FILE_EXPORTED_AT - 1_000,
+        occurredAt: FILE_EXPORTED_AT - 30_000,
+        type: "disposal" as const,
+        sats: 0,
+        sourceLabel: null,
+        description: null,
+      },
     ];
 
     await db["deleted-events"].bulkPut(tombstones);
@@ -448,6 +491,7 @@ describe("restoreBackup away from the UI", () => {
     const bytes = await exportSeeded();
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
+    expect(readBackupHeader(bytes).version).toBe(5);
     expect(payload.deletedEvents).toEqual(tombstones);
 
     await wipe();
@@ -457,6 +501,23 @@ describe("restoreBackup away from the UI", () => {
     await restoreFile(bytes);
 
     expect(await listDeletedEvents()).toEqual(tombstones);
+  });
+
+  it("C4 — restores a version-4 file whose legacy tombstones carry no provenance", async () => {
+    await seedStores();
+    const legacy = [
+      { id: "evt_legacy_gone", deletedAt: FILE_EXPORTED_AT - 1_000 },
+    ];
+    const bytes = await makeLegacyBackup(
+      4,
+      makeBackupPayload({ deletedEvents: legacy }),
+    );
+
+    expect(readBackupHeader(bytes).version).toBe(4);
+
+    await restoreFile(bytes);
+
+    expect(await listDeletedEvents()).toEqual(legacy);
   });
 
   it("a restore writes a tombstone back with nothing to undo", async () => {
@@ -478,7 +539,15 @@ describe("restoreBackup away from the UI", () => {
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
     expect(payload.deletedEvents).toEqual([
-      { id: deleted.id, deletedAt: expect.any(Number) },
+      {
+        id: deleted.id,
+        deletedAt: expect.any(Number),
+        occurredAt: captured.occurredAt,
+        type: captured.type,
+        sats: captured.sats,
+        sourceLabel: captured.sourceLabel,
+        description: captured.description,
+      },
     ]);
 
     await wipe();
@@ -512,7 +581,8 @@ describe("restoreBackup away from the UI", () => {
         { line: 7, raw: "row,seven", reason: "unrecognisedAsset" },
       ],
     });
-    const bytes = await encryptPayload(
+    const bytes = await makeLegacyBackup(
+      4,
       makeBackupPayload({
         sources: [source],
         strikeKeys: [],
@@ -621,7 +691,7 @@ describe("restoreBackup away from the UI", () => {
     );
   });
 
-  it("round-trips a declared disposal at format version 4", async () => {
+  it("round-trips a declared disposal at the current format version", async () => {
     await seedStores();
     const declared = makeSelfTransferOutEvent({
       id: "evt_declared_out",
@@ -635,7 +705,7 @@ describe("restoreBackup away from the UI", () => {
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
     expect(payload.events).toEqual(expect.arrayContaining([declared]));
-    expect(readBackupHeader(bytes).version).toBe(4);
+    expect(readBackupHeader(bytes).version).toBe(BACKUP_FORMAT_VERSION);
 
     await wipe();
     await restoreFile(bytes);
@@ -1039,6 +1109,121 @@ describe("restoreBackup side effects", () => {
     });
   });
 
+  it("C8 — notifies listeners once after the committed swap and before preferences", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const calls: string[] = [];
+    const unsubscribe = subscribeToLocalDataRestored(() => {
+      calls.push("restore");
+    });
+
+    try {
+      await restoreFile(bytes, {
+        replaceStores: async () => {
+          calls.push("swap");
+        },
+        setPreferences: () => {
+          calls.push("preferences");
+        },
+      });
+    } finally {
+      unsubscribe();
+    }
+
+    expect(calls).toEqual(["swap", "restore", "preferences"]);
+  });
+
+  it("C9 — notifies no listener when the restore fails before the swap", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const listener = vi.fn();
+    const unsubscribe = subscribeToLocalDataRestored(listener);
+
+    try {
+      await failureOf(restoreFile(tamperVersion(bytes), { download: vi.fn() }));
+      expect(
+        await failureOf(
+          restoreFile(frameHeader("not json"), { download: vi.fn() }),
+        ),
+      ).toBe("corrupt");
+      expect(
+        await failureOf(
+          restoreBackup(bytes, "the wrong passphrase", { download: vi.fn() }),
+        ),
+      ).toBe("unreadable");
+      expect(
+        await failureOf(
+          restoreFile(bytes, {
+            backupDeps: {
+              ledger: {
+                upsertEvents: async () => {},
+                getEvent: async () => undefined,
+                listEvents: async () => {
+                  throw new Error("storage unavailable");
+                },
+                queryEventPage: async () => ({ data: [], total: 0 }),
+                deleteEvents: async () => {},
+                restoreEvent: async () => {},
+                listDeletedEvents: async () => [],
+                upsertGroups: async () => {},
+                listGroups: async () => [],
+                deleteGroups: async () => {},
+                clear: async () => {},
+              },
+            },
+            download: vi.fn(),
+            replaceStores: vi.fn(async () => {}),
+          }),
+        ),
+      ).toBe("failed");
+      expect(
+        await failureOf(
+          restoreFile(bytes, {
+            download: () => {
+              throw new Error("the browser refused the download");
+            },
+            replaceStores: vi.fn(async () => {}),
+          }),
+        ),
+      ).toBe("failed");
+      expect(
+        await failureOf(
+          restoreFile(bytes, {
+            replaceStores: async () => {
+              throw new Error("quota exceeded");
+            },
+          }),
+        ),
+      ).toBe("failed");
+
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("C9 — notifies once when the swap committed and applying preferences throws", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const listener = vi.fn();
+    const unsubscribe = subscribeToLocalDataRestored(listener);
+
+    try {
+      await expect(
+        restoreFile(bytes, {
+          replaceStores: async () => {},
+          setPreferences: () => {
+            throw new Error("localStorage is full");
+          },
+        }),
+      ).resolves.toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it("takes the backup age from the header and the currency from the payload", async () => {
     await seedStores();
     const bytes = await exportSeeded();
@@ -1129,7 +1314,7 @@ describe("restoreBackup payload fields", () => {
     const events = sortEvents(await ledgerRepository.listEvents());
 
     expect(events).toEqual(sortEvents(payload.events));
-    expect(readBackupHeader(bytes).version).toBe(4);
+    expect(readBackupHeader(bytes).version).toBe(BACKUP_FORMAT_VERSION);
 
     const acquisition = events.find((event) => event.id === "evt_acquisition");
     const disposal = events.find((event) => event.id === "evt_disposal");

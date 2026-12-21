@@ -56,6 +56,73 @@ describe("backupPayloadSchema", () => {
     ]);
   });
 
+  it("C4 — carries tombstone provenance field for field", () => {
+    const tombstones = [
+      {
+        id: "evt_deleted",
+        deletedAt: 1_700_000_500_000,
+        occurredAt: 1_700_000_000_000,
+        type: "acquisition" as const,
+        sats: 150_000,
+        sourceLabel: "Strike",
+        description: "Weekly buy",
+      },
+      {
+        id: "evt_deleted_null",
+        deletedAt: 1_700_000_600_000,
+        occurredAt: 1_700_000_100_000,
+        type: "disposal" as const,
+        sats: 0,
+        sourceLabel: null,
+        description: null,
+      },
+    ];
+    const parsed = backupPayloadSchema.parse({
+      events: [],
+      deposits: [],
+      sources: [],
+      strikeKeys: [],
+      deletedEvents: tombstones,
+      preferences: { currency: "USD", lastBackupAt: null },
+    });
+
+    expect(parsed.deletedEvents).toEqual(tombstones);
+  });
+
+  it("C4 — refuses malformed tombstone provenance", () => {
+    const refused = [
+      { occurredAt: "yesterday" },
+      { type: "transfer" },
+      { sats: -1 },
+      { sourceLabel: 7 },
+      { description: 7 },
+    ];
+
+    for (const field of refused) {
+      const parsed = backupPayloadSchema.safeParse({
+        events: [],
+        deposits: [],
+        sources: [],
+        strikeKeys: [],
+        deletedEvents: [
+          {
+            id: "evt_deleted",
+            deletedAt: 1_700_000_500_000,
+            occurredAt: 1_700_000_000_000,
+            type: "acquisition",
+            sats: 150_000,
+            sourceLabel: "Strike",
+            description: "Weekly buy",
+            ...field,
+          },
+        ],
+        preferences: { currency: "USD", lastBackupAt: null },
+      });
+
+      expect(parsed.success).toBe(false);
+    }
+  });
+
   it("C12 — keeps a statement record's every field as the file carries them", () => {
     const record = {
       sourceId: "src_strike",
