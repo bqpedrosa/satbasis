@@ -1,5 +1,9 @@
 export type { BackupDeps } from "./assembly";
-export { decryptBackup, readBackupHeader } from "./codec";
+export {
+  decryptBackup,
+  InsecureContextError,
+  readBackupHeader,
+} from "./codec";
 export { downloadBackup } from "./download";
 export { createBackup } from "./export";
 export type { BackupPayload } from "./payload";

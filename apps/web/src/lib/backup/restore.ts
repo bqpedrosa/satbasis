@@ -10,6 +10,7 @@ import type { BackupDeps } from "./assembly";
 import {
   type BackupBytes,
   decryptBackup,
+  InsecureContextError,
   readBackupHeader,
   readBackupVersion,
   SUPPORTED_BACKUP_VERSIONS,
@@ -22,6 +23,7 @@ export type RestoreFailure =
   | "unsupported-version"
   | "corrupt"
   | "unreadable"
+  | "insecure-context"
   | "failed";
 
 export class RestoreError extends Error {
@@ -74,6 +76,10 @@ const readPayload = async (
   try {
     return await decryptBackup(bytes, passphrase);
   } catch (error) {
+    if (error instanceof InsecureContextError) {
+      throw new RestoreError("insecure-context");
+    }
+
     throw new RestoreError(
       error instanceof ZodError ? "corrupt" : "unreadable",
     );

@@ -97,6 +97,38 @@ The image reads its configuration from the environment and bakes these defaults:
 
 Pass overrides with `docker run -e VARIABLE=value …` or the matching entries in `compose.yaml`.
 
+### HTTPS and remote access
+
+Encrypted backup export and restore — and the service-worker/PWA features — need a **secure context**. A browser only exposes WebCrypto's `crypto.subtle` over HTTPS or on `localhost`, so `http://localhost:8080` works while `http://<LAN-IP>:8080` does not: on a plain-HTTP LAN origin export and restore report that HTTPS or localhost is required, and the same `.zksats` file and passphrase work once the app is opened over HTTPS or localhost.
+
+Tailscale Serve is one way to put HTTPS in front of the loopback-bound container. With the Mac (or other host) and the client signed into the same tailnet:
+
+```bash
+tailscale serve --bg --yes http://127.0.0.1:8080
+tailscale serve status   # prints https://<machine>.<tailnet>.ts.net
+
+docker rm -f zk-sats
+docker run -d --name zk-sats \
+  -p 127.0.0.1:8080:8080 \
+  -e CORS_ORIGIN=https://<machine>.<tailnet>.ts.net \
+  -e TRUSTED_PROXY_HOPS=2 \
+  --restart unless-stopped \
+  ghcr.io/bqpedrosa/zk-sats:latest
+```
+
+Replace `<machine>.<tailnet>.ts.net` with the hostname `tailscale serve status` prints.
+
+- **Loopback bind.** `-p 127.0.0.1:8080:8080` publishes the container only on the host's loopback interface, so Tailscale Serve is the sole way in from another machine.
+- **`CORS_ORIGIN`.** Set it to exactly the origin the app is served at. The browser calls the relay at `/api` on its own origin, and the relay's origin check accepts only that configured origin.
+- **`TRUSTED_PROXY_HOPS=2`.** With Tailscale Serve in front of the in-image proxy there are two proxy hops: one for the in-image proxy and one for Tailscale Serve. The relay reads the client identifier from the forwarded chain at the trusted depth rather than a spoofable entry a client could add on the left.
+
+Operational limits to keep in mind:
+
+- The host (for example the Mac) must stay awake and online for the container to answer.
+- Each client (for example the iPhone) must be connected to Tailscale.
+- Tailscale Serve is private to your tailnet.
+- Never router-forward port `8080` to the public internet: the app has no login gate.
+
 Self-hosting changes only who runs the relay: the browser still calls Strike directly with the read-only key the user holds, the wallet descriptor never leaves the device, and the operator's relay sees which addresses are queried and nothing else. The app talks to the relay at `/api` on the same origin and has no configurable relay URL.
 
 ## Philosophy

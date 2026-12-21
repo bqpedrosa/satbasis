@@ -4,15 +4,22 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPreferences, setLastBackupAt } from "@/lib";
 
-const { restoreSeam } = vi.hoisted(() => ({ restoreSeam: vi.fn() }));
+const { createBackupSeam, restoreSeam } = vi.hoisted(() => ({
+  createBackupSeam: vi.fn(),
+  restoreSeam: vi.fn(),
+}));
 
 vi.mock("@/lib/backup", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/backup")>();
 
-  return { ...actual, restoreBackup: restoreSeam };
+  return {
+    ...actual,
+    createBackup: createBackupSeam,
+    restoreBackup: restoreSeam,
+  };
 });
 
-import { RestoreError } from "@/lib/backup";
+import { InsecureContextError, RestoreError } from "@/lib/backup";
 import messages from "../../../../../messages/en.json";
 import { createQueryClient } from "../../../../test/query-wrapper";
 import { BackupCard } from "./backup-card";
@@ -51,8 +58,22 @@ const fillPassphrase = () => {
   });
 };
 
+const openExport = () => {
+  fireEvent.click(screen.getByTestId("backup-export"));
+};
+
+const fillExport = () => {
+  fireEvent.change(screen.getByTestId("backup-passphrase"), {
+    target: { value: PASSPHRASE },
+  });
+  fireEvent.change(screen.getByTestId("backup-passphrase-confirm"), {
+    target: { value: PASSPHRASE },
+  });
+};
+
 beforeEach(() => {
   resetPreferences();
+  createBackupSeam.mockReset();
   restoreSeam.mockReset();
 });
 
@@ -173,6 +194,23 @@ describe("BackupCard restore", () => {
     );
   });
 
+  it("names the HTTPS requirement on restore in an insecure context", async () => {
+    restoreSeam.mockRejectedValue(new RestoreError("insecure-context"));
+    renderCard();
+    openRestore();
+
+    chooseFile();
+    fillPassphrase();
+    fireEvent.click(screen.getByTestId("backup-restore-submit"));
+
+    const alert = await screen.findByTestId("backup-restore-error");
+
+    expect(alert).toHaveTextContent("HTTPS or localhost");
+    expect(alert).toHaveTextContent("Nothing was changed");
+    expect(alert).not.toHaveTextContent("did not open the file");
+    expect(document.body.textContent).not.toContain(PASSPHRASE);
+  });
+
   it("names a store write failure as a failed restore", async () => {
     restoreSeam.mockRejectedValue(new Error("quota exceeded"));
     renderCard();
@@ -212,5 +250,46 @@ describe("BackupCard restore", () => {
 
     expect(screen.queryByTestId("backup-restore-dialog")).toBeNull();
     expect(restoreSeam).not.toHaveBeenCalled();
+  });
+});
+
+describe("BackupCard export", () => {
+  it("names the HTTPS requirement on export in an insecure context", async () => {
+    createBackupSeam.mockRejectedValue(new InsecureContextError());
+    renderCard();
+    openExport();
+    fillExport();
+    fireEvent.click(screen.getByTestId("backup-export-submit"));
+
+    const alert = await screen.findByTestId("backup-error");
+
+    expect(alert).toHaveTextContent("HTTPS or localhost");
+    expect(alert).not.toHaveTextContent("could not be written");
+    expect(screen.getByTestId("backup-export-dialog")).toBeVisible();
+    expect(document.body.textContent).not.toContain(PASSPHRASE);
+  });
+
+  it("replaces the insecure-context error on retry and clears it on close", async () => {
+    createBackupSeam.mockRejectedValue(new InsecureContextError());
+    renderCard();
+    openExport();
+    fillExport();
+    fireEvent.click(screen.getByTestId("backup-export-submit"));
+
+    expect(await screen.findByTestId("backup-error")).toHaveTextContent(
+      "HTTPS or localhost",
+    );
+
+    createBackupSeam.mockRejectedValue(new Error("quota exceeded"));
+    fireEvent.click(screen.getByTestId("backup-export-submit"));
+
+    expect(await screen.findByTestId("backup-error")).toHaveTextContent(
+      "could not be written",
+    );
+
+    fireEvent.click(screen.getByTestId("backup-export-cancel"));
+    openExport();
+
+    expect(screen.queryByTestId("backup-error")).toBeNull();
   });
 });

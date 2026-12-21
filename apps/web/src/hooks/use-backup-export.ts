@@ -1,14 +1,20 @@
 import { useState } from "react";
 import { noteStorageWrite, setLastBackupAt } from "@/lib";
-import { createBackup, downloadBackup } from "@/lib/backup";
+import {
+  createBackup,
+  downloadBackup,
+  InsecureContextError,
+} from "@/lib/backup";
+
+export type BackupExportFailure = "insecure-context" | "failed";
 
 export const useBackupExport = () => {
   const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [failure, setFailure] = useState<BackupExportFailure | null>(null);
 
   const exportBackup = async (passphrase: string): Promise<boolean> => {
     setIsPending(true);
-    setError(false);
+    setFailure(null);
 
     try {
       const { fileName, bytes } = await createBackup(passphrase);
@@ -18,8 +24,10 @@ export const useBackupExport = () => {
       void noteStorageWrite();
 
       return true;
-    } catch {
-      setError(true);
+    } catch (error) {
+      setFailure(
+        error instanceof InsecureContextError ? "insecure-context" : "failed",
+      );
 
       return false;
     } finally {
@@ -28,8 +36,14 @@ export const useBackupExport = () => {
   };
 
   const resetError = (): void => {
-    setError(false);
+    setFailure(null);
   };
 
-  return { error, exportBackup, isPending, resetError };
+  return {
+    error: failure !== null,
+    exportBackup,
+    failure,
+    isPending,
+    resetError,
+  };
 };

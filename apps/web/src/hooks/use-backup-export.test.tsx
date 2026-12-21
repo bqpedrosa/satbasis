@@ -9,8 +9,17 @@ const { createBackup, downloadBackup } = vi.hoisted(() => ({
   downloadBackup: vi.fn(),
 }));
 
-vi.mock("@/lib/backup", () => ({ createBackup, downloadBackup }));
+vi.mock("@/lib/backup", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/backup")>();
 
+  return {
+    createBackup,
+    downloadBackup,
+    InsecureContextError: actual.InsecureContextError,
+  };
+});
+
+import { InsecureContextError } from "@/lib/backup";
 import { useBackupExport } from "./use-backup-export";
 
 beforeEach(() => {
@@ -57,6 +66,25 @@ describe("useBackupExport", () => {
 
     expect(exported).toBe(false);
     expect(result.current.error).toBe(true);
+    expect(result.current.failure).toBe("failed");
+    expect(downloadBackup).not.toHaveBeenCalled();
+    expect(getPreferences().lastBackupAt).toBeNull();
+  });
+
+  it("names an insecure WebCrypto context on export", async () => {
+    createBackup.mockRejectedValue(new InsecureContextError());
+
+    const { result } = renderHook(() => useBackupExport());
+
+    let exported = true;
+
+    await act(async () => {
+      exported = await result.current.exportBackup("passphrase");
+    });
+
+    expect(exported).toBe(false);
+    expect(result.current.error).toBe(true);
+    expect(result.current.failure).toBe("insecure-context");
     expect(downloadBackup).not.toHaveBeenCalled();
     expect(getPreferences().lastBackupAt).toBeNull();
   });

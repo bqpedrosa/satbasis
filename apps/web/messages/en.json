@@ -88,6 +88,7 @@
       "cancel": "Cancel",
       "exportConfirm": "Export",
       "error": "The backup could not be written, so nothing was saved.",
+      "exportErrorInsecureContext": "Backup encryption requires HTTPS or localhost, so nothing was saved.",
       "restoreDescription": "Restoring replaces everything saved in this browser — sources, ledger and preferences — with the contents of the file. Enter the passphrase the file was exported with. Your current data is exported to a new file first.",
       "restoreFileLabel": "Backup file",
       "restoreConfirm": "Restore",
@@ -95,6 +96,7 @@
       "restoreErrorCorrupt": "That file is not a valid zk-sats backup, or it is damaged. Nothing was changed.",
       "restoreErrorVersion": "That file was written by a newer version of zk-sats, so it cannot be restored here. Nothing was changed.",
       "restoreErrorUnreadable": "That passphrase did not open the file, or the file has been changed since it was exported. Nothing was changed.",
+      "restoreErrorInsecureContext": "Backup encryption requires HTTPS or localhost. Nothing was changed.",
       "restoreErrorFailed": "The backup could not be restored. Nothing was changed."
     },
     "danger": {

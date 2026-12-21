@@ -242,6 +242,7 @@ beforeEach(wipe);
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("restoreBackup away from the UI", () => {
@@ -845,6 +846,31 @@ describe("restoreBackup file validation", () => {
     expect(version).toBe("unsupported-version");
     expect(corrupt).toBe("corrupt");
     expect(version).not.toBe(corrupt);
+    expect(await state()).toEqual(before);
+  });
+
+  it("refuses an insecure context without a safety export or a store change", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+    const download = vi.fn();
+    const replaceStores = vi.fn();
+    const setPreferences = vi.fn();
+
+    vi.stubGlobal("crypto", { subtle: undefined });
+
+    expect(
+      await failureOf(
+        restoreFile(bytes, {
+          download,
+          replaceStores,
+          setPreferences,
+        }),
+      ),
+    ).toBe("insecure-context");
+    expect(download).not.toHaveBeenCalled();
+    expect(replaceStores).not.toHaveBeenCalled();
+    expect(setPreferences).not.toHaveBeenCalled();
     expect(await state()).toEqual(before);
   });
 

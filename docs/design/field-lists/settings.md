@@ -88,7 +88,7 @@ issues no relay request for this card (`README.md`, `CONTRIBUTING.md` §5.4,
 | Export dialog: title, description | `Settings.backup.exportTitle`, `.exportDescription` | static copy |
 | Passphrase, confirmation fields | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
 | Mismatch message | `Settings.backup.mismatch`, shown when the confirmation differs | derived |
-| Failure message | `Settings.backup.error` | derived |
+| Failure message | `Settings.backup.error`, or `Settings.backup.exportErrorInsecureContext` when WebCrypto is unavailable on an insecure origin and the backup cannot be encrypted; nothing is downloaded and `lastBackupAt` is unchanged | derived |
 | Encryption notice | `Settings.backup.notEncrypted` states that live browser storage is not encrypted and only the exported file is | static copy |
 | Not-recoverable note | `Settings.backup.notRecoverable` | static copy |
 | Cancel, export | `Settings.backup.cancel`, `.exportConfirm` | static copy |
@@ -97,7 +97,7 @@ issues no relay request for this card (`README.md`, `CONTRIBUTING.md` §5.4,
 | Restore passphrase field | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
 | Replacement notice | `Settings.backup.restoreDescription` says the file replaces the local stores | static copy |
 | Safety-export notice | `Settings.backup.restoreDescription` says the current data is exported to a new file first; `Settings.backup.restoreSafety` says that file is encrypted with the passphrase just entered, so one passphrase opens both and a forgotten one loses both | static copy |
-| Restore failure message | `Settings.backup.restoreErrorCorrupt`, `.restoreErrorVersion`, `.restoreErrorUnreadable` or `.restoreErrorFailed`, chosen by the failure reason | derived |
+| Restore failure message | `Settings.backup.restoreErrorCorrupt`, `.restoreErrorVersion`, `.restoreErrorUnreadable`, `.restoreErrorInsecureContext` or `.restoreErrorFailed`, chosen by the failure reason; `insecure-context` names the HTTPS/localhost requirement and says nothing was changed | derived |
 | Cancel, restore | `Settings.backup.cancel`, `.restoreConfirm` | static copy |
 
 ### Stored exchange key

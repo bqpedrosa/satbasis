@@ -15,6 +15,19 @@ const encoder = new TextEncoder();
 
 export type BackupBytes = Uint8Array<ArrayBuffer>;
 
+export class InsecureContextError extends Error {
+  constructor() {
+    super("backup encryption requires a secure context");
+    this.name = "InsecureContextError";
+  }
+}
+
+const assertWebCrypto = (): void => {
+  if (!globalThis.crypto?.subtle) {
+    throw new InsecureContextError();
+  }
+};
+
 const backupHeaderSchema = z.object({
   version: z.union([
     z.literal(1),
@@ -153,6 +166,7 @@ export const encryptBackup = async (
   passphrase: string,
   options: EncryptBackupOptions = {},
 ): Promise<BackupBytes> => {
+  assertWebCrypto();
   const salt = randomBytes(SALT_BYTES);
   const iv = randomBytes(IV_BYTES);
   const header: BackupHeader = {
@@ -182,6 +196,7 @@ export const decryptBackup = async (
   bytes: Uint8Array,
   passphrase: string,
 ): Promise<BackupPayload> => {
+  assertWebCrypto();
   const headerBytes = readHeaderBytes(bytes);
   const header = readBackupHeader(bytes);
   const key = await deriveKey(

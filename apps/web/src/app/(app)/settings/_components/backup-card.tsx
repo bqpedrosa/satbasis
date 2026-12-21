@@ -27,6 +27,7 @@ const RESTORE_MESSAGE_KEYS = {
   "unsupported-version": "restoreErrorVersion",
   corrupt: "restoreErrorCorrupt",
   unreadable: "restoreErrorUnreadable",
+  "insecure-context": "restoreErrorInsecureContext",
   failed: "restoreErrorFailed",
 } as const satisfies Record<RestoreFailure, string>;
 
@@ -34,7 +35,13 @@ export const BackupCard = () => {
   const t = useTranslations("Settings.backup");
   const locale = useLocale();
   const { lastBackupAt } = usePreferences();
-  const { error, exportBackup, isPending, resetError } = useBackupExport();
+  const {
+    error,
+    exportBackup,
+    failure: exportFailure,
+    isPending,
+    resetError,
+  } = useBackupExport();
   const {
     failure,
     isPending: isRestoring,
@@ -275,7 +282,9 @@ export const BackupCard = () => {
                 data-testid="backup-error"
                 className="text-xs text-destructive"
               >
-                {t("error")}
+                {exportFailure === "insecure-context"
+                  ? t("exportErrorInsecureContext")
+                  : t("error")}
               </p>
             ) : null}
             <p className="text-xs text-muted-foreground">

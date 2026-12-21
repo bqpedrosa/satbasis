@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   frameHeader,
@@ -15,6 +15,7 @@ import {
   BACKUP_KDF_ITERATIONS,
   decryptBackup,
   encryptBackup,
+  InsecureContextError,
   readBackupHeader,
   readBackupVersion,
   SUPPORTED_BACKUP_VERSIONS,
@@ -263,4 +264,33 @@ describe("the backup file", () => {
       lastBackupAt: 1_600_000_000_000,
     });
   });
+});
+
+describe("missing WebCrypto", () => {
+  const unavailable: [string, unknown][] = [
+    ["crypto is missing", undefined],
+    ["crypto has no subtle", { subtle: undefined }],
+  ];
+
+  it.each(unavailable)(
+    "reports an insecure context for encrypt and decrypt when %s",
+    async (_label, value) => {
+      const bytes = await encryptBackup(makeBackupPayload(), PASSPHRASE, {
+        iterations: 1_000,
+      });
+
+      vi.stubGlobal("crypto", value);
+
+      try {
+        await expect(
+          encryptBackup(makeBackupPayload(), PASSPHRASE, { iterations: 1_000 }),
+        ).rejects.toBeInstanceOf(InsecureContextError);
+        await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toBeInstanceOf(
+          InsecureContextError,
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });
