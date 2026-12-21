@@ -485,7 +485,10 @@ export const PortfolioCard = ({
           {changeCard}
         </div>
       </div>
-      <MobileDisclosure label={t("costBasisDisclosure")} name="cost-basis">
+      <MobileDisclosure
+        label={t("costBasisDisclosure")}
+        testIdPrefix="cost-basis"
+      >
         {costBasisBlock}
         <div className="grid grid-cols-1 gap-4">
           {gainCard}

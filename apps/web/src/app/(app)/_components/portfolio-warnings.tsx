@@ -115,7 +115,7 @@ export const PortfolioWarnings = ({
     <MobileDisclosure
       label={t("warningsTitle")}
       summary={t("warningsSummary", { count: warnings.length })}
-      name="warnings"
+      testIdPrefix="warnings"
     >
       {card}
     </MobileDisclosure>

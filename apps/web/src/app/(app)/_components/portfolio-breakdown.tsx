@@ -134,7 +134,7 @@ export const PortfolioBreakdown = ({
     <MobileDisclosure
       label={t("breakdownTitle")}
       summary={t("breakdownSummary", { count: snapshot.breakdown.length })}
-      name="breakdown"
+      testIdPrefix="breakdown"
     >
       {card}
     </MobileDisclosure>

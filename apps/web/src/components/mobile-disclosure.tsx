@@ -7,20 +7,20 @@ import { cn } from "@/lib";
 type MobileDisclosureProps = {
   label: string;
   summary?: string;
-  name: string;
+  testIdPrefix: string;
   children: ReactNode;
 };
 
 export const MobileDisclosure = ({
   label,
   summary,
-  name,
+  testIdPrefix,
   children,
 }: Readonly<MobileDisclosureProps>) => {
   const [open, setOpen] = useState(false);
   const regionId = useId();
-  const buttonTestId = `${name}-disclosure`;
-  const regionTestId = `${name}-disclosure-region`;
+  const buttonTestId = `${testIdPrefix}-disclosure`;
+  const regionTestId = `${testIdPrefix}-disclosure-region`;
 
   return (
     <div className="flex flex-col gap-2">
