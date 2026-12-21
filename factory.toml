@@ -227,3 +227,4 @@ pinned = ["docs/design/glossary.md"]
 # Schedules the driver's weekly audit.
 [schedule]
 audit = "weekly"
+security = "weekly"
