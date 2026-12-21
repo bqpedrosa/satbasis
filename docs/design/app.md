@@ -16,14 +16,17 @@ All four screens render inside the shell defined in
 [`docs/design/shell.md`](shell.md), and that page owns the geometry and
 layering details:
 
-- The shared pinned chrome is the mobile top bar (`h-12`, below the mobile
-  shell breakpoint) above the shared `PageHeader` band, with the title and
-  optional description kept together. On desktop the mobile bar is hidden and
-  the page header is the pinned chrome; both bands are opaque
-  `bg-background`, and only the mobile bar carries a bottom hairline.
+- The shared `PageHeader` band is the sole top pinned chrome on every screen,
+  pinned at the viewport top with the title and optional description kept
+  together and no bottom hairline. Below `md` the shell also renders a
+  persistent bottom navigation bar with the four destinations; the page header
+  and the bottom bar are opaque `bg-background`, and the bar carries the top
+  hairline. From `md` up the bottom bar is absent and the desktop sidebar and
+  header geometry are unchanged.
 - The shell owns the desktop sidebar and the mobile-shell breakpoint, and the
-  page content inset is 16px on mobile and 24px from `md`; the page header band
-  matches that inset.
+  page content's horizontal inset is 16px on mobile and 24px from `md`; the page
+  header band matches that inset, and below `md` the content also reserves
+  bottom space above the bottom navigation bar.
 - The pinned chrome paints at `z-30`, above the tables' pinned identifying
   columns (`z-20`) and below `Sheet` and `Dialog` overlays (`z-50`). A narrow
   container's sticky shared pager paints at `z-[25]`, above the pinned columns
@@ -73,11 +76,13 @@ The page header carries the Home title. Below it, the range selector
 
 ### Viewport ladder
 
-- **Base / mobile:** one column and a 16px shell inset. Summary cards use the
-  summary region's container width rather than viewport classes, and the
-  charts fill the card width in their fixed height frame.
-- **From `md`:** the top bar is gone, the page header is the pinned chrome,
-  and the content inset becomes 24px.
+- **Base / mobile:** one column, a 16px horizontal shell inset with bottom
+  space reserved above the bottom navigation bar fixed at the viewport bottom,
+  and the page header as the sole top pinned chrome. Summary cards use the
+  summary region's container width rather than viewport classes, and the charts
+  fill the card width in their fixed height frame.
+- **From `md`:** the bottom navigation bar is gone, the page header remains
+  the sole top pinned chrome, and the content inset becomes 24px.
 - **From `lg`:** Breakdown and Warnings form two columns while Warnings is
   present; the portfolio and price sections remain stacked. The page never
   scrolls sideways.

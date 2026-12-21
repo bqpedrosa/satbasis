@@ -25,9 +25,14 @@ const ROUTES: readonly ShellRoute[] = [
   },
 ];
 
-const MOBILE_VIEWPORT = { width: 375, height: 667 };
-const TABLET_VIEWPORT = { width: 700, height: 800 };
-const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
+const MOBILE_VIEWPORTS = [
+  { width: 375, height: 667 },
+  { width: 412, height: 915 },
+] as const;
+const DESKTOP_VIEWPORTS = [
+  { width: 768, height: 800 },
+  { width: 1280, height: 800 },
+] as const;
 const PINNED_SCROLL_DISTANCE = 300;
 const EXTRA_SOURCE_COUNT = 16;
 const MOBILE_CONTENT_INSET = 16;
@@ -35,6 +40,7 @@ const DESKTOP_CONTENT_INSET = 24;
 const BOX_TOLERANCE_PX = 1;
 
 type Box = Awaited<ReturnType<typeof boxOf>>;
+type Viewport = { width: number; height: number };
 
 const expectNear = (actual: number, expected: number): void => {
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(BOX_TOLERANCE_PX);
@@ -57,6 +63,12 @@ const seedScrollableShell = async (page: Page): Promise<void> => {
   });
 };
 
+const waitForScrollableDocument = async (page: Page): Promise<void> => {
+  await page.waitForFunction(
+    () => document.documentElement.scrollHeight - window.innerHeight > 32,
+  );
+};
+
 const scrollDocument = async (page: Page): Promise<void> => {
   const { maxScroll, scrollY } = await page.evaluate((distance) => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -68,10 +80,8 @@ const scrollDocument = async (page: Page): Promise<void> => {
   expect(scrollY).toBeGreaterThan(32);
 };
 
-const bottomBorderWidth = (locator: Locator): Promise<number> =>
-  locator.evaluate((node) =>
-    Number.parseFloat(getComputedStyle(node).borderBottomWidth),
-  );
+const bottomNav = (page: Page): Locator =>
+  page.locator('nav[aria-label="Primary navigation"]');
 
 const expectPinnedOpaque = async (element: Locator): Promise<void> => {
   const box = await boxOf(element);
@@ -99,85 +109,148 @@ const expectPinnedOpaque = async (element: Locator): Promise<void> => {
   expect(result.opaque).toBe(true);
 };
 
-type MobileHeaderState = {
-  trigger: Locator;
+type MobileShellState = {
   title: Locator;
-  phoneBar: Locator;
   pageHeader: Locator;
-  bar: Box;
+  nav: Locator;
   header: Box;
   titleBox: Box;
-  triggerBox: Box;
   description: Box | null;
   descriptionNode: Locator | null;
+  navBox: Box;
+  links: { label: string; href: string | null; current: string | null }[];
   headerBottomBorder: number;
-  barBottomBorder: number;
+  navTopBorder: number;
 };
 
-const readMobileState = async (
+const readMobileShell = async (
   page: Page,
   { heading, description }: ShellRoute,
-): Promise<MobileHeaderState> => {
-  const trigger = page.getByRole("button", { name: "Toggle sidebar" });
+): Promise<MobileShellState> => {
   const title = page.getByRole("heading", { name: heading, level: 1 });
-  const phoneBar = page.locator("header").filter({ has: trigger });
   const pageHeader = page.locator("header").filter({ has: title });
-  const headerBox = await boxOf(pageHeader);
+  const nav = bottomNav(page);
   const descriptionNode =
     description === undefined ? null : pageHeader.getByText(description);
 
   return {
-    trigger,
     title,
-    phoneBar,
     pageHeader,
-    bar: await boxOf(phoneBar),
-    header: headerBox,
+    nav,
+    header: await boxOf(pageHeader),
     titleBox: await boxOf(title),
-    triggerBox: await boxOf(trigger),
-    description: descriptionNode === null ? null : await boxOf(descriptionNode),
     descriptionNode,
-    headerBottomBorder: await bottomBorderWidth(pageHeader),
-    barBottomBorder: await bottomBorderWidth(phoneBar),
+    description: descriptionNode === null ? null : await boxOf(descriptionNode),
+    navBox: await boxOf(nav),
+    links: await nav.getByRole("link").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        label: node.textContent?.trim() ?? "",
+        href: node.getAttribute("href"),
+        current: node.getAttribute("aria-current"),
+      })),
+    ),
+    headerBottomBorder: await pageHeader.evaluate((node) =>
+      Number.parseFloat(getComputedStyle(node).borderBottomWidth),
+    ),
+    navTopBorder: await nav.evaluate((node) =>
+      Number.parseFloat(getComputedStyle(node).borderTopWidth),
+    ),
   };
 };
 
-const mobileGapAboveHeading = (state: MobileHeaderState): number =>
-  state.titleBox.y - (state.bar.y + state.bar.height);
-
-const expectMobileBand = async (state: MobileHeaderState): Promise<void> => {
-  const { header, titleBox, description, pageHeader, phoneBar } = state;
-
-  expectNear(header.x, 0);
-  expectNear(header.x + header.width, MOBILE_VIEWPORT.width);
-  expectNear(titleBox.x - header.x, MOBILE_CONTENT_INSET);
-  expect(mobileGapAboveHeading(state)).toBeGreaterThan(0);
-
+const headingGaps = (state: {
+  header: Box;
+  titleBox: Box;
+  description: Box | null;
+}) => {
   const contentBottom =
-    description === null
-      ? titleBox.y + titleBox.height
-      : description.y + description.height;
-  expect(header.y + header.height - contentBottom).toBeGreaterThan(0);
+    state.description === null
+      ? state.titleBox.y + state.titleBox.height
+      : state.description.y + state.description.height;
+
+  return {
+    top: state.titleBox.y - state.header.y,
+    bottom: state.header.y + state.header.height - contentBottom,
+  };
+};
+
+const expectMobileShell = async (
+  state: MobileShellState,
+  route: ShellRoute,
+  viewport: Viewport,
+): Promise<void> => {
+  expectNear(state.header.y, 0);
+  expectNear(state.header.x, 0);
+  expectNear(state.header.x + state.header.width, viewport.width);
+  expectNear(state.titleBox.x - state.header.x, MOBILE_CONTENT_INSET);
+
+  const gaps = headingGaps(state);
+  expect(gaps.top).toBeGreaterThan(0);
+  expect(gaps.bottom).toBeGreaterThan(0);
 
   expect(state.headerBottomBorder).toBe(0);
-  expect(state.barBottomBorder).toBeGreaterThan(0);
+  expect(state.navTopBorder).toBeGreaterThan(0);
 
-  await expectPinnedOpaque(phoneBar);
-  await expectPinnedOpaque(pageHeader);
+  expectNear(state.navBox.x, 0);
+  expectNear(state.navBox.width, viewport.width);
+  expectNear(state.navBox.y + state.navBox.height, viewport.height);
+
+  expect(state.links).toEqual([
+    { label: "Home", href: "/", current: route.path === "/" ? "page" : null },
+    {
+      label: "Activity",
+      href: "/activity",
+      current: route.path === "/activity" ? "page" : null,
+    },
+    {
+      label: "Sources",
+      href: "/sources",
+      current: route.path === "/sources" ? "page" : null,
+    },
+    {
+      label: "Settings",
+      href: "/settings",
+      current: route.path === "/settings" ? "page" : null,
+    },
+  ]);
+
+  await expectPinnedOpaque(state.pageHeader);
+  await expectPinnedOpaque(state.nav);
+  await expect(state.nav).toBeVisible();
+  await expect(state.pageHeader).toBeVisible();
+  await expect(state.title).toBeVisible();
 };
 
-const expectMobileTriggerUsable = async (
-  state: MobileHeaderState,
-): Promise<void> => {
-  await expect(state.trigger).toBeVisible();
-  expectNear(state.bar.y, 0);
-  expect(state.triggerBox.y).toBeGreaterThanOrEqual(state.bar.y);
-  expect(state.triggerBox.y + state.triggerBox.height).toBeLessThanOrEqual(
-    state.bar.y + state.bar.height,
-  );
+const expectNoMobileTopChrome = async (page: Page): Promise<void> => {
+  await expect(page.locator("header.h-12")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Toggle sidebar" }),
+  ).toHaveCount(0);
 };
 
-type DesktopHeaderState = {
+const scrollToEndClearance = async (page: Page) =>
+  page.evaluate(() => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    window.scrollTo(0, max);
+    const nav = document.querySelector('nav[aria-label="Primary navigation"]');
+    const content = document.querySelector('[data-slot="sidebar-inset"] > div');
+    const last = content?.lastElementChild;
+    if (!nav || !last) {
+      throw new Error("expected the bottom nav and page content to exist");
+    }
+    const navRect = nav.getBoundingClientRect();
+    const lastRect = last.getBoundingClientRect();
+
+    return {
+      maxScroll: max,
+      lastBottom: lastRect.bottom,
+      navTop: navRect.top,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+
+type DesktopShellState = {
   title: Locator;
   pageHeader: Locator;
   main: Box;
@@ -187,10 +260,10 @@ type DesktopHeaderState = {
   descriptionNode: Locator | null;
 };
 
-const readDesktopState = async (
+const readDesktopShell = async (
   page: Page,
   { heading, description }: ShellRoute,
-): Promise<DesktopHeaderState> => {
+): Promise<DesktopShellState> => {
   const title = page.getByRole("heading", { name: heading, level: 1 });
   const pageHeader = page.locator("header").filter({ has: title });
   const descriptionNode =
@@ -202,23 +275,19 @@ const readDesktopState = async (
     main: await boxOf(page.locator('[data-slot="sidebar-inset"]')),
     header: await boxOf(pageHeader),
     titleBox: await boxOf(title),
-    description: descriptionNode === null ? null : await boxOf(descriptionNode),
     descriptionNode,
+    description: descriptionNode === null ? null : await boxOf(descriptionNode),
   };
 };
 
-const desktopHeadingGaps = (state: DesktopHeaderState) => ({
-  top: state.titleBox.y - state.header.y,
-  bottom:
-    state.header.y +
-    state.header.height -
-    (state.titleBox.y + state.titleBox.height),
-});
-
-const expectDesktopBand = (state: DesktopHeaderState): void => {
+const expectDesktopBand = (
+  state: DesktopShellState,
+  viewport: Viewport,
+): void => {
   expectNear(state.header.x, state.main.x);
-  expectNear(state.header.x + state.header.width, DESKTOP_VIEWPORT.width);
-  expectNear(state.main.x + state.main.width, DESKTOP_VIEWPORT.width);
+  expectNear(state.header.x + state.header.width, viewport.width);
+  expectNear(state.main.x + state.main.width, viewport.width);
+  expectNear(state.titleBox.x - state.header.x, DESKTOP_CONTENT_INSET);
 };
 
 const expectDescriptionInBand = async (state: {
@@ -241,87 +310,111 @@ const expectDescriptionInBand = async (state: {
 };
 
 test.describe("app shell", () => {
-  test("pins the mobile top bar and page header over scrolling content on every screen", async ({
+  test("shows the bottom navigation bar and pins the page header at the viewport top on every screen below md", async ({
     page,
   }) => {
-    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.setViewportSize(MOBILE_VIEWPORTS[0]);
     await seedScrollableShell(page);
 
-    for (const route of ROUTES) {
-      await gotoSettled(page, route.path);
+    for (const viewport of MOBILE_VIEWPORTS) {
+      await page.setViewportSize(viewport);
 
-      const restState = await readMobileState(page, route);
-      await expect(restState.phoneBar).toBeVisible();
-      await expect(restState.pageHeader).toBeVisible();
-      await expect(restState.title).toBeVisible();
-      await expectMobileBand(restState);
-      await expectDescriptionInBand(restState);
+      for (const route of ROUTES) {
+        await gotoSettled(page, route.path);
+        await waitForScrollableDocument(page);
 
-      await scrollDocument(page);
+        await expectNoMobileTopChrome(page);
 
-      const stuckState = await readMobileState(page, route);
-      await expect(stuckState.trigger).toBeVisible();
-      await expect(stuckState.title).toBeVisible();
-      await expect(stuckState.title).toBeInViewport({ ratio: 1 });
-      await expectMobileBand(stuckState);
-      await expectMobileTriggerUsable(stuckState);
-      await expectDescriptionInBand(stuckState);
+        const restState = await readMobileShell(page, route);
+        await expectMobileShell(restState, route, viewport);
+        await expectDescriptionInBand(restState);
 
-      expectNear(
-        mobileGapAboveHeading(stuckState),
-        mobileGapAboveHeading(restState),
-      );
-      expect(
-        stuckState.header.y + stuckState.header.height,
-      ).toBeLessThanOrEqual(MOBILE_VIEWPORT.height);
-      expect(
-        stuckState.titleBox.y + stuckState.titleBox.height,
-      ).toBeLessThanOrEqual(MOBILE_VIEWPORT.height);
+        await scrollDocument(page);
 
-      await stuckState.trigger.click();
-      await expect(page.locator('[data-mobile="true"]')).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(page.locator('[data-mobile="true"]')).toBeHidden();
+        const stuckState = await readMobileShell(page, route);
+        await expectMobileShell(stuckState, route, viewport);
+        await expectDescriptionInBand(stuckState);
+        await expect(stuckState.title).toBeInViewport({ ratio: 1 });
+        expectNear(headingGaps(stuckState).top, headingGaps(restState).top);
+        expectNear(
+          headingGaps(stuckState).bottom,
+          headingGaps(restState).bottom,
+        );
+
+        const endState = await scrollToEndClearance(page);
+        expect(endState.maxScroll).toBeGreaterThan(32);
+        expect(endState.lastBottom).toBeLessThanOrEqual(
+          endState.navTop + BOX_TOLERANCE_PX,
+        );
+        expect(endState.scrollWidth).toBeLessThanOrEqual(endState.innerWidth);
+      }
     }
   });
 
-  test("pins the page header over scrolling content on every screen on desktop", async ({
+  test("taps every bottom destination on every screen below md", async ({
     page,
   }) => {
-    await page.setViewportSize(DESKTOP_VIEWPORT);
+    for (const viewport of MOBILE_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/");
+
+      for (const route of ROUTES) {
+        const nav = bottomNav(page);
+        await nav.getByRole("link", { name: route.heading }).click();
+
+        await expect(page).toHaveURL(
+          route.path === "/" ? /\/$/ : new RegExp(`${route.path}$`),
+        );
+        await expect(
+          page.getByRole("heading", { name: route.heading, level: 1 }),
+        ).toBeVisible();
+        await expect(
+          nav.getByRole("link", { name: route.heading }),
+        ).toHaveAttribute("aria-current", "page");
+      }
+    }
+  });
+
+  test("shows no bottom bar and pins the page header at desktop geometry on every screen from md up", async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP_VIEWPORTS[0]);
     await seedScrollableShell(page);
 
-    for (const route of ROUTES) {
-      await gotoSettled(page, route.path);
+    for (const viewport of DESKTOP_VIEWPORTS) {
+      await page.setViewportSize(viewport);
 
-      const restState = await readDesktopState(page, route);
-      await expect(restState.title).toBeVisible();
-      await expectDescriptionInBand(restState);
-      expectDesktopBand(restState);
-      const restGaps = desktopHeadingGaps(restState);
-      expect(restGaps.top).toBeGreaterThan(0);
-      expect(restGaps.bottom).toBeGreaterThan(0);
+      for (const route of ROUTES) {
+        await gotoSettled(page, route.path);
+        await waitForScrollableDocument(page);
 
-      await scrollDocument(page);
+        await expect(bottomNav(page)).toBeHidden();
 
-      const stuckState = await readDesktopState(page, route);
-      await expect(stuckState.title).toBeVisible();
-      await expect(stuckState.title).toBeInViewport({ ratio: 1 });
-      await expectDescriptionInBand(stuckState);
-      expectDesktopBand(stuckState);
-      expect(stuckState.header.y).toBeLessThanOrEqual(1);
-      expectNear(
-        stuckState.titleBox.x - stuckState.header.x,
-        DESKTOP_CONTENT_INSET,
-      );
+        const restState = await readDesktopShell(page, route);
+        await expect(restState.title).toBeVisible();
+        await expectDescriptionInBand(restState);
+        expectDesktopBand(restState, viewport);
+        const restGaps = headingGaps(restState);
+        expect(restGaps.top).toBeGreaterThan(0);
+        expect(restGaps.bottom).toBeGreaterThan(0);
 
-      const stuckGaps = desktopHeadingGaps(stuckState);
-      expect(stuckGaps.top).toBeGreaterThan(0);
-      expect(stuckGaps.bottom).toBeGreaterThan(0);
-      expectNear(stuckGaps.top, restGaps.top);
-      expectNear(stuckGaps.bottom, restGaps.bottom);
+        await scrollDocument(page);
 
-      await expectPinnedOpaque(stuckState.pageHeader);
+        const stuckState = await readDesktopShell(page, route);
+        await expect(stuckState.title).toBeVisible();
+        await expect(stuckState.title).toBeInViewport({ ratio: 1 });
+        await expectDescriptionInBand(stuckState);
+        expectDesktopBand(stuckState, viewport);
+        expect(stuckState.header.y).toBeLessThanOrEqual(1);
+
+        const stuckGaps = headingGaps(stuckState);
+        expect(stuckGaps.top).toBeGreaterThan(0);
+        expect(stuckGaps.bottom).toBeGreaterThan(0);
+        expectNear(stuckGaps.top, restGaps.top);
+        expectNear(stuckGaps.bottom, restGaps.bottom);
+
+        await expectPinnedOpaque(stuckState.pageHeader);
+      }
     }
   });
 
@@ -336,82 +429,23 @@ test.describe("app shell", () => {
     });
   }
 
-  test("navigates between screens from the sidebar", async ({ page }) => {
-    await gotoSettled(page, "/");
-    await page.getByRole("link", { name: "Activity" }).click();
-
-    await expect(page).toHaveURL(/\/activity$/);
-    await expect(
-      page.getByRole("heading", { name: "Activity", level: 1 }),
-    ).toBeVisible();
-  });
-
-  test("navigation sidebar spans the full viewport width on mobile", async ({
+  test("navigates between screens from the sidebar at every desktop width", async ({
     page,
   }) => {
-    const sheet = page.locator('[data-mobile="true"]');
-    const trigger = page.getByRole("button", { name: "Toggle sidebar" });
+    for (const viewport of DESKTOP_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/");
 
-    await page.setViewportSize(MOBILE_VIEWPORT);
-    await gotoSettled(page, "/");
-    await trigger.click();
+      const sidebar = page.locator('[data-slot="sidebar"][data-state]');
+      await expect(sidebar).toBeVisible();
+      await expect(sidebar).toHaveAttribute("data-state", "expanded");
 
-    await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(375);
-    await expect.poll(async () => (await sheet.boundingBox())?.x).toBe(0);
-
-    await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
-
-    await page.setViewportSize(TABLET_VIEWPORT);
-    await trigger.click();
-
-    await expect.poll(async () => (await sheet.boundingBox())?.width).toBe(700);
-    await expect.poll(async () => (await sheet.boundingBox())?.x).toBe(0);
-  });
-
-  test("closes the mobile sidebar on navigation and with the close button", async ({
-    page,
-  }) => {
-    const sheet = page.locator('[data-mobile="true"]');
-    const trigger = page.getByRole("button", { name: "Toggle sidebar" });
-    const closeButton = page.getByRole("button", {
-      name: "Close sidebar",
-    });
-
-    await page.setViewportSize(MOBILE_VIEWPORT);
-    await gotoSettled(page, "/");
-    await trigger.click();
-    await expect(sheet).toBeVisible();
-
-    await page.getByRole("link", { name: "Activity" }).click();
-    await expect(page).toHaveURL(/\/activity$/);
-    await expect(
-      page.getByRole("heading", { name: "Activity", level: 1 }),
-    ).toBeVisible();
-    await expect(sheet).toBeHidden();
-
-    await trigger.click();
-    await expect(closeButton).toBeVisible();
-    await expect
-      .poll(async () => {
-        const sheetBox = await sheet.boundingBox();
-        const buttonBox = await closeButton.boundingBox();
-        if (!sheetBox || !buttonBox) {
-          return false;
-        }
-        return (
-          buttonBox.x + buttonBox.width >= sheetBox.x + sheetBox.width - 16 &&
-          buttonBox.x + buttonBox.width <= sheetBox.x + sheetBox.width &&
-          buttonBox.y >= sheetBox.y &&
-          buttonBox.y - sheetBox.y <= 16
-        );
-      })
-      .toBe(true);
-
-    const url = page.url();
-    await closeButton.click();
-    await expect(sheet).toBeHidden();
-    expect(page.url()).toBe(url);
+      await sidebar.getByRole("link", { name: "Activity" }).click();
+      await expect(page).toHaveURL(/\/activity$/);
+      await expect(
+        page.getByRole("heading", { name: "Activity", level: 1 }),
+      ).toBeVisible();
+    }
   });
 
   test("keeps the sidebar expanded on desktop with no toggle", async ({

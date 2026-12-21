@@ -3,33 +3,38 @@
 The shared frame every screen under `apps/web/src/app/(app)` renders
 inside. The shell owns the top chrome so a screen never re-implements it.
 
-## Pinned page header and mobile top bar
+## Pinned page header and mobile bottom navigation
 
-The mobile top bar and the page header form one pinned stack above the
-scrolling document on all four screens (Home, Activity, Sources and
-Settings) on mobile; from the `md` breakpoint the top bar is hidden and the
-page header alone is the pinned chrome at the top of the viewport.
+Below the `md` breakpoint the mobile top bar is gone and the page header is the
+sole top pinned chrome; from `md` up the page header alone stays pinned at the
+top of the viewport with the desktop geometry unchanged.
 
-- The mobile top bar is the existing `h-12 md:hidden` element holding the
-  sidebar trigger in `apps/web/src/app/(app)/layout.tsx`. It stays pinned at
-  the top of the viewport while the document scrolls and keeps its own
-  bottom hairline (`border-b`).
 - The page header is the shared `PageHeader` in
   `apps/web/src/components/page-header.tsx`: a full-bleed, opaque band
   spanning the main content region edge to edge. On mobile it spans the full
-  viewport width and sits directly beneath the mobile top bar; on desktop it
-  spans from the sidebar edge to the viewport's right edge and is the top of
-  the pinned chrome.
+  viewport width and pins at the viewport top with positive rest spacing above
+  and below its heading (and below the Settings description) at rest and while
+  stuck; on desktop it spans from the sidebar edge to the viewport's right
+  edge.
 - The band's horizontal inset matches the page content inset: 16px on mobile
   and 24px from `md`, the same `p-4 md:p-6` inset the shell gives the page
   content. Its own vertical padding keeps the same positive spacing above
   and below the heading, and below the Settings description, at rest and
-  while stuck beneath the mobile top bar.
+  while stuck.
 - The page-header band draws no bottom hairline (`border-b`) at rest or while
-  stuck; the mobile top bar keeps its own bottom border as the only hairline
-  in the stack.
-- Both the mobile top bar and the page-header band are opaque with
-  `bg-background`, so scrolled table rows, cards and other content never
+  stuck.
+- Below `md` a persistent bottom navigation bar is fixed to the bottom of the
+  viewport with the four destinations Home, Activity, Sources and Settings in
+  order, reusing the sidebar's `Shell.nav.*` labels and active-route rule
+  (`/` exact, nested routes by prefix) with `aria-current="page"` on the
+  current destination. It sits at `z-30`, paints an opaque `bg-background`
+  surface with a top hairline, applies bottom padding from
+  `env(safe-area-inset-bottom)`, and the shell's main content reserves bottom
+  space so the last content scrolls clear of it.
+- From `md` upward the bottom navigation bar is absent and the desktop
+  sidebar, no-toggle expanded state and header geometry are unchanged.
+- The page-header band (and, below `md`, the bottom navigation bar) are opaque
+  with `bg-background`, so scrolled table rows, cards and other content never
   paint over or show through them.
 - The title and optional description stay together as part of the single
   pinned page-header block; on Settings the description stays inside the
@@ -41,19 +46,19 @@ remain `title` and optional `description`.
 
 ## Layering
 
-The pinned stack is the page header and, on mobile, the top bar; it paints at
-`z-30`, above the tables' pinned identifying columns (`z-20` in
+The page header, and below `md` the bottom navigation bar, paint at `z-30`,
+above the tables' pinned identifying columns (`z-20` in
 `apps/web/src/app/(app)/activity/_components/ledger-table.tsx` and
 `apps/web/src/app/(app)/sources/_components/source-list.tsx`) and below the
-sheet and dialog
-overlays (`z-50` in the vendored `Sheet` and `Dialog` primitives). On a narrow
-container the shared pager's sticky surface paints at `z-[25]`, above those
-`z-20` pinned columns and below the `z-30` pinned stack and the `z-50`
-overlays. No file under `apps/web/src/components/ui` changes to carry this
-rule.
+sheet and dialog overlays (`z-50` in the vendored `Sheet` and `Dialog`
+primitives). On a narrow container the shared pager's sticky surface paints at
+`z-[25]`, above those `z-20` pinned columns and below the `z-30` pinned chrome
+and the `z-50` overlays. No file under `apps/web/src/components/ui` changes to
+carry this rule.
 
 The implementation home for this contract is the shared shell and header:
-`apps/web/src/components/page-header.tsx` and
+`apps/web/src/components/page-header.tsx`,
+`apps/web/src/components/mobile-bottom-nav.tsx` and
 `apps/web/src/app/(app)/layout.tsx`.
 
 ## Shared pagination pager

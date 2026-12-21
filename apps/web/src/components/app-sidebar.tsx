@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Activity,
-  Home,
-  type LucideIcon,
-  Settings,
-  Wallet,
-  XIcon,
-} from "lucide-react";
+import { XIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -23,19 +16,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-
-type NavItem = {
-  href: string;
-  labelKey: "home" | "activity" | "sources" | "settings";
-  icon: LucideIcon;
-};
-
-const NAV_ITEMS: NavItem[] = [
-  { href: "/", labelKey: "home", icon: Home },
-  { href: "/activity", labelKey: "activity", icon: Activity },
-  { href: "/sources", labelKey: "sources", icon: Wallet },
-  { href: "/settings", labelKey: "settings", icon: Settings },
-];
+import { isNavItemActive, NAV_ITEMS } from "./nav-items";
 
 export const AppSidebar = () => {
   const t = useTranslations("Shell");
@@ -77,11 +58,7 @@ export const AppSidebar = () => {
               {NAV_ITEMS.map(({ href, labelKey, icon: Icon }) => (
                 <SidebarMenuItem key={href}>
                   <SidebarMenuButton
-                    isActive={
-                      href === "/"
-                        ? pathname === "/"
-                        : pathname.startsWith(href)
-                    }
+                    isActive={isNavItemActive(pathname, href)}
                     tooltip={t(`nav.${labelKey}`)}
                     render={
                       <Link href={href} onClick={handleCloseMobileSidebar} />
