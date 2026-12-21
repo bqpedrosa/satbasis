@@ -70,15 +70,32 @@ stack, Portfolio then Price:
     unrealised gain, realised P&L line and range change, with the summary
     cards wrapping their own values and percentages and choosing one, two or
     three columns from the summary region's inline size.
-  - Known and estimated cost-basis figures stay always visible under Cost
-    basis, with their definition controls opening tooltip overlays outside
-    the card on hover, focus or tap, and adding no in-flow definition row.
+  - Below `md`, the portfolio card keeps the total value and holdings, the
+    freshness/coverage lines and the range-change figure visible while the
+    cost basis, the known/estimated figures with their definition controls,
+    the display-valuation warning, the unrealised gain (including BTC
+    component and FX impact) and the realised P&L sit inside one
+    collapsed-by-default "Cost basis & P&L" disclosure button with
+    `aria-expanded`/`aria-controls`; expanding it reveals those unchanged
+    figures, copy and tooltips with nothing dropped or duplicated. From `md`
+    up no disclosure renders and the same figures stay in flow.
+  - Known and estimated cost-basis figures stay visible under Cost basis
+    (always in flow from `md` up, inside the mobile disclosure below `md`),
+    with their definition controls opening tooltip overlays outside the card
+    on hover, focus or tap, and adding no in-flow definition row.
   - The value chart keeps a fixed `h-64` frame. An empty or single-point
     series leaves the frame without plotted marks, while the card's
     unavailable or insufficient-data copy explains the state.
-  - Breakdown and Warnings share a two-column `lg` grid while the warnings
-    card renders. When there are no warnings, the Breakdown card spans both
-    `lg` columns rather than remaining in the grid's first column.
+  - Below `md`, Breakdown and Warnings render as collapsed one-line
+    disclosure rows carrying visible summaries — the source count for
+    Breakdown and the pluralised warning count for Warnings, which stays
+    visible while collapsed — with `aria-expanded`/`aria-controls`; expanding
+    either reveals today's card content, links and copy, and a
+    warnings-absent ledger renders no warnings row.
+  - From `md` up Breakdown and Warnings render as cards as today. From `lg`
+    up they share a two-column grid while the warnings card renders; when
+    there are no warnings, the Breakdown card spans both `lg` columns rather
+    than remaining in the grid's first column.
 - **Price section.** The price card renders the spot price and freshness,
   range change, and the price chart. Loading, error/offline, unavailable spot
   and insufficient-data states are the same observable states as the field
@@ -90,16 +107,22 @@ stack, Portfolio then Price:
   space reserved above the bottom navigation bar fixed at the viewport bottom,
   and the page header as the sole top pinned chrome. The range selector is
   followed directly by the `Portfolio` / `Price` tab selector, and only the
-  selected section is rendered. Summary cards use the summary region's
-  container width rather than viewport classes, and the charts fill the card
-  width in their fixed height frame.
+  selected section is rendered. The portfolio's cost basis, unrealised and
+  realised figures fold behind the collapsed "Cost basis & P&L" disclosure
+  while the total value, holdings and range change stay visible; Breakdown
+  and Warnings render as collapsed one-line disclosure rows with their visible
+  summaries. Summary cards use the summary region's container width rather
+  than viewport classes, and the charts fill the card width in their fixed
+  height frame.
 - **From `md`:** the bottom navigation bar is gone, the page header remains
   the sole top pinned chrome, the content inset becomes 24px, and the
   `Portfolio` / `Price` selector is absent with Portfolio stacked above
-  Price.
+  Price. The mobile disclosure controls are absent: the portfolio figures stay
+  in flow and Breakdown and Warnings render as cards.
 - **From `lg`:** Breakdown and Warnings form two columns while Warnings is
-  present; the portfolio and price sections remain stacked. The page never
-  scrolls sideways.
+  present, and Breakdown spans both columns when warnings are absent; the
+  portfolio and price sections remain stacked. The page never scrolls
+  sideways.
 
 ### Rendered states
 
@@ -107,6 +130,14 @@ stack, Portfolio then Price:
   default and only the selected section rendered; tabs are keyboard-operable
   and expose the selected option to assistive technology, and the selector is
   absent from `md` up.
+- Below `md`, the collapsed "Cost basis & P&L" disclosure showing the total
+  value, holdings and range change outside it and expanding to the existing
+  cost-basis figures, definition controls, display-valuation warning,
+  unrealised gain and realised P&L with nothing dropped or duplicated.
+- Below `md`, Breakdown and Warnings as collapsed one-line disclosure rows
+  with visible source-count and warning-count summaries, expanding to the
+  unchanged card content and links, and no warnings row when the list is
+  empty.
 - Portfolio empty, loading skeleton, error/offline with retry, and shown.
 - Price loading skeleton, error/offline with retry, unavailable spot,
   insufficient range change, and shown.
@@ -397,12 +428,6 @@ Guides retrieved for this sitting: `forms`, `responsive-design`, `dialog`,
 
 ## Known gaps
 
-- **Home — warnings-absent Breakdown stays in one column.** The portfolio
-  section currently wraps Breakdown and Warnings in a two-column `lg` grid
-  unconditionally, so when `PortfolioWarnings` returns `null` the Breakdown
-  still occupies only the first column instead of spanning both. The chart
-  frame and marker behavior for empty/single-point series already matches the
-  target.
 - **Activity — undo action is below 44px on mobile.** The undo button uses
   the compact `size="sm"` button (`h-7`, 28px), below the 44px mobile minimum.
   The bar's placement and wrapping below the table already match.

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   FxSeries,
   LedgerEvent,
@@ -112,6 +112,7 @@ const unpairedOutflow = (
 
 type RenderOptions = {
   range?: RangeValue;
+  mobile?: boolean;
   prices?: PriceSeries;
   now?: number;
   catalogue?: typeof messages;
@@ -125,6 +126,7 @@ const renderCard = (
   events: readonly LedgerEvent[],
   {
     range = "ALL",
+    mobile = false,
     prices = makePriceSeries(),
     now = NOW,
     catalogue = messages,
@@ -151,7 +153,7 @@ const renderCard = (
 
   const tree = (nextRange: RangeValue) => (
     <NextIntlClientProvider locale="en" messages={catalogue}>
-      <PortfolioCard snapshot={snapshot} range={nextRange} />
+      <PortfolioCard snapshot={snapshot} range={nextRange} mobile={mobile} />
     </NextIntlClientProvider>
   );
 
@@ -1065,6 +1067,78 @@ describe("PortfolioCard", () => {
     expect(screen.queryByTestId("portfolio-currency")).not.toBeInTheDocument();
     expect(screen.getByTestId("portfolio-freshness")).toHaveTextContent(
       "fresh",
+    );
+  });
+
+  it("starts the cost-basis disclosure collapsed below md and reveals the existing figures on activation", () => {
+    renderCard(
+      [
+        recorded(JANUARY_10, 1_000_000, 20_000),
+        unknownBasis(JANUARY_20, 200_000),
+        disposal(FEBRUARY_20, 400_000, 30_000),
+      ],
+      { mobile: true },
+    );
+
+    const toggle = screen.getByTestId("cost-basis-disclosure");
+    const region = screen.getByTestId("cost-basis-disclosure-region");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", region.id);
+    expect(toggle).toHaveTextContent("Cost basis & P&L");
+    expect(region).not.toBeVisible();
+    expect(screen.getByTestId("portfolio-value")).toBeVisible();
+    expect(screen.getByTestId("portfolio-holdings")).toBeVisible();
+    expect(screen.getByTestId("portfolio-change")).toBeVisible();
+    expect(screen.getAllByTestId("portfolio-cost-basis")).toHaveLength(1);
+    expect(
+      within(region).getByTestId("portfolio-cost-basis-known"),
+    ).toBeInTheDocument();
+    expect(
+      within(region).getByTestId("portfolio-cost-basis-estimated"),
+    ).toBeInTheDocument();
+    expect(
+      within(region).getByTestId("portfolio-display-valuation"),
+    ).toBeInTheDocument();
+    expect(within(region).getByTestId("portfolio-gain")).toBeInTheDocument();
+    expect(
+      within(region).getByTestId("portfolio-gain-btc"),
+    ).toBeInTheDocument();
+    expect(within(region).getByTestId("portfolio-gain-fx")).toBeInTheDocument();
+    expect(
+      within(region).getByTestId("portfolio-realised"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(region).toBeVisible();
+    expect(screen.getByTestId("portfolio-gain")).toBeVisible();
+    expect(screen.getByTestId("portfolio-cost-basis-known-info")).toBeVisible();
+  });
+
+  it("keeps the figures in flow and renders no disclosure from md", () => {
+    renderCard([recorded(), unknownBasis(JANUARY_10, 200_000)]);
+
+    expect(
+      screen.queryByTestId("cost-basis-disclosure"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-cost-basis")).toBeVisible();
+    expect(screen.getByTestId("portfolio-gain")).toBeVisible();
+    expect(screen.getByTestId("portfolio-display-valuation")).toBeVisible();
+  });
+
+  it("reads the cost-basis disclosure label from the message catalogue", () => {
+    renderCard([recorded()], {
+      mobile: true,
+      catalogue: {
+        ...messages,
+        Portfolio: { ...messages.Portfolio, costBasisDisclosure: "fold" },
+      },
+    });
+
+    expect(screen.getByTestId("cost-basis-disclosure")).toHaveTextContent(
+      "fold",
     );
   });
 });

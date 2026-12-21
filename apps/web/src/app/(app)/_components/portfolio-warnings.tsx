@@ -7,6 +7,7 @@ import type {
 } from "@zk-sats/core";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { MobileDisclosure } from "@/components/mobile-disclosure";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { formatDate, formatSats } from "@/lib";
 
@@ -34,6 +35,7 @@ const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {
 type PortfolioWarningsProps = {
   warnings: readonly PortfolioWarning[];
   sources: readonly Source[];
+  mobile?: boolean;
 };
 
 const messageKey = (
@@ -54,6 +56,7 @@ const messageKey = (
 export const PortfolioWarnings = ({
   warnings,
   sources,
+  mobile = false,
 }: Readonly<PortfolioWarningsProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
@@ -66,7 +69,7 @@ export const PortfolioWarnings = ({
     sources.map((source) => [source.id, source.lastSyncedAt] as const),
   );
 
-  return (
+  const card = (
     <Card data-testid="portfolio-warnings">
       <CardHeader>
         <CardTitle>{t("warningsTitle")}</CardTitle>
@@ -106,5 +109,17 @@ export const PortfolioWarnings = ({
         </ul>
       </CardContent>
     </Card>
+  );
+
+  return mobile ? (
+    <MobileDisclosure
+      label={t("warningsTitle")}
+      summary={t("warningsSummary", { count: warnings.length })}
+      name="warnings"
+    >
+      {card}
+    </MobileDisclosure>
+  ) : (
+    card
   );
 };

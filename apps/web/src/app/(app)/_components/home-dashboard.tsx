@@ -22,12 +22,22 @@ export const HomeDashboard = () => {
       </div>
       {isMobile ? (
         <HomeMobileTabs
-          portfolio={<PortfolioSection currency={currency} range={range} />}
+          portfolio={
+            <PortfolioSection
+              currency={currency}
+              range={range}
+              mobile={isMobile}
+            />
+          }
           price={<PriceSection currency={currency} range={range} />}
         />
       ) : (
         <>
-          <PortfolioSection currency={currency} range={range} />
+          <PortfolioSection
+            currency={currency}
+            range={range}
+            mobile={isMobile}
+          />
           <PriceSection currency={currency} range={range} />
         </>
       )}

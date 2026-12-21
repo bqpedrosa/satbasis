@@ -8,6 +8,7 @@ import {
 import { Info, TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { MobileDisclosure } from "@/components/mobile-disclosure";
 import {
   Card,
   CardContent,
@@ -35,6 +36,7 @@ import { PortfolioValueChart } from "./portfolio-value-chart";
 type PortfolioCardProps = {
   snapshot: DerivedPortfolioSnapshot;
   range: RangeValue;
+  mobile?: boolean;
 };
 
 const showsCoverage = (snapshot: DerivedPortfolioSnapshot): boolean =>
@@ -165,6 +167,7 @@ export const PortfolioCardSkeleton = () => {
 export const PortfolioCard = ({
   snapshot,
   range,
+  mobile = false,
 }: Readonly<PortfolioCardProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
@@ -191,297 +194,334 @@ export const PortfolioCard = ({
     </span>
   );
 
+  const totalValueBlock = (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm text-muted-foreground">{t("totalValue")}</span>
+      <span
+        data-testid="portfolio-value"
+        className="text-3xl font-semibold tracking-tight tabular-nums"
+      >
+        {valueMinor === null
+          ? t("unavailable")
+          : formatFiat(valueMinor, currency, locale, { scale: "minor" })}
+      </span>
+      <span
+        data-testid="portfolio-holdings"
+        className="text-sm text-muted-foreground tabular-nums"
+      >
+        {snapshot.sats === null
+          ? t("unavailable")
+          : `${formatBtc(snapshot.sats, locale)} BTC · ${formatSats(snapshot.sats, locale)} sats`}
+      </span>
+    </div>
+  );
+
+  const costBasisBlock = (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm text-muted-foreground">{t("costBasis")}</span>
+      <span
+        data-testid="portfolio-cost-basis"
+        className="text-xl font-medium tabular-nums"
+      >
+        {snapshot.costBasisMinor === null
+          ? t("unavailable")
+          : formatFiat(snapshot.costBasisMinor, currency, locale, {
+              scale: "minor",
+            })}
+      </span>
+      {snapshot.costBasisMinor === null ? null : (
+        <>
+          <BasisSplitLine
+            testId="portfolio-cost-basis-known"
+            infoTestId="portfolio-cost-basis-known-info"
+            text={t("costBasisKnown", {
+              amount: formatFiat(
+                snapshot.coverage.knownBasisMinor,
+                currency,
+                locale,
+                { scale: "minor" },
+              ),
+            })}
+            infoLabel={t("costBasisKnownInfo")}
+            definition={t("costBasisKnownDefinition")}
+          />
+          <BasisSplitLine
+            testId="portfolio-cost-basis-estimated"
+            infoTestId="portfolio-cost-basis-estimated-info"
+            text={t("costBasisEstimated", {
+              amount: formatFiat(
+                snapshot.coverage.estimatedBasisMinor,
+                currency,
+                locale,
+                { scale: "minor" },
+              ),
+            })}
+            infoLabel={t("costBasisEstimatedInfo")}
+            definition={t("costBasisEstimatedDefinition")}
+          />
+          <span
+            data-testid="portfolio-display-valuation"
+            className="text-xs text-muted-foreground"
+          >
+            {t("displayValuation")}
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const freshnessLine =
+    reference === null ? null : (
+      <FreshnessLine
+        testId="portfolio-freshness"
+        timestamp={reference.timestamp}
+        ageMs={reference.ageMs}
+        label={(time, age) => t("freshness", { time, age })}
+      />
+    );
+
+  const coverageLine = showsCoverage(snapshot) ? (
+    <div
+      data-testid="portfolio-coverage"
+      className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums"
+    >
+      <span>
+        {t("coverageUnknown", {
+          sats: formatSats(snapshot.coverage.unknownSats, locale),
+        })}
+      </span>
+    </div>
+  ) : null;
+
+  const gainCard = (
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
+      <span className="text-sm text-muted-foreground">{t("gainTitle")}</span>
+      {gain === null ? (
+        gainUnavailable
+      ) : (
+        <>
+          <span
+            data-testid="portfolio-gain"
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-2 text-lg font-medium tabular-nums",
+              isGainPositive
+                ? "text-emerald-600 dark:text-emerald-500"
+                : "text-destructive",
+            )}
+          >
+            {isGainPositive ? (
+              <TrendingUp className="size-4" aria-hidden="true" />
+            ) : (
+              <TrendingDown className="size-4" aria-hidden="true" />
+            )}
+            <span>
+              {formatSignedDelta(gain.gainMinor, locale, {
+                unit: "fiat",
+                currency,
+                scale: "minor",
+              })}
+            </span>
+            <span className="text-sm">
+              {formatSignedDelta(gain.percent, locale, {
+                unit: "percent",
+              })}
+            </span>
+          </span>
+          <span
+            data-testid="portfolio-gain-btc"
+            className="text-sm text-muted-foreground tabular-nums"
+          >
+            {t("gainBtcComponent", {
+              amount: formatSignedDelta(gain.btcComponentMinor, locale, {
+                unit: "fiat",
+                currency,
+                scale: "minor",
+              }),
+            })}
+          </span>
+          <span
+            data-testid="portfolio-gain-fx"
+            className="text-sm text-muted-foreground tabular-nums"
+          >
+            {t("gainFxImpact", {
+              amount: formatSignedDelta(gain.fxImpactMinor, locale, {
+                unit: "fiat",
+                currency,
+                scale: "minor",
+              }),
+            })}
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const realisedCard = (
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
+      <span className="text-sm text-muted-foreground">
+        {t("realisedTitle")}
+      </span>
+      {realised.kind === "absent" ? (
+        <span
+          data-testid="portfolio-realised-absent"
+          className="text-sm text-muted-foreground"
+        >
+          {t("notComputed")}
+        </span>
+      ) : realised.kind === "withheld" ? (
+        <span
+          data-testid="portfolio-realised-absent"
+          className="text-sm text-muted-foreground"
+        >
+          {t("realisedWithheld", {
+            currencies: formatList(realised.currencies, locale),
+          })}
+        </span>
+      ) : realised.kind === "cost" ? (
+        <div className="flex flex-col gap-1">
+          <span
+            data-testid="portfolio-realised-cost"
+            className="text-sm text-muted-foreground tabular-nums"
+          >
+            {t("realisedCost", {
+              basis: formatFiat(realised.basisMinor, currency, locale, {
+                scale: "minor",
+              }),
+            })}
+          </span>
+          {realised.unbackedSats > 0 ? (
+            <span
+              data-testid="portfolio-realised-unbacked"
+              className="text-xs text-muted-foreground tabular-nums"
+            >
+              {t("realisedUnbacked", {
+                sats: formatSats(realised.unbackedSats, locale),
+              })}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <span
+          data-testid="portfolio-realised"
+          className={cn(
+            "flex items-center gap-2 text-lg font-medium tabular-nums",
+            realised.gainMinor >= 0
+              ? "text-emerald-600 dark:text-emerald-500"
+              : "text-destructive",
+          )}
+        >
+          {realised.gainMinor >= 0 ? (
+            <TrendingUp className="size-4" aria-hidden="true" />
+          ) : (
+            <TrendingDown className="size-4" aria-hidden="true" />
+          )}
+          <span>
+            {formatSignedDelta(realised.gainMinor, locale, {
+              unit: "fiat",
+              currency: realised.currency,
+              scale: "minor",
+            })}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+
+  const changeCard = (
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
+      <span className="text-sm text-muted-foreground">{t("changeTitle")}</span>
+      {view.change === null ? (
+        <span
+          data-testid="portfolio-change-empty"
+          className="text-sm text-muted-foreground"
+        >
+          {t("insufficientData")}
+        </span>
+      ) : (
+        <span
+          data-testid="portfolio-change"
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-2 text-lg font-medium tabular-nums",
+            view.change.absolute >= 0
+              ? "text-emerald-600 dark:text-emerald-500"
+              : "text-destructive",
+          )}
+        >
+          <span>
+            {formatSignedDelta(view.change.absolute, locale, {
+              unit: "fiat",
+              currency,
+              scale: "minor",
+            })}
+          </span>
+          <span className="text-sm">
+            {formatSignedDelta(view.change.percent, locale, {
+              unit: "percent",
+            })}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+
+  const chart = (
+    <PortfolioValueChart
+      points={view.points}
+      currency={currency}
+      range={range}
+    />
+  );
+
+  const content = mobile ? (
+    <>
+      <div className="flex flex-wrap gap-x-10 gap-y-4">{totalValueBlock}</div>
+      {freshnessLine}
+      {coverageLine}
+      <div data-testid="portfolio-summary" className="@container/summary">
+        <div
+          data-testid="portfolio-summary-grid"
+          className="grid grid-cols-1 gap-4"
+        >
+          {changeCard}
+        </div>
+      </div>
+      <MobileDisclosure label={t("costBasisDisclosure")} name="cost-basis">
+        {costBasisBlock}
+        <div className="grid grid-cols-1 gap-4">
+          {gainCard}
+          {realisedCard}
+        </div>
+      </MobileDisclosure>
+      {chart}
+    </>
+  ) : (
+    <>
+      <div className="flex flex-wrap gap-x-10 gap-y-4">
+        {totalValueBlock}
+        {costBasisBlock}
+      </div>
+      {freshnessLine}
+      {coverageLine}
+      <div data-testid="portfolio-summary" className="@container/summary">
+        <div
+          data-testid="portfolio-summary-grid"
+          className="grid grid-cols-1 gap-4 @min-[24rem]/summary:grid-cols-2 @min-[44rem]/summary:grid-cols-3"
+        >
+          {gainCard}
+          {realisedCard}
+          {changeCard}
+        </div>
+      </div>
+      {chart}
+    </>
+  );
+
   return (
     <Card data-testid="portfolio-card">
       <CardHeader>
         <CardTitle>{t("title")}</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        <div className="flex flex-wrap gap-x-10 gap-y-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-muted-foreground">
-              {t("totalValue")}
-            </span>
-            <span
-              data-testid="portfolio-value"
-              className="text-3xl font-semibold tracking-tight tabular-nums"
-            >
-              {valueMinor === null
-                ? t("unavailable")
-                : formatFiat(valueMinor, currency, locale, { scale: "minor" })}
-            </span>
-            <span
-              data-testid="portfolio-holdings"
-              className="text-sm text-muted-foreground tabular-nums"
-            >
-              {snapshot.sats === null
-                ? t("unavailable")
-                : `${formatBtc(snapshot.sats, locale)} BTC · ${formatSats(snapshot.sats, locale)} sats`}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-muted-foreground">
-              {t("costBasis")}
-            </span>
-            <span
-              data-testid="portfolio-cost-basis"
-              className="text-xl font-medium tabular-nums"
-            >
-              {snapshot.costBasisMinor === null
-                ? t("unavailable")
-                : formatFiat(snapshot.costBasisMinor, currency, locale, {
-                    scale: "minor",
-                  })}
-            </span>
-            {snapshot.costBasisMinor === null ? null : (
-              <>
-                <BasisSplitLine
-                  testId="portfolio-cost-basis-known"
-                  infoTestId="portfolio-cost-basis-known-info"
-                  text={t("costBasisKnown", {
-                    amount: formatFiat(
-                      snapshot.coverage.knownBasisMinor,
-                      currency,
-                      locale,
-                      { scale: "minor" },
-                    ),
-                  })}
-                  infoLabel={t("costBasisKnownInfo")}
-                  definition={t("costBasisKnownDefinition")}
-                />
-                <BasisSplitLine
-                  testId="portfolio-cost-basis-estimated"
-                  infoTestId="portfolio-cost-basis-estimated-info"
-                  text={t("costBasisEstimated", {
-                    amount: formatFiat(
-                      snapshot.coverage.estimatedBasisMinor,
-                      currency,
-                      locale,
-                      { scale: "minor" },
-                    ),
-                  })}
-                  infoLabel={t("costBasisEstimatedInfo")}
-                  definition={t("costBasisEstimatedDefinition")}
-                />
-                <span
-                  data-testid="portfolio-display-valuation"
-                  className="text-xs text-muted-foreground"
-                >
-                  {t("displayValuation")}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-
-        {reference === null ? null : (
-          <FreshnessLine
-            testId="portfolio-freshness"
-            timestamp={reference.timestamp}
-            ageMs={reference.ageMs}
-            label={(time, age) => t("freshness", { time, age })}
-          />
-        )}
-
-        {showsCoverage(snapshot) ? (
-          <div
-            data-testid="portfolio-coverage"
-            className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums"
-          >
-            <span>
-              {t("coverageUnknown", {
-                sats: formatSats(snapshot.coverage.unknownSats, locale),
-              })}
-            </span>
-          </div>
-        ) : null}
-
-        <div data-testid="portfolio-summary" className="@container/summary">
-          <div
-            data-testid="portfolio-summary-grid"
-            className="grid grid-cols-1 gap-4 @min-[24rem]/summary:grid-cols-2 @min-[44rem]/summary:grid-cols-3"
-          >
-            <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
-              <span className="text-sm text-muted-foreground">
-                {t("gainTitle")}
-              </span>
-              {gain === null ? (
-                gainUnavailable
-              ) : (
-                <>
-                  <span
-                    data-testid="portfolio-gain"
-                    className={cn(
-                      "flex min-w-0 flex-wrap items-center gap-2 text-lg font-medium tabular-nums",
-                      isGainPositive
-                        ? "text-emerald-600 dark:text-emerald-500"
-                        : "text-destructive",
-                    )}
-                  >
-                    {isGainPositive ? (
-                      <TrendingUp className="size-4" aria-hidden="true" />
-                    ) : (
-                      <TrendingDown className="size-4" aria-hidden="true" />
-                    )}
-                    <span>
-                      {formatSignedDelta(gain.gainMinor, locale, {
-                        unit: "fiat",
-                        currency,
-                        scale: "minor",
-                      })}
-                    </span>
-                    <span className="text-sm">
-                      {formatSignedDelta(gain.percent, locale, {
-                        unit: "percent",
-                      })}
-                    </span>
-                  </span>
-                  <span
-                    data-testid="portfolio-gain-btc"
-                    className="text-sm text-muted-foreground tabular-nums"
-                  >
-                    {t("gainBtcComponent", {
-                      amount: formatSignedDelta(
-                        gain.btcComponentMinor,
-                        locale,
-                        {
-                          unit: "fiat",
-                          currency,
-                          scale: "minor",
-                        },
-                      ),
-                    })}
-                  </span>
-                  <span
-                    data-testid="portfolio-gain-fx"
-                    className="text-sm text-muted-foreground tabular-nums"
-                  >
-                    {t("gainFxImpact", {
-                      amount: formatSignedDelta(gain.fxImpactMinor, locale, {
-                        unit: "fiat",
-                        currency,
-                        scale: "minor",
-                      }),
-                    })}
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
-              <span className="text-sm text-muted-foreground">
-                {t("realisedTitle")}
-              </span>
-              {realised.kind === "absent" ? (
-                <span
-                  data-testid="portfolio-realised-absent"
-                  className="text-sm text-muted-foreground"
-                >
-                  {t("notComputed")}
-                </span>
-              ) : realised.kind === "withheld" ? (
-                <span
-                  data-testid="portfolio-realised-absent"
-                  className="text-sm text-muted-foreground"
-                >
-                  {t("realisedWithheld", {
-                    currencies: formatList(realised.currencies, locale),
-                  })}
-                </span>
-              ) : realised.kind === "cost" ? (
-                <div className="flex flex-col gap-1">
-                  <span
-                    data-testid="portfolio-realised-cost"
-                    className="text-sm text-muted-foreground tabular-nums"
-                  >
-                    {t("realisedCost", {
-                      basis: formatFiat(realised.basisMinor, currency, locale, {
-                        scale: "minor",
-                      }),
-                    })}
-                  </span>
-                  {realised.unbackedSats > 0 ? (
-                    <span
-                      data-testid="portfolio-realised-unbacked"
-                      className="text-xs text-muted-foreground tabular-nums"
-                    >
-                      {t("realisedUnbacked", {
-                        sats: formatSats(realised.unbackedSats, locale),
-                      })}
-                    </span>
-                  ) : null}
-                </div>
-              ) : (
-                <span
-                  data-testid="portfolio-realised"
-                  className={cn(
-                    "flex items-center gap-2 text-lg font-medium tabular-nums",
-                    realised.gainMinor >= 0
-                      ? "text-emerald-600 dark:text-emerald-500"
-                      : "text-destructive",
-                  )}
-                >
-                  {realised.gainMinor >= 0 ? (
-                    <TrendingUp className="size-4" aria-hidden="true" />
-                  ) : (
-                    <TrendingDown className="size-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    {formatSignedDelta(realised.gainMinor, locale, {
-                      unit: "fiat",
-                      currency: realised.currency,
-                      scale: "minor",
-                    })}
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 p-3">
-              <span className="text-sm text-muted-foreground">
-                {t("changeTitle")}
-              </span>
-              {view.change === null ? (
-                <span
-                  data-testid="portfolio-change-empty"
-                  className="text-sm text-muted-foreground"
-                >
-                  {t("insufficientData")}
-                </span>
-              ) : (
-                <span
-                  data-testid="portfolio-change"
-                  className={cn(
-                    "flex min-w-0 flex-wrap items-center gap-2 text-lg font-medium tabular-nums",
-                    view.change.absolute >= 0
-                      ? "text-emerald-600 dark:text-emerald-500"
-                      : "text-destructive",
-                  )}
-                >
-                  <span>
-                    {formatSignedDelta(view.change.absolute, locale, {
-                      unit: "fiat",
-                      currency,
-                      scale: "minor",
-                    })}
-                  </span>
-                  <span className="text-sm">
-                    {formatSignedDelta(view.change.percent, locale, {
-                      unit: "percent",
-                    })}
-                  </span>
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <PortfolioValueChart
-          points={view.points}
-          currency={currency}
-          range={range}
-        />
-      </CardContent>
+      <CardContent className="flex flex-col gap-6">{content}</CardContent>
     </Card>
   );
 };

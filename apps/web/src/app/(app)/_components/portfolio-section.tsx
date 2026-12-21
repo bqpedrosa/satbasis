@@ -13,7 +13,7 @@ import {
 } from "@/components/ui";
 import { usePortfolio, useSources } from "@/hooks";
 import { useOnlineStatus } from "@/hooks/use-online-status";
-import type { Currency } from "@/lib";
+import { type Currency, cn } from "@/lib";
 import { useBackupWarnings } from "../_lib/use-backup-warnings";
 import { PortfolioBreakdown } from "./portfolio-breakdown";
 import { PortfolioCard, PortfolioCardSkeleton } from "./portfolio-card";
@@ -22,11 +22,13 @@ import { PortfolioWarnings } from "./portfolio-warnings";
 type PortfolioSectionProps = {
   currency: Currency;
   range: RangeValue;
+  mobile?: boolean;
 };
 
 export const PortfolioSection = ({
   currency,
   range,
+  mobile = false,
 }: Readonly<PortfolioSectionProps>) => {
   const t = useTranslations("Portfolio");
   const isOnline = useOnlineStatus();
@@ -73,10 +75,17 @@ export const PortfolioSection = ({
 
   return (
     <div className="flex flex-col gap-6">
-      <PortfolioCard snapshot={data} range={range} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <PortfolioBreakdown snapshot={data} />
-        <PortfolioWarnings warnings={warnings} sources={sources.data ?? []} />
+      <PortfolioCard snapshot={data} range={range} mobile={mobile} />
+      <div
+        data-testid="portfolio-secondary-grid"
+        className={cn("grid gap-6", warnings.length > 0 && "lg:grid-cols-2")}
+      >
+        <PortfolioBreakdown snapshot={data} mobile={mobile} />
+        <PortfolioWarnings
+          warnings={warnings}
+          sources={sources.data ?? []}
+          mobile={mobile}
+        />
       </div>
     </div>
   );

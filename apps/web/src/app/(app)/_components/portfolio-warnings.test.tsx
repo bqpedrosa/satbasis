@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   PortfolioWarning,
   PortfolioWarningKind,
@@ -98,10 +98,18 @@ const WARNING_CASES: {
   },
 ];
 
-const renderWarnings = (warnings: PortfolioWarning[], sources: Source[] = []) =>
+const renderWarnings = (
+  warnings: PortfolioWarning[],
+  sources: Source[] = [],
+  mobile = false,
+) =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PortfolioWarnings warnings={warnings} sources={sources} />
+      <PortfolioWarnings
+        warnings={warnings}
+        sources={sources}
+        mobile={mobile}
+      />
     </NextIntlClientProvider>,
   );
 
@@ -243,5 +251,80 @@ describe("PortfolioWarnings", () => {
 
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByTestId("portfolio-warnings")).toBeNull();
+  });
+
+  it("keeps the warning summary visible while collapsed and expands to one link per warning", () => {
+    renderWarnings(
+      [warning("unknownBasis", 2), warning("pendingOutflow", 3)],
+      [],
+      true,
+    );
+
+    const toggle = screen.getByTestId("warnings-disclosure");
+    const region = screen.getByTestId("warnings-disclosure-region");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", region.id);
+    expect(toggle).toHaveTextContent("2 warnings");
+    expect(toggle).toBeVisible();
+    expect(region).not.toBeVisible();
+    expect(region.querySelectorAll("a")).toHaveLength(2);
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(region).toBeVisible();
+    const links = within(region).getAllByRole("link");
+
+    expect(links).toHaveLength(2);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/activity",
+      "/activity",
+    ]);
+    expect(links[0]).toHaveTextContent("2 lots have no known cost basis");
+    expect(links[1]).toHaveTextContent(
+      "3 outgoing transfers are still counted as yours",
+    );
+  });
+
+  it("renders no warnings row below md when nothing warns", () => {
+    renderWarnings([], [], true);
+
+    expect(screen.queryByTestId("warnings-disclosure")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
+  });
+
+  it("renders the desktop card and no disclosure row from md", () => {
+    renderWarnings([warning("unknownBasis", 2)]);
+
+    expect(screen.queryByTestId("warnings-disclosure")).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-warnings")).toBeVisible();
+  });
+
+  it("reads the disclosure row label and summary from the message catalogue", () => {
+    render(
+      <NextIntlClientProvider
+        locale="en"
+        messages={{
+          ...messages,
+          Portfolio: {
+            ...messages.Portfolio,
+            warningsTitle: "warns-title",
+            warningsSummary: "warns-{count}",
+          },
+        }}
+      >
+        <PortfolioWarnings
+          warnings={[warning("unknownBasis", 2)]}
+          sources={[]}
+          mobile
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const toggle = screen.getByTestId("warnings-disclosure");
+
+    expect(toggle).toHaveTextContent("warns-title");
+    expect(toggle).toHaveTextContent("warns-1");
   });
 });

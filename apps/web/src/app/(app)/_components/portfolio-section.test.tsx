@@ -75,7 +75,7 @@ const failPrices = () =>
     ),
   );
 
-const renderSection = (range: RangeValue = "ALL") => {
+const renderSection = (range: RangeValue = "ALL", mobile = false) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -83,7 +83,7 @@ const renderSection = (range: RangeValue = "ALL") => {
   const tree = (nextRange: RangeValue) => (
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={queryClient}>
-        <PortfolioSection currency="USD" range={nextRange} />
+        <PortfolioSection currency="USD" range={nextRange} mobile={mobile} />
       </QueryClientProvider>
     </NextIntlClientProvider>
   );
@@ -152,6 +152,9 @@ describe("PortfolioSection", () => {
       await screen.findByRole("link", { name: /Last backup was 12 days ago/ }),
     ).toHaveAttribute("href", "/settings");
     expect(screen.getByTestId("portfolio-warnings")).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-secondary-grid")).toHaveClass(
+      "lg:grid-cols-2",
+    );
   });
 
   it("warns at three days and names the exact age", async () => {
@@ -440,7 +443,36 @@ describe("PortfolioSection", () => {
       expect(screen.getByTestId("portfolio-breakdown")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-secondary-grid")).not.toHaveClass(
+      "lg:grid-cols-2",
+    );
     expect(screen.getByTestId("portfolio-value")).toHaveTextContent("$922.50");
+  });
+
+  it("threads mobile below md into collapsed disclosures for the card, breakdown and warnings", async () => {
+    await ledgerRepository.upsertEvents(usdLog());
+
+    renderSection("ALL", true);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cost-basis-disclosure")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("cost-basis-disclosure")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(
+      screen.getByTestId("cost-basis-disclosure-region"),
+    ).not.toBeVisible();
+    expect(screen.getByTestId("breakdown-disclosure")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByTestId("warnings-disclosure")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("keeps the same snapshot when only the range changes", async () => {

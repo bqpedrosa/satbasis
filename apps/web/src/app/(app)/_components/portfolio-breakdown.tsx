@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { MobileDisclosure } from "@/components/mobile-disclosure";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import {
   type DerivedPortfolioSnapshot,
@@ -12,10 +13,12 @@ import {
 
 type PortfolioBreakdownProps = {
   snapshot: Pick<DerivedPortfolioSnapshot, "breakdown">;
+  mobile?: boolean;
 };
 
 export const PortfolioBreakdown = ({
   snapshot,
+  mobile = false,
 }: Readonly<PortfolioBreakdownProps>) => {
   const t = useTranslations("Portfolio");
   const locale = useLocale();
@@ -44,7 +47,7 @@ export const PortfolioBreakdown = ({
     }
   };
 
-  return (
+  const card = (
     <Card data-testid="portfolio-breakdown">
       <CardHeader>
         <CardTitle>{t("breakdownTitle")}</CardTitle>
@@ -121,5 +124,19 @@ export const PortfolioBreakdown = ({
         </ul>
       </CardContent>
     </Card>
+  );
+
+  if (!mobile) {
+    return card;
+  }
+
+  return (
+    <MobileDisclosure
+      label={t("breakdownTitle")}
+      summary={t("breakdownSummary", { count: snapshot.breakdown.length })}
+      name="breakdown"
+    >
+      {card}
+    </MobileDisclosure>
   );
 };

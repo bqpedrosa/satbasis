@@ -678,6 +678,7 @@
     "holdings": "Holdings",
     "freshness": "Price as of {time} · {age}",
     "costBasis": "Cost basis",
+    "costBasisDisclosure": "Cost basis & P&L",
     "gainTitle": "Gain vs cost basis",
     "changeTitle": "Change over range",
     "notComputed": "Not yet computed",
@@ -700,6 +701,7 @@
     "chartLabel": "Portfolio value over the selected range",
     "chartSeries": "Portfolio value",
     "breakdownTitle": "Breakdown by source",
+    "breakdownSummary": "{count, plural, one {# source} other {# sources}}",
     "breakdownUnknownBasis": "Unknown basis",
     "breakdownUnknownSource": "Unknown source",
     "breakdownRemovedSource": "{label} (removed source)",
@@ -710,6 +712,7 @@
     "breakdownObservedSats": "Observed {sats} sats · checked {date}",
     "breakdownUnknownBasisPortion": "{sats} sats with no recorded basis · {value}",
     "warningsTitle": "Warnings",
+    "warningsSummary": "{count, plural, one {# warning} other {# warnings}}",
     "warnings": {
       "unknownBasis": "{count, plural, one {# lot has no known cost basis} other {# lots have no known cost basis}}",
       "pendingOutflow": "{count, plural, one {# outgoing transfer is still counted as yours} other {# outgoing transfers are still counted as yours}}",

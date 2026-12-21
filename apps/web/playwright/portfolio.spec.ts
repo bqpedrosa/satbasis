@@ -431,6 +431,16 @@ test.describe("portfolio card", () => {
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
 
+      if (viewport.width < 768) {
+        const toggle = page.getByTestId("cost-basis-disclosure");
+
+        await expect(toggle).toBeVisible();
+        if ((await toggle.getAttribute("aria-expanded")) === "false") {
+          await toggle.click();
+        }
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      }
+
       if (viewport.width === 816) {
         await expect(
           page.locator('[data-slot="sidebar"][data-state]'),
@@ -1539,6 +1549,209 @@ test.describe("portfolio card", () => {
     expect(await breakdownBox()).toEqual(before);
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+
+  test("folds cost basis and gains behind a disclosure below md and keeps them in flow from md", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(page, [
+      acquisition("evt_recorded", JANUARY_10, 1_000_000, 20_000),
+      unknownBasis("evt_estimated", JANUARY_20, 200_000),
+      disposal("evt_disposal", FEBRUARY_20, 400_000, 30_000),
+    ]);
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/");
+
+    const toggle = page.getByTestId("cost-basis-disclosure");
+    const region = page.getByTestId("cost-basis-disclosure-region");
+
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toContainText("Cost basis & P&L");
+    await expect(region).toBeHidden();
+    await expect(page.getByTestId("portfolio-value")).toBeVisible();
+    await expect(page.getByTestId("portfolio-holdings")).toBeVisible();
+    await expect(page.getByTestId("portfolio-change")).toBeVisible();
+    await expect(page.getByTestId("portfolio-cost-basis")).toBeHidden();
+    await expect(page.getByTestId("portfolio-gain")).toBeHidden();
+    await expect(page.getByTestId("portfolio-realised")).toBeHidden();
+    await expect(page.getByTestId("portfolio-display-valuation")).toBeHidden();
+
+    await toggle.click();
+
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(region).toBeVisible();
+    await expect(page.getByTestId("portfolio-cost-basis")).toBeVisible();
+    await expect(page.getByTestId("portfolio-cost-basis-known")).toBeVisible();
+    await expect(
+      page.getByTestId("portfolio-cost-basis-known-info"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("portfolio-cost-basis-estimated"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("portfolio-cost-basis-estimated-info"),
+    ).toBeVisible();
+    await expect(page.getByTestId("portfolio-display-valuation")).toBeVisible();
+    await expect(page.getByTestId("portfolio-gain")).toBeVisible();
+    await expect(page.getByTestId("portfolio-gain-btc")).toBeVisible();
+    await expect(page.getByTestId("portfolio-gain-fx")).toBeVisible();
+    await expect(page.getByTestId("portfolio-realised")).toBeVisible();
+
+    for (const viewport of [
+      { width: 768, height: 800 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/");
+
+      await expect(page.getByTestId("cost-basis-disclosure")).toHaveCount(0);
+      await expect(page.getByTestId("portfolio-value")).toBeVisible();
+      await expect(page.getByTestId("portfolio-cost-basis")).toBeVisible();
+      await expect(
+        page.getByTestId("portfolio-cost-basis-known"),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId("portfolio-cost-basis-estimated"),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId("portfolio-display-valuation"),
+      ).toBeVisible();
+      await expect(page.getByTestId("portfolio-gain")).toBeVisible();
+      await expect(page.getByTestId("portfolio-realised")).toBeVisible();
+      await expect(page.getByTestId("portfolio-change")).toBeVisible();
+    }
+  });
+
+  test("collapses Breakdown and Warnings into summary rows below md and keeps the lg two-column grid", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_strike",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        acquisition(
+          "evt_cold",
+          FEBRUARY_20,
+          500_000,
+          15_000,
+          "USD",
+          "src_cold",
+          "Cold storage",
+        ),
+      ],
+      { sources: [STRIKE_ACCOUNT, COLD_STORAGE] },
+    );
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/");
+
+    const breakdownToggle = page.getByTestId("breakdown-disclosure");
+    const breakdownRegion = page.getByTestId("breakdown-disclosure-region");
+    const warningsToggle = page.getByTestId("warnings-disclosure");
+    const warningsRegion = page.getByTestId("warnings-disclosure-region");
+
+    await expect(breakdownToggle).toBeVisible();
+    await expect(breakdownToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(breakdownToggle).toHaveAttribute(
+      "aria-controls",
+      (await breakdownRegion.getAttribute("id")) ?? "",
+    );
+    await expect(breakdownToggle).toContainText("2 sources");
+    await expect(breakdownRegion).toBeHidden();
+    await expect(page.getByTestId("portfolio-breakdown")).toBeHidden();
+
+    await expect(warningsToggle).toBeVisible();
+    await expect(warningsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(warningsToggle).toHaveAttribute(
+      "aria-controls",
+      (await warningsRegion.getAttribute("id")) ?? "",
+    );
+    await expect(warningsToggle).toContainText("2 warnings");
+    await expect(warningsRegion).toBeHidden();
+    await expect(page.getByTestId("portfolio-warnings")).toBeHidden();
+
+    await breakdownToggle.click();
+
+    await expect(breakdownToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(breakdownRegion).toBeVisible();
+    await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+    await expect(
+      page.getByTestId("portfolio-breakdown").getByText("Strike"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("portfolio-breakdown").getByText("Cold storage"),
+    ).toBeVisible();
+
+    await warningsToggle.click();
+
+    await expect(warningsToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(warningsRegion).toBeVisible();
+    const warningLink = page
+      .getByTestId("portfolio-warnings")
+      .getByRole("link", {
+        name: "No backup yet — export one to keep your ledger",
+      });
+
+    await expect(warningLink).toBeVisible();
+    await expect(warningLink).toHaveAttribute("href", "/settings");
+
+    for (const viewport of [
+      { width: 1024, height: 800 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/");
+
+      await expect(page.getByTestId("breakdown-disclosure")).toHaveCount(0);
+      await expect(page.getByTestId("warnings-disclosure")).toHaveCount(0);
+      await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+      await expect(page.getByTestId("portfolio-warnings")).toBeVisible();
+      const breakdownBox = await boxOf(page.getByTestId("portfolio-breakdown"));
+      const warningsBox = await boxOf(page.getByTestId("portfolio-warnings"));
+
+      expect(warningsBox.x).toBeGreaterThan(breakdownBox.x);
+      expect(Math.abs(warningsBox.y - breakdownBox.y)).toBeLessThan(2);
+    }
+  });
+
+  test("renders no warnings row below md and spans Breakdown across both lg columns when warnings are absent", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(page, [
+      acquisition("evt_strike", JANUARY_10, 1_000_000, 20_000),
+    ]);
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/");
+
+    await expect(page.getByTestId("breakdown-disclosure")).toBeVisible();
+    await expect(page.getByTestId("warnings-disclosure")).toHaveCount(0);
+    await expect(page.getByTestId("portfolio-warnings")).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await gotoSettled(page, "/");
+
+    await expect(page.getByTestId("portfolio-warnings")).toHaveCount(0);
+    await expect(page.getByTestId("breakdown-disclosure")).toHaveCount(0);
+    await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+    const gridBox = await boxOf(page.getByTestId("portfolio-secondary-grid"));
+    const breakdownBox = await boxOf(page.getByTestId("portfolio-breakdown"));
+
+    expect(breakdownBox.x).toBeCloseTo(gridBox.x, 0);
+    expect(breakdownBox.width).toBeCloseTo(gridBox.width, 0);
   });
 });
 

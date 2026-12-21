@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { PortfolioSourceBreakdown } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
@@ -23,10 +23,13 @@ const row = (
   ...overrides,
 });
 
-const renderBreakdown = (breakdown: PortfolioSourceBreakdown[]) =>
+const renderBreakdown = (
+  breakdown: PortfolioSourceBreakdown[],
+  mobile = false,
+) =>
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PortfolioBreakdown snapshot={{ breakdown }} />
+      <PortfolioBreakdown snapshot={{ breakdown }} mobile={mobile} />
     </NextIntlClientProvider>,
   );
 
@@ -375,5 +378,94 @@ describe("PortfolioBreakdown", () => {
 
     expect(screen.queryAllByRole("listitem")).toEqual([]);
     expect(screen.getByText("Breakdown by source")).toBeInTheDocument();
+  });
+
+  it("collapses below md into a row stating the source count and expands to the existing rows", () => {
+    renderBreakdown(
+      [
+        row({
+          kind: "strike",
+          sourceId: "src_strike",
+          label: "Strike",
+          sats: 1_400_000,
+          valueMinor: 84_000,
+          unknownBasisSats: 400_000,
+          unknownBasisValueMinor: 24_000,
+          unknownBasisOriginEventIds: ["evt_one", "evt/two"],
+        }),
+        row({ kind: "unknownSource", sats: 20_000, valueMinor: 1_230 }),
+      ],
+      true,
+    );
+
+    const toggle = screen.getByTestId("breakdown-disclosure");
+    const region = screen.getByTestId("breakdown-disclosure-region");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", region.id);
+    expect(toggle).toHaveTextContent("2 sources");
+    expect(region).not.toBeVisible();
+    expect(within(region).getByText("Strike")).toBeInTheDocument();
+    expect(
+      within(region).getByText("400,000 sats with no recorded basis · $240.00"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(region).toBeVisible();
+    expect(within(region).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(region).getByRole("link", {
+        name: "400,000 sats with no recorded basis · $240.00",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "/activity?ids=evt_one&ids=evt%2Ftwo&basis=noRecordedBasis",
+    );
+  });
+
+  it("renders the desktop card and no disclosure row from md", () => {
+    renderBreakdown([
+      row({
+        kind: "wallet",
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 600_000,
+        valueMinor: 36_000,
+      }),
+    ]);
+
+    expect(
+      screen.queryByTestId("breakdown-disclosure"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-breakdown")).toBeVisible();
+    expect(screen.getByText("Cold storage")).toBeVisible();
+  });
+
+  it("reads the disclosure row label and summary from the message catalogue", () => {
+    render(
+      <NextIntlClientProvider
+        locale="en"
+        messages={{
+          ...messages,
+          Portfolio: {
+            ...messages.Portfolio,
+            breakdownTitle: "rows-title",
+            breakdownSummary: "rows-{count}",
+          },
+        }}
+      >
+        <PortfolioBreakdown
+          snapshot={{ breakdown: [row({ kind: "unknownBasis" })] }}
+          mobile
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const toggle = screen.getByTestId("breakdown-disclosure");
+
+    expect(toggle).toHaveTextContent("rows-title");
+    expect(toggle).toHaveTextContent("rows-1");
   });
 });
