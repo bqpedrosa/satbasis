@@ -49,7 +49,17 @@ Route: `/` — the dashboard.
 ### Composition
 
 The page header carries the Home title. Below it, the range selector
-(`1D`, `1W`, `1M`, `1Y`, `ALL`) sits right-aligned above one vertical stack:
+(`1D`, `1W`, `1M`, `1Y`, `ALL`) sits right-aligned.
+
+Below `md`, a segmented `Portfolio` / `Price` selector sits directly below the
+range selector and renders one section at a time: `Portfolio` is selected on
+load and shows the portfolio section, while selecting `Price` shows the price
+section. The selection is component state, never a URL parameter, and resets
+to `Portfolio` on load; the selector is keyboard-operable and exposes the
+selected option to assistive technology as a tab.
+
+From `md` up the selector is not rendered and the sections form one vertical
+stack, Portfolio then Price:
 
 - **Portfolio section.** An empty ledger renders the empty card explaining
   that there is nothing to value yet and linking to Sources. A pending read
@@ -78,17 +88,25 @@ The page header carries the Home title. Below it, the range selector
 
 - **Base / mobile:** one column, a 16px horizontal shell inset with bottom
   space reserved above the bottom navigation bar fixed at the viewport bottom,
-  and the page header as the sole top pinned chrome. Summary cards use the
-  summary region's container width rather than viewport classes, and the charts
-  fill the card width in their fixed height frame.
+  and the page header as the sole top pinned chrome. The range selector is
+  followed directly by the `Portfolio` / `Price` tab selector, and only the
+  selected section is rendered. Summary cards use the summary region's
+  container width rather than viewport classes, and the charts fill the card
+  width in their fixed height frame.
 - **From `md`:** the bottom navigation bar is gone, the page header remains
-  the sole top pinned chrome, and the content inset becomes 24px.
+  the sole top pinned chrome, the content inset becomes 24px, and the
+  `Portfolio` / `Price` selector is absent with Portfolio stacked above
+  Price.
 - **From `lg`:** Breakdown and Warnings form two columns while Warnings is
   present; the portfolio and price sections remain stacked. The page never
   scrolls sideways.
 
 ### Rendered states
 
+- Mobile `Portfolio` / `Price` tab selector with `Portfolio` selected by
+  default and only the selected section rendered; tabs are keyboard-operable
+  and expose the selected option to assistive technology, and the selector is
+  absent from `md` up.
 - Portfolio empty, loading skeleton, error/offline with retry, and shown.
 - Price loading skeleton, error/offline with retry, unavailable spot,
   insufficient range change, and shown.
@@ -99,7 +117,8 @@ The page header carries the Home title. Below it, the range selector
 - Charts in fixed frames with data marks only when the series has more than
   one plotted point; unavailable and insufficient-data copy otherwise.
 
-What must not happen: a chart must not reserve a different height for empty
+What must not happen: the selected mobile tab must not appear in the URL; a
+chart must not reserve a different height for empty
 or single-point data or plot invented marks; a definition must not add an
 in-flow row or hide the known/estimated figures; retired currency,
 comparability or coverage captions must not return; and a warnings-absent

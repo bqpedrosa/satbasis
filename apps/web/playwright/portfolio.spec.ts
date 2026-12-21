@@ -12,6 +12,7 @@ import type {
 } from "@zk-sats/core";
 import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "@zk-sats/core";
 import {
+  boxOf,
   importStatement,
   type StoredPriceRow,
   seedLedgerRows,
@@ -1538,5 +1539,202 @@ test.describe("portfolio card", () => {
     expect(await breakdownBox()).toEqual(before);
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe("mobile Home Portfolio and Price tabs", () => {
+  test("shows the tabs under the range selector on mobile and switches sections", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+      acquisition("evt_second", FEBRUARY_20, 500_000, 15_000),
+    ]);
+
+    const viewports = [
+      { width: 375, height: 667 },
+      { width: 412, height: 915 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/");
+
+      const tablist = page.getByRole("tablist", { name: "Home section" });
+      const portfolioTab = page.getByRole("tab", { name: "Portfolio" });
+      const priceTab = page.getByRole("tab", { name: "Price" });
+      const portfolioChart = page.locator(
+        '[data-slot="chart"][aria-label="Portfolio value over the selected range"]',
+      );
+      const priceChart = page.locator(
+        '[data-slot="chart"][aria-label="Bitcoin price over the selected range"]',
+      );
+
+      await expect(tablist).toBeVisible();
+
+      const rangeBox = await boxOf(
+        page.getByRole("group", { name: "Chart range" }),
+      );
+      const tablistBox = await boxOf(tablist);
+
+      expect(tablistBox.y).toBeGreaterThanOrEqual(rangeBox.y + rangeBox.height);
+      expect(tablistBox.y - (rangeBox.y + rangeBox.height)).toBeLessThanOrEqual(
+        32,
+      );
+
+      await expect(portfolioTab).toHaveAttribute("aria-selected", "true");
+      await expect(priceTab).toHaveAttribute("aria-selected", "false");
+      await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+      await expect(portfolioChart).toBeVisible();
+      await expect(page.getByTestId("price-spot")).toHaveCount(0);
+
+      await priceTab.click();
+
+      await expect(priceTab).toHaveAttribute("aria-selected", "true");
+      await expect(portfolioTab).toHaveAttribute("aria-selected", "false");
+      await expect(page.getByRole("tabpanel", { name: "Price" })).toBeVisible();
+      await expect(page.getByTestId("portfolio-value")).toHaveCount(0);
+      await expect(portfolioChart).toHaveCount(0);
+      await expect(page.getByTestId("price-spot")).toBeVisible();
+      await expect(page.getByTestId("price-spot")).toContainText("$");
+      await expect(page.getByTestId("price-spot")).toBeInViewport({ ratio: 1 });
+      await expect(priceChart).toBeVisible();
+      await expect(priceChart).toBeInViewport({ ratio: 1 });
+
+      const priceChartBox = await boxOf(priceChart);
+
+      expect(priceChartBox.x).toBeGreaterThanOrEqual(0);
+      expect(priceChartBox.x + priceChartBox.width).toBeLessThanOrEqual(
+        viewport.width,
+      );
+
+      await portfolioTab.click();
+
+      await expect(portfolioTab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId("portfolio-value")).toHaveText("$922.50");
+      await expect(portfolioChart).toBeVisible();
+      await expect(page.getByTestId("price-spot")).toHaveCount(0);
+    }
+  });
+
+  test("keeps the selected tab out of the URL and resets to Portfolio on load", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+    ]);
+
+    await expect(page.getByRole("tab", { name: "Portfolio" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await page.getByRole("button", { name: "1W" }).click();
+    await expect(page).toHaveURL(/\?range=1W$/);
+    await page.getByRole("tab", { name: "Price" }).click();
+
+    const url = new URL(page.url());
+
+    expect([...url.searchParams.keys()]).toEqual(["range"]);
+    expect(url.searchParams.get("range")).toBe("1W");
+    await expect(page.getByTestId("price-spot")).toBeVisible();
+
+    await reloadSettled(page);
+
+    await expect(page.getByRole("tab", { name: "Portfolio" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByTestId("portfolio-value")).toBeVisible();
+    await expect(page.getByTestId("price-spot")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "1W" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("switches tabs from the keyboard", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await skipDemoSeed(page);
+    await gotoSettled(page, "/");
+
+    const portfolioTab = page.getByRole("tab", { name: "Portfolio" });
+    const priceTab = page.getByRole("tab", { name: "Price" });
+
+    await expect(
+      page.getByRole("tablist", { name: "Home section" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "ALL" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(portfolioTab).toBeFocused();
+
+    await page.keyboard.press("ArrowRight");
+    await expect(priceTab).toBeFocused();
+    await expect(priceTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("price-spot")).toBeVisible();
+
+    await page.keyboard.press("Home");
+    await expect(portfolioTab).toBeFocused();
+    await expect(portfolioTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+    await page.keyboard.press("End");
+    await expect(priceTab).toBeFocused();
+    await expect(priceTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("price-spot")).toBeVisible();
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(portfolioTab).toBeFocused();
+    await expect(portfolioTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+    await portfolioTab.focus();
+    await page.keyboard.press("Space");
+    await expect(portfolioTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("portfolio-empty")).toBeVisible();
+
+    await priceTab.focus();
+    await page.keyboard.press("Enter");
+    await expect(priceTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("price-spot")).toBeVisible();
+  });
+
+  test("shows no selector and stacks Portfolio before Price from md", async ({
+    page,
+  }) => {
+    await seedPreferences(page, { currency: "USD", lastBackupAt: null });
+    await seedLedger(page, [
+      acquisition("evt_first", JANUARY_10, 1_000_000, 20_000),
+    ]);
+
+    const viewports = [
+      { width: 768, height: 800 },
+      { width: 1280, height: 800 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/");
+
+      await expect(page.getByTestId("portfolio-card")).toBeVisible();
+      await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+      await expect(page.getByTestId("price-card")).toBeVisible();
+      await expect(
+        page.getByRole("tablist", { name: "Home section" }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+
+      const portfolioBox = await boxOf(page.getByTestId("portfolio-card"));
+      const breakdownBox = await boxOf(page.getByTestId("portfolio-breakdown"));
+      const priceBox = await boxOf(page.getByTestId("price-card"));
+
+      expect(portfolioBox.y).toBeLessThan(breakdownBox.y);
+      expect(breakdownBox.y + breakdownBox.height).toBeLessThanOrEqual(
+        priceBox.y,
+      );
+    }
   });
 });

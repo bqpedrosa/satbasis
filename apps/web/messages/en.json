@@ -651,6 +651,11 @@
       "ALL": "ALL"
     }
   },
+  "HomeTabs": {
+    "label": "Home section",
+    "portfolio": "Portfolio",
+    "price": "Price"
+  },
   "Price": {
     "title": "Bitcoin price",
     "loading": "Loading the Bitcoin price…",

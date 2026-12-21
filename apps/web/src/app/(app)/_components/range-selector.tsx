@@ -3,7 +3,7 @@
 import { RANGE_OPTIONS, type RangeValue } from "@zk-sats/core";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui";
-import { cn } from "@/lib";
+import { segmentedItemClass } from "./segmented-item-class";
 
 type RangeSelectorProps = {
   value: RangeValue;
@@ -33,12 +33,7 @@ export const RangeSelector = ({
             variant="ghost"
             aria-pressed={isActive}
             onClick={handleSelect}
-            className={cn(
-              "text-muted-foreground",
-              "hover:bg-foreground/5 hover:text-foreground",
-              "aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm",
-              "dark:aria-pressed:bg-foreground/15",
-            )}
+            className={segmentedItemClass}
           >
             {t(`options.${option}`)}
           </Button>

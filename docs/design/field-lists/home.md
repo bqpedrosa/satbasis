@@ -32,6 +32,10 @@ No figure is struck in the log's own currency for display.
 | Range selector: value | `range` URL parameter, default `DEFAULT_RANGE` | user input |
 | Range selector: aria label | `Range.label` | static copy |
 | Range selector: option labels | `Range.options.*` | static copy |
+| Mobile view selector: visibility | rendered only below `md`, directly below the range selector, and hidden from `md` up where Portfolio and Price stack | derived (viewport breakpoint) |
+| Mobile view selector: options | `HomeTabs.portfolio` (`Portfolio`) and `HomeTabs.price` (`Price`), in a `role="tablist"` named `HomeTabs.label` | static copy |
+| Mobile view selector: selected state | `Portfolio` selected on load; the selected tab carries `aria-selected="true"` and the roving `tabIndex`, labels the visible `role="tabpanel"`, and ArrowLeft/ArrowRight/Home/End move focus and selection; only the selected section renders | user input |
+| Mobile view selector: storage | component state, never a URL parameter, reset to `Portfolio` on load | user input |
 
 ### Portfolio section
 
