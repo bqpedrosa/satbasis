@@ -43,7 +43,9 @@ remain `title` and optional `description`.
 
 The pinned stack is the page header and, on mobile, the top bar; it paints at
 `z-30`, above the tables' pinned identifying columns (`z-20` in
-`ledger-table.tsx` and `source-list.tsx`) and below the sheet and dialog
+`apps/web/src/app/(app)/activity/_components/ledger-table.tsx` and
+`apps/web/src/app/(app)/sources/_components/source-list.tsx`) and below the
+sheet and dialog
 overlays (`z-50` in the vendored `Sheet` and `Dialog` primitives). On a narrow
 container the shared pager's sticky surface paints at `z-[25]`, above those
 `z-20` pinned columns and below the `z-30` pinned stack and the `z-50`

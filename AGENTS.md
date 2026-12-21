@@ -51,6 +51,8 @@ A defect in the factory is fixed in [bqpedrosa/dark-factory](https://github.com/
 
 A gap a change finds is fixed in that change, and the decision the fix took is recorded with it, in the log that owns it. Each log's index states how a decision is superseded, and a decision already taken is not deferred work.
 
+A correction that changes no decision the record takes is made in place, with a `Corrected:` line naming the issue and the commit; a change to what a record decides is a new record naming the one it supersedes in a `Supersedes:` header line. A decision index is one row per record — its linked title, plus the record it supersedes where its header names one.
+
 A gap the change defers is a record rather than prose: an issue carrying its acceptance criteria, its out-of-scope section and the readiness marker this repository's labels name, without which it is a gap nothing picks up; the week the beat that week is owed opens that issue for; or the delivery that already landed the work, named so a reader can check it. Deferring the work is a decision; losing the gap is not.
 
 A change that writes a decision record is approved by a person on the diff rather than on a description of it, at the approval paths this repository's own configuration names.

@@ -15,14 +15,14 @@ survive, which are removal candidates, and which unknowns are handed to #30.
 
 ## The provisional contract is already gone
 
-`apps/web/src/lib/contract` was created in `37d8050` (#44) and deleted in
+The provisional contract was created in `37d8050` (#44) and deleted in
 `e932ff6` (#45); it is absent at HEAD. Its entity shapes now live in
 `packages/core/src/contract/index.ts` as plain TypeScript, and
 `apps/web/src/mocks` types against them through `@zk-sats/core` and
 `@zk-sats/api` inferred types.
 
-So #43's "every shape in `lib/contract` is confirmed against the handlers, and
-the survivors are handed to #30" is answered by the tables below, and the
+So #43's "every shape in the provisional contract is confirmed against the
+handlers, and the survivors are handed to #30" is answered by the tables below, and the
 removal is recorded here. No `apps/web` response type is hand-written.
 
 ## How to read the verdicts
@@ -186,7 +186,7 @@ ADR-0087's display rule; its writer stamping stands).
 ## Unknowns handed to #30
 
 1. **Variant fields.** Resolved by
-   [ADR-0012](adr/0012-ledger-event-variant-fields.md): which fields belong to
+   [ADR-0012](../adr/0012-ledger-event-variant-fields.md): which fields belong to
    each of the five variants is settled, and the detail sheet branches per
    variant while the base supplies the rows every variant has.
 2. **`pairingStatus`.** Resolved in #165: the Activity status badge reads the
@@ -211,7 +211,7 @@ ADR-0087's display rule; its writer stamping stands).
    edge to an integer minor-unit rate, and `PortfolioValuePoint.valueMinor` is
    floored in `BigInt`. A price is read in major units and a value in minor
    units, so the two scales are the rule and not a standing ambiguity.
-   [ADR-0107](adr/0107-home-is-valued-in-the-display-currency.md) decides the
+   [ADR-0107](../adr/0107-home-is-valued-in-the-display-currency.md) decides the
    currency: Home is valued in the display preference, each recorded basis
    converted once at its acquisition-date rate, and a mixed log is no longer
    refused for display (superseding ADR-0087's display rule, whose writer
@@ -248,14 +248,14 @@ ADR-0087's display rule; its writer stamping stands).
 
 ## Resolved in #30
 
-[ADR-0012](adr/0012-ledger-event-variant-fields.md) decides unknown 1 (variant
+[ADR-0012](../adr/0012-ledger-event-variant-fields.md) decides unknown 1 (variant
 fields) — including the detail sheet's per-variant narrowing — 2
 (`pairingStatus`), 5 (`sourceId` and `sourceLabel` both stay), 6 (sync metadata)
 and 13 (`Address` and `Utxo`).
-[ADR-0034](adr/0034-a-stack-is-valued-from-the-log-in-minor-units.md) closes the
+[ADR-0034](../adr/0034-a-stack-is-valued-from-the-log-in-minor-units.md) closes the
 portfolio and price unknowns — 7 (one money rule) and 8 (the reference time) —
 with **#285** rendering the freshness line the snapshot's `reference` carries,
-and [ADR-0107](adr/0107-home-is-valued-in-the-display-currency.md)
+and [ADR-0107](../adr/0107-home-is-valued-in-the-display-currency.md)
 the currency: Home is valued in the display preference, with recorded bases
 converted at acquisition-date rates and a lot with no usable rate falling into
 unknown coverage. `txid` vs

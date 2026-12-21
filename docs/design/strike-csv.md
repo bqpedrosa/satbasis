@@ -1,7 +1,7 @@
 # Strike CSV — column contract and ledger mapping
 
 Owner: #30 (domain model and ingestion). Consumed by #43 (contract consolidation).
-Implementation: `packages/core/src/strike-csv`. Fixtures: `packages/core/src/test/strike-csv.ts`.
+Implementation: `packages/core/src/strike-csv`. Fixtures: `packages/core/src/fixtures/strike-csv.ts`.
 
 ## Why the CSV is the ledger
 
