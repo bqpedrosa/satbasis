@@ -1500,3 +1500,91 @@ test.describe("activity pinned date column", () => {
     expect(laterAfter.x).toBeLessThan(laterBefore - 50);
   });
 });
+
+test.describe("activity detail sheet geometry", () => {
+  const openReceiptSheet = async (page: Page): Promise<Locator> => {
+    const row = page
+      .getByTestId("activity-row")
+      .filter({ hasText: "Unclassified receipt" })
+      .first();
+    await row.scrollIntoViewIfNeeded();
+    expect(await scrollTable(page, 150)).toBeGreaterThan(0);
+    await row.getByTestId("activity-row-open").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await waitForFocusFrame(page);
+    return dialog;
+  };
+
+  const expectTopAnchoredFullWidthSheet = async (
+    page: Page,
+    width: number,
+    height: number,
+  ): Promise<void> => {
+    await gotoAt(page, width, height, "/activity");
+    const dialog = await openReceiptSheet(page);
+    const title = dialog.locator('[data-slot="sheet-title"]');
+    const amount = dialog.getByTestId("activity-detail-amount");
+
+    await expect(title).toHaveText("Unclassified receipt");
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(amount).toBeInViewport({ ratio: 1 });
+
+    const dialogBox = await boxOf(dialog);
+    expect(Math.abs(dialogBox.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dialogBox.width - width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dialogBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dialogBox.height - height)).toBeLessThanOrEqual(1);
+
+    const scrollPort = await dialog.evaluate((element) => ({
+      scrollTop: element.scrollTop,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+      overflowY: getComputedStyle(element).overflowY,
+    }));
+    expect(scrollPort.overflowY).toBe("auto");
+    expect(scrollPort.scrollTop).toBe(0);
+    expect(scrollPort.scrollHeight).toBeGreaterThan(scrollPort.clientHeight);
+
+    const focusAnchor = await dialog.evaluate((element) => ({
+      onPopup: document.activeElement === element,
+      activeSlot:
+        document.activeElement instanceof Element
+          ? document.activeElement.getAttribute("data-slot")
+          : null,
+    }));
+    expect(focusAnchor.onPopup).toBe(true);
+    expect(focusAnchor.activeSlot).toBe("sheet-content");
+
+    const endControl = dialog.getByTestId("activity-classify-confirm");
+    await endControl.scrollIntoViewIfNeeded();
+    await expect(endControl).toBeInViewport({ ratio: 1 });
+
+    const close = dialog.getByRole("button", { name: "Close" });
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(dialog).toBeHidden();
+  };
+
+  test("opens the detail sheet at its top, full width and with a reachable Close after scrolling the table at mobile widths", async ({
+    page,
+  }) => {
+    await expectTopAnchoredFullWidthSheet(page, 375, 667);
+    await expectTopAnchoredFullWidthSheet(page, 412, 915);
+  });
+
+  test("keeps the detail sheet capped at max-w-sm at 1280x800", async ({
+    page,
+  }) => {
+    await gotoAt(page, 1280, 800, "/activity");
+    const row = page.getByTestId("activity-row").first();
+    await row.getByTestId("activity-row-open").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const dialogBox = await boxOf(dialog);
+    expect(Math.abs(dialogBox.width - 384)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dialogBox.x + dialogBox.width - 1280)).toBeLessThanOrEqual(
+      1,
+    );
+  });
+});

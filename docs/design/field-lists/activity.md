@@ -117,6 +117,8 @@ because an unresolved read is not an absent source.
 
 | Element | Value | Source |
 | --- | --- | --- |
+| Sheet width | below `sm` the sheet spans the full viewport width through the Activity call-site override (`data-[side=right]:w-full data-[side=right]:sm:max-w-sm`), matching the source details drawer pattern; from `sm` upward it keeps the `sm:max-w-sm` cap, full height with internal scroll, and the vendored Sheet primitive is left unedited | static copy |
+| Opening position | opens at its top with the event title and amount in view and the scroll port at its top; initial focus anchors at the sheet heading or popup rather than a control deep in the sheet | static copy |
 | Sheet title | event `type` translated | fetched |
 | Amount | `fiatMinor` absolute, formatted in minor scale, wherever `getFiatAmountMinor(event)` gives a number — a recorded `0` renders as the figure `€0.00` in that slot, never as the line (**#286**, ADR-0043); `Activity.detail.amountNotRecorded` in the same slot where it gives `null` — a transfer, whose variant carries no `amountMinor` (ADR-0012), or an `amountMinor` that is `null`, the ordinary shape of a wallet receipt | derived |
 | BTC | `formatSignedBtc(event.sats, isIncoming(event))` | fetched + derived |

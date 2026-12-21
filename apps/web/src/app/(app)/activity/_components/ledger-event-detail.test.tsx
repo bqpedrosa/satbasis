@@ -149,6 +149,89 @@ const sourceRowOf = (): HTMLElement => {
   return row;
 };
 
+describe("LedgerEventDetail sheet geometry", () => {
+  it("renders the event title, amount and controls with the full-width-below-sm call-site override", () => {
+    const buy = renderDetail("evt_buy_1");
+    const dialog = screen.getByRole("dialog");
+
+    expect(dialog).toHaveClass(
+      "overflow-y-auto",
+      "data-[side=right]:w-full",
+      "data-[side=right]:sm:max-w-sm",
+    );
+    expect(within(dialog).getByText("Acquisition")).toBeInTheDocument();
+    expect(
+      within(dialog).getByTestId("activity-detail-amount"),
+    ).toHaveTextContent("€65.00");
+    expect(
+      within(dialog).getByTestId("activity-edit-open"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByTestId("activity-delete-open"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByTestId("activity-reassign-select"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Close" }),
+    ).toBeInTheDocument();
+    buy.unmount();
+
+    const transfer = renderDetail("evt_transfer_out_pending", [
+      ...demoEvents,
+      pendingOutflowEvent(demoEvents),
+    ]);
+    const transferDialog = screen.getByRole("dialog");
+
+    expect(
+      within(transferDialog).getByTestId("activity-link-candidate"),
+    ).toBeInTheDocument();
+    expect(
+      within(transferDialog).getByTestId("activity-declare-disposal"),
+    ).toBeInTheDocument();
+    transfer.unmount();
+
+    const excess = makeExcessPair();
+    const excessView = renderDetail(excess.outflow.id, excess.events);
+    const excessDialog = screen.getByRole("dialog");
+
+    expect(
+      within(excessDialog).getByTestId("activity-group-candidate"),
+    ).toBeInTheDocument();
+    expect(
+      within(excessDialog).getByTestId("activity-group-confirm"),
+    ).toBeInTheDocument();
+    excessView.unmount();
+
+    const receipt = renderDetail("evt_receipt_unknown");
+
+    expect(
+      within(screen.getByRole("dialog")).getByTestId(
+        "activity-classify-confirm",
+      ),
+    ).toBeInTheDocument();
+    receipt.unmount();
+
+    const paired = renderDetail("evt_transfer_out_paired");
+
+    expect(
+      within(screen.getByRole("dialog")).getByTestId("activity-unlink"),
+    ).toBeInTheDocument();
+    paired.unmount();
+
+    const movement = makeShortfallMovement();
+    const outflow = onlyOutflow(movement);
+    const grouped = renderDetail(outflow.id, movement.events, [
+      shortfallGroup(movement),
+    ]);
+
+    expect(
+      within(screen.getByRole("dialog")).getByTestId("activity-ungroup"),
+    ).toBeInTheDocument();
+    grouped.unmount();
+  });
+});
+
 describe("LedgerEventDetail source row", () => {
   it("qualifies a source that is gone", () => {
     const events = demoEvents.map((event) =>

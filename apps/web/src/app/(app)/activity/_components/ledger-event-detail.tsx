@@ -24,7 +24,7 @@ import {
   usablePrices,
 } from "@zk-sats/core";
 import { useLocale, useTranslations } from "next-intl";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";
 import { Button, Input } from "@/components/ui";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -82,6 +82,9 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   dateStyle: "long",
   timeStyle: "short",
 };
+
+const sheetPopupOf = (element: HTMLElement | null): HTMLElement | null =>
+  element?.closest<HTMLElement>('[data-slot="sheet-content"]') ?? null;
 
 type LedgerEventDetailProps = {
   event: LedgerEvent | null;
@@ -159,9 +162,23 @@ export const LedgerEventDetail = ({
   const [classification, setClassification] =
     useState<ReceiptClassification | null>(null);
   const [basis, setBasis] = useState("");
+  const sheetHeaderRef = useRef<HTMLDivElement>(null);
+  const eventId = event?.id ?? null;
   const group =
     event === null ? null : (groupMembership(groups).get(event.id) ?? null);
   const summary = useGroupSummary(group?.id ?? null).summary;
+
+  useEffect(() => {
+    if (eventId === null) {
+      return;
+    }
+
+    const popup = sheetPopupOf(sheetHeaderRef.current);
+
+    if (popup !== null) {
+      popup.scrollTop = 0;
+    }
+  }, [eventId]);
 
   if (event === null) {
     return null;
@@ -294,8 +311,20 @@ export const LedgerEventDetail = ({
 
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent closeLabel={t("close")} className="overflow-y-auto">
-        <SheetHeader>
+      <SheetContent
+        closeLabel={t("close")}
+        className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-sm"
+        initialFocus={() => {
+          const popup = sheetPopupOf(sheetHeaderRef.current);
+
+          if (popup !== null) {
+            popup.scrollTop = 0;
+          }
+
+          return popup;
+        }}
+      >
+        <SheetHeader ref={sheetHeaderRef}>
           <SheetTitle>{t(`types.${event.type}`)}</SheetTitle>
           <SheetDescription className="sr-only">
             {t("detail.description")}

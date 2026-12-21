@@ -168,8 +168,10 @@ full-width below the card when the most recent deletion can still be undone.
   inline size; below that, the compact Previous / page label / Next row is
   used with buttons at least 44px tall and the pager sticks to the bottom of
   the card while the table is in view.
-- **Detail sheet:** the shared `Sheet` geometry — `w-3/4`, `sm:max-w-sm`,
-  full height and internal scroll — never a custom Activity sheet.
+- **Detail sheet:** the shared `Sheet` geometry through an Activity call-site
+  width override — full-width below `sm`, `sm:max-w-sm` from `sm`, full
+  height and internal scroll, opening at its top — never a custom Activity
+  sheet.
 - **Undo bar:** full-width below the table, wrapping its message and action
   without horizontal overflow at 375px; the undo action is at least 44px tall
   on mobile.
@@ -180,9 +182,10 @@ full-width below the card when the most recent deletion can still be undone.
   and open as one full-width column with 44px-minimum controls; the ledger
   table may scroll horizontally with native scrolling while Date stays
   pinned; the compact pager sticks to the card bottom; the undo bar wraps; the
-  page itself never scrolls sideways.
+  detail sheet spans the full viewport width and opens at its top; the page
+  itself never scrolls sideways.
 - **From `sm`:** the filter toggle is absent and the filters are always in the
-  wrapping bar.
+  wrapping bar; the detail sheet is capped at `sm:max-w-sm`.
 - **Card inline width 40rem:** the pager switches between compact and full
   presentation by container query, independently of the viewport.
 - **Narrow and mid-width desktop (including 768px):** the table may still
