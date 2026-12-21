@@ -1,13 +1,13 @@
 name: CI
 
 # Two triggers, two different questions. A push to master runs the guard first
-# — does this tree install from the lockfile and build on a clean machine? —
-# and, once it passes, publishes the container image to GHCR
-# (docs/design/adr/0064, docs/design/adr/0125). Everything the delivery machine
-# already answered — lint, typecheck, the unit suite, the scenario suite — ran
-# in the run's own `pnpm verify` before the engine pushed the commit, so the
-# guard repeats none of it and exists to read the one thing a delivery cannot:
-# a clean environment (docs/design/adr/0064).
+# — does this tree install from the lockfile and build on a clean machine?
+# (docs/design/adr/0064). Image publication is a separate manual-dispatch
+# workflow and no longer runs on a master push (docs/design/adr/0130).
+# Everything the delivery machine already answered — lint, typecheck, the unit
+# suite, the scenario suite — ran in the run's own `pnpm verify` before the
+# engine pushed the commit, so the guard repeats none of it and exists to read
+# the one thing a delivery cannot: a clean environment (docs/design/adr/0064).
 #
 # A pull request is the other path: a change no run certified has had nothing
 # else, so it keeps the full gate — lint alone when the change is lint-only
@@ -43,9 +43,9 @@ env:
 jobs:
   guard:
     name: Guard
-    # The trunk's one question, asked once per commit that reaches master, and
-    # the gate a push runs before publishing: checkout, the setup action's
-    # frozen-lockfile install, and the build (docs/design/adr/0064).
+    # The trunk's one question, asked once per commit that reaches master:
+    # checkout, the setup action's frozen-lockfile install, and the build
+    # (docs/design/adr/0064).
     # `pnpm verify` runs here too only if the accepted risk — a failure only
     # Linux produces — ever bites; the retreat is one line and about 264
     # seconds.
@@ -65,84 +65,6 @@ jobs:
 
       - name: Build
         run: pnpm build
-
-  publish:
-    name: Publish image
-    # Every master push that passes the guard publishes the image to GHCR;
-    # publication has no tag or release prerequisite and never runs on a pull
-    # request (docs/design/adr/0125).
-    needs: guard
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/bqpedrosa/zk-sats
-      PACKAGE: zk-sats
-      KEEP_SHA_TAGS: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-
-      - name: Build and push
-        run: |
-          short_sha="${GITHUB_SHA::7}"
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            --tag "${IMAGE}:sha-${short_sha}" \
-            --tag "${IMAGE}:latest" \
-            --push \
-            .
-
-      # Keep `:latest` and the newest `KEEP_SHA_TAGS` commit tags; delete older
-      # `:sha-*` versions so private-package storage stays bounded. Versions
-      # are ordered by creation time, so a tag within the bound is never pruned.
-      - name: Prune older sha tags
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          versions="$(mktemp)"
-          gh api --paginate --slurp \
-            "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions?per_page=100" \
-            > "$versions"
-          jq -r --argjson keep "$KEEP_SHA_TAGS" '
-            add
-            | map(select((.metadata.container.tags // []) as $tags
-                | ($tags | index("latest") != null)
-                  or ($tags | any(startswith("sha-")))))
-            | sort_by(.created_at) | reverse
-            | reduce .[] as $version (
-                {kept: 0, prune: []};
-                ($version.metadata.container.tags // []) as $tags
-                | if ($tags | index("latest")) != null then
-                    if ($tags | any(startswith("sha-"))) then .kept += 1 else . end
-                  elif .kept < $keep then
-                    .kept += 1
-                  else
-                    .prune += [$version.id]
-                  end
-              )
-            | .prune[]
-          ' "$versions" | while read -r version_id; do
-            gh api --method DELETE \
-              "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions/${version_id}"
-            echo "pruned package version ${version_id}"
-          done
 
   checks:
     name: Checks

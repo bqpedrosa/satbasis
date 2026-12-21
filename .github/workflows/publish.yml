@@ -1,0 +1,87 @@
+name: Publish
+
+# Manual dispatch only, gated to the trunk: a person publishes the image from a
+# landed master commit, and `:latest` is never built from another ref
+# (docs/design/adr/0130). Publication behaviour is ADR-0125's decisions 2-3.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish image
+    # Only a landed master commit may publish `:latest`; a dispatch on another
+    # ref skips this job (docs/design/adr/0130).
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/bqpedrosa/zk-sats
+      PACKAGE: zk-sats
+      KEEP_SHA_TAGS: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        run: |
+          short_sha="${GITHUB_SHA::7}"
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --tag "${IMAGE}:sha-${short_sha}" \
+            --tag "${IMAGE}:latest" \
+            --push \
+            .
+
+      # Keep `:latest` and the newest `KEEP_SHA_TAGS` commit tags; delete older
+      # `:sha-*` versions so private-package storage stays bounded. Versions
+      # are ordered by creation time, so a tag within the bound is never pruned.
+      - name: Prune older sha tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          versions="$(mktemp)"
+          gh api --paginate --slurp \
+            "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions?per_page=100" \
+            > "$versions"
+          jq -r --argjson keep "$KEEP_SHA_TAGS" '
+            add
+            | map(select((.metadata.container.tags // []) as $tags
+                | ($tags | index("latest") != null)
+                  or ($tags | any(startswith("sha-")))))
+            | sort_by(.created_at) | reverse
+            | reduce .[] as $version (
+                {kept: 0, prune: []};
+                ($version.metadata.container.tags // []) as $tags
+                | if ($tags | index("latest")) != null then
+                    if ($tags | any(startswith("sha-"))) then .kept += 1 else . end
+                  elif .kept < $keep then
+                    .kept += 1
+                  else
+                    .prune += [$version.id]
+                  end
+              )
+            | .prune[]
+          ' "$versions" | while read -r version_id; do
+            gh api --method DELETE \
+              "users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE}/versions/${version_id}"
+            echo "pruned package version ${version_id}"
+          done

@@ -44,7 +44,7 @@ The factory's `scripts/factory-verify.sh` additionally runs the pre-landing cont
 
 ## Self-hosting
 
-Every push to `master` that passes the trunk guard publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`. Each publish carries an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so private-package storage stays bounded.
+Publishing the image is a manual dispatch on `master`: run `gh workflow run publish.yml` on the `master` branch, or use Actions → Publish → Run workflow with `master` selected. Each dispatch publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`, carrying an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so private-package storage stays bounded.
 
 The published image is a multi-platform manifest covering `linux/amd64` and `linux/arm64`, so an Apple Silicon host pulls `:latest` without a `--platform` override.
 

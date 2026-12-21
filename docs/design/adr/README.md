@@ -162,3 +162,4 @@ record.
 | [0127](0127-the-delivery-runs-every-check-a-push-to-master-can-fail.md) | The delivery runs every check a push to master can fail — names ADR-0064, names dark-factory ADR-0074, names dark-factory ADR-0217, names ADR-0125, names ADR-0126 |
 | [0128](0128-deleted-entries-capture-provenance-and-render-read-only-in-settings.md) | Deleted entries capture provenance and render read-only in Settings — supersedes ADR-0062, supersedes ADR-0100 |
 | [0129](0129-a-landed-restore-ends-the-undo-window.md) | A landed restore ends the undo window — supersedes ADR-0100, supersedes ADR-0103 |
+| [0130](0130-the-image-is-published-by-manual-dispatch-on-master.md) | The image is published by manual dispatch on master — supersedes ADR-0125 |
