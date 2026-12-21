@@ -19,8 +19,13 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY packages/core/package.json packages/core/package.json
+COPY scripts/prune-image-manifests.mjs scripts/prune-image-manifests.mjs
 
-RUN pnpm install --frozen-lockfile --filter @zk-sats/web... --filter @zk-sats/api...
+# Drop the private dev-only observe plugin from this stage's manifest copies so
+# the image build fetches no private git dependency and needs no credentials
+# (docs/design/adr/0126).
+RUN node scripts/prune-image-manifests.mjs . \
+  && pnpm install --frozen-lockfile --filter @zk-sats/web... --filter @zk-sats/api...
 
 FROM deps AS build
 

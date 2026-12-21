@@ -40,6 +40,8 @@ pnpm test:integration
 
 A change is worked on in a draft pull request, and marked ready for review once `pnpm verify` passes on the commit it delivers — that is when CI runs `pnpm verify` and the integration tests on it. Nothing runs them per push, and a review judges the commits the branch delivers, so an uncommitted change is part of what nobody judges. [CONTRIBUTING.md](CONTRIBUTING.md) §3.3 states when a change is ready to merge.
 
+The factory's `scripts/factory-verify.sh` additionally runs the pre-landing container-build gate and needs a Docker CLI with a reachable daemon on the machine that runs it; that image build carries no credentials. `pnpm verify` itself remains Docker-free.
+
 ## Self-hosting
 
 Every push to `master` that passes the trunk guard publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`. Each publish carries an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so private-package storage stays bounded.

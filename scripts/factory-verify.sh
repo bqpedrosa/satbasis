@@ -185,6 +185,24 @@ fi
 check typecheck pnpm typecheck
 check build pnpm build
 
+# The image build is credential-free, so this gate needs Docker but no token.
+# It runs the build only — the smoke probes stay in scripts/image-smoke.sh on
+# pull requests — and a missing or unreachable daemon fails with the build's
+# error as cause lines rather than skipping (docs/design/adr/0126).
+container_tag="zk-sats-verify-gate:$$"
+log="$(mktemp)"
+if docker build --tag "$container_tag" . >"$log" 2>&1; then
+  printf 'PASS container\n'
+else
+  printf 'FAIL container\n'
+  while IFS= read -r line; do
+    printf 'cause: %s\n' "$line"
+  done <"$log"
+  failed=1
+fi
+docker image rm --force "$container_tag" >/dev/null 2>&1 || true
+rm -f "$log"
+
 # Unit tests name each failure. Capture the run, print it only when it failed,
 # and turn each failing test into one signature.
 log="$(mktemp)"
