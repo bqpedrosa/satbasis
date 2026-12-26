@@ -53,7 +53,7 @@
     "typescript": "^7",
     "vitest": "4.1.12"
   },
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.31.0",
   "msw": {
     "workerDirectory": [
       "public"

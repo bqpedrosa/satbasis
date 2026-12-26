@@ -114,11 +114,12 @@ describe("pruneLockfile", () => {
 
   it("leaves the real lockfile valid and free of the private repository", () => {
     const source = readFileSync(LOCKFILE, "utf8");
+    const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
     const pruned = pruneLockfile(source);
 
     assert.equal(pruned.includes(OBSERVE), false);
     assert.equal(pruned.includes("bqpedrosa/dark-factory"), false);
-    assert.equal(pruned.includes("pnpm@12.4.2"), true);
+    assert.equal(pruned.includes(manifest.packageManager), true);
     assert.equal(pruneLockfile(pruned), pruned);
   });
 

@@ -41,5 +41,5 @@
     "modern-web-guidance": "1.0.3",
     "turbo": "^2.11.13"
   },
-  "packageManager": "pnpm@12.4.2"
+  "packageManager": "pnpm@12.31.0"
 }

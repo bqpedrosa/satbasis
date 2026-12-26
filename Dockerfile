@@ -9,7 +9,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates git \
   && rm -rf /var/lib/apt/lists/*
 
-RUN npm install --global pnpm@12.4.2
+RUN npm install --global pnpm@12.31.0
 
 WORKDIR /app
 

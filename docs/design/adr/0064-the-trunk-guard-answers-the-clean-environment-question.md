@@ -1,5 +1,6 @@
 # ADR-0064: The trunk guard answers the clean-environment question and nothing else
 
+- Corrected: #774 — the pnpm pin is stated without a version
 - Status: Accepted
 - Date: 2026-11-20
 - Issues: #454
@@ -44,8 +45,7 @@ delivery machine has already answered. From `gh run view 44737434428 --json jobs
 
 **353 of 471 seconds — 75% — repeat what the run already ran.** The environment
 delta is narrower than it looks: `.github/actions/setup` pins Node 24, the
-delivery host runs v24.19.0, and pnpm is pinned at 12.4.2 by `packageManager` on
-both.
+delivery host runs v24.19.0, and pnpm is pinned by `packageManager` on both.
 
 And it has caught nothing. Read with `gh run list --workflow=ci.yml --limit 200`
 over the 103 runs created on or after 2026-10-15: 88 `success`, 7 `skipped`, 1
