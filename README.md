@@ -1,10 +1,10 @@
 **Not financial or tax advice.** satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional.
 
-# zk-sats ⚡
+# satbasis ⚡
 
 > A private, local-first Bitcoin portfolio and cost-basis tracker.
 
-**zk-sats** reconciles your exchange purchases with the bitcoin you hold in cold storage, so you can see your stack, your blended acquisition cost and your unrealized P&L in one place — without handing your financial history to anyone.
+**satbasis** reconciles your exchange purchases with the bitcoin you hold in cold storage, so you can see your stack, your blended acquisition cost and your unrealized P&L in one place — without handing your financial history to anyone.
 
 ## Principles
 
@@ -12,7 +12,7 @@
 
 **Only the backup file is encrypted.** Live browser storage is not encrypted, and the browser may clear it — after a long idle period, or when it needs the space. Export a backup to keep your ledger: the `.satbasis` file is encrypted with a passphrase only you hold, and it is the copy that survives a cleared browser (legacy `.zksats` backups still restore).
 
-**Your descriptor leaves your device only in the passphrase-encrypted `.satbasis` file you export.** An extended public key (`zpub`) is not a spending secret, but anyone holding one can derive every address you have used or will ever use, cluster them and watch your balance indefinitely — and that cannot be undone short of generating a new wallet. `zk-sats` derives addresses locally and never transmits a descriptor anywhere. Only individual addresses are ever queried.
+**Your descriptor leaves your device only in the passphrase-encrypted `.satbasis` file you export.** An extended public key (`zpub`) is not a spending secret, but anyone holding one can derive every address you have used or will ever use, cluster them and watch your balance indefinitely — and that cannot be undone short of generating a new wallet. `satbasis` derives addresses locally and never transmits a descriptor anywhere. Only individual addresses are ever queried.
 
 **Only the relay at this address sees your queries.** The browser calls the connected exchange directly with your own read-only API key, so it never reaches a server at all. `apps/api` is a stateless service with no database, no stored ledger and no credentials; it exists to query an Esplora-compatible node over REST. Whoever runs the relay at this address can see which addresses are queried, and nothing else.
 
@@ -39,12 +39,40 @@ The only third party contacted before you configure anything is a price provider
 
 Requires Node.js and `pnpm` (see `packageManager` in `package.json`).
 
+From a clean clone, run the demo locally:
+
 ```bash
 pnpm install
-pnpm hooks:install
+cp apps/web/.env.example apps/web/.env.local
 pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in a browser. The tracked `apps/web/.env.example` sets `NEXT_PUBLIC_API_MOCKING=enabled`, so copying it to `apps/web/.env.local` turns on demo/mock mode: the app seeds its demo store from the bundled fixtures and MSW answers the surviving network boundaries, so the web app runs without `apps/api`. The flag defaults to `disabled` when unset and is read at build time — changing `NEXT_PUBLIC_API_MOCKING` takes effect only after a rebuild, not by reloading the page. Local `.env.local` files are ignored; commit only the `.env.example` files.
+
+Where the relay runs as well, copy its example before starting `pnpm dev`:
+
+```bash
+cp apps/api/.env.example apps/api/.env.local
+```
+
+In development the web app rewrites `/api/*` to `http://localhost:4000`, where the relay reads `apps/api/.env.local`. [apps/api/.env.example](apps/api/.env.example) documents the relay defaults and can be copied unchanged.
+
+Run the unit and integration suites with:
+
+```bash
 pnpm test:unit
+pnpm test:integration:setup
 pnpm test:integration
+```
+
+`pnpm test:integration:setup` installs the Chromium and Firefox Playwright browsers the integration suite needs, and must run before `pnpm test:integration`.
+
+A committed standalone synthetic Strike statement lives at [packages/core/src/fixtures/synthetic-strike-statement.csv](packages/core/src/fixtures/synthetic-strike-statement.csv). It follows the Strike CSV column contract in [docs/design/strike-csv.md](docs/design/strike-csv.md), uses only synthetic values, and is read by the parser unit tests.
+
+Optionally install the local git hooks:
+
+```bash
+pnpm hooks:install
 ```
 
 `pnpm hooks:install` points `core.hooksPath` at `.githooks`, and the pre-push hook it enables is the local half of the gate: it runs `pnpm verify` — lint, typecheck, the unit suite and the build — against `HEAD`, and `pnpm check:commits` against the commits actually being pushed, so a tree or a message that breaches [CONTRIBUTING.md](CONTRIBUTING.md) §2.2 is refused before it leaves the machine. `pnpm verify` reads the files on disk rather than a git object, so it is evidence about the commit only when the tree is clean and `HEAD` is the ref being pushed: the hook says so and skips rather than reporting a run that would mean nothing, and `git push --no-verify` bypasses both steps deliberately.
@@ -55,22 +83,22 @@ The factory's `scripts/factory-verify.sh` additionally runs the pre-landing cont
 
 ## Self-hosting
 
-Publishing the image is a manual dispatch on `master`: run `gh workflow run publish.yml` on the `master` branch, or use Actions → Publish → Run workflow with `master` selected. Each dispatch publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`, carrying an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so package storage stays bounded.
+Publishing the image is a manual dispatch on `master`: run `gh workflow run publish.yml` on the `master` branch, or use Actions → Publish → Run workflow with `master` selected. Each dispatch publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/satbasis`, carrying an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so package storage stays bounded.
 
 The published image is a multi-platform manifest covering `linux/amd64` and `linux/arm64`, so an Apple Silicon host pulls `:latest` without a `--platform` override.
 
 The image serves the web app and the relay from one published port, `8080`:
 
 ```bash
-docker pull ghcr.io/bqpedrosa/zk-sats:latest
-docker run --detach --name zk-sats --publish 8080:8080 ghcr.io/bqpedrosa/zk-sats:latest
+docker pull ghcr.io/bqpedrosa/satbasis:latest
+docker run --detach --name satbasis --publish 8080:8080 ghcr.io/bqpedrosa/satbasis:latest
 ```
 
 To roll back or hold a known commit, pin its `:sha-<short-sha>` tag — the publish run prints the short sha it built:
 
 ```bash
-docker pull ghcr.io/bqpedrosa/zk-sats:sha-<short-sha>
-docker run --detach --name zk-sats --publish 8080:8080 ghcr.io/bqpedrosa/zk-sats:sha-<short-sha>
+docker pull ghcr.io/bqpedrosa/satbasis:sha-<short-sha>
+docker run --detach --name satbasis --publish 8080:8080 ghcr.io/bqpedrosa/satbasis:sha-<short-sha>
 ```
 
 Both `http://localhost:8080/` and `http://localhost:8080/api/v1/health` answer `200`; only port `8080` is published and the relay's internal port stays inside the container.
@@ -81,7 +109,7 @@ Alternatively, `compose.yaml` pulls the published image by default and falls bac
 docker compose up --detach
 ```
 
-`ZK_SATS_PORT` changes the published host port and `ZK_SATS_IMAGE` selects another tag; the container port stays `8080`.
+`SATBASIS_PORT` changes the published host port and `SATBASIS_IMAGE` selects another tag; the container port stays `8080`.
 
 ### Image access
 
@@ -118,13 +146,13 @@ Tailscale Serve is one way to put HTTPS in front of the loopback-bound container
 tailscale serve --bg --yes http://127.0.0.1:8080
 tailscale serve status   # prints https://<machine>.<tailnet>.ts.net
 
-docker rm -f zk-sats
-docker run -d --name zk-sats \
+docker rm -f satbasis
+docker run -d --name satbasis \
   -p 127.0.0.1:8080:8080 \
   -e CORS_ORIGIN=https://<machine>.<tailnet>.ts.net \
   -e TRUSTED_PROXY_HOPS=2 \
   --restart unless-stopped \
-  ghcr.io/bqpedrosa/zk-sats:latest
+  ghcr.io/bqpedrosa/satbasis:latest
 ```
 
 Replace `<machine>.<tailnet>.ts.net` with the hostname `tailscale serve status` prints.

@@ -18,8 +18,8 @@ survive, which are removal candidates, and which unknowns are handed to #30.
 The provisional contract was created in `37d8050` (#44) and deleted in
 `e932ff6` (#45); it is absent at HEAD. Its entity shapes now live in
 `packages/core/src/contract/index.ts` as plain TypeScript, and
-`apps/web/src/mocks` types against them through `@zk-sats/core` and
-`@zk-sats/api` inferred types.
+`apps/web/src/mocks` types against them through `@satbasis/core` and
+`@satbasis/api` inferred types.
 
 So #43's "every shape in the provisional contract is confirmed against the
 handlers, and the survivors are handed to #30" is answered by the tables below, and the

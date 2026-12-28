@@ -1,9 +1,9 @@
 # Decomposing an epic — this repository's guardrails
 
-The decomposition procedure is the factory's: `factory decompose <epic>`
-loads the factory's `decompose-epic`, `grilling`, `grill-with-docs`,
-`domain-modeling`, `to-spec`, `to-tickets` and `codebase-design` skills
-(dark-factory ADR-0307). Read those procedures there. What lives here is
+The decomposition procedure is the factory's: its exported `decompose-epic`
+skill loads the factory's `grilling`, `grill-with-docs`, `domain-modeling`,
+`to-spec`, `to-tickets` and `codebase-design` skills. Read those procedures
+there. What lives here is
 what only this repository can state: how big a ticket may be, and which
 moves in it cannot be taken back. The factory skill reads this record
 before its generic guardrails; where the two differ, this record wins.

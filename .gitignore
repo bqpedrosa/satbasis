@@ -33,8 +33,30 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
 .env
+.env.*
+!.env.example
+!**/.env.example
+
+# data exports and backups
+*.csv
+!packages/core/src/fixtures/synthetic-strike-statement.csv
+*.satbasis
+*.zksats
+
+# local databases
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.db3
+
+# IDE state
+.idea/
+.vscode/
+*.iml
 
 # vercel
 .vercel

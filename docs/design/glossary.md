@@ -1,6 +1,6 @@
 # Glossary
 
-The ubiquitous language for zk-sats. The code and this file must agree; when
+The ubiquitous language for satbasis. The code and this file must agree; when
 they do not, one of them is a bug. Terms marked **open** have no agreed
 definition yet and are awaiting an ADR.
 

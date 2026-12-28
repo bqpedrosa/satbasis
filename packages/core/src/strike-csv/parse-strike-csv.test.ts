@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LEDGER_EVENT_TYPES, ledgerEventSchema } from "../contract";
 import {
@@ -76,6 +77,77 @@ describe("parseStrikeCsv", () => {
     expect(
       parseStrikeCsv(STRIKE_CSV_STATEMENT, OPTIONS).settlementCurrency,
     ).toBe("EUR");
+  });
+
+  it("accepts the committed standalone synthetic Strike statement with no unrecognised rows", () => {
+    const csv = readFileSync(
+      new URL("../fixtures/synthetic-strike-statement.csv", import.meta.url),
+      "utf8",
+    );
+    const { deposits, events, report, settlementCurrency } = parseStrikeCsv(
+      csv,
+      OPTIONS,
+    );
+
+    expect(settlementCurrency).toBe("EUR");
+    expect(report.unrecognisedRows).toEqual([]);
+    expect(report).toMatchObject({
+      imported: 5,
+      updated: 0,
+      skipped: 0,
+      duplicated: 0,
+    });
+    expect(events[0]).toMatchObject({
+      type: "acquisition",
+      amountMinor: 10_000,
+      basisProvenance: "recorded",
+    });
+    expect(
+      events.map((event) => ({
+        externalId: event.externalId,
+        type: event.type,
+        sats: event.sats,
+        occurredAt: event.occurredAt,
+        txid: event.txid,
+      })),
+    ).toEqual([
+      {
+        externalId: "10101010-1010-4010-8010-101010101010",
+        type: "acquisition",
+        sats: 100_000,
+        occurredAt: Date.UTC(2026, 8, 1, 9, 15, 20),
+        txid: null,
+      },
+      {
+        externalId: "30303030-3030-4030-8030-303030303030",
+        type: "selfTransferOut",
+        sats: 50_000,
+        occurredAt: Date.UTC(2026, 8, 3, 11, 30, 45),
+        txid: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      },
+      {
+        externalId: "40404040-4040-4040-8040-404040404040",
+        type: "selfTransferIn",
+        sats: 75_000,
+        occurredAt: Date.UTC(2026, 8, 4, 8, 5, 9),
+        txid: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      },
+      {
+        externalId: "50505050-5050-4050-8050-505050505050",
+        type: "selfTransferIn",
+        sats: 1_000,
+        occurredAt: Date.UTC(2026, 8, 5, 12, 0, 0),
+        txid: null,
+      },
+    ]);
+    expect(deposits).toEqual([
+      {
+        transactionId: "20202020-2020-4020-8020-202020202020",
+        occurredAt: Date.UTC(2026, 8, 2, 10, 0, 0),
+        settlementCurrency: "EUR",
+        amountMinor: 25_000,
+      },
+    ]);
   });
 
   it("maps a completed purchase to a recorded acquisition", () => {

@@ -47,9 +47,8 @@ the delivery changes scripts/factory-verify.sh, which commands.verify is read fr
 the delivery changes factory.toml, which commands.verify is read from, so the check that would run is not the base's
 ```
 
-That answer is the engine's, and the decision behind it is dark-factory's
-[decision-record index](https://github.com/bqpedrosa/dark-factory/tree/main/docs/adr),
-ADR-0138, *the check a run is certified by is read from the base*.
+That answer is the engine's, and the decision behind it is the factory's:
+*the check a run is certified by is read from the base*.
 `ready-for-human` is still a readiness marker — it is where a `filed` finding
 goes ([adr/0013](adr/0013-a-finding-is-disposed-of-in-one-of-three-records.md)) —
 so this condition says a run may not start on the ticket, not that the ticket is

@@ -1,0 +1,6 @@
+Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash
+10101010-1010-4010-8010-101010101010,Sep 01 2026 09:15:20,Completed,Purchase,-100.00,,0.00100000,,,100000.00,
+20202020-2020-4020-8020-202020202020,Sep 02 2026 10:00:00,Completed,Deposit,250.00,,,,,,
+30303030-3030-4030-8030-303030303030,Sep 03 2026 11:30:45,Completed,Send,,,-0.00050000,,"Moved to cold storage",,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+40404040-4040-4040-8040-404040404040,Sep 04 2026 08:05:09,Completed,Receive,,,0.00075000,,"Received from a peer",,fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+50505050-5050-4050-8050-505050505050,Sep 05 2026 12:00:00,Completed,Credit,,,0.00001000,,Synthetic credit,,
