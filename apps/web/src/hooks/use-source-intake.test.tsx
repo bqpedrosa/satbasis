@@ -41,6 +41,7 @@ import {
   ledgerRepository,
   listAddresses,
   listDeposits,
+  listEvents,
   listStatements,
   listUtxos,
   readStrikeKey,
@@ -1064,6 +1065,81 @@ describe("useSourceIntake", () => {
     expect(account.id).toBe("src_selected");
     expectInvalidated(invalidate, QUERY_KEYS.ledger.all);
     expectInvalidated(invalidate, QUERY_KEYS.sources.all);
+  });
+
+  it("pairs a Send and a Receive imported into two sources with no wallet source", async () => {
+    const header = STRIKE_CSV_STATEMENT.split("\n")[0] ?? "";
+    const txid = "f1".repeat(32);
+    const strikeTransfer = (
+      id: string,
+      type: "Send" | "Receive",
+      btc: string,
+    ) =>
+      [
+        header,
+        `${id},Jun 02 2026 12:00:00,Completed,${type},,,${btc},,,,${txid}`,
+      ].join("\n");
+
+    vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
+    const { queryClient, result } = renderIntake();
+    const sendSubmission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [
+          statementFile(
+            "send.csv",
+            strikeTransfer("w-send", "Send", "-0.00200000"),
+          ),
+        ],
+        label: "Send exchange",
+      }),
+    );
+
+    expect(sendSubmission.ok).toBe(true);
+
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const receiveSubmission = await act(async () =>
+      result.current.submitStrikeCsv({
+        account: null,
+        files: [
+          statementFile(
+            "receive.csv",
+            strikeTransfer("w-receive", "Receive", "0.00150000"),
+          ),
+        ],
+        label: "Receive exchange",
+      }),
+    );
+
+    expect(receiveSubmission.ok).toBe(true);
+    expectInvalidated(invalidate, QUERY_KEYS.ledger.all);
+    expectInvalidated(invalidate, QUERY_KEYS.sources.all);
+    expect(
+      (await listSources()).filter((source) => source.kind === "wallet"),
+    ).toEqual([]);
+
+    const stored = (await listEvents()).filter((event) => event.txid === txid);
+    const outflow = stored.find((event) => event.type === "selfTransferOut");
+    const inflow = stored.find((event) => event.type === "selfTransferIn");
+
+    if (
+      outflow?.type !== "selfTransferOut" ||
+      inflow?.type !== "selfTransferIn"
+    ) {
+      throw new Error("the two imports should store one Send and one Receive");
+    }
+
+    expect(stored).toHaveLength(2);
+    expect(outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: inflow.id,
+      updatedAt: IMPORT_NOW,
+    });
+    expect(inflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+      updatedAt: IMPORT_NOW,
+    });
   });
 
   it("lands a second statement in the same account and attributes every event to it", async () => {

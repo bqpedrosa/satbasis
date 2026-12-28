@@ -12,6 +12,7 @@ import {
   type StrikeCsvDeposit,
   type StrikeCsvParseResult,
 } from "@zk-sats/core";
+import { applyAutomaticPairing } from "./automatic-pairing";
 import { db } from "./client";
 import { depositRepository } from "./deposit-repository";
 import { ledgerRepository } from "./ledger-repository";
@@ -134,6 +135,8 @@ const importStatementCsv = async (
         merge.duplicated + (parsedDeposits.length - newDeposits.length),
     });
   }
+
+  await applyAutomaticPairing(now);
 
   return reports;
 };

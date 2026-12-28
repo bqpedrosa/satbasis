@@ -9,6 +9,7 @@ import {
   makeLedgerEventId,
   type PriceSeries,
   resolveEstimatedBasis,
+  type SelfTransferInEvent,
   type Source,
   type UnknownBasisAcquisitionEvent,
 } from "@zk-sats/core";
@@ -234,6 +235,114 @@ describe("recordWalletReceipts", () => {
         pairedEventId: null,
       }),
     ]);
+  });
+
+  it("pairs a pending inflow with the batch's new outflow by transaction hash", async () => {
+    const SPENDING_TXID = "cc".repeat(32);
+    const spend = {
+      spentByTxid: SPENDING_TXID,
+      spentBlockHeight: 700_030,
+      spentBlockTime: 1_690_000_300_000,
+      spentFeeSats: 1_000,
+    };
+    const pendingInflow: SelfTransferInEvent = {
+      id: "evt_wallet_batch_inflow",
+      type: "selfTransferIn",
+      occurredAt: 1_690_000_300_500,
+      updatedAt: OLD_NOW,
+      settlementCurrency: "USD",
+      sats: 200_000,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+      counterparty: null,
+      externalId: "strike_batch_inflow",
+      txid: SPENDING_TXID,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+
+    await seedWallet(WALLET.id, [
+      makeUtxo(WALLET.id, TXID, 0, spend),
+      makeUtxo(WALLET.id, OTHER_TXID, 1, spend),
+    ]);
+    await upsertEvents([pendingInflow]);
+    await record();
+
+    const events = await listEvents();
+    const outflow = events.find(
+      (event) =>
+        event.type === "selfTransferOut" && event.txid === SPENDING_TXID,
+    );
+    const inflow = events.find((event) => event.id === pendingInflow.id);
+
+    if (
+      outflow?.type !== "selfTransferOut" ||
+      inflow?.type !== "selfTransferIn"
+    ) {
+      throw new Error("the wallet batch should write one outflow");
+    }
+
+    expect(outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: pendingInflow.id,
+      updatedAt: NOW,
+    });
+    expect(inflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+      updatedAt: NOW,
+    });
+  });
+
+  it("leaves both pending when the wallet batch inflow's movement is refused", async () => {
+    const SPENDING_TXID = "dd".repeat(32);
+    const spend = {
+      spentByTxid: SPENDING_TXID,
+      spentBlockHeight: 700_030,
+      spentBlockTime: 1_690_000_300_000,
+      spentFeeSats: 1_000,
+    };
+    const pendingInflow: SelfTransferInEvent = {
+      id: "evt_wallet_batch_refused",
+      type: "selfTransferIn",
+      occurredAt: 1_690_000_300_500,
+      updatedAt: OLD_NOW,
+      settlementCurrency: "USD",
+      sats: 240_000,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: "src_strike",
+      sourceLabel: "Strike",
+      counterparty: null,
+      externalId: "strike_batch_refused",
+      txid: SPENDING_TXID,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+
+    await seedWallet(WALLET.id, [
+      makeUtxo(WALLET.id, TXID, 0, spend),
+      makeUtxo(WALLET.id, OTHER_TXID, 1, spend),
+    ]);
+    await upsertEvents([pendingInflow]);
+    await record();
+
+    const events = await listEvents();
+    const outflow = events.find(
+      (event) =>
+        event.type === "selfTransferOut" && event.txid === SPENDING_TXID,
+    );
+    const inflow = events.find((event) => event.id === pendingInflow.id);
+
+    expect(outflow).toMatchObject({
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+    expect(inflow).toEqual(pendingInflow);
   });
 
   it("C17 — writes no receipt for a change output of the wallet's own spend", async () => {

@@ -1,5 +1,9 @@
 import "fake-indexeddb/auto";
-import type { CsvImportReport, SelfTransferInEvent } from "@zk-sats/core";
+import type {
+  CsvImportReport,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
+} from "@zk-sats/core";
 import { makeLedgerEventId, parseStrikeCsv } from "@zk-sats/core";
 import {
   COINBASE_CSV_EXPORT,
@@ -888,6 +892,267 @@ describe("statement records", () => {
     expect(record?.period).toEqual({
       from: Date.UTC(2024, 0, 2, 10, 0, 0),
       to: Date.UTC(2024, 1, 20, 16, 45, 0),
+    });
+  });
+});
+
+describe("automatic transaction-hash pairing after a statement import", () => {
+  const HEADER = STRIKE_CSV_STATEMENT.split("\n")[0] ?? "";
+  const SEND_TXID = "e1".repeat(32);
+  const OTHER_TXID = "e2".repeat(32);
+
+  const strikeTransfer = (
+    transactionId: string,
+    type: "Send" | "Receive",
+    btc: string,
+    txid: string,
+  ): CsvImportFile => ({
+    fileName: `${transactionId}.csv`,
+    text: [
+      HEADER,
+      `${transactionId},Jun 02 2026 12:00:00,Completed,${type},,,${btc},,,,${txid}`,
+    ].join("\n"),
+  });
+
+  const importInto = (file: CsvImportFile, sourceId: string, now: number) =>
+    importStrikeCsv([file], {
+      sourceId,
+      sourceLabel: sourceId,
+      now,
+    });
+
+  const transfersFor = async (txid: string) =>
+    (await listEvents()).filter(
+      (event) =>
+        event.txid === txid &&
+        (event.type === "selfTransferOut" || event.type === "selfTransferIn"),
+    );
+
+  it("pairs a Send and a Receive with the same hash imported across two sources with no wallet source", async () => {
+    await db.sources.clear();
+
+    await importInto(
+      strikeTransfer("tx-send-1", "Send", "-0.00200000", SEND_TXID),
+      "src_send_exchange",
+      NOW,
+    );
+
+    const afterSend = await transfersFor(SEND_TXID);
+
+    expect(afterSend).toHaveLength(1);
+    expect(afterSend[0]).toMatchObject({
+      type: "selfTransferOut",
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+
+    await importInto(
+      strikeTransfer("tx-receive-1", "Receive", "0.00150000", SEND_TXID),
+      "src_receive_exchange",
+      NOW + 2_000,
+    );
+
+    const afterReceive = await transfersFor(SEND_TXID);
+    const outflow = afterReceive.find(
+      (event) => event.type === "selfTransferOut",
+    );
+    const inflow = afterReceive.find(
+      (event) => event.type === "selfTransferIn",
+    );
+
+    if (
+      outflow?.type !== "selfTransferOut" ||
+      inflow?.type !== "selfTransferIn"
+    ) {
+      throw new Error("the import should store one Send and one Receive");
+    }
+
+    expect(afterReceive).toHaveLength(2);
+    expect(outflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: inflow.id,
+      updatedAt: NOW + 2_000,
+      sourceId: "src_send_exchange",
+    });
+    expect(inflow).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+      updatedAt: NOW + 2_000,
+      sourceId: "src_receive_exchange",
+    });
+    expect(await db.sources.count()).toBe(0);
+  });
+
+  it("leaves mismatched and null hashes pending after an import", async () => {
+    await importInto(
+      strikeTransfer("tx-send-2", "Send", "-0.00200000", SEND_TXID),
+      "src_send_exchange",
+      NOW,
+    );
+    await importInto(
+      strikeTransfer("tx-receive-2", "Receive", "0.00150000", OTHER_TXID),
+      "src_receive_exchange",
+      NOW + 1_000,
+    );
+
+    const mismatch = await transfersFor(SEND_TXID);
+    const other = await transfersFor(OTHER_TXID);
+
+    expect(mismatch).toHaveLength(1);
+    expect(mismatch[0]).toMatchObject({
+      pairingStatus: "pending",
+      pairedEventId: null,
+      updatedAt: NOW,
+    });
+    expect(other).toHaveLength(1);
+    expect(other[0]).toMatchObject({
+      pairingStatus: "pending",
+      pairedEventId: null,
+      updatedAt: NOW + 1_000,
+    });
+
+    await importInto(
+      {
+        fileName: "null-hash.csv",
+        text: [
+          HEADER,
+          "tx-null-receive,Jun 02 2026 12:00:00,Completed,Receive,,,0.00100000,,,,",
+        ].join("\n"),
+      },
+      "src_null_source",
+      NOW + 2_000,
+    );
+
+    const stored = (await listEvents()).find(
+      (event) => event.externalId === "tx-null-receive",
+    );
+
+    expect(stored).toMatchObject({
+      type: "selfTransferIn",
+      txid: null,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    });
+  });
+
+  it("leaves every candidate pending when one hash has two matching outflows", async () => {
+    await importInto(
+      strikeTransfer("tx-send-a", "Send", "-0.00200000", SEND_TXID),
+      "src_send_a",
+      NOW,
+    );
+    await importInto(
+      strikeTransfer("tx-send-b", "Send", "-0.00200000", SEND_TXID),
+      "src_send_b",
+      NOW + 1_000,
+    );
+    await importInto(
+      strikeTransfer("tx-receive-c", "Receive", "0.00150000", SEND_TXID),
+      "src_receive_c",
+      NOW + 2_000,
+    );
+
+    const stored = await transfersFor(SEND_TXID);
+
+    expect(stored).toHaveLength(3);
+    expect(
+      stored.every((event) =>
+        event.type !== "selfTransferOut" && event.type !== "selfTransferIn"
+          ? false
+          : event.pairingStatus === "pending" && event.pairedEventId === null,
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves both candidates pending when the automatic pairing write fails", async () => {
+    await importInto(
+      strikeTransfer("tx-send-fail", "Send", "-0.00200000", SEND_TXID),
+      "src_send_exchange",
+      NOW,
+    );
+
+    const realBulkPut = db.events.bulkPut.bind(db.events);
+    let calls = 0;
+    const failingSecondWrite = async (
+      rows: Parameters<typeof realBulkPut>[0],
+    ): Promise<string> => {
+      calls += 1;
+
+      if (calls === 2) {
+        await realBulkPut(rows.slice(0, 1));
+        throw new Error("the pairing write failed");
+      }
+
+      return await realBulkPut(rows);
+    };
+    vi.spyOn(db.events, "bulkPut").mockImplementation(
+      failingSecondWrite as unknown as typeof db.events.bulkPut,
+    );
+
+    await expect(
+      importInto(
+        strikeTransfer("tx-receive-fail", "Receive", "0.00150000", SEND_TXID),
+        "src_receive_exchange",
+        NOW + 2_000,
+      ),
+    ).rejects.toThrow("the pairing write failed");
+
+    const stored = await transfersFor(SEND_TXID);
+
+    expect(stored).toHaveLength(2);
+    expect(
+      stored.every((event) =>
+        event.type !== "selfTransferOut" && event.type !== "selfTransferIn"
+          ? false
+          : event.pairingStatus === "pending" && event.pairedEventId === null,
+      ),
+    ).toBe(true);
+  });
+
+  it("applies unique txid pairs after a Coinbase import with no wallet source", async () => {
+    const outflow: SelfTransferOutEvent = {
+      id: "evt_coinbase_out",
+      type: "selfTransferOut",
+      occurredAt: NOW - 10_000,
+      updatedAt: NOW - 10_000,
+      settlementCurrency: "EUR",
+      sats: 2_000_000,
+      feeSats: 500,
+      description: null,
+      note: null,
+      sourceId: "src_seed",
+      sourceLabel: "Seed",
+      counterparty: null,
+      externalId: "seed-out",
+      txid: SEND_TXID,
+      pairingStatus: "pending",
+      pairedEventId: null,
+    };
+    const inflow: SelfTransferInEvent = {
+      ...outflow,
+      id: "evt_coinbase_in",
+      type: "selfTransferIn",
+      settlementCurrency: "EUR",
+      sats: 1_500_000,
+      externalId: "seed-in",
+    };
+
+    await upsertEvents([outflow, inflow]);
+    await importCoinbase([coinbaseFile()], NOW + 5_000);
+
+    const stored = await transfersFor(SEND_TXID);
+    const pairedOut = stored.find((event) => event.id === outflow.id);
+    const pairedIn = stored.find((event) => event.id === inflow.id);
+
+    expect(pairedOut).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: inflow.id,
+      updatedAt: NOW + 5_000,
+    });
+    expect(pairedIn).toMatchObject({
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+      updatedAt: NOW + 5_000,
     });
   });
 });

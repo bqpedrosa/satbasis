@@ -164,3 +164,4 @@ record.
 | [0129](0129-a-landed-restore-ends-the-undo-window.md) | A landed restore ends the undo window — supersedes ADR-0100, supersedes ADR-0103 |
 | [0130](0130-the-image-is-published-by-manual-dispatch-on-master.md) | The image is published by manual dispatch on master — supersedes ADR-0125 |
 | [0131](0131-transaction-hash-is-the-primary-pairing-key.md) | Transaction hash is the primary pairing key — supersedes ADR-0027, supersedes ADR-0092, names ADR-0098, names ADR-0113 |
+| [0132](0132-automatic-pairing-of-pending-transfers-by-transaction-hash.md) | Automatic pairing of pending transfers by transaction hash — supersedes ADR-0036, names ADR-0027, names ADR-0032, names ADR-0037, names ADR-0050, names ADR-0042, names ADR-0089, names ADR-0091, names ADR-0113, names ADR-0131 |

@@ -37,6 +37,9 @@ export const useWalletScan = () => {
     },
     onSettled: async () => {
       await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.ledger.all,
+      });
+      await queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.sources.all,
       });
       await queryClient.invalidateQueries({

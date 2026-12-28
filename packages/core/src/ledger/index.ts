@@ -8,6 +8,10 @@ import { readMovement } from "./group";
 import type { LedgerMergeOutcome } from "./merge";
 
 export {
+  type ProduceAutomaticPairingOptions,
+  produceAutomaticPairing,
+} from "./automatic-pairing";
+export {
   type DeletedEvent,
   deletedEventSchema,
 } from "./deletion";

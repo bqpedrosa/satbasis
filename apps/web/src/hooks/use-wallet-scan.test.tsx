@@ -245,6 +245,9 @@ describe("useWalletScan", () => {
       });
     });
     expect(invalidate).toHaveBeenCalledWith({
+      queryKey: QUERY_KEYS.ledger.all,
+    });
+    expect(invalidate).toHaveBeenCalledWith({
       queryKey: QUERY_KEYS.sources.all,
     });
   });

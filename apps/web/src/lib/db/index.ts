@@ -1,3 +1,4 @@
+export { applyAutomaticPairing } from "./automatic-pairing";
 export {
   chainStateRepository,
   clearChainState,

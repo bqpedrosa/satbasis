@@ -572,12 +572,24 @@ that imports `papaparse` (ADR-0001).
 **Pairing** — matching a `selfTransferOut` to the `selfTransferIn` that receives
 it, or asserting that a set of outflows and inflows is one movement (a **transfer
 group**). Persisted, not inferred at read time, so a later import cannot re-pair a
-movement the user corrected (#30, ADR-0007, ADR-0037).
+movement the user corrected (#30, ADR-0007, ADR-0037). A person pairs a pair
+manually through the unfiltered pair-candidate set, or the wallet-output
+producer pairs a confirmed wallet output with its single candidate (ADR-0027,
+ADR-0131). Beside those rules, an automatic pass pairs a pending
+`selfTransferOut` with a pending `selfTransferIn` carrying the same non-null
+`txid` when each side has exactly one eligible counterpart for that hash and
+`readMovement` accepts the pair, writing reciprocal `pairedEventId` values and
+`updatedAt: now` after every statement import and every wallet batch that wrote
+events, in one store transaction (ADR-0132). The pass has no band fallback for
+a null hash, so null-hash flows stay pending for manual pairing, and it never
+touches an `unpaired`, `dismissed`, `disposed` or already `paired` transfer, a
+group member or a non-transfer event.
 
 **Pairing status** — `pending` (no search completed, a completed search with an
 unclaimed receipt inside its withhold band, a re-decidable receipt that matches
-the outflow on amount however long ago it occurred (ADR-0113), or a stored
-`estimated` receipt that
+the outflow on amount however long ago it occurred (ADR-0113), a pending
+transfer awaiting its unique non-null `txid` counterpart or left unmatched by
+this pass, or a stored `estimated` receipt that
 still holds the coins — its own confirmed output still stored and structurally
 candidate, not spent by the outflow's own transaction and not the outflow's own
 net-shape change output), `paired` (matched), `unpaired` (searched, no match),
@@ -610,9 +622,11 @@ is written only by a person's declaration on a `pending` outflow with no link, a
 a manual pair reverses it (`paired`), while no producer and no re-import writes or
 re-decides it (ADR-0014, ADR-0091). A **group member** reads
 `paired` with a null `pairedEventId`, and the group carries the membership; that
-row is read as part of its movement, not as a broken pair (ADR-0037). See
-ADR-0007, ADR-0022, ADR-0027, ADR-0032, ADR-0037, ADR-0042, ADR-0089,
-ADR-0091 and ADR-0113.
+row is read as part of its movement, not as a broken pair (ADR-0037). An
+ambiguous hash or a refused movement leaves every candidate `pending`; a
+null-hash transfer stays `pending` unless the manual pair or the unchanged
+wallet-output producer pairs it (ADR-0132). See ADR-0007, ADR-0022, ADR-0027,
+ADR-0032, ADR-0037, ADR-0042, ADR-0089, ADR-0091, ADR-0113 and ADR-0132.
 
 **Reconciliation** — checking the imported ledger against an independent source
 to confirm flows. A reconciliation record is not a ledger event (ADR-0003). The

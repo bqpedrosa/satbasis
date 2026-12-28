@@ -8,6 +8,7 @@ import {
   type WalletEvidence,
   type WalletOutputDecision,
 } from "@zk-sats/core";
+import { applyAutomaticPairing } from "./automatic-pairing";
 import { listAddresses, listUtxos } from "./chain-state-repository";
 import { db } from "./client";
 import { listDeletedEvents, listEvents } from "./ledger-repository";
@@ -95,6 +96,7 @@ export const recordWalletReceipts = async ({
         await db.events.put(outflow);
       }
     });
+    await applyAutomaticPairing(now);
   }
 
   const [events, sources] = await Promise.all([listEvents(), listSources()]);
@@ -116,6 +118,7 @@ export const recordWalletReceipts = async ({
         await db.events.put(outflow);
       }
     });
+    await applyAutomaticPairing(now);
   }
 
   return receipts.length;
