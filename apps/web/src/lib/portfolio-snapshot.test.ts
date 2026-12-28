@@ -1335,6 +1335,30 @@ describe("derivePortfolioSnapshot", () => {
     expect(snapshot.estimatedBySource[0]?.basisMinor).toBeGreaterThan(0);
   });
 
+  it("reads the carried exchange-lot basis in estimated coverage and agrees with the gain reading", () => {
+    const snapshot = deriveLag();
+
+    expect(snapshot.coverage).toMatchObject({
+      estimatedSats: 700_000,
+      estimatedBasisMinor: 14_000,
+    });
+    expect(snapshot.gain?.estimatedBasisMinor).toBe(
+      snapshot.coverage.estimatedBasisMinor,
+    );
+    expect(snapshot.costBasisMinor).toBe(
+      snapshot.coverage.knownBasisMinor + snapshot.coverage.estimatedBasisMinor,
+    );
+    expect(snapshot.estimatedBySource).toEqual([
+      {
+        sourceId: "src_cold",
+        label: "Cold storage",
+        sats: 700_000,
+        basisMinor: 14_000,
+        statementPendingSats: 700_000,
+      },
+    ]);
+  });
+
   it("no reconciliation input produces no statement-lag warning", () => {
     const withoutInput = deriveLag({
       reconciliations: [],

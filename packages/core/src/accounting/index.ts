@@ -1,5 +1,7 @@
 export {
   type BasisCoverage,
+  type CarriedBasisSlice,
+  type CarriedCandidateBasis,
   estimateBasisAt,
   type ResolvedBasis,
   type ResolvedLot,

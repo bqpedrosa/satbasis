@@ -9,6 +9,8 @@ export type {
 } from "./accounting";
 export {
   type BasisCoverage,
+  type CarriedBasisSlice,
+  type CarriedCandidateBasis,
   type Comparability,
   composePortfolio,
   computeLots,

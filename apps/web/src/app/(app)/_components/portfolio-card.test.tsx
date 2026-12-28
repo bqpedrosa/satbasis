@@ -727,7 +727,7 @@ describe("PortfolioCard", () => {
     ).not.toBeInTheDocument();
     fireEvent.pointerEnter(info);
     expect(tooltip()).toHaveTextContent(
-      "price at receipt for lots with no recorded basis. It is derived at read and never written",
+      "price at receipt for lots with no recorded basis, or the recorded basis of the exchange lots a statement-lag correction assumes moved the receipt. It is derived at read and never written",
     );
     expect(card.contains(tooltip())).toBe(false);
     expect(
@@ -737,14 +737,14 @@ describe("PortfolioCard", () => {
     fireEvent.pointerLeave(info);
     fireEvent.click(info);
     expect(tooltip()).toHaveTextContent(
-      "price at receipt for lots with no recorded basis. It is derived at read and never written",
+      "price at receipt for lots with no recorded basis, or the recorded basis of the exchange lots a statement-lag correction assumes moved the receipt. It is derived at read and never written",
     );
     expect(card.contains(tooltip())).toBe(false);
     fireEvent.blur(info);
     fireEvent.focus(info);
     expect(tooltip()).toHaveAttribute("data-open");
     expect(tooltip()).toHaveTextContent(
-      "price at receipt for lots with no recorded basis. It is derived at read and never written",
+      "price at receipt for lots with no recorded basis, or the recorded basis of the exchange lots a statement-lag correction assumes moved the receipt. It is derived at read and never written",
     );
     expect(
       screen.queryByTestId("portfolio-cost-basis-estimated-definition"),

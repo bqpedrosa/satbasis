@@ -12,7 +12,6 @@ import { computeValueChange } from "../portfolio";
 import { type Change, filterByRange, type RangeValue } from "../range";
 import { type BasisCoverage, resolveEstimatedBasis } from "./basis";
 import { fxFactorForRate, headFxPoint, usableFxPoints } from "./fx";
-import type { Lots } from "./lots";
 import { convertMinorByFx, rateMinorOf, valueMinorOf } from "./money";
 import { headPrice, usablePrices } from "./prices";
 import type {
@@ -22,6 +21,7 @@ import type {
 import {
   advanceWithVirtualOutflows,
   latestAppliedLagInstant,
+  readStatementLag,
   resolveStatementLagCorrections,
 } from "./statement-lag";
 import { FIFO_LOT_STRATEGY } from "./strategy";
@@ -30,7 +30,6 @@ import {
   holdingsSats,
   initialMovements,
   orderLog,
-  summariseLots,
 } from "./walk";
 
 export type ValuationCurrency =
@@ -207,34 +206,24 @@ export const unrealisedGain = (
   statementLagExclusions?: readonly StatementLagExclusion[],
 ): UnrealisedGain => {
   const comparability = compareCurrencies(events, prices.currency);
-  const head = headPrice(usablePrices(prices.points));
-  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
-  const state = createLotState(initialMovements(walk));
-
-  const virtualOutflows = resolveStatementLagCorrections(
+  const reading = readStatementLag(
     events,
     groups,
-    statementLag ?? [],
-    statementLagExclusions ?? [],
-  ).outflows;
-  advanceWithVirtualOutflows(
-    state,
-    walk,
-    0,
-    head === null
-      ? Number.POSITIVE_INFINITY
-      : Math.max(head.timestamp, latestAppliedLagInstant(virtualOutflows)),
-    virtualOutflows,
+    prices,
+    statementLag,
+    statementLagExclusions,
   );
-
-  const lots: Lots = summariseLots(state);
-  const currencyByEventId = new Map(
-    events.map((event) => [event.id, event.settlementCurrency]),
+  const head = reading.head;
+  const state = reading.state;
+  const { coverage, lots: resolvedLots } = resolveEstimatedBasis(
+    reading.lots,
+    prices,
+    {
+      fx,
+      currencyByEventId: reading.currencyByEventId,
+      carriedByCandidate: reading.carriedByCandidate,
+    },
   );
-  const { coverage, lots: resolvedLots } = resolveEstimatedBasis(lots, prices, {
-    fx,
-    currencyByEventId,
-  });
   const costBasisMinor =
     coverage.knownBasisMinor + coverage.estimatedBasisMinor;
   const valueMinor =

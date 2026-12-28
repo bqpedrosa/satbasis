@@ -456,3 +456,377 @@ describe("resolveEstimatedBasis with FX", () => {
     expect(result.lots[0]?.recordedCurrency).toBe("USD");
   });
 });
+
+describe("resolveEstimatedBasis with carried contributions", () => {
+  const usdPrices: PriceSeries = {
+    currency: "USD",
+    points: [
+      { timestamp: T0, price: 20_000 },
+      { timestamp: T0 + DAY_MS, price: 40_000 },
+      { timestamp: T0 + 2 * DAY_MS, price: 60_000 },
+    ],
+  };
+  const eurPrices: PriceSeries = {
+    currency: "EUR",
+    points: [
+      { timestamp: T0, price: 20_000 },
+      { timestamp: T0 + 10 * DAY_MS, price: 50_000 },
+    ],
+  };
+  const eurUsd: FxSeries = {
+    baseCurrency: "EUR",
+    quoteCurrency: "USD",
+    points: [
+      { timestamp: T0, rate: 1.1 },
+      { timestamp: T0 + 10 * DAY_MS, rate: 1.2 },
+    ],
+  };
+
+  it("combines carried basis and receipt-date fallback as one estimated figure", () => {
+    const lot = unknownAt(T0 + 2 * DAY_MS, 1_000);
+    const result = resolveEstimatedBasis(makeLots([lot]), usdPrices, {
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 1_000,
+            slices: [
+              {
+                acquisitionEventId: "evt_origin",
+                acquiredAt: T0,
+                sats: 400,
+                basis: 2_000,
+              },
+            ],
+            fallbackSats: 600,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 2_036,
+    });
+    expect(result.lots[0]?.recordedBasisMinor).toBeNull();
+    expect(result.lots[0]?.recordedCurrency).toBeNull();
+    expect(result.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 1_000,
+      unknownSats: 0,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 2_036,
+    });
+  });
+
+  it("carries a zero basis without a receipt price point when fully carried", () => {
+    const lot = unknownAt(T0 + DAY_MS, 1_000);
+    const result = resolveEstimatedBasis(
+      makeLots([lot]),
+      { currency: "USD", points: [] },
+      {
+        carriedByCandidate: new Map([
+          [
+            lot.acquisitionEventId,
+            {
+              coveredSats: 1_000,
+              slices: [
+                {
+                  acquisitionEventId: "evt_origin",
+                  acquiredAt: T0,
+                  sats: 1_000,
+                  basis: 0,
+                },
+              ],
+              fallbackSats: 0,
+            },
+          ],
+        ]),
+      },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 0,
+    });
+    expect(result.coverage.estimatedSats).toBe(1_000);
+  });
+
+  it("scales carried and fallback portions down to the live open sats", () => {
+    const lot = unknownAt(T0 + DAY_MS, 500);
+    const result = resolveEstimatedBasis(makeLots([lot]), usdPrices, {
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 1_000,
+            slices: [
+              {
+                acquisitionEventId: "evt_origin",
+                acquiredAt: T0,
+                sats: 500,
+                basis: 1_000,
+              },
+            ],
+            fallbackSats: 500,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 510,
+    });
+  });
+
+  it("scales a fully carried candidate with no fallback portion down to the live open sats", () => {
+    const lot = unknownAt(T0 + DAY_MS, 500);
+    const result = resolveEstimatedBasis(makeLots([lot]), usdPrices, {
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 1_000,
+            slices: [
+              {
+                acquisitionEventId: "evt_origin",
+                acquiredAt: T0,
+                sats: 1_000,
+                basis: 1_000,
+              },
+            ],
+            fallbackSats: 0,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 500,
+    });
+  });
+
+  it("treats a carried candidate with only fallback sats as a receipt-date estimate", () => {
+    const lot = unknownAt(T0 + DAY_MS, 400);
+    const result = resolveEstimatedBasis(makeLots([lot]), usdPrices, {
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          { coveredSats: 1_000, slices: [], fallbackSats: 1_000 },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 16,
+    });
+  });
+
+  it("estimates extra live sats beyond the matched capacity at the receipt date", () => {
+    const lot = unknownAt(T0 + DAY_MS, 1_500);
+    const result = resolveEstimatedBasis(makeLots([lot]), usdPrices, {
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 1_000,
+            slices: [
+              {
+                acquisitionEventId: "evt_origin",
+                acquiredAt: T0,
+                sats: 1_000,
+                basis: 1_000,
+              },
+            ],
+            fallbackSats: 0,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 1_020,
+    });
+  });
+
+  it("converts a carried foreign slice once at its drawn acquisition date", () => {
+    const lot = unknownAt(T0 + 10 * DAY_MS, 1_000);
+    const result = resolveEstimatedBasis(makeLots([lot]), eurPrices, {
+      fx: eurUsd,
+      currencyByEventId: new Map([["evt_usd_origin", "USD"]]),
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 1_000,
+            slices: [
+              {
+                acquisitionEventId: "evt_usd_origin",
+                acquiredAt: T0,
+                sats: 1_000,
+                basis: 11_000,
+              },
+            ],
+            fallbackSats: 0,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 10_000,
+    });
+  });
+
+  it("converts a carried slice in the direct supported pair", () => {
+    const lot = unknownAt(T0 + DAY_MS);
+    const result = resolveEstimatedBasis(
+      makeLots([lot]),
+      { currency: "USD", points: [{ timestamp: T0, price: 20_000 }] },
+      {
+        fx: eurUsd,
+        currencyByEventId: new Map([["evt_eur_origin", "EUR"]]),
+        carriedByCandidate: new Map([
+          [
+            lot.acquisitionEventId,
+            {
+              coveredSats: 2_500,
+              slices: [
+                {
+                  acquisitionEventId: "evt_eur_origin",
+                  acquiredAt: T0,
+                  sats: 2_500,
+                  basis: 10_000,
+                },
+              ],
+              fallbackSats: 0,
+            },
+          ],
+        ]),
+      },
+    );
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 11_000,
+    });
+  });
+
+  it("carries a supported-currency foreign zero without needing an FX rate", () => {
+    const lot = unknownAt(T0 + 2 * DAY_MS);
+    const result = resolveEstimatedBasis(makeLots([lot]), eurPrices, {
+      currencyByEventId: new Map([["evt_usd_zero", "USD"]]),
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 2_500,
+            slices: [
+              {
+                acquisitionEventId: "evt_usd_zero",
+                acquiredAt: T0,
+                sats: 2_500,
+                basis: 0,
+              },
+            ],
+            fallbackSats: 0,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({
+      kind: "estimated",
+      basisMinor: 0,
+    });
+  });
+
+  it("sends a carried slice unknown when no acquisition-date rate exists", () => {
+    const lot = unknownAt(T0 + 2 * DAY_MS);
+    const result = resolveEstimatedBasis(makeLots([lot]), eurPrices, {
+      fx: eurUsd,
+      currencyByEventId: new Map([["evt_usd_origin", "USD"]]),
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 2_500,
+            slices: [
+              {
+                acquisitionEventId: "evt_usd_origin",
+                acquiredAt: T0 - 1,
+                sats: 2_500,
+                basis: 11_000,
+              },
+            ],
+            fallbackSats: 0,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({ kind: "unknown" });
+    expect(result.coverage.unknownSats).toBe(2_500);
+  });
+
+  it("sends a carried slice unknown when its origin currency is unknown", () => {
+    const lot = unknownAt(T0 + 2 * DAY_MS);
+    const result = resolveEstimatedBasis(makeLots([lot]), eurPrices, {
+      fx: eurUsd,
+      currencyByEventId: new Map(),
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 2_500,
+            slices: [
+              {
+                acquisitionEventId: "evt_usd_origin",
+                acquiredAt: T0,
+                sats: 2_500,
+                basis: 11_000,
+              },
+            ],
+            fallbackSats: 0,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({ kind: "unknown" });
+  });
+
+  it("sends the whole carried candidate unknown when its fallback has no receipt price", () => {
+    const lot = unknownAt(T0 - 1, 2_500);
+    const result = resolveEstimatedBasis(makeLots([lot]), eurPrices, {
+      fx: eurUsd,
+      currencyByEventId: new Map([["evt_usd_origin", "USD"]]),
+      carriedByCandidate: new Map([
+        [
+          lot.acquisitionEventId,
+          {
+            coveredSats: 2_500,
+            slices: [
+              {
+                acquisitionEventId: "evt_usd_origin",
+                acquiredAt: T0,
+                sats: 1_000,
+                basis: 11_000,
+              },
+            ],
+            fallbackSats: 1_500,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.lots[0]?.basis).toEqual({ kind: "unknown" });
+    expect(result.coverage.unknownSats).toBe(2_500);
+    expect(result.coverage.estimatedBasisMinor).toBe(0);
+  });
+});

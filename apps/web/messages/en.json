@@ -694,7 +694,7 @@
     "costBasisKnownInfo": "What known cost basis means",
     "costBasisKnownDefinition": "Known cost basis is a recorded statement basis, a user-entered basis, or a basis carried across a pair.",
     "costBasisEstimatedInfo": "What estimated cost basis means",
-    "costBasisEstimatedDefinition": "Estimated cost basis is the price at receipt for lots with no recorded basis. It is derived at read and never written.",
+    "costBasisEstimatedDefinition": "Estimated cost basis is the price at receipt for lots with no recorded basis, or the recorded basis of the exchange lots a statement-lag correction assumes moved the receipt. It is derived at read and never written.",
     "gainBtcComponent": "BTC component {amount}",
     "gainFxImpact": "FX impact {amount}",
     "displayValuation": "Display valuation, not tax-grade",

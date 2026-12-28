@@ -39,6 +39,11 @@ export type LotConsumption = {
   slices: LotConsumptionSlice[];
 };
 
+export type VirtualOutflowDraw = {
+  unbackedSats: number;
+  slices: LotConsumptionSlice[];
+};
+
 export type VirtualOutflow = {
   id: string;
   sourceId: string;
@@ -57,6 +62,7 @@ export type LotState = {
   movements: MovementAccumulator[];
   consumptions: LotConsumption[];
   appliedVirtualOutflowIds: Set<string>;
+  virtualOutflowDraws: Map<string, VirtualOutflowDraw>;
 };
 
 export type LogWalk = {
@@ -135,7 +141,7 @@ export const opensNullBasisLot = (
   return opensNullBasisLotFor(event, byId, isGroupMember);
 };
 
-const sliceOf = (
+export const sliceOf = (
   draw: LotDraw,
   sats: number,
   basis: number | null,
@@ -480,6 +486,7 @@ export const createLotState = (
   movements: movements.map((movement) => ({ ...movement })),
   consumptions: [],
   appliedVirtualOutflowIds: new Set(),
+  virtualOutflowDraws: new Map(),
 });
 
 export const orderLog = (

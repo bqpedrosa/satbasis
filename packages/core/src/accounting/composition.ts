@@ -13,22 +13,12 @@ import type { ReconciliationRecord } from "../reconciliation";
 import { resolveEstimatedBasis } from "./basis";
 import type { Lot } from "./lots";
 import { rateMinorOf, valueMinorOf } from "./money";
-import { headPrice, usablePrices } from "./prices";
 import {
-  advanceWithVirtualOutflows,
-  latestAppliedLagInstant,
-  resolveStatementLagCorrections,
+  readStatementLag,
   type StatementLagCorrection,
   type StatementLagExclusion,
 } from "./statement-lag";
-import { FIFO_LOT_STRATEGY } from "./strategy";
-import {
-  createLotState,
-  initialMovements,
-  opensNullBasisLot,
-  orderLog,
-  summariseLots,
-} from "./walk";
+import { opensNullBasisLot } from "./walk";
 
 export type PortfolioInputs = {
   events: readonly LedgerEvent[];
@@ -448,27 +438,17 @@ export const composePortfolio = ({
   statementLagExclusions,
   reconciliations,
 }: PortfolioInputs): PortfolioComposition => {
-  const head = headPrice(usablePrices(prices.points));
-  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
-  const state = createLotState(initialMovements(walk));
-
-  const resolvedLag = resolveStatementLagCorrections(
+  const reading = readStatementLag(
     events,
     groups,
-    statementLag ?? [],
-    statementLagExclusions ?? [],
+    prices,
+    statementLag,
+    statementLagExclusions,
   );
-  advanceWithVirtualOutflows(
-    state,
-    walk,
-    0,
-    head === null
-      ? Number.POSITIVE_INFINITY
-      : Math.max(head.timestamp, latestAppliedLagInstant(resolvedLag.outflows)),
-    resolvedLag.outflows,
-  );
-
-  const lots = summariseLots(state);
+  const lots = reading.lots;
+  const head = reading.head;
+  const resolvedLag = reading.resolved;
+  const carriedByCandidate = reading.carriedByCandidate;
   const unresolvedInbound = unresolvedInboundLots(lots.lots, events, groups);
   const buckets = bucketLots(lots.lots, sources);
   const headlineRate: StruckRate | null =
@@ -478,12 +458,10 @@ export const composePortfolio = ({
           currency: prices.currency,
           rateMinor: rateMinorOf(head.price, prices.currency),
         };
-  const currencyByEventId = new Map(
-    events.map((event) => [event.id, event.settlementCurrency]),
-  );
   const resolved = resolveEstimatedBasis(lots, prices, {
     fx,
-    currencyByEventId,
+    currencyByEventId: reading.currencyByEventId,
+    carriedByCandidate,
   });
 
   return {

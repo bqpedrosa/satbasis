@@ -153,14 +153,18 @@ currency at the FX rate for the lot's acquisition date, derived at read time
 for that reading and frozen there — never reconverted at today's rate. The
 stored amount is unchanged and stays in its `settlementCurrency`; no converted
 amount is stored (ADR-0107, ADR-0046). A lot already denominated in the display
-currency needs no conversion, and an estimated lot has no recorded basis to
-convert: it is struck directly in the display currency.
+currency needs no conversion, and an estimated lot with no carried recorded
+basis to convert is struck directly in the display currency; an estimated
+statement-lag candidate's carried exchange-lot portion converts once at its
+drawn lot's acquisition date (ADR-0136).
 
 **FX impact** — the component of the unrealised gain attributable to currency
 movement since acquisition: the residual of the total gain once the BTC
 component is taken, so BTC component + FX impact = total gain by construction.
 It is €0 when no conversion happened — a lot already in the display currency,
-or an estimated lot struck directly in it (ADR-0107).
+or an estimated lot struck directly in it (ADR-0107) — and an estimated
+statement-lag candidate whose carried exchange-lot basis converts once at its
+drawn acquisition date also carries no FX impact (ADR-0136).
 
 **BTC component** — the price component of the unrealised gain split: the
 local-currency price gain (value at the head BTC price in the lot's recorded
@@ -207,11 +211,18 @@ never silently promotes an estimated basis to a known one (#30, #32).
 a lot with no recorded basis: the nearest usable price-series point at or before
 the lot's receipt, applied to its remaining sats, in the display currency. It is
 struck directly in that currency and is never FX-converted, so its FX impact is
-€0 (ADR-0107). It is
+€0 (ADR-0107). For a candidate lot of an applied explained statement-lag
+correction, the sats the correction's virtual outflow drew from exchange lots
+with a recorded or stored basis instead carry that basis, converted once at the
+drawn lot's acquisition-date FX rate; sats backed by null-basis exchange lots or
+unbacked fall back to the receipt-date estimate. The candidate's carried and
+fallback portions combine into one estimated figure, and a missing acquisition
+rate or receipt price leaves the affected candidate `unknown` rather than a
+partial figure (ADR-0136). It is
 a value and never a provenance — no `LedgerEvent` is produced, no field on an
 event is written, and nothing is persisted — so a receipt the producer wrote
 keeps its `unknown` provenance and stays re-decidable, and a later pairing still
-replaces it (ADR-0034, ADR-0027, #232).
+replaces it (ADR-0034, ADR-0027, #232, ADR-0136).
 
 **Statement lag** — the interim state between a movement leaving a source and
 the statement of record recording it: the log momentarily still shows the sats
@@ -220,12 +231,19 @@ no known basis, so holdings double-count and per-source figures disagree until
 the statement arrives. The statement-lag reading assumes the explained
 difference is that movement and labels it statement-pending, with the check
 date the label belongs to — without promoting the wallet lot's estimated basis
-to known and without writing any provenance (ADR-0109). A difference no
+to known and without writing any provenance (ADR-0109). Its virtual outflow
+reports the exchange-lot slices it drew; those slices are allocated across the
+correction's candidate wallet receipts in acquisition order (ties by acquisition
+event id) up to each candidate's remaining sats, and each candidate combines its
+carried exchange-lot basis with receipt-date fallback for null-basis or unbacked
+sats into one estimated figure (ADR-0111, ADR-0136). A candidate whose carried
+basis needs a missing rate, or whose fallback needs a missing receipt price,
+resolves `unknown` (ADR-0136). A difference no
 explained subset accounts for is instead not counted: the source is counted
 at the figure the exchange reported from the acquisition time of the oldest
 source lots the exclusion's FIFO draw consumes, and the warning names the
-uncounted sats until a statement or a fresh check explains them (ADR-0112,
-ADR-0122).
+uncounted sats until a statement or a fresh check explains them; it carries no
+candidate lots and keeps the receipt-date estimate (ADR-0112, ADR-0122).
 
 **Lot** — a parcel of sats with a single basis, and the unit the engine computes
 holdings from. An `acquisition` and an `unknownBasisAcquisition` open one — the
@@ -257,19 +275,27 @@ realisation drew for its own `coverage` — and `knownBasisMinor` plus
 `estimatedBasisMinor` is exactly the cost basis the figure subtracts. A lot is
 **known** when its non-null basis comes from `recorded`, `user` or `paired`;
 **estimated** when its non-null basis has the `estimated`
-provenance, or when a null basis has a usable price point at or before its
+provenance, when a null basis has a usable price point at or before its
 `acquiredAt` (the **derived estimate**; struck directly in the display currency,
-never FX-converted); and **unknown** when its basis is null and no such point
-exists, or when a recorded basis in another currency has no usable FX rate at
+never FX-converted), or when the lot is a candidate of an applied explained
+statement-lag correction and combines carried exchange-lot basis (converted at
+the drawn lot's acquisition date) with receipt-date fallback; and **unknown**
+when its basis is null and no such point exists, when a statement-lag candidate
+needs an acquisition rate or receipt price that is missing, or when a recorded
+basis in another currency has no usable FX rate at
 or before its acquisition date — that lot falls into the unknown population
-rather than withholding the whole reading (ADR-0107). Coverage is resolved at read time by
-`resolveEstimatedBasis`: the estimate is a value, so no provenance is written and
-no event is produced. A genuine zero basis (`basisMinor: 0`) keeps its own
-provenance and stays inside the known total; `0` and `null` are never conflated
-(ADR-0034 §"The estimate is derived, never written").
+rather than withholding the whole reading (ADR-0107, ADR-0136). A carried
+statement-lag basis never promotes its candidate to known. Coverage is resolved
+at read time by `resolveEstimatedBasis`: the estimate is a value, so no
+provenance is written and no event is produced. A genuine zero basis
+(`basisMinor: 0`) keeps its own provenance and stays inside the known total, and
+a recorded zero carried from an exchange lot stays an estimated zero rather than
+falling back; `0` and `null` are never conflated
+(ADR-0034 §"The estimate is derived, never written", ADR-0043, ADR-0136).
 
 **Unrealised gain** — the stack valued at the reference time minus its cost basis,
-carried by `GainFigure`: `valueMinor`, `costBasisMinor` (known plus estimated),
+carried by `GainFigure`: `valueMinor`, `costBasisMinor` (known plus estimated,
+including any exchange-lot basis carried to explained statement-lag candidates),
 `estimatedBasisMinor`, `gainMinor` and `percent`. Since ADR-0107 it is struck in
 the display currency — value minus converted basis — and splits into its BTC
 component and FX impact, which sum to the total exactly; a mixed-currency log

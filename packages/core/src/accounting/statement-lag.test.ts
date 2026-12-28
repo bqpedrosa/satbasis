@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Source } from "../contract";
+import type { FxSeries, Source } from "../contract";
 import type { ReconciliationRecord } from "../reconciliation";
 import {
   makeAcquisition,
+  makeDisposal,
   makeUnknownBasisAcquisition,
 } from "../test/ledger-events";
 import { makeLotFixture } from "../test/lots";
@@ -20,6 +21,7 @@ import {
   unrealisedGain,
   valueSeries,
 } from "./index";
+import { allocateCarriedBasis } from "./statement-lag";
 
 const PERIOD_END = 10_000;
 const CHECKED_AT = 20_000;
@@ -368,18 +370,23 @@ describe("the statement-lag correction in the portfolio readings", () => {
   });
 
   const composeLag = (
-    events: ReturnType<typeof lagLog>,
+    events: Parameters<typeof composePortfolio>[0]["events"],
     correction?: StatementLagCorrection,
-    sources: readonly Source[] = lagSources(),
-    reconciliations: readonly ReconciliationRecord[] = [],
+    options: {
+      sources?: readonly Source[];
+      reconciliations?: readonly ReconciliationRecord[];
+      prices?: ReturnType<typeof lagPrices>;
+      fx?: FxSeries;
+    } = {},
   ) =>
     composePortfolio({
       events,
-      prices: lagPrices(),
+      prices: options.prices ?? lagPrices(),
+      fx: options.fx,
       groups: [],
-      sources,
+      sources: options.sources ?? lagSources(),
       statementLag: correction === undefined ? undefined : [correction],
-      reconciliations,
+      reconciliations: options.reconciliations ?? [],
     });
 
   const rowFor = (
@@ -496,29 +503,39 @@ describe("the statement-lag correction in the portfolio readings", () => {
 
     expect(series.holdingsSats).toBe(1_900_000);
     expect(series.referenceTimestamp).toBe(10_000);
+    const composition = composeLag(events, correction);
     expect(gain.coverage).toEqual({
       knownSats: 1_200_000,
       estimatedSats: 700_000,
       unknownSats: 0,
       knownBasisMinor: 24_000,
-      estimatedBasisMinor: 42_000,
+      estimatedBasisMinor: 14_000,
     });
     expect(gain.gain).toMatchObject({
       valueMinor: 114_000,
-      costBasisMinor: 66_000,
-      estimatedBasisMinor: 42_000,
-      gainMinor: 48_000,
-      btcComponentMinor: 48_000,
+      costBasisMinor: 38_000,
+      estimatedBasisMinor: 14_000,
+      gainMinor: 76_000,
+      btcComponentMinor: 76_000,
       fxImpactMinor: 0,
     });
-    expect(gain.gain?.percent).toBeCloseTo(0.7272727272727273, 10);
+    expect(gain.gain?.percent).toBe(2);
     expect(rowFor(breakdown, "src_strike")).toMatchObject({
       sats: 1_200_000,
       valueMinor: 72_000,
     });
     expect(breakdown.reduce((total, row) => total + row.sats, 0)).toBe(
-      1_900_000,
+      series.holdingsSats,
     );
+    expect(composition.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 700_000,
+        basisMinor: gain.coverage.estimatedBasisMinor,
+        statementPendingSats: 700_000,
+      },
+    ]);
   });
 
   it("anchors an unexplained exclusion at the acquisition time of the lots it draws, not at checkedAt", () => {
@@ -666,12 +683,19 @@ describe("the statement-lag correction in the portfolio readings", () => {
         sourceId: "src_wallet",
         label: "Wallet",
         sats: 700_000,
-        basisMinor: 42_000,
+        basisMinor: 14_000,
         statementPendingSats: 700_000,
       },
     ]);
     expect(events).toEqual(before);
     expect(events).toHaveLength(5);
+    expect(
+      events.find((event) => event.id === "evt_receipt_one"),
+    ).toMatchObject({
+      type: "unknownBasisAcquisition",
+      amountMinor: null,
+      basisProvenance: "unknown",
+    });
     expect(realisedPnl(events, lagPrices(), [])).toEqual([]);
   });
 
@@ -714,7 +738,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
     const { breakdown } = composeLag(
       events,
       correctionFor({ ledgerSats: 1_000_000 }),
-      sources,
+      { sources },
     );
 
     expect(rowFor(breakdown, "src_other")?.sats).toBe(250_000);
@@ -743,6 +767,9 @@ describe("the statement-lag correction in the portfolio readings", () => {
     const dormant = correctionFor({ ledgerSats: 1_900_001 });
 
     expect(composeLag(events, dormant)).toEqual(composeLag(events));
+    expect(composeLag(events, dormant).estimatedBySource[0]?.basisMinor).toBe(
+      42_000,
+    );
     expect(valueSeries(events, prices, "ALL", [], [dormant])).toEqual(
       valueSeries(events, prices, "ALL", []),
     );
@@ -855,7 +882,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
         sourceId: "src_wallet",
         label: "Wallet",
         sats: 1_000_000,
-        basisMinor: 60_000,
+        basisMinor: 20_000,
         statementPendingSats: 1_000_000,
       },
     ]);
@@ -1115,5 +1142,391 @@ describe("the statement-lag correction in the portfolio readings", () => {
       sats: 1_900_000,
       uncountedSats: 0,
     });
+  });
+
+  it("allocates drawn exchange-lot slices across candidates in acquisition and event-id order", () => {
+    const candidateAt = (
+      acquisitionEventId: string,
+      acquiredAt: number,
+      satsRemaining: number,
+    ): Lot =>
+      makeLotFixture({
+        acquisitionEventId,
+        acquiredAt,
+        sourceId: "src_wallet",
+        sourceLabel: "Wallet",
+        sats: satsRemaining,
+        satsRemaining,
+        basisMinor: null,
+        basisProvenance: "unknown",
+      });
+    const later = candidateAt("evt_cand_c", 3_500, 200_000);
+    const sameTimeLaterId = candidateAt("evt_cand_b", 3_000, 300_000);
+    const sameTimeEarlierId = candidateAt("evt_cand_a", 3_000, 200_000);
+    const draw = {
+      unbackedSats: 0,
+      slices: [
+        {
+          acquisitionEventId: "evt_buy_old",
+          acquiredAt: 1_000,
+          sats: 500_000,
+          basis: 10_000,
+          basisProvenance: "recorded" as const,
+        },
+        {
+          acquisitionEventId: "evt_buy_new",
+          acquiredAt: 1_500,
+          sats: 200_000,
+          basis: 4_000,
+          basisProvenance: "recorded" as const,
+        },
+      ],
+    };
+    const correction = correctionFor({
+      match: {
+        explainedSats: 700_000,
+        candidateLots: [later, sameTimeLaterId, sameTimeEarlierId],
+      },
+    });
+    const reordered = correctionFor({
+      match: {
+        explainedSats: 700_000,
+        candidateLots: [sameTimeEarlierId, later, sameTimeLaterId],
+      },
+    });
+
+    const allocated = allocateCarriedBasis(correction, draw);
+
+    expect(allocateCarriedBasis(reordered, draw)).toEqual(allocated);
+    expect(allocated.get("evt_cand_a")).toEqual({
+      coveredSats: 200_000,
+      slices: [
+        {
+          acquisitionEventId: "evt_buy_old",
+          acquiredAt: 1_000,
+          sats: 200_000,
+          basis: 4_000,
+        },
+      ],
+      fallbackSats: 0,
+    });
+    expect(allocated.get("evt_cand_b")).toEqual({
+      coveredSats: 300_000,
+      slices: [
+        {
+          acquisitionEventId: "evt_buy_old",
+          acquiredAt: 1_000,
+          sats: 300_000,
+          basis: 6_000,
+        },
+      ],
+      fallbackSats: 0,
+    });
+    expect(allocated.get("evt_cand_c")).toEqual({
+      coveredSats: 200_000,
+      slices: [
+        {
+          acquisitionEventId: "evt_buy_new",
+          acquiredAt: 1_500,
+          sats: 200_000,
+          basis: 4_000,
+        },
+      ],
+      fallbackSats: 0,
+    });
+  });
+
+  it("falls back to the receipt-date price for unbacked sats while carrying drawn basis", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy",
+        occurredAt: 1_000,
+        sats: 400_000,
+        amountMinor: 8_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const correction = correctionFor({ ledgerSats: 400_000 });
+    const gain = unrealisedGain(events, lagPrices(), [], undefined, [
+      correction,
+    ]);
+    const composition = composeLag(events, correction);
+
+    expect(gain.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 26_000,
+    });
+    expect(composition.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 700_000,
+        basisMinor: 26_000,
+        statementPendingSats: 700_000,
+      },
+    ]);
+  });
+
+  it("falls back to the receipt-date price for sats drawn from a null-basis exchange lot", () => {
+    const events = [
+      makeUnknownBasisAcquisition({
+        id: "evt_buy_unknown",
+        occurredAt: 1_000,
+        sats: 700_000,
+        amountMinor: null,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const correction = correctionFor({ ledgerSats: 700_000 });
+    const gain = unrealisedGain(events, lagPrices(), [], undefined, [
+      correction,
+    ]);
+
+    expect(gain.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 42_000,
+    });
+  });
+
+  it("carries a recorded zero exchange-lot basis as zero estimated basis", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_zero",
+        occurredAt: 1_000,
+        sats: 700_000,
+        amountMinor: 0,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const correction = correctionFor({ ledgerSats: 700_000 });
+    const gain = unrealisedGain(events, lagPrices(), [], undefined, [
+      correction,
+    ]);
+    const composition = composeLag(events, correction);
+
+    expect(gain.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 0,
+    });
+    expect(composition.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 700_000,
+        basisMinor: 0,
+        statementPendingSats: 700_000,
+      },
+    ]);
+  });
+
+  it("converts carried foreign-currency slices at the drawn lot's acquisition date", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_old",
+        occurredAt: 1_000,
+        sats: 1_000_000,
+        amountMinor: 11_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const eurPrices = makePrices(
+      [
+        [1_000, 20_000],
+        [3_000, 50_000],
+        [3_500, 50_000],
+        [10_000, 50_000],
+      ],
+      "EUR",
+    );
+    const fx: FxSeries = {
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      points: [
+        { timestamp: 1_000, rate: 1.1 },
+        { timestamp: 3_500, rate: 2.2 },
+        { timestamp: 10_000, rate: 2.2 },
+      ],
+    };
+    const correction = correctionFor({ ledgerSats: 1_000_000 });
+    const gain = unrealisedGain(events, eurPrices, [], fx, [correction]);
+    const composition = composeLag(events, correction, {
+      prices: eurPrices,
+      fx,
+    });
+
+    expect(gain.coverage).toEqual({
+      knownSats: 300_000,
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      knownBasisMinor: 3_000,
+      estimatedBasisMinor: 7_000,
+    });
+    expect(composition.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 700_000,
+        basisMinor: 7_000,
+        statementPendingSats: 700_000,
+      },
+    ]);
+  });
+
+  it("leaves carried candidates unknown when no acquisition-date rate exists", () => {
+    const events = [
+      makeAcquisition({
+        id: "evt_buy_usd",
+        occurredAt: 500,
+        sats: 700_000,
+        amountMinor: 7_700,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const eurPrices = makePrices(
+      [
+        [1_000, 20_000],
+        [3_000, 50_000],
+        [10_000, 50_000],
+      ],
+      "EUR",
+    );
+    const fx: FxSeries = {
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      points: [{ timestamp: 1_000, rate: 1.1 }],
+    };
+    const correction = correctionFor({ ledgerSats: 700_000 });
+    const gain = unrealisedGain(events, eurPrices, [], fx, [correction]);
+    const composition = composeLag(events, correction, {
+      prices: eurPrices,
+      fx,
+    });
+
+    expect(gain.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 0,
+      unknownSats: 700_000,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 0,
+    });
+    expect(composition.estimatedBySource).toEqual([]);
+  });
+
+  it("leaves a candidate unknown when its fallback has no receipt price, and needs no price for a fully carried lot", () => {
+    const mixedEvents = [
+      makeAcquisition({
+        id: "evt_buy_partial",
+        occurredAt: 1_000,
+        sats: 400_000,
+        amountMinor: 8_000,
+        settlementCurrency: "USD",
+        sourceId: "src_strike",
+        sourceLabel: "Strike",
+      }),
+      ...walletReceipts(),
+    ];
+    const latePrices = makePrices([[10_000, 60_000]]);
+    const mixedCorrection = correctionFor({ ledgerSats: 400_000 });
+    const mixed = unrealisedGain(mixedEvents, latePrices, [], undefined, [
+      mixedCorrection,
+    ]);
+    const composition = composeLag(mixedEvents, mixedCorrection, {
+      prices: latePrices,
+    });
+
+    expect(mixed.coverage).toEqual({
+      knownSats: 0,
+      estimatedSats: 300_000,
+      unknownSats: 400_000,
+      knownBasisMinor: 0,
+      estimatedBasisMinor: 6_000,
+    });
+    expect(composition.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 300_000,
+        basisMinor: 6_000,
+        statementPendingSats: 300_000,
+      },
+    ]);
+
+    const fullyCarried = unrealisedGain(lagLog(), latePrices, [], undefined, [
+      correctionFor(),
+    ]);
+
+    expect(fullyCarried.coverage).toMatchObject({
+      estimatedSats: 700_000,
+      unknownSats: 0,
+      estimatedBasisMinor: 14_000,
+    });
+  });
+
+  it("scales a candidate to its live open sats and leaves realised P&L uncarried", () => {
+    const events = [
+      ...lagLog(),
+      makeDisposal({
+        id: "evt_spend",
+        occurredAt: 4_500,
+        sats: 100_000,
+        amountMinor: 10_000,
+        settlementCurrency: "USD",
+        sourceId: "src_wallet",
+        sourceLabel: "Wallet",
+      }),
+    ];
+    const correction = correctionFor();
+    const gain = unrealisedGain(events, lagPrices(), [], undefined, [
+      correction,
+    ]);
+    const composition = composeLag(events, correction);
+
+    expect(gain.coverage).toEqual({
+      knownSats: 1_200_000,
+      estimatedSats: 600_000,
+      unknownSats: 0,
+      knownBasisMinor: 24_000,
+      estimatedBasisMinor: 12_000,
+    });
+    expect(composition.estimatedBySource).toEqual([
+      {
+        sourceId: "src_wallet",
+        label: "Wallet",
+        sats: 600_000,
+        basisMinor: 12_000,
+        statementPendingSats: 600_000,
+      },
+    ]);
+    expect(realisedPnl(events, lagPrices(), [])).toEqual([
+      expect.objectContaining({
+        eventId: "evt_spend",
+        sats: 100_000,
+        basisMinor: 6_000,
+      }),
+    ]);
   });
 });

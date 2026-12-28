@@ -1,10 +1,12 @@
 import {
   type Currency,
+  type FxPoint,
   type FxSeries,
   type PricePoint,
   type PriceSeries,
   SUPPORTED_CURRENCIES,
 } from "../contract";
+import { allocateBasis } from "./consume";
 import { fxFactorForRate, fxPointAtOrBefore, usableFxPoints } from "./fx";
 import type { Lots } from "./lots";
 import { convertMinorByFx, rateMinorOf, valueMinorOf } from "./money";
@@ -37,9 +39,23 @@ export type ResolvedBasis = {
   coverage: BasisCoverage;
 };
 
+export type CarriedBasisSlice = {
+  acquisitionEventId: string;
+  acquiredAt: number;
+  sats: number;
+  basis: number;
+};
+
+export type CarriedCandidateBasis = {
+  coveredSats: number;
+  slices: readonly CarriedBasisSlice[];
+  fallbackSats: number;
+};
+
 export type ResolveEstimatedBasisOptions = {
   fx?: FxSeries;
   currencyByEventId?: ReadonlyMap<string, string>;
+  carriedByCandidate?: ReadonlyMap<string, CarriedCandidateBasis>;
 };
 
 const emptyCoverage = (): BasisCoverage => ({
@@ -71,6 +87,98 @@ export const estimateBasisAt = (
 const isSupportedCurrency = (currency: string): boolean =>
   SUPPORTED_CURRENCIES.some((supported) => supported === currency);
 
+const convertRecordedBasis = (
+  basisMinor: number,
+  acquiredAt: number,
+  recordedCurrency: string | null,
+  displayCurrency: Currency,
+  fx: FxSeries | undefined,
+  fxPoints: readonly FxPoint[],
+): number | null => {
+  if (recordedCurrency === null) {
+    return null;
+  }
+
+  if (recordedCurrency === displayCurrency) {
+    return basisMinor;
+  }
+
+  if (basisMinor === 0 && isSupportedCurrency(recordedCurrency)) {
+    return 0;
+  }
+
+  if (fx === undefined) {
+    return null;
+  }
+
+  const point = fxPointAtOrBefore(fxPoints, acquiredAt);
+  const factor =
+    point === null
+      ? null
+      : fxFactorForRate(point.rate, fx, recordedCurrency, displayCurrency);
+
+  return factor === null
+    ? null
+    : convertMinorByFx(basisMinor, factor.numerator, factor.denominator);
+};
+
+type ScaledCarried = {
+  slices: CarriedBasisSlice[];
+  fallbackSats: number;
+};
+
+const scaleCarried = (
+  carried: CarriedCandidateBasis,
+  satsRemaining: number,
+): ScaledCarried => {
+  if (satsRemaining === carried.coveredSats) {
+    return {
+      slices: [...carried.slices],
+      fallbackSats: carried.fallbackSats,
+    };
+  }
+
+  if (satsRemaining > carried.coveredSats) {
+    return {
+      slices: [...carried.slices],
+      fallbackSats: carried.fallbackSats + satsRemaining - carried.coveredSats,
+    };
+  }
+
+  if (carried.slices.length === 0) {
+    return { slices: [], fallbackSats: satsRemaining };
+  }
+
+  const coveredSats = carried.coveredSats;
+  const totalPortions =
+    carried.slices.length + (carried.fallbackSats > 0 ? 1 : 0);
+  let assigned = 0;
+  let portionIndex = 0;
+  const slices: CarriedBasisSlice[] = [];
+
+  for (const slice of carried.slices) {
+    portionIndex += 1;
+    const sats =
+      portionIndex === totalPortions
+        ? satsRemaining - assigned
+        : (allocateBasis(slice.sats, coveredSats, satsRemaining) ?? 0);
+    assigned += sats;
+
+    if (sats > 0) {
+      slices.push({
+        ...slice,
+        sats,
+        basis: allocateBasis(slice.basis, slice.sats, sats) ?? 0,
+      });
+    }
+  }
+
+  return {
+    slices,
+    fallbackSats: carried.fallbackSats > 0 ? satsRemaining - assigned : 0,
+  };
+};
+
 export const resolveEstimatedBasis = (
   lots: Lots,
   prices: PriceSeries,
@@ -88,12 +196,62 @@ export const resolveEstimatedBasis = (
     let recordedCurrency: string | null = null;
 
     if (lot.basisMinor === null) {
-      basis = estimateBasisAt(
-        lot.satsRemaining,
-        lot.acquiredAt,
-        points,
-        prices.currency,
-      );
+      const carried = options?.carriedByCandidate?.get(lot.acquisitionEventId);
+
+      if (carried === undefined) {
+        basis = estimateBasisAt(
+          lot.satsRemaining,
+          lot.acquiredAt,
+          points,
+          prices.currency,
+        );
+      } else {
+        const scaled = scaleCarried(carried, lot.satsRemaining);
+        let totalBasisMinor = 0;
+        let isUnknown = false;
+
+        for (const slice of scaled.slices) {
+          const sliceCurrency =
+            options?.currencyByEventId === undefined
+              ? prices.currency
+              : (options.currencyByEventId.get(slice.acquisitionEventId) ??
+                null);
+          const converted = convertRecordedBasis(
+            slice.basis,
+            slice.acquiredAt,
+            sliceCurrency,
+            prices.currency,
+            options?.fx,
+            fxPoints,
+          );
+
+          if (converted === null) {
+            isUnknown = true;
+            break;
+          }
+
+          totalBasisMinor += converted;
+        }
+
+        if (!isUnknown && scaled.fallbackSats > 0) {
+          const fallback = estimateBasisAt(
+            scaled.fallbackSats,
+            lot.acquiredAt,
+            points,
+            prices.currency,
+          );
+
+          if (fallback.kind === "estimated") {
+            totalBasisMinor += fallback.basisMinor;
+          } else {
+            isUnknown = true;
+          }
+        }
+
+        basis = isUnknown
+          ? { kind: "unknown" }
+          : { kind: "estimated", basisMinor: totalBasisMinor };
+      }
     } else if (lot.basisProvenance === "estimated") {
       basis = { kind: "estimated", basisMinor: lot.basisMinor };
     } else {
@@ -104,42 +262,19 @@ export const resolveEstimatedBasis = (
       recordedCurrency =
         lookupCurrency ??
         (options?.currencyByEventId === undefined ? prices.currency : null);
+      const converted = convertRecordedBasis(
+        lot.basisMinor,
+        lot.acquiredAt,
+        recordedCurrency,
+        prices.currency,
+        options?.fx,
+        fxPoints,
+      );
 
-      if (recordedCurrency === null) {
-        basis = { kind: "unknown" };
-      } else if (recordedCurrency === prices.currency) {
-        basis = { kind: "known", basisMinor: lot.basisMinor };
-      } else if (
-        lot.basisMinor === 0 &&
-        isSupportedCurrency(recordedCurrency)
-      ) {
-        basis = { kind: "known", basisMinor: 0 };
-      } else if (options?.fx === undefined) {
-        basis = { kind: "unknown" };
-      } else {
-        const point = fxPointAtOrBefore(fxPoints, lot.acquiredAt);
-        const factor =
-          point === null
-            ? null
-            : fxFactorForRate(
-                point.rate,
-                options.fx,
-                recordedCurrency,
-                prices.currency,
-              );
-
-        basis =
-          factor === null
-            ? { kind: "unknown" }
-            : {
-                kind: "known",
-                basisMinor: convertMinorByFx(
-                  lot.basisMinor,
-                  factor.numerator,
-                  factor.denominator,
-                ),
-              };
-      }
+      basis =
+        converted === null
+          ? { kind: "unknown" }
+          : { kind: "known", basisMinor: converted };
     }
 
     resolved.push({

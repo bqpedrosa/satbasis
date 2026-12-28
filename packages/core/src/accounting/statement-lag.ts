@@ -1,8 +1,10 @@
-import type { LedgerEvent } from "../contract";
+import type { LedgerEvent, PriceSeries } from "../contract";
 import type { TransferGroup } from "../ledger";
+import type { CarriedBasisSlice, CarriedCandidateBasis } from "./basis";
 import { computeLots } from "./compute-lots";
-import { drawLots, openLotsOnly } from "./consume";
-import type { Lot } from "./lots";
+import { allocateBasis, drawLots, openLotsOnly } from "./consume";
+import type { Lot, Lots } from "./lots";
+import { headPrice, usablePrices } from "./prices";
 import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
   advanceTo,
@@ -11,8 +13,10 @@ import {
   type LogWalk,
   type LotState,
   orderLog,
+  sliceOf,
   summariseLots,
   type VirtualOutflow,
+  type VirtualOutflowDraw,
 } from "./walk";
 
 export type StatementLagInputs = {
@@ -86,6 +90,11 @@ export type ResolvedStatementLagCorrections = {
   appliedExclusions: StatementLagExclusion[];
 };
 
+const correctionOutflowId = (
+  correction: StatementLagCorrection,
+  index: number,
+): string => `${correction.sourceId}:${correction.checkedAt}:${index}`;
+
 export const resolveStatementLagCorrections = (
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
@@ -142,7 +151,7 @@ export const resolveStatementLagCorrections = (
     );
 
     return {
-      id: `${correction.sourceId}:${correction.checkedAt}:${index}`,
+      id: correctionOutflowId(correction, index),
       sourceId: correction.sourceId,
       sats: correction.match.explainedSats,
       appliedAt,
@@ -193,6 +202,115 @@ export const resolveStatementLagCorrections = (
 const byCodeUnit = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
+type MutableAllocation = {
+  coveredSats: number;
+  slices: CarriedBasisSlice[];
+};
+
+export const allocateCarriedBasis = (
+  correction: StatementLagCorrection,
+  draw: VirtualOutflowDraw,
+): ReadonlyMap<string, CarriedCandidateBasis> => {
+  const ordered = [...correction.match.candidateLots]
+    .sort(
+      (left, right) =>
+        left.acquiredAt - right.acquiredAt ||
+        byCodeUnit(left.acquisitionEventId, right.acquisitionEventId),
+    )
+    .map((lot) => ({
+      id: lot.acquisitionEventId,
+      allocation: {
+        coveredSats: lot.satsRemaining,
+        slices: [],
+      } as MutableAllocation,
+    }));
+  let index = 0;
+  let candidateRemaining = ordered[0]?.allocation.coveredSats ?? 0;
+
+  const advance = (portion: {
+    acquisitionEventId: string;
+    acquiredAt: number;
+    sats: number;
+    basis: number | null;
+  }): void => {
+    let portionRemaining = portion.sats;
+    let allocatedBasis = 0;
+
+    while (portionRemaining > 0 && index < ordered.length) {
+      const entry = ordered[index];
+      const take = Math.min(candidateRemaining, portionRemaining);
+
+      if (entry !== undefined && take > 0 && portion.basis !== null) {
+        const basis =
+          portionRemaining === take
+            ? portion.basis - allocatedBasis
+            : (allocateBasis(portion.basis, portion.sats, take) ?? 0);
+
+        allocatedBasis += basis;
+        entry.allocation.slices.push({
+          acquisitionEventId: portion.acquisitionEventId,
+          acquiredAt: portion.acquiredAt,
+          sats: take,
+          basis,
+        });
+      }
+
+      portionRemaining -= take;
+      candidateRemaining -= take;
+
+      if (candidateRemaining === 0) {
+        index += 1;
+        candidateRemaining = ordered[index]?.allocation.coveredSats ?? 0;
+      }
+    }
+  };
+
+  for (const slice of draw.slices) {
+    advance({
+      acquisitionEventId: slice.acquisitionEventId,
+      acquiredAt: slice.acquiredAt,
+      sats: slice.sats,
+      basis: slice.basis,
+    });
+  }
+
+  const carried = new Map<string, CarriedCandidateBasis>();
+
+  for (const entry of ordered) {
+    const carriedSats = entry.allocation.slices.reduce(
+      (total, slice) => total + slice.sats,
+      0,
+    );
+
+    carried.set(entry.id, {
+      coveredSats: entry.allocation.coveredSats,
+      slices: entry.allocation.slices,
+      fallbackSats: entry.allocation.coveredSats - carriedSats,
+    });
+  }
+
+  return carried;
+};
+
+const carriedBasisByCandidate = (
+  resolved: ResolvedStatementLagCorrections,
+  draws: ReadonlyMap<string, VirtualOutflowDraw>,
+): ReadonlyMap<string, CarriedCandidateBasis> => {
+  const carried = new Map<string, CarriedCandidateBasis>();
+
+  resolved.applied.forEach((correction, index) => {
+    const draw = draws.get(correctionOutflowId(correction, index));
+
+    if (draw !== undefined) {
+      for (const [id, allocation] of allocateCarriedBasis(correction, draw)) {
+        carried.set(id, allocation);
+      }
+    }
+  });
+
+  return carried;
+};
+
 export const advanceWithVirtualOutflows = (
   state: LotState,
   walk: LogWalk,
@@ -219,16 +337,65 @@ export const advanceWithVirtualOutflows = (
     const atSource = state.lots
       .filter((lot) => lot.sourceId === virtualOutflow.sourceId)
       .sort((left, right) => left.acquiredAt - right.acquiredAt);
-    const { unbackedSats } = drawLots(
+    const { draws, unbackedSats } = drawLots(
       atSource,
       virtualOutflow.sats,
       walk.strategy,
     );
     state.unbackedSats += unbackedSats;
+    state.virtualOutflowDraws.set(virtualOutflow.id, {
+      unbackedSats,
+      slices: draws.map((draw) => sliceOf(draw, draw.sats, draw.basis)),
+    });
     state.lots = openLotsOnly(state.lots);
   }
 
   return advanceTo(state, walk, index, through);
+};
+
+export const readStatementLag = (
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+  prices: PriceSeries,
+  statementLag: readonly StatementLagCorrection[] = [],
+  statementLagExclusions: readonly StatementLagExclusion[] = [],
+): {
+  head: ReturnType<typeof headPrice>;
+  state: LotState;
+  resolved: ResolvedStatementLagCorrections;
+  carriedByCandidate: ReadonlyMap<string, CarriedCandidateBasis>;
+  lots: Lots;
+  currencyByEventId: Map<string, string>;
+} => {
+  const head = headPrice(usablePrices(prices.points));
+  const walk = orderLog(events, FIFO_LOT_STRATEGY, groups);
+  const state = createLotState(initialMovements(walk));
+  const resolved = resolveStatementLagCorrections(
+    events,
+    groups,
+    statementLag,
+    statementLagExclusions,
+  );
+  const through =
+    head === null
+      ? Number.POSITIVE_INFINITY
+      : Math.max(head.timestamp, latestAppliedLagInstant(resolved.outflows));
+
+  advanceWithVirtualOutflows(state, walk, 0, through, resolved.outflows);
+
+  return {
+    head,
+    state,
+    resolved,
+    carriedByCandidate: carriedBasisByCandidate(
+      resolved,
+      state.virtualOutflowDraws,
+    ),
+    lots: summariseLots(state),
+    currencyByEventId: new Map(
+      events.map((event) => [event.id, event.settlementCurrency]),
+    ),
+  };
 };
 
 const ALLOWANCE_FLOOR_SATS = 10_000;
