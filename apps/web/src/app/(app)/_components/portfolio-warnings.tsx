@@ -23,6 +23,7 @@ const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   statementLag: "/sources",
   statementLagUnexplained: "/sources",
   statementLagStale: "/sources",
+  statementLagUnreconciled: "/sources",
 };
 
 const SYNCED_FORMAT: Intl.DateTimeFormatOptions = {

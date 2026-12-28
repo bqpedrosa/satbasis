@@ -229,6 +229,14 @@ describe("portfolio warning producers", () => {
               period: { from: JANUARY_10, to: FEBRUARY_20 },
               unrecognisedRows: [],
             },
+            {
+              sourceId: "src_exchange_lagging",
+              fileName: "statement.csv",
+              format: "strike",
+              importedAt: FEBRUARY_20,
+              period: { from: JANUARY_10, to: FEBRUARY_20 },
+              unrecognisedRows: [],
+            },
           ],
           sources: [
             makeDemoSource({ status: "error" }),
@@ -248,6 +256,12 @@ describe("portfolio warning producers", () => {
               id: "src_exchange_stale",
               kind: "strike",
               label: "Strike stale",
+              status: "active",
+            }),
+            makeDemoSource({
+              id: "src_exchange_lagging",
+              kind: "strike",
+              label: "Strike lagging",
               status: "active",
             }),
             makeDemoSource({

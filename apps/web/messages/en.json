@@ -726,7 +726,8 @@
       "estimatedBasisOutflow": "{label}: {count, plural, one {# outgoing transfer cannot be paired while an estimated basis is stored — you can record it as disposed in Activity} other {# outgoing transfers cannot be paired while an estimated basis is stored — you can record them as disposed in Activity}}",
       "statementLag": "{label}: {sats} sats checked {checkedAt} are assumed to be a statement-lagged movement",
       "statementLagUnexplained": "{label}: {sats} sats checked {checkedAt} are not counted in the totals until a statement or a fresh check explains them",
-      "statementLagStale": "{label}: the check on {checkedAt} no longer matches the ledger — run a fresh check in Sources"
+      "statementLagStale": "{label}: the check on {checkedAt} no longer matches the ledger — run a fresh check in Sources",
+      "statementLagUnreconciled": "{label}: {sats} sats received after the latest statement have no recorded reconciliation — the statement may lag, so run a check in Sources"
     },
     "emptyTitle": "No sources yet",
     "emptyDescription": "Add an exchange account or a watch-only wallet to build your portfolio.",

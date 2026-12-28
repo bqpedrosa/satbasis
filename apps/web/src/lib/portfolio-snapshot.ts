@@ -201,8 +201,53 @@ const statementLagReading = (
   const walletSourceIds = sources
     .filter((source) => source.kind === "wallet")
     .map((source) => source.id);
+  const walletSourceIdSet = new Set(walletSourceIds);
   const lots = computeLots(events, FIFO_LOT_STRATEGY, groups).lots;
   const staleWarnings: PortfolioWarning[] = [];
+  const unreconciledWarnings: PortfolioWarning[] = [];
+
+  for (const source of sources) {
+    if (source.kind === "wallet" || source.kind === "manual") {
+      continue;
+    }
+
+    if (recordsBySource.has(source.id)) {
+      continue;
+    }
+
+    const owned = statementsBySource.get(source.id) ?? [];
+    const periodEnds = owned
+      .map((statement) => statement.period?.to ?? null)
+      .filter((end): end is number => end !== null);
+
+    if (periodEnds.length === 0) {
+      continue;
+    }
+
+    const latestPeriodEnd = Math.max(...periodEnds);
+    const candidates = lots.filter(
+      (lot) =>
+        lot.basisMinor === null &&
+        lot.sourceId !== null &&
+        walletSourceIdSet.has(lot.sourceId) &&
+        lot.acquiredAt > latestPeriodEnd &&
+        lot.satsRemaining > 0,
+    );
+
+    if (candidates.length === 0) {
+      continue;
+    }
+
+    unreconciledWarnings.push({
+      id: `statement-lag-unreconciled-${source.id}`,
+      kind: "statementLagUnreconciled",
+      sourceId: source.id,
+      label: source.label,
+      count: null,
+      sats: candidates.reduce((total, lot) => total + lot.satsRemaining, 0),
+      checkedAt: null,
+    });
+  }
   const labelled: {
     source: Source;
     checkedAt: number;
@@ -319,7 +364,11 @@ const statementLagReading = (
         },
   );
 
-  return { corrections, exclusions, warnings: [...warnings, ...staleWarnings] };
+  return {
+    corrections,
+    exclusions,
+    warnings: [...warnings, ...staleWarnings, ...unreconciledWarnings],
+  };
 };
 
 export const derivePortfolioSnapshot = (

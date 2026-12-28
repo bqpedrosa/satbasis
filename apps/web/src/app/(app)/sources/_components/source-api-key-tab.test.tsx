@@ -209,7 +209,9 @@ describe("SourceApiKeyTab", () => {
         { timeout: 3000 },
       ),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("source-api-key-add")).toBeDisabled();
+    await waitFor(() => {
+      expect(screen.getByTestId("source-api-key-add")).toBeDisabled();
+    });
     expect(await readStrikeKey(source.id)).toBe(SECRET);
     expect(readSessionStrikeKey(source.id)).toBe(SECRET);
     expect(document.body.textContent).not.toContain(SECRET);

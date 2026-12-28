@@ -484,6 +484,7 @@ export const PORTFOLIO_WARNING_KINDS = [
   "statementLag",
   "statementLagUnexplained",
   "statementLagStale",
+  "statementLagUnreconciled",
 ] as const;
 
 export type PortfolioWarningKind = (typeof PORTFOLIO_WARNING_KINDS)[number];

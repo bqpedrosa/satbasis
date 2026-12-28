@@ -110,6 +110,7 @@ describe("portfolio contract kinds", () => {
       "statementLag",
       "statementLagUnexplained",
       "statementLagStale",
+      "statementLagUnreconciled",
     ]);
   });
 

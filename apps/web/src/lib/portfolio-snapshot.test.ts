@@ -2262,6 +2262,262 @@ describe("derivePortfolioSnapshot", () => {
     });
   });
 
+  it("warns an unreconciled exchange source whose latest statement period end precedes an open basis-less wallet lot", () => {
+    const snapshot = deriveLag({
+      reconciliations: [],
+      sources: [source({ label: "Renamed Strike" }), coldWallet()],
+    });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "statementLagUnreconciled",
+      ),
+    ).toEqual([
+      {
+        id: "statement-lag-unreconciled-src_kept",
+        kind: "statementLagUnreconciled",
+        sourceId: "src_kept",
+        label: "Renamed Strike",
+        count: null,
+        sats: 700_000,
+        checkedAt: null,
+      },
+    ]);
+  });
+
+  it("produces one unreconciled warning per qualifying source with a distinct id", () => {
+    const snapshot = deriveLag({
+      reconciliations: [],
+      sources: [
+        source(),
+        source({ id: "src_other", label: "Coinbase", kind: "coinbase" }),
+        coldWallet(),
+      ],
+      statements: [
+        lagStatement(),
+        lagStatement({ sourceId: "src_other", fileName: "other.csv" }),
+      ],
+    });
+    const warnings = snapshot.warnings.filter(
+      (warning) => warning.kind === "statementLagUnreconciled",
+    );
+
+    expect(warnings).toHaveLength(2);
+    expect(new Set(warnings.map((warning) => warning.id)).size).toBe(2);
+    expect(
+      warnings.map((warning) => ({
+        id: warning.id,
+        sourceId: warning.sourceId,
+        label: warning.label,
+      })),
+    ).toEqual([
+      {
+        id: "statement-lag-unreconciled-src_kept",
+        sourceId: "src_kept",
+        label: "Strike",
+      },
+      {
+        id: "statement-lag-unreconciled-src_other",
+        sourceId: "src_other",
+        label: "Coinbase",
+      },
+    ]);
+  });
+
+  it("sums only the remaining sats of candidate basis-less wallet lots acquired after the period end", () => {
+    const events: LedgerEvent[] = [
+      lagReceipt("evt_candidate_partly_used", FEBRUARY_20 + HOUR_MS, 500_000),
+      {
+        ...makeLedgerEvent({
+          id: "evt_candidate_disposal",
+          occurredAt: FEBRUARY_20 + 2 * HOUR_MS,
+          settlementCurrency: "USD",
+          sats: 200_000,
+          amountMinor: 4_000,
+          sourceId: "src_cold",
+          sourceLabel: "Cold storage",
+        }),
+        type: "disposal",
+        basisProvenance: "recorded",
+      },
+      makeLedgerEvent({
+        id: "evt_known_basis_wallet_lot",
+        occurredAt: FEBRUARY_20 + 3 * HOUR_MS,
+        settlementCurrency: "USD",
+        sats: 100_000,
+        amountMinor: 2_000,
+        sourceId: "src_cold",
+        sourceLabel: "Cold storage",
+      }),
+      {
+        ...lagReceipt(
+          "evt_manual_basisless_lot",
+          FEBRUARY_20 + 4 * HOUR_MS,
+          50_000,
+        ),
+        sourceId: "src_manual",
+        sourceLabel: "Manual",
+      },
+    ];
+    const snapshot = deriveLag({
+      events,
+      reconciliations: [],
+      sources: [
+        source(),
+        coldWallet(),
+        source({ id: "src_manual", kind: "manual", label: "Manual" }),
+      ],
+    });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "statementLagUnreconciled",
+      ),
+    ).toEqual([
+      {
+        id: "statement-lag-unreconciled-src_kept",
+        kind: "statementLagUnreconciled",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: 300_000,
+        checkedAt: null,
+      },
+    ]);
+  });
+
+  it("keeps the unreconciled warning silent for any reconciliation record and for wallet or manual sources", () => {
+    const withZeroDifference = deriveLag({
+      reconciliations: [
+        makeReconciliationRecord({
+          sourceId: "src_kept",
+          checkedAt: FEBRUARY_29,
+          ledgerSats: 1_500_000,
+          currentSats: 1_500_000,
+          availableSats: 1_500_000,
+        }),
+      ],
+    });
+    const walletAndManual = deriveLag({
+      reconciliations: [],
+      sources: [
+        source(),
+        coldWallet(),
+        source({ id: "src_manual", kind: "manual", label: "Manual" }),
+      ],
+      statements: [
+        lagStatement({ sourceId: "src_cold", fileName: "cold.csv" }),
+        lagStatement({ sourceId: "src_manual", fileName: "manual.csv" }),
+      ],
+    });
+
+    expect(
+      withZeroDifference.warnings.filter(
+        (warning) => warning.kind === "statementLagUnreconciled",
+      ),
+    ).toEqual([]);
+    expect(
+      walletAndManual.warnings.filter(
+        (warning) => warning.kind === "statementLagUnreconciled",
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps the unreconciled warning silent without a period end or without a later basis-less wallet lot", () => {
+    const noStatements = deriveLag({ reconciliations: [], statements: [] });
+    const nullPeriod = deriveLag({
+      reconciliations: [],
+      statements: [lagStatement({ period: null })],
+    });
+    const periodEndAtReceipt = deriveLag({
+      reconciliations: [],
+      statements: [
+        lagStatement({
+          period: {
+            from: JANUARY_10,
+            to: FEBRUARY_20 + 2 * HOUR_MS,
+          },
+        }),
+      ],
+    });
+    const recordedWalletLot = deriveLag({
+      reconciliations: [],
+      events: [
+        makeLedgerEvent({
+          id: "evt_recorded_wallet_lot",
+          occurredAt: FEBRUARY_20 + HOUR_MS,
+          settlementCurrency: "USD",
+          sats: 100_000,
+          amountMinor: 2_000,
+          sourceId: "src_cold",
+          sourceLabel: "Cold storage",
+        }),
+      ],
+    });
+    const nonWalletBasislessLot = deriveLag({
+      reconciliations: [],
+      events: [
+        {
+          ...lagReceipt(
+            "evt_exchange_basisless",
+            FEBRUARY_20 + HOUR_MS,
+            100_000,
+          ),
+          sourceId: "src_kept",
+          sourceLabel: "Strike",
+        },
+      ],
+    });
+    const cases = [
+      noStatements,
+      nullPeriod,
+      periodEndAtReceipt,
+      recordedWalletLot,
+      nonWalletBasislessLot,
+    ];
+
+    for (const snapshot of cases) {
+      expect(
+        snapshot.warnings.filter(
+          (warning) => warning.kind === "statementLagUnreconciled",
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("keeps every snapshot figure unchanged by the unreconciled warning", () => {
+    const reconciliations: ReconciliationRecord[] = [];
+    const statements = [lagStatement()];
+    const recordsBefore = structuredClone({ reconciliations, statements });
+    const withWarning = deriveLag({ reconciliations, statements });
+    const withoutWarning = deriveLag({
+      reconciliations,
+      statements: [],
+    });
+
+    expect(
+      withWarning.warnings.some(
+        (warning) => warning.kind === "statementLagUnreconciled",
+      ),
+    ).toBe(true);
+    expect(
+      withoutWarning.warnings.some(
+        (warning) => warning.kind === "statementLagUnreconciled",
+      ),
+    ).toBe(false);
+    expect(structuredClone({ reconciliations, statements })).toEqual(
+      recordsBefore,
+    );
+    const { warnings: withWarnings, ...withFigures } = withWarning;
+    const { warnings: withoutWarnings, ...withoutFigures } = withoutWarning;
+    expect(withFigures).toEqual(withoutFigures);
+    expect(
+      withWarnings.filter(
+        (warning) => warning.kind !== "statementLagUnreconciled",
+      ),
+    ).toEqual(withoutWarnings);
+  });
+
   it("rows with no record keep today's breakdown exactly", () => {
     const without = deriveSnapshot({
       events: bucketLog(),

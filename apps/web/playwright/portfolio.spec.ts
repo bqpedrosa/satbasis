@@ -1216,6 +1216,135 @@ test.describe("portfolio card", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("warns an unreconciled exchange statement after the latest period end and counts it in the mobile Warnings disclosure", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_unreconciled_buy",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        unknownBasis(
+          "evt_unreconciled_receipt_one",
+          FEBRUARY_20 + HOUR_MS,
+          300_000,
+          "src_cold",
+          "Cold storage",
+        ),
+        unknownBasis(
+          "evt_unreconciled_receipt_two",
+          FEBRUARY_20 + 2 * HOUR_MS,
+          400_000,
+          "src_cold",
+          "Cold storage",
+        ),
+      ],
+      {
+        sources: [STRIKE_ACCOUNT, COLD_STORAGE],
+        statements: [
+          {
+            sourceId: "src_kept",
+            fileName: "statement.csv",
+            format: "strike",
+            importedAt: FEBRUARY_20,
+            period: { from: JANUARY_10, to: FEBRUARY_20 },
+            unrecognisedRows: [],
+          },
+        ],
+      },
+    );
+
+    const warningText =
+      "Strike: 700,000 sats received after the latest statement have no recorded reconciliation — the statement may lag, so run a check in Sources";
+    const warning = page.getByRole("link", { name: warningText });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/sources");
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "1,700,000 sats",
+    );
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/");
+
+    const warningsToggle = page.getByTestId("warnings-disclosure");
+    const warningsRegion = page.getByTestId("warnings-disclosure-region");
+
+    await expect(warningsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(warningsToggle).toContainText("3 warnings");
+    await expect(warningsRegion).toBeHidden();
+
+    await warningsToggle.click();
+
+    await expect(warningsToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(warningsRegion).toBeVisible();
+    await expect(
+      warningsRegion.getByRole("link", { name: warningText }),
+    ).toHaveAttribute("href", "/sources");
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("shows no unreconciled statement-lag warning when no wallet receipt follows the period end", async ({
+    page,
+  }) => {
+    const { pageErrors } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_reconciled_buy",
+          JANUARY_10,
+          1_000_000,
+          20_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        unknownBasis(
+          "evt_early_receipt",
+          FEBRUARY_20 - HOUR_MS,
+          700_000,
+          "src_cold",
+          "Cold storage",
+        ),
+      ],
+      {
+        sources: [STRIKE_ACCOUNT, COLD_STORAGE],
+        statements: [
+          {
+            sourceId: "src_kept",
+            fileName: "statement.csv",
+            format: "strike",
+            importedAt: FEBRUARY_20,
+            period: { from: JANUARY_10, to: FEBRUARY_20 },
+            unrecognisedRows: [],
+          },
+        ],
+      },
+    );
+
+    await expect(page.getByTestId("portfolio-holdings")).toContainText(
+      "1,700,000 sats",
+    );
+    await expect(
+      page.getByRole("link", { name: /received after the latest statement/ }),
+    ).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
   test("shows Change over range matching the Bitcoin price change when an unexplained check sits inside the 1D window", async ({
     page,
   }) => {

@@ -96,6 +96,18 @@ const WARNING_CASES: {
     name: "Cold storage: 2 outgoing transfers cannot be paired while an estimated basis is stored — you can record them as disposed in Activity",
     href: "/activity",
   },
+  {
+    kind: "statementLagUnreconciled",
+    warning: warning(
+      "statementLagUnreconciled",
+      null,
+      "Strike",
+      450_000,
+      "src_strike",
+    ),
+    name: "Strike: 450,000 sats received after the latest statement have no recorded reconciliation — the statement may lag, so run a check in Sources",
+    href: "/sources",
+  },
 ];
 
 const renderWarnings = (
@@ -243,6 +255,7 @@ describe("PortfolioWarnings", () => {
       "/activity",
       "/sources",
       "/activity",
+      "/sources",
     ]);
   });
 
@@ -292,6 +305,52 @@ describe("PortfolioWarnings", () => {
 
     expect(screen.queryByTestId("warnings-disclosure")).not.toBeInTheDocument();
     expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
+  });
+
+  it("renders the unreconciled statement-lag copy with the label and summed sats and links to Sources", () => {
+    const entry = warning(
+      "statementLagUnreconciled",
+      null,
+      "Strike",
+      450_000,
+      "src_strike",
+    );
+
+    renderWarnings([entry]);
+
+    const link = screen.getByRole("link", {
+      name: "Strike: 450,000 sats received after the latest statement have no recorded reconciliation — the statement may lag, so run a check in Sources",
+    });
+
+    expect(link).toHaveAttribute("href", "/sources");
+    expect(link).not.toHaveTextContent(/checked/);
+  });
+
+  it("counts the unreconciled statement-lag warning in the collapsed disclosure and reveals it on expansion", () => {
+    const unreconciled = warning(
+      "statementLagUnreconciled",
+      null,
+      "Strike",
+      450_000,
+      "src_strike",
+    );
+
+    renderWarnings([warning("unknownBasis", 2), unreconciled], [], true);
+
+    const toggle = screen.getByTestId("warnings-disclosure");
+    const region = screen.getByTestId("warnings-disclosure-region");
+
+    expect(toggle).toHaveTextContent("2 warnings");
+    expect(region).not.toBeVisible();
+
+    fireEvent.click(toggle);
+
+    expect(region).toBeVisible();
+    expect(
+      within(region).getByRole("link", {
+        name: "Strike: 450,000 sats received after the latest statement have no recorded reconciliation — the statement may lag, so run a check in Sources",
+      }),
+    ).toHaveAttribute("href", "/sources");
   });
 
   it("renders the desktop card and no disclosure row from md", () => {
