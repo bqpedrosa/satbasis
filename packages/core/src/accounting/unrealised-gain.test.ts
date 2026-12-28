@@ -44,7 +44,6 @@ describe("the unrealised gain", () => {
       sats: 700_000,
       checkedAt: T0 + 2 * DAY_MS,
       ledgerSats: 1_200_000,
-      statementLandedAt: [],
     };
 
     const result = unrealisedGain(events, prices, [], undefined, undefined, [

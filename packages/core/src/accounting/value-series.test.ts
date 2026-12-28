@@ -276,7 +276,6 @@ describe("valueSeries statement lag after the head", () => {
       sats: 700_000,
       checkedAt: T0 + 4 * DAY_MS,
       ledgerSats: 1_300_000,
-      statementLandedAt: [],
     };
 
     const valuation = valueSeries(events, prices, "ALL", [], undefined, [

@@ -154,7 +154,6 @@ describe("a value series reproduces its own range change", () => {
       sats: 700_000,
       checkedAt,
       ledgerSats: 1_200_000,
-      statementLandedAt: [],
     };
 
     const valuation = valueSeries(events, prices, "ALL", [], undefined, [
@@ -209,7 +208,6 @@ describe("a value series reproduces its own range change", () => {
       sats: 700_000,
       checkedAt: head - 2 * 3_600_000,
       ledgerSats: 1_000_000,
-      statementLandedAt: [],
     };
 
     for (const range of RANGE_OPTIONS) {

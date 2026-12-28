@@ -1183,7 +1183,6 @@ describe("composePortfolio", () => {
       sats: 700_000,
       checkedAt: HEAD + 1_000,
       ledgerSats: 1_200_000,
-      statementLandedAt: [],
     };
     const { breakdown } = compose({
       events: [

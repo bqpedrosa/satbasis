@@ -210,7 +210,6 @@ const statementLagReading = (
     matchSats: number | null;
     correction: StatementLagCorrection | null;
     ledgerSats: number;
-    statementLandedAt: readonly number[];
   }[] = [];
 
   for (const source of sources) {
@@ -243,23 +242,20 @@ const statementLagReading = (
       sourceId: source.id,
       checkedAt: record.checkedAt,
       ledgerSats: record.ledgerSats,
-      statementLandedAt: owned.map((statement) => statement.importedAt),
     };
 
     const cause = statementLagDormancyCause(events, groups, dormancy);
 
     if (cause !== null) {
-      if (cause === "ledgerMismatch") {
-        staleWarnings.push({
-          id: `statement-lag-stale-${source.id}`,
-          kind: "statementLagStale",
-          sourceId: source.id,
-          label: source.label,
-          count: null,
-          sats: null,
-          checkedAt: record.checkedAt,
-        });
-      }
+      staleWarnings.push({
+        id: `statement-lag-stale-${source.id}`,
+        kind: "statementLagStale",
+        sourceId: source.id,
+        label: source.label,
+        count: null,
+        sats: null,
+        checkedAt: record.checkedAt,
+      });
       continue;
     }
 
@@ -282,7 +278,6 @@ const statementLagReading = (
       matchSats: match?.explainedSats ?? null,
       correction,
       ledgerSats: record.ledgerSats,
-      statementLandedAt: dormancy.statementLandedAt,
     });
   }
 
@@ -301,7 +296,6 @@ const statementLagReading = (
       sats: entry.differenceSats,
       checkedAt: entry.checkedAt,
       ledgerSats: entry.ledgerSats,
-      statementLandedAt: entry.statementLandedAt,
     }));
   const warnings = labelled.map((entry) =>
     entry.correction !== null && appliedIds.has(entry.source.id)

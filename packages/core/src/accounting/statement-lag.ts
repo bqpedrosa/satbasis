@@ -33,7 +33,6 @@ export type StatementLagCorrection = {
   sourceId: string;
   checkedAt: number;
   ledgerSats: number;
-  statementLandedAt: readonly number[];
 };
 
 export type StatementLagExclusion = {
@@ -41,31 +40,21 @@ export type StatementLagExclusion = {
   sats: number;
   checkedAt: number;
   ledgerSats: number;
-  statementLandedAt: readonly number[];
 };
 
 export type StatementLagDormancyInputs = {
   sourceId: string;
   checkedAt: number;
   ledgerSats: number;
-  statementLandedAt: readonly number[];
 };
 
-export type StatementLagDormancyCause = "statementLanded" | "ledgerMismatch";
+export type StatementLagDormancyCause = "ledgerMismatch";
 
 export const statementLagDormancyCause = (
   events: readonly LedgerEvent[],
   groups: readonly TransferGroup[],
   correction: StatementLagDormancyInputs,
 ): StatementLagDormancyCause | null => {
-  if (
-    correction.statementLandedAt.some(
-      (landedAt) => landedAt > correction.checkedAt,
-    )
-  ) {
-    return "statementLanded";
-  }
-
   const currentSats = computeLots(events, FIFO_LOT_STRATEGY, groups)
     .lots.filter(
       (lot) => lot.sourceId === correction.sourceId && lot.satsRemaining > 0,
@@ -244,6 +233,7 @@ export const advanceWithVirtualOutflows = (
 
 const ALLOWANCE_FLOOR_SATS = 10_000;
 const ALLOWANCE_CAP_SATS = 250_000;
+const MAX_STATEMENT_LAG_CANDIDATES = 24;
 
 type Subset = {
   sum: number;
@@ -318,6 +308,10 @@ export const matchStatementLag = (
   );
 
   if (candidates.length === 0) {
+    return null;
+  }
+
+  if (candidates.length > MAX_STATEMENT_LAG_CANDIDATES) {
     return null;
   }
 

@@ -2,12 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isDormantStatementLagCorrection } from "@zk-sats/core";
 import { useEffect } from "react";
 import { QUERY_KEYS } from "@/lib";
-import {
-  listEvents,
-  listGroups,
-  listReconciliations,
-  listStatements,
-} from "@/lib/db";
+import { listEvents, listGroups, listReconciliations } from "@/lib/db";
 import { useRunStrikeReconciliation } from "./use-run-strike-reconciliation";
 import { useSources } from "./use-sources";
 import { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
@@ -24,10 +19,6 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
   const runStrikeReconciliation = useRunStrikeReconciliation();
   const strikeKeySourceIds = useStrikeKeySourceIds();
   const sources = useSources();
-  const statements = useQuery({
-    queryKey: QUERY_KEYS.statements.all,
-    queryFn: listStatements,
-  });
   const reconciliations = useQuery({
     queryKey: QUERY_KEYS.reconciliations.all,
     queryFn: listReconciliations,
@@ -59,10 +50,7 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
       groups.isError ||
       reconciliations.data === undefined ||
       reconciliations.isPending ||
-      reconciliations.isError ||
-      statements.data === undefined ||
-      statements.isPending ||
-      statements.isError
+      reconciliations.isError
     ) {
       return;
     }
@@ -85,9 +73,6 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
           sourceId,
           checkedAt: record.checkedAt,
           ledgerSats: record.ledgerSats,
-          statementLandedAt: statements.data
-            .filter((statement) => statement.sourceId === sourceId)
-            .map((statement) => statement.importedAt),
         });
 
       if (!shouldRefresh) {
@@ -111,9 +96,6 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
     sources.data,
     sources.isError,
     sources.isPending,
-    statements.data,
-    statements.isError,
-    statements.isPending,
     strikeKeySourceIds.data,
     strikeKeySourceIds.isError,
     strikeKeySourceIds.isPending,

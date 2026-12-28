@@ -1487,22 +1487,118 @@ describe("derivePortfolioSnapshot", () => {
     }
   });
 
-  it("reads today's figures when the unexplained record is dormant", () => {
+  it("applies the explained correction when a statement landed after the check and the ledger still matches", () => {
     const landedLate = deriveLag({
       statements: [lagStatement({ importedAt: FEBRUARY_29 + HOUR_MS })],
     });
 
     expect(
-      landedLate.warnings.filter((warning) =>
-        warning.kind.startsWith("statementLag"),
+      landedLate.warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([
+      {
+        id: "statement-lag-src_kept",
+        kind: "statementLag",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: 700_000,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(
+      landedLate.warnings.filter(
+        (warning) => warning.kind === "statementLagStale",
       ),
     ).toEqual([]);
-    expect(landedLate.sats).toBe(2_200_000);
+    expect(landedLate.sats).toBe(1_500_000);
     expect(
       landedLate.breakdown.find((row) => row.sourceId === "src_kept"),
     ).toMatchObject({
-      sats: 1_500_000,
+      sats: 800_000,
       uncountedSats: 0,
+      observedSats: 800_000,
+      checkedAt: FEBRUARY_29,
+    });
+  });
+
+  it("applies the unexplained exclusion when a statement landed after the check and the ledger still matches", () => {
+    const events = [
+      ...lagEvents().slice(0, 2),
+      lagReceipt("evt_lag_receipt_one", FEBRUARY_20 + HOUR_MS, 100_000),
+    ];
+    const landedLate = deriveLag({
+      events,
+      statements: [lagStatement({ importedAt: FEBRUARY_29 + HOUR_MS })],
+    });
+
+    expect(
+      landedLate.warnings.filter(
+        (warning) => warning.kind === "statementLagUnexplained",
+      ),
+    ).toEqual([
+      {
+        id: "statement-lag-src_kept",
+        kind: "statementLagUnexplained",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: 700_000,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(
+      landedLate.warnings.filter(
+        (warning) => warning.kind === "statementLagStale",
+      ),
+    ).toEqual([]);
+    expect(landedLate.sats).toBe(900_000);
+    expect(
+      landedLate.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({
+      sats: 800_000,
+      uncountedSats: 700_000,
+      observedSats: 800_000,
+      checkedAt: FEBRUARY_29,
+    });
+  });
+
+  it("falls to the unexplained exclusion when more than 24 candidates exceed the cap", () => {
+    const events = [
+      ...lagEvents().slice(0, 2),
+      ...Array.from({ length: 25 }, (_, index) =>
+        lagReceipt(
+          `evt_cap_receipt_${index}`,
+          FEBRUARY_20 + (index + 1) * HOUR_MS,
+          28_000,
+        ),
+      ),
+    ];
+    const snapshot = deriveLag({ events });
+
+    expect(
+      snapshot.warnings.filter(
+        (warning) => warning.kind === "statementLagUnexplained",
+      ),
+    ).toEqual([
+      {
+        id: "statement-lag-src_kept",
+        kind: "statementLagUnexplained",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: 700_000,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(
+      snapshot.warnings.filter((warning) => warning.kind === "statementLag"),
+    ).toEqual([]);
+    expect(snapshot.sats).toBe(1_500_000);
+    expect(
+      snapshot.breakdown.find((row) => row.sourceId === "src_kept"),
+    ).toMatchObject({
+      sats: 800_000,
+      uncountedSats: 700_000,
       observedSats: 800_000,
       checkedAt: FEBRUARY_29,
     });
@@ -1568,7 +1664,23 @@ describe("derivePortfolioSnapshot", () => {
       landedAndMismatched.warnings.filter(
         (warning) => warning.kind === "statementLagStale",
       ),
+    ).toEqual([
+      {
+        id: "statement-lag-stale-src_kept",
+        kind: "statementLagStale",
+        sourceId: "src_kept",
+        label: "Strike",
+        count: null,
+        sats: null,
+        checkedAt: FEBRUARY_29,
+      },
+    ]);
+    expect(
+      landedAndMismatched.warnings.filter((warning) =>
+        ["statementLag", "statementLagUnexplained"].includes(warning.kind),
+      ),
     ).toEqual([]);
+    expect(landedAndMismatched.sats).toBe(2_200_000);
 
     expect(
       deriveLag().warnings.filter(

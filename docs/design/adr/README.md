@@ -165,3 +165,4 @@ record.
 | [0130](0130-the-image-is-published-by-manual-dispatch-on-master.md) | The image is published by manual dispatch on master — supersedes ADR-0125 |
 | [0131](0131-transaction-hash-is-the-primary-pairing-key.md) | Transaction hash is the primary pairing key — supersedes ADR-0027, supersedes ADR-0092, names ADR-0098, names ADR-0113 |
 | [0132](0132-automatic-pairing-of-pending-transfers-by-transaction-hash.md) | Automatic pairing of pending transfers by transaction hash — supersedes ADR-0036, names ADR-0027, names ADR-0032, names ADR-0037, names ADR-0050, names ADR-0042, names ADR-0089, names ADR-0091, names ADR-0113, names ADR-0131 |
+| [0133](0133-the-statement-lag-cap-is-24-and-only-a-ledger-mismatch-makes-a-record-dormant.md) | The statement-lag cap is 24 and only a ledger mismatch makes a record dormant — supersedes ADR-0109, supersedes ADR-0111, supersedes ADR-0112, supersedes ADR-0114, supersedes ADR-0116, supersedes ADR-0122, names ADR-0085 |

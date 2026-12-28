@@ -8,7 +8,6 @@ import {
   listEvents,
   listGroups,
   listReconciliations,
-  listStatements,
   listStrikeKeySourceIds,
   readReconciliation,
   saveReconciliation,
@@ -30,7 +29,6 @@ vi.mock("@/lib/db", async (importOriginal) => {
     listEvents: vi.fn(actual.listEvents),
     listGroups: vi.fn(actual.listGroups),
     listReconciliations: vi.fn(actual.listReconciliations),
-    listStatements: vi.fn(actual.listStatements),
     listStrikeKeySourceIds: vi.fn(actual.listStrikeKeySourceIds),
     saveReconciliation: vi.fn(actual.saveReconciliation),
   };
@@ -150,7 +148,6 @@ const SETTLED_KEYS = [
   QUERY_KEYS.ledger.allEvents,
   QUERY_KEYS.ledger.groups,
   QUERY_KEYS.reconciliations.all,
-  QUERY_KEYS.statements.all,
 ] as const;
 
 const renderAuto = (queryClient = createQueryClient()) => ({
@@ -345,7 +342,7 @@ describe("useAutoRefreshStrikeReconciliation", () => {
     }
   });
 
-  it("refreshes a dormant record inside 24h on either dormancy arm", async () => {
+  it("refreshes a dormant record inside 24h on a ledger mismatch but not a statement landing alone", async () => {
     await saveStrikeKey(SOURCE_ID, STORED_KEY);
     const fetchSpy = stubHost();
 
@@ -356,16 +353,11 @@ describe("useAutoRefreshStrikeReconciliation", () => {
 
     const fresh = await seedRecord(SOURCE_ID);
     resetAutoRefreshStrikeReconciliationSession();
-    const quiet = renderAuto();
-    await waitSettled(quiet.queryClient);
+    await seedStatement(SOURCE_ID, fresh.checkedAt + 1);
+    const landed = renderAuto();
+    await waitSettled(landed.queryClient);
     await flushEffects();
     expect(balanceCalls(fetchSpy)).toHaveLength(1);
-    quiet.unmount();
-
-    await seedStatement(SOURCE_ID, fresh.checkedAt + 1);
-    resetAutoRefreshStrikeReconciliationSession();
-    const landed = renderAuto();
-    await waitForBalances(fetchSpy, 2);
     landed.unmount();
   });
 
@@ -445,42 +437,6 @@ describe("useAutoRefreshStrikeReconciliation", () => {
       authorization: `Bearer ${OTHER_STORED_KEY}`,
     });
     expect(await readReconciliation(SOURCE_ID)).toEqual(fresh);
-    rendered.unmount();
-  });
-
-  it("makes no call while an input is still loading", async () => {
-    await saveStrikeKey(SOURCE_ID, STORED_KEY);
-    vi.mocked(listStatements).mockImplementationOnce(
-      () => new Promise<readonly never[]>(() => undefined),
-    );
-    const fetchSpy = stubHost();
-    const rendered = renderAuto();
-
-    await waitFor(() => {
-      expect(
-        rendered.queryClient.getQueryState(QUERY_KEYS.strikeKeys.all)?.status,
-      ).toBe("success");
-    });
-    await flushEffects();
-    expect(balanceCalls(fetchSpy)).toHaveLength(0);
-    rendered.unmount();
-  });
-
-  it("makes no call when an input fails to load", async () => {
-    await saveStrikeKey(SOURCE_ID, STORED_KEY);
-    vi.mocked(listStatements).mockRejectedValueOnce(
-      new Error("statements unreadable"),
-    );
-    const fetchSpy = stubHost();
-    const rendered = renderAuto();
-
-    await waitFor(() => {
-      expect(
-        rendered.queryClient.getQueryState(QUERY_KEYS.statements.all)?.status,
-      ).toBe("error");
-    });
-    await flushEffects();
-    expect(balanceCalls(fetchSpy)).toHaveLength(0);
     rendered.unmount();
   });
 

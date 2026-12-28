@@ -7,7 +7,6 @@ import {
 } from "../test/ledger-events";
 import { makeLotFixture } from "../test/lots";
 import { makePrices } from "../test/prices";
-import { makeReconciliationRecord } from "../test/reconciliation";
 import {
   composePortfolio,
   type Lot,
@@ -216,6 +215,31 @@ describe("matchStatementLag", () => {
       matchStatementLag(inputsFor([lot], 500_000, { latestPeriodEnd: null })),
     ).toBeNull();
   });
+
+  it("matches when exactly 24 candidate lots explain the difference and refuses 25 before enumerating subsets", () => {
+    const twentyFour = Array.from({ length: 24 }, (_, index) =>
+      candidate(`evt_cap_${index}`, 50_000),
+    );
+
+    expect(matchStatementLag(inputsFor(twentyFour, 1_200_000))).toEqual({
+      explainedSats: 1_200_000,
+      candidateLots: twentyFour,
+    });
+
+    let remainingReads = 0;
+    const twentyFive = Array.from({ length: 25 }, (_, index) => {
+      const lot = candidate(`evt_over_cap_${index}`, 50_000);
+      return Object.defineProperty(lot, "satsRemaining", {
+        get: () => {
+          remainingReads += 1;
+          return 50_000;
+        },
+      });
+    });
+
+    expect(matchStatementLag(inputsFor(twentyFive, 1_250_000))).toBeNull();
+    expect(remainingReads).toBe(25);
+  });
 });
 
 describe("the statement-lag correction in the portfolio readings", () => {
@@ -330,7 +354,6 @@ describe("the statement-lag correction in the portfolio readings", () => {
     sourceId: "src_strike",
     checkedAt: 5_000,
     ledgerSats: 1_900_000,
-    statementLandedAt: [4_000],
     ...overrides,
   });
 
@@ -341,7 +364,6 @@ describe("the statement-lag correction in the portfolio readings", () => {
     sats: 700_000,
     checkedAt: 5_000,
     ledgerSats: 1_900_000,
-    statementLandedAt: [4_000],
     ...overrides,
   });
 
@@ -538,13 +560,11 @@ describe("the statement-lag correction in the portfolio readings", () => {
       sats: 900_000,
       checkedAt: 2_500,
       ledgerSats: 1_050_000,
-      statementLandedAt: [],
     });
     const afterHead = exclusionFor({
       sats: 900_000,
       checkedAt: 10_000,
       ledgerSats: 1_050_000,
-      statementLandedAt: [],
     });
     const early = valueSeries(events, prices, "ALL", [], undefined, [
       beforeHead,
@@ -602,7 +622,6 @@ describe("the statement-lag correction in the portfolio readings", () => {
       sats: 800_000,
       checkedAt: 3_000,
       ledgerSats: 800_000,
-      statementLandedAt: [],
     });
     const valuation = valueSeries(events, prices, "ALL", [], undefined, [
       exclusion,
@@ -615,43 +634,6 @@ describe("the statement-lag correction in the portfolio readings", () => {
       { timestamp: 4_000, valueMinor: 18_000 },
     ]);
     expect(valuation.holdingsSats).toBe(300_000);
-  });
-
-  it("applies nothing when a statement landed after the check", () => {
-    const dormant = composeLag(
-      lagLog(),
-      correctionFor({ statementLandedAt: [4_000, 5_001] }),
-    );
-    const atCheck = composeLag(
-      lagLog(),
-      correctionFor({ statementLandedAt: [5_000] }),
-    );
-
-    expect(rowFor(dormant.breakdown, "src_strike")?.sats).toBe(1_900_000);
-    expect(rowFor(atCheck.breakdown, "src_strike")?.sats).toBe(1_200_000);
-  });
-
-  it("carries the observed figure for a record made dormant by a later statement landing", () => {
-    const record = makeReconciliationRecord({
-      sourceId: "src_strike",
-      checkedAt: 5_000,
-      ledgerSats: 1_900_000,
-      currentSats: 1_100_000,
-      availableSats: 1_100_000,
-      stacks: [{ name: "Stack A", sats: 100_000 }],
-    });
-    const { breakdown } = composeLag(
-      lagLog(),
-      correctionFor({ statementLandedAt: [4_000, 5_001] }),
-      lagSources(),
-      [record],
-    );
-
-    expect(rowFor(breakdown, "src_strike")).toMatchObject({
-      sats: 1_900_000,
-      observedSats: 1_200_000,
-      checkedAt: 5_000,
-    });
   });
 
   it("applies nothing when the stored ledger figure no longer matches the log", () => {
@@ -758,7 +740,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
   it("treats a dormant correction exactly as no correction", () => {
     const events = lagLog();
     const prices = lagPrices();
-    const dormant = correctionFor({ statementLandedAt: [9_999] });
+    const dormant = correctionFor({ ledgerSats: 1_900_001 });
 
     expect(composeLag(events, dormant)).toEqual(composeLag(events));
     expect(valueSeries(events, prices, "ALL", [], [dormant])).toEqual(
@@ -1107,17 +1089,10 @@ describe("the statement-lag correction in the portfolio readings", () => {
     ).toBe(90_000);
   });
 
-  it("names the dormancy cause without changing the guard", () => {
+  it("names ledger mismatch as the only dormancy cause", () => {
     const events = lagLog();
 
     expect(statementLagDormancyCause(events, [], correctionFor())).toBeNull();
-    expect(
-      statementLagDormancyCause(
-        events,
-        [],
-        correctionFor({ statementLandedAt: [4_000, 5_001] }),
-      ),
-    ).toBe("statementLanded");
     expect(
       statementLagDormancyCause(
         events,
@@ -1133,9 +1108,7 @@ describe("the statement-lag correction in the portfolio readings", () => {
       prices: lagPrices(),
       groups: [],
       sources: lagSources(),
-      statementLagExclusions: [
-        exclusionFor({ statementLandedAt: [4_000, 5_001] }),
-      ],
+      statementLagExclusions: [exclusionFor({ ledgerSats: 1_899_999 })],
     });
 
     expect(rowFor(breakdown, "src_strike")).toMatchObject({
