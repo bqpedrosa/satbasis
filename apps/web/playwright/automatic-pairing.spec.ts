@@ -77,4 +77,13 @@ test("pairs a Send and a Receive with the same transaction hash across two impor
   await expect(
     page.getByTestId("activity-row").filter({ hasText: "+₿0.00150000" }),
   ).toHaveCount(0);
+
+  await gotoSettled(page, "/");
+
+  await expect(page.getByTestId("portfolio-breakdown")).toBeVisible();
+  await expect(
+    page.getByRole("link", {
+      name: /double-counted|still counted as yours/,
+    }),
+  ).toHaveCount(0);
 });

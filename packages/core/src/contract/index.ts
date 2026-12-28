@@ -475,6 +475,7 @@ export type PortfolioSourceBreakdown = z.infer<
 export const PORTFOLIO_WARNING_KINDS = [
   "unknownBasis",
   "pendingOutflow",
+  "pendingDoubleCount",
   "backupAge",
   "syncError",
   "underivedSpend",

@@ -5,6 +5,7 @@ import type {
   ChainStateUtxo,
   LedgerEvent,
   ReconciliationRecord,
+  SelfTransferInEvent,
   SelfTransferOutEvent,
   Source,
   StatementRecord,
@@ -90,6 +91,29 @@ const pendingOutflow = (
 ): SelfTransferOutEvent => ({
   id,
   type: "selfTransferOut",
+  occurredAt,
+  updatedAt: occurredAt,
+  settlementCurrency: "USD",
+  sats,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+});
+
+const pendingInflow = (
+  id: string,
+  occurredAt: number,
+  sats: number,
+): SelfTransferInEvent => ({
+  id,
+  type: "selfTransferIn",
   occurredAt,
   updatedAt: occurredAt,
   settlementCurrency: "USD",
@@ -802,6 +826,97 @@ test.describe("portfolio card", () => {
     await expect(page).toHaveURL(/\/activity$/);
     expect(portfolioRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
+  });
+
+  test("counts the pending-double-count warning in the collapsed mobile Warnings disclosure", async ({
+    page,
+  }) => {
+    const { pageErrors, portfolioRequests } = trackPortfolio(page);
+
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await seedLedger(
+      page,
+      [
+        acquisition(
+          "evt_buy",
+          JANUARY_10,
+          500_000,
+          10_000,
+          "USD",
+          "src_kept",
+          "Strike",
+        ),
+        pendingOutflow("evt_pending_out", JANUARY_20, 300_000),
+        pendingInflow("evt_pending_in", JANUARY_20 + HOUR_MS, 150_000),
+      ],
+      { sources: [STRIKE_ACCOUNT] },
+    );
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/");
+
+    const warningsToggle = page.getByTestId("warnings-disclosure");
+    const warningsRegion = page.getByTestId("warnings-disclosure-region");
+    const warningText =
+      "1 unresolved incoming transfer lot may be double-counted with 150,000 sats";
+
+    await expect(warningsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(warningsToggle).toContainText("3 warnings");
+    await expect(warningsRegion).toBeHidden();
+    await expect(page.getByRole("link", { name: warningText })).toBeHidden();
+
+    await warningsToggle.click();
+
+    await expect(warningsToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(warningsRegion).toBeVisible();
+    await expect(
+      warningsRegion.getByRole("link", { name: warningText }),
+    ).toHaveAttribute("href", "/activity");
+    await expect(page.getByRole("link", { name: warningText })).toHaveCount(1);
+    expect(portfolioRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("keeps the pending-double-count warning after importing a send and receive with no transaction hash", async ({
+    page,
+  }) => {
+    const header =
+      "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
+    const sendStatement = [
+      header,
+      "a1111111-1111-4111-8111-111111111111,Jun 02 2023 12:00:00,Completed,Send,,,-0.00200000,,,,",
+    ].join("\n");
+    const receiveStatement = [
+      header,
+      "a2222222-2222-4222-8222-222222222222,Jun 02 2023 12:05:00,Completed,Receive,,,0.00150000,,,,",
+    ].join("\n");
+
+    await skipDemoSeed(page);
+    await seedPreferences(page, { currency: "USD", lastBackupAt: Date.now() });
+    await gotoSettled(page, "/sources");
+    await importStatement(page, "send.csv", sendStatement, "Send exchange", 1);
+    await importStatement(
+      page,
+      "receive.csv",
+      receiveStatement,
+      "Receive exchange",
+      1,
+      { asNewAccount: true },
+    );
+
+    await gotoSettled(page, "/");
+
+    const warning = page.getByRole("link", {
+      name: "1 unresolved incoming transfer lot may be double-counted with 150,000 sats",
+    });
+
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAttribute("href", "/activity");
+    await expect(
+      page.getByRole("link", {
+        name: "1 outgoing transfer is still counted as yours",
+      }),
+    ).toBeVisible();
   });
 
   test("links a breakdown subline to the filtered Activity entries for its origin ids", async ({

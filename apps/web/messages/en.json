@@ -716,6 +716,7 @@
     "warnings": {
       "unknownBasis": "{count, plural, one {# lot has no known cost basis} other {# lots have no known cost basis}}",
       "pendingOutflow": "{count, plural, one {# outgoing transfer is still counted as yours} other {# outgoing transfers are still counted as yours}}",
+      "pendingDoubleCount": "{count, plural, one {# unresolved incoming transfer lot may be double-counted with {sats} sats} other {# unresolved incoming transfer lots may be double-counted with {sats} sats}}",
       "backupAge": "Last backup was {count} days ago",
       "backupAgeNever": "No backup yet — export one to keep your ledger",
       "syncError": "{label} could not be synced",

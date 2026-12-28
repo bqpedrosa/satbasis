@@ -25,6 +25,7 @@ import { FIFO_LOT_STRATEGY } from "./strategy";
 import {
   createLotState,
   initialMovements,
+  opensNullBasisLot,
   orderLog,
   summariseLots,
 } from "./walk";
@@ -297,9 +298,48 @@ const toBreakdown = (
   return rows;
 };
 
+const unresolvedInboundLots = (
+  lots: readonly Lot[],
+  events: readonly LedgerEvent[],
+  groups: readonly TransferGroup[],
+): { count: number; sats: number } => {
+  const byId = new Map(events.map((event) => [event.id, event]));
+  const unresolved = new Map<string, boolean>();
+  let count = 0;
+  let sats = 0;
+
+  for (const lot of lots) {
+    if (lot.basisMinor !== null) {
+      continue;
+    }
+
+    const event = byId.get(lot.acquisitionEventId);
+
+    if (event === undefined || event.type !== "selfTransferIn") {
+      continue;
+    }
+
+    let isUnresolved = unresolved.get(event.id);
+
+    if (isUnresolved === undefined) {
+      isUnresolved = opensNullBasisLot(event, events, groups);
+      unresolved.set(event.id, isUnresolved);
+    }
+
+    if (isUnresolved) {
+      count += 1;
+      sats += lot.satsRemaining;
+    }
+  }
+
+  return { count, sats };
+};
+
 const toWarnings = (
   unknownBasisCount: number,
   pendingOutflowCount: number,
+  unresolvedInboundCount: number,
+  unresolvedInboundSats: number,
 ): PortfolioWarning[] => {
   const warnings: PortfolioWarning[] = [];
 
@@ -323,6 +363,18 @@ const toWarnings = (
       label: null,
       count: pendingOutflowCount,
       sats: null,
+      checkedAt: null,
+    });
+  }
+
+  if (pendingOutflowCount > 0 && unresolvedInboundCount > 0) {
+    warnings.push({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: unresolvedInboundCount,
+      sats: unresolvedInboundSats,
       checkedAt: null,
     });
   }
@@ -417,6 +469,7 @@ export const composePortfolio = ({
   );
 
   const lots = summariseLots(state);
+  const unresolvedInbound = unresolvedInboundLots(lots.lots, events, groups);
   const buckets = bucketLots(lots.lots, sources);
   const headlineRate: StruckRate | null =
     head === null
@@ -466,6 +519,8 @@ export const composePortfolio = ({
     warnings: toWarnings(
       buckets.unknownBasisCount,
       lots.pendingOutflowEventIds.length,
+      unresolvedInbound.count,
+      unresolvedInbound.sats,
     ),
     pendingOutflowEventIds: lots.pendingOutflowEventIds,
   };

@@ -241,6 +241,57 @@ describe("PortfolioWarnings", () => {
     ).toHaveAttribute("href", "/activity");
   });
 
+  it("renders one aggregated pending-double-count row with its count and sats and links to Activity", () => {
+    renderWarnings([warning("pendingDoubleCount", 3, null, 180_000)]);
+
+    const link = screen.getByRole("link", {
+      name: "3 unresolved incoming transfer lots may be double-counted with 180,000 sats",
+    });
+
+    expect(link).toHaveAttribute("href", "/activity");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(
+      screen.getByTestId("portfolio-warnings").querySelectorAll("li"),
+    ).toHaveLength(1);
+  });
+
+  it("counts the pending-double-count warning in the collapsed mobile disclosure and reveals its link on expansion", () => {
+    renderWarnings(
+      [
+        warning("unknownBasis", 2),
+        warning("pendingOutflow", 1),
+        warning("pendingDoubleCount", 1, null, 150_000),
+      ],
+      [],
+      true,
+    );
+
+    const toggle = screen.getByTestId("warnings-disclosure");
+    const region = screen.getByTestId("warnings-disclosure-region");
+    const copy =
+      "1 unresolved incoming transfer lot may be double-counted with 150,000 sats";
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("3 warnings");
+    expect(region).not.toBeVisible();
+    const hiddenLink = Array.from(region.querySelectorAll("a")).find(
+      (link) => link.textContent === copy,
+    );
+
+    expect(hiddenLink).toHaveAttribute("href", "/activity");
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(region).toBeVisible();
+    expect(within(region).getByRole("link", { name: copy })).toHaveAttribute(
+      "href",
+      "/activity",
+    );
+    expect(screen.getAllByRole("link", { name: copy })).toHaveLength(1);
+    expect(screen.getAllByTestId("portfolio-warnings")).toHaveLength(1);
+  });
+
   it("renders exactly one link per warning", () => {
     renderWarnings(WARNING_CASES.map(({ warning: entry }) => entry));
 

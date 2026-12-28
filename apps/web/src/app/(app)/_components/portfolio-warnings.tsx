@@ -14,6 +14,7 @@ import { formatDate, formatSats } from "@/lib";
 const WARNING_TARGETS: Record<PortfolioWarningKind, string> = {
   unknownBasis: "/activity",
   pendingOutflow: "/activity",
+  pendingDoubleCount: "/activity",
   backupAge: "/settings",
   syncError: "/sources",
   underivedSpend: "/activity",

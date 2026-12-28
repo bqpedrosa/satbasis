@@ -3,6 +3,7 @@ import {
   type LedgerEvent,
   PORTFOLIO_WARNING_KINDS,
   type PortfolioWarningKind,
+  type SelfTransferInEvent,
   type SelfTransferOutEvent,
 } from "@zk-sats/core";
 import { makeDemoSource } from "@zk-sats/core/fixtures";
@@ -59,6 +60,25 @@ const dismissedOutflow = (): SelfTransferOutEvent => ({
   pairingStatus: "dismissed",
 });
 
+const unresolvedInbound = (): SelfTransferInEvent => ({
+  id: "evt_unresolved_inbound",
+  type: "selfTransferIn",
+  occurredAt: JANUARY_20 + 60_000,
+  updatedAt: JANUARY_20 + 60_000,
+  settlementCurrency: "USD",
+  sats: 150_000,
+  feeSats: null,
+  description: null,
+  note: null,
+  sourceId: null,
+  sourceLabel: null,
+  counterparty: null,
+  externalId: null,
+  txid: null,
+  pairingStatus: "pending",
+  pairedEventId: null,
+});
+
 const walletPendingOutflow = (): SelfTransferOutEvent => ({
   ...pendingOutflow(),
   id: "evt_wallet_pending",
@@ -86,6 +106,7 @@ const producerLog = (): LedgerEvent[] => [
   dismissedOutflow(),
   estimatedReceipt(),
   walletPendingOutflow(),
+  unresolvedInbound(),
 ];
 
 const FLOOR_TXID = "c3".repeat(32);

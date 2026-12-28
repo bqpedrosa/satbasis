@@ -101,6 +101,7 @@ describe("portfolio contract kinds", () => {
     expect(PORTFOLIO_WARNING_KINDS).toEqual([
       "unknownBasis",
       "pendingOutflow",
+      "pendingDoubleCount",
       "backupAge",
       "syncError",
       "underivedSpend",

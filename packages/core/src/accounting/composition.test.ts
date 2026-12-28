@@ -860,6 +860,495 @@ describe("composePortfolio", () => {
     expect(warnings).toEqual([]);
   });
 
+  it("emits the pending-double-count warning only when both sides are present", () => {
+    const outflow = makeOutflow({
+      id: "evt_out_pending",
+      occurredAt: 2_000,
+      sourceId: "src_strike",
+      pairingStatus: "pending",
+    });
+    const inflow = makeInflow({
+      id: "evt_in_pending",
+      occurredAt: 3_000,
+      sats: 150_000,
+      sourceId: "src_cold",
+      pairingStatus: "pending",
+    });
+    const both = compose({
+      events: [outflow, inflow],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const pendingOnly = compose({
+      events: [outflow],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const inboundOnly = compose({
+      events: [inflow],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const neither = compose({
+      events: [],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(
+      both.warnings.find((warning) => warning.kind === "pendingDoubleCount"),
+    ).toEqual({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 1,
+      sats: 150_000,
+      checkedAt: null,
+    });
+    expect(pendingOnly.warnings.map((warning) => warning.kind)).toEqual([
+      "pendingOutflow",
+    ]);
+    expect(inboundOnly.warnings.map((warning) => warning.kind)).toEqual([
+      "unknownBasis",
+    ]);
+    expect(neither.warnings).toEqual([]);
+  });
+
+  it("aggregates unresolved inbound lots across sources and tracks partial and full consumption", () => {
+    const events = [
+      makeOutflow({
+        id: "evt_out_one",
+        occurredAt: 1_500,
+        sats: 300_000,
+        sourceId: "src_strike",
+        pairingStatus: "pending",
+      }),
+      makeOutflow({
+        id: "evt_out_two",
+        occurredAt: 1_600,
+        sats: 200_000,
+        sourceId: "src_strike",
+        pairingStatus: "pending",
+      }),
+      makeInflow({
+        id: "evt_in_cold",
+        occurredAt: 2_000,
+        sats: 100_000,
+        sourceId: "src_cold",
+        pairingStatus: "pending",
+      }),
+      makeInflow({
+        id: "evt_in_blue",
+        occurredAt: 2_100,
+        sats: 200_000,
+        sourceId: "src_blue",
+        pairingStatus: "pending",
+      }),
+      makeDisposal({
+        id: "evt_spend_cold",
+        occurredAt: 3_000,
+        sats: 40_000,
+        sourceId: "src_cold",
+      }),
+    ];
+    const partial = compose({
+      events,
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const oneClosed = compose({
+      events: [
+        ...events,
+        makeDisposal({
+          id: "evt_spend_blue",
+          occurredAt: 3_100,
+          sats: 200_000,
+          sourceId: "src_blue",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const allClosed = compose({
+      events: [
+        ...events,
+        makeDisposal({
+          id: "evt_spend_blue",
+          occurredAt: 3_100,
+          sats: 200_000,
+          sourceId: "src_blue",
+        }),
+        makeDisposal({
+          id: "evt_spend_cold_rest",
+          occurredAt: 3_200,
+          sats: 60_000,
+          sourceId: "src_cold",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(
+      partial.warnings.find((warning) => warning.kind === "pendingDoubleCount"),
+    ).toEqual({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 2,
+      sats: 260_000,
+      checkedAt: null,
+    });
+    expect(
+      partial.warnings.find((warning) => warning.kind === "pendingOutflow")
+        ?.count,
+    ).toBe(2);
+    expect(
+      oneClosed.warnings.find(
+        (warning) => warning.kind === "pendingDoubleCount",
+      ),
+    ).toEqual({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 1,
+      sats: 60_000,
+      checkedAt: null,
+    });
+    expect(
+      allClosed.warnings.some(
+        (warning) => warning.kind === "pendingDoubleCount",
+      ),
+    ).toBe(false);
+  });
+
+  it("counts a broken pair's unresolved inflow and ignores valid pairs and non-inflow null-basis lots", () => {
+    const broken = compose({
+      events: [
+        makeOutflow({
+          id: "evt_out_broken",
+          occurredAt: 2_000,
+          sourceId: "src_strike",
+          pairingStatus: "paired",
+          pairedEventId: "evt_missing",
+        }),
+        makeInflow({
+          id: "evt_in_broken",
+          occurredAt: 2_100,
+          sats: 150_000,
+          sourceId: "src_cold",
+          pairingStatus: "paired",
+          pairedEventId: "evt_missing",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const unknownBasis = compose({
+      events: [
+        makeOutflow({
+          id: "evt_out_pending",
+          occurredAt: 2_000,
+          sourceId: "src_strike",
+          pairingStatus: "pending",
+        }),
+        makeUnknownBasisAcquisition({
+          id: "evt_unknown",
+          occurredAt: 2_100,
+          sats: 150_000,
+          amountMinor: null,
+          sourceId: "src_cold",
+        }),
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(
+      broken.warnings.find((warning) => warning.kind === "pendingDoubleCount"),
+    ).toEqual({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 1,
+      sats: 150_000,
+      checkedAt: null,
+    });
+    expect(unknownBasis.warnings.map((warning) => warning.kind)).toEqual([
+      "unknownBasis",
+      "pendingOutflow",
+    ]);
+  });
+
+  it("clears the pending-double-count warning after a valid reciprocal pair", () => {
+    const outflow = makeOutflow({
+      id: "evt_out_pending",
+      occurredAt: 2_000,
+      sats: 200_000,
+      sourceId: "src_strike",
+      pairingStatus: "pending",
+    });
+    const inflow = makeInflow({
+      id: "evt_in_pending",
+      occurredAt: 2_100,
+      sats: 150_000,
+      sourceId: "src_cold",
+      pairingStatus: "pending",
+    });
+    const before = compose({
+      events: [outflow, inflow],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const after = compose({
+      events: [
+        { ...outflow, pairingStatus: "paired", pairedEventId: inflow.id },
+        { ...inflow, pairingStatus: "paired", pairedEventId: outflow.id },
+      ],
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(
+      before.warnings.some((warning) => warning.kind === "pendingDoubleCount"),
+    ).toBe(true);
+    expect(after.warnings).toEqual([]);
+  });
+
+  it("clears the pending-double-count warning when a group claims the inflow", () => {
+    const events = [
+      makeOutflow({
+        id: "evt_out_pending",
+        occurredAt: 1_500,
+        sats: 300_000,
+        sourceId: "src_strike",
+        pairingStatus: "pending",
+      }),
+      makeOutflow({
+        id: "evt_group_out",
+        occurredAt: 2_000,
+        sats: 100_000,
+        sourceId: "src_strike",
+        pairingStatus: "pending",
+      }),
+      makeInflow({
+        id: "evt_group_in",
+        occurredAt: 2_100,
+        sats: 100_000,
+        sourceId: "src_cold",
+        pairingStatus: "pending",
+      }),
+    ];
+    const before = compose({
+      events,
+      prices: prices(),
+      groups: [],
+      sources: storedSources(),
+    });
+    const grouped = groupLedgerEvents({
+      events,
+      groups: [],
+      outflowIds: ["evt_group_out"],
+      inflowIds: ["evt_group_in"],
+      now: 9_000,
+    });
+
+    if (grouped.outcome !== "written") {
+      throw new Error("the group fixture must be accepted");
+    }
+
+    const after = compose({
+      events: grouped.events,
+      prices: prices(),
+      groups: [grouped.group],
+      sources: storedSources(),
+    });
+
+    expect(
+      before.warnings.find((warning) => warning.kind === "pendingDoubleCount"),
+    ).toEqual({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 1,
+      sats: 100_000,
+      checkedAt: null,
+    });
+    expect(
+      after.warnings.some((warning) => warning.kind === "pendingDoubleCount"),
+    ).toBe(false);
+  });
+
+  it("reads the pending-outflow population as the trigger without counting it in the figure", () => {
+    const inflow = makeInflow({
+      id: "evt_in_unresolved",
+      occurredAt: 3_000,
+      sats: 120_000,
+      sourceId: "src_cold",
+      pairingStatus: "pending",
+    });
+    const warningFor = (outflow: ReturnType<typeof makeOutflow>) =>
+      compose({
+        events: [outflow, inflow],
+        prices: prices(),
+        groups: [],
+        sources: storedSources(),
+      }).warnings.find((warning) => warning.kind === "pendingDoubleCount");
+    const pending = makeOutflow({
+      id: "evt_out_pending",
+      occurredAt: 2_000,
+      sourceId: "src_strike",
+      pairingStatus: "pending",
+    });
+    const dismissed = makeOutflow({
+      id: "evt_out_dismissed",
+      occurredAt: 2_000,
+      sourceId: "src_strike",
+      pairingStatus: "dismissed",
+    });
+    const broken = makeOutflow({
+      id: "evt_out_broken",
+      occurredAt: 2_000,
+      sourceId: "src_strike",
+      pairingStatus: "paired",
+      pairedEventId: "evt_missing",
+    });
+    const unpaired = makeOutflow({
+      id: "evt_out_unpaired",
+      occurredAt: 2_000,
+      sourceId: "src_strike",
+      pairingStatus: "unpaired",
+    });
+    const disposed = makeOutflow({
+      id: "evt_out_disposed",
+      occurredAt: 2_000,
+      sourceId: "src_strike",
+      pairingStatus: "disposed",
+    });
+    const expected = {
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 1,
+      sats: 120_000,
+      checkedAt: null,
+    };
+
+    expect(warningFor(pending)).toEqual(expected);
+    expect(warningFor(dismissed)).toEqual(expected);
+    expect(warningFor(broken)).toEqual(expected);
+    expect(warningFor(unpaired)).toBeUndefined();
+    expect(warningFor(disposed)).toBeUndefined();
+  });
+
+  it("does not let a group-member outflow trigger the pending-double-count warning", () => {
+    const events = [
+      makeOutflow({
+        id: "evt_group_out",
+        occurredAt: 2_000,
+        sats: 100_000,
+        sourceId: "src_strike",
+        pairingStatus: "pending",
+      }),
+      makeInflow({
+        id: "evt_group_in",
+        occurredAt: 2_100,
+        sats: 100_000,
+        sourceId: "src_cold",
+        pairingStatus: "pending",
+      }),
+      makeInflow({
+        id: "evt_in_unresolved",
+        occurredAt: 2_200,
+        sats: 120_000,
+        sourceId: "src_blue",
+        pairingStatus: "pending",
+      }),
+    ];
+    const grouped = groupLedgerEvents({
+      events,
+      groups: [],
+      outflowIds: ["evt_group_out"],
+      inflowIds: ["evt_group_in"],
+      now: 9_000,
+    });
+
+    if (grouped.outcome !== "written") {
+      throw new Error("the group fixture must be accepted");
+    }
+
+    const composition = compose({
+      events: grouped.events,
+      prices: prices(),
+      groups: [grouped.group],
+      sources: storedSources(),
+    });
+
+    expect(
+      composition.warnings.some(
+        (warning) => warning.kind === "pendingDoubleCount",
+      ),
+    ).toBe(false);
+  });
+
+  it("still emits the pending-double-count warning with no usable price point", () => {
+    const { breakdown, warnings } = compose({
+      events: [
+        makeOutflow({
+          id: "evt_out_pending",
+          occurredAt: 2_000,
+          sourceId: "src_strike",
+          pairingStatus: "pending",
+        }),
+        makeInflow({
+          id: "evt_in_pending",
+          occurredAt: 2_100,
+          sats: 80_000,
+          sourceId: "src_cold",
+          pairingStatus: "pending",
+        }),
+      ],
+      prices: makePrices([]),
+      groups: [],
+      sources: storedSources(),
+    });
+
+    expect(breakdown).toEqual([]);
+    expect(warnings.map((warning) => warning.kind)).toEqual([
+      "unknownBasis",
+      "pendingOutflow",
+      "pendingDoubleCount",
+    ]);
+    expect(
+      warnings.find((warning) => warning.kind === "pendingDoubleCount"),
+    ).toEqual({
+      id: "pending-double-count",
+      kind: "pendingDoubleCount",
+      sourceId: null,
+      label: null,
+      count: 1,
+      sats: 80_000,
+      checkedAt: null,
+    });
+  });
+
   it("values every row at the display currency's head rate and sums to the headline", () => {
     const { breakdown } = composePortfolio({
       events: [
