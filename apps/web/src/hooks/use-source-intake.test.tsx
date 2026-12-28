@@ -1351,7 +1351,7 @@ describe("useSourceIntake", () => {
   it("runs every wallet's receipt pass once with the import's now", async () => {
     vi.spyOn(Date, "now").mockReturnValue(IMPORT_NOW);
     await seedWalletSources();
-    await seedWallet(COLD.id, [makeUtxo(COLD.id, SEND_TXID, 0)]);
+    await seedWallet(COLD.id, [makeUtxo(COLD.id, CONFIRMED_TXID, 0)]);
     await seedWallet(PASSPORT.id, [
       makeUtxo(PASSPORT.id, SECOND_WALLET_TXID, 0),
     ]);

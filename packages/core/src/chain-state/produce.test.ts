@@ -1017,22 +1017,7 @@ describe("candidate selection", () => {
     expect(onlyDecision(nullFee).receipt.type).toBe("selfTransferIn");
   });
 
-  it("matches a co-spend's later outflow on its own sats, subtracting no fee", () => {
-    const txid = "aa".repeat(32);
-    const decided = produceWalletOutputDecisions(
-      makeOptions({
-        outputs: [makeUtxo({ valueSats: 60_000 })],
-        events: [
-          makeOutflow({ id: "outflow_a", txid, sats: 40_000, feeSats: 20_000 }),
-          makeOutflow({ id: "outflow_b", txid, sats: 60_000, feeSats: 20_000 }),
-        ],
-      }),
-    );
-
-    expect(onlyDecision(decided).receipt.type).toBe("selfTransferIn");
-  });
-
-  it("reads a spend figure once for two outputs of one transaction", () => {
+  it("treats two equal-hash outflows as ambiguous for each output of one transaction", () => {
     const decided = produceWalletOutputDecisions(
       makeOptions({
         outputs: [
@@ -1061,10 +1046,7 @@ describe("candidate selection", () => {
       }),
     );
 
-    expect(decided).toHaveLength(2);
-    expect(
-      decided.every((decision) => decision.receipt.type === "selfTransferIn"),
-    ).toBe(true);
+    expect(decided).toEqual([]);
   });
 
   it("reads the figure for a transaction the wallet holds no row of", () => {
@@ -1138,33 +1120,178 @@ describe("candidate selection", () => {
     ).toBeNull();
   });
 
-  it("matches on the window and the tolerance alone", () => {
-    const withForeignMetadata = produceWalletOutputDecisions(
-      makeOptions({
-        outputs: [makeUtxo({ txid: "tx1" })],
-        events: [
-          makeOutflow({
-            txid: "a-different-txid",
-            externalId: "another-external-id",
-            description: "Sent to cold storage",
-            counterparty: "Bob",
-          }),
-        ],
-      }),
-    );
-    const sameTxidFarAmount = produceWalletOutputDecisions(
-      makeOptions({
-        outputs: [makeUtxo({ txid: "tx1" })],
-        events: [makeOutflow({ txid: "tx1", sats: 500_000 })],
-      }),
+  it("pairs equal non-null transaction hashes outside the window and tolerance", () => {
+    const output = makeUtxo({ txid: "tx_hash", valueSats: 50_000 });
+
+    for (const occurredAt of [
+      BLOCK_TIME + 10 * WINDOW_MS,
+      BLOCK_TIME - 10 * WINDOW_MS,
+    ]) {
+      const outflow = makeOutflow({
+        txid: "tx_hash",
+        occurredAt,
+        sats: 500_000,
+      });
+      const decision = onlyDecision(
+        produceWalletOutputDecisions(
+          makeOptions({ outputs: [output], events: [outflow] }),
+        ),
+      );
+
+      expect(decision.receipt.type).toBe("selfTransferIn");
+      expect(transferInOf(decision).pairedEventId).toBe(outflow.id);
+    }
+  });
+
+  it("refuses unequal non-null transaction hashes inside the window and tolerance", () => {
+    const output = makeUtxo({ txid: "tx_hash" });
+    const outflow = makeOutflow({
+      txid: "a-different-txid",
+      externalId: "another-external-id",
+      description: "Sent to cold storage",
+      counterparty: "Bob",
+    });
+    const decision = onlyDecision(
+      produceWalletOutputDecisions(
+        makeOptions({ outputs: [output], events: [outflow] }),
+      ),
     );
 
-    expect(onlyDecision(withForeignMetadata).receipt.type).toBe(
+    expect(decision.receipt.type).toBe("unknownBasisAcquisition");
+    expect(decision.outflow).toBeNull();
+  });
+
+  it("falls back to the inclusive window and tolerance when the transaction hash is null", () => {
+    const output = makeUtxo({ txid: "tx_band" });
+    const decide = (outflow: Partial<SelfTransferOutEvent>) =>
+      onlyDecision(
+        produceWalletOutputDecisions(
+          makeOptions({
+            outputs: [output],
+            events: [makeOutflow({ txid: null, ...outflow })],
+          }),
+        ),
+      );
+
+    expect(decide({ occurredAt: BLOCK_TIME + WINDOW_MS }).receipt.type).toBe(
       "selfTransferIn",
     );
-    expect(onlyDecision(sameTxidFarAmount).receipt.type).toBe(
+    expect(
+      decide({ occurredAt: BLOCK_TIME + WINDOW_MS + 1 }).receipt.type,
+    ).toBe("unknownBasisAcquisition");
+    expect(decide({ sats: 60_000, feeSats: null }).receipt.type).toBe(
+      "selfTransferIn",
+    );
+    expect(decide({ sats: 60_001, feeSats: null }).receipt.type).toBe(
       "unknownBasisAcquisition",
     );
+  });
+
+  it("keeps the spentByTxid exclusion for a hash-equal output", () => {
+    const txid = "tx_spent_hash";
+    const output = makeUtxo({ txid, spentByTxid: txid });
+    const outflow = makeOutflow({
+      txid,
+      sats: 500_000,
+      occurredAt: BLOCK_TIME + 10 * WINDOW_MS,
+    });
+    const decisions = produceWalletOutputDecisions(
+      makeOptions({ outputs: [output], events: [outflow] }),
+    );
+
+    expect(decisions).toEqual([]);
+    expect(outflow.pairingStatus).toBe("pending");
+    expect(outflow.pairedEventId).toBeNull();
+  });
+
+  it("keeps the own-output net-shape exclusion for a hash-equal output", () => {
+    const txid = "tx_net_hash";
+    const ownChange = makeUtxo({
+      id: "wallet_a:tx_net_hash:1",
+      txid,
+      vout: 1,
+      valueSats: 50_000,
+    });
+    const spentRow = makeUtxo({
+      id: "wallet_a:tx_prev:0",
+      txid: "tx_prev",
+      vout: 0,
+      valueSats: 100_000,
+      spentByTxid: txid,
+      spentBlockHeight: 800_001,
+      spentBlockTime: BLOCK_TIME,
+      spentFeeSats: 1_000,
+    });
+    const outflow = makeOutflow({
+      txid,
+      sourceId: "wallet_a",
+      sourceLabel: "Cold wallet",
+      sats: 500_000,
+      occurredAt: BLOCK_TIME + 10 * WINDOW_MS,
+    });
+    const decisions = produceWalletOutputDecisions(
+      makeOptions({ outputs: [ownChange, spentRow], events: [outflow] }),
+    );
+
+    expect(
+      decisions.map((decision) => [
+        decision.output.id,
+        decision.receipt.type,
+        decision.outflow,
+      ]),
+    ).toEqual([["wallet_a:tx_prev:0", "unknownBasisAcquisition", null]]);
+    expect(outflow.pairingStatus).toBe("pending");
+    expect(outflow.pairedEventId).toBeNull();
+  });
+
+  it("writes nothing when two equal-hash outflows match one output", () => {
+    const txid = "tx_hash";
+    const first = makeOutflow({ id: "outflow_1", txid });
+    const second = makeOutflow({ id: "outflow_2", txid });
+    const events = [first, second];
+    const decisions = produceWalletOutputDecisions(
+      makeOptions({ outputs: [makeUtxo({ txid })], events }),
+    );
+
+    expect(decisions).toEqual([]);
+    expect(events.map((event) => event.pairingStatus)).toEqual([
+      "pending",
+      "pending",
+    ]);
+    expect(events.map((event) => event.pairedEventId)).toEqual([null, null]);
+  });
+
+  it("reopens a sealed outflow for a hash-equal output outside the bands", () => {
+    const txid = "tx_hash";
+    const stored = makeStoredReceipt({
+      id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.wallet, "tx_hash:0"),
+      externalId: "tx_hash:0",
+      txid,
+    });
+    const decision = onlyDecision(
+      produceWalletOutputDecisions(
+        makeOptions({
+          outputs: [makeUtxo({ txid })],
+          events: [
+            stored,
+            makeOutflow({
+              id: "outflow_far",
+              pairingStatus: "unpaired",
+              txid,
+              occurredAt: BLOCK_TIME + 10 * WINDOW_MS,
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(decision.action).toBe("replace");
+    expect(decision.receipt.type).toBe("selfTransferIn");
+    expect(decision.outflow).toMatchObject({
+      id: "outflow_far",
+      pairingStatus: "paired",
+      pairedEventId: stored.id,
+    });
   });
 
   it("leaves a pending outflow pending and writes no unpaired", () => {

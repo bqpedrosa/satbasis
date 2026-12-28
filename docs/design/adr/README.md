@@ -163,3 +163,4 @@ record.
 | [0128](0128-deleted-entries-capture-provenance-and-render-read-only-in-settings.md) | Deleted entries capture provenance and render read-only in Settings — supersedes ADR-0062, supersedes ADR-0100 |
 | [0129](0129-a-landed-restore-ends-the-undo-window.md) | A landed restore ends the undo window — supersedes ADR-0100, supersedes ADR-0103 |
 | [0130](0130-the-image-is-published-by-manual-dispatch-on-master.md) | The image is published by manual dispatch on master — supersedes ADR-0125 |
+| [0131](0131-transaction-hash-is-the-primary-pairing-key.md) | Transaction hash is the primary pairing key — supersedes ADR-0027, supersedes ADR-0092, names ADR-0098, names ADR-0113 |

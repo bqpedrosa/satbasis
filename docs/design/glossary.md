@@ -363,7 +363,13 @@ spent in (`packages/core/src/chain-state/row.ts`, ADR-0036). Also the producer o
 on-chain ledger events: an output whose creating transaction is not a spend of
 the wallet's own stored outputs and that matches no exchange withdrawal becomes
 an unknown-basis acquisition; one that matches resolves the transfer pair,
-decided by `produceWalletOutputDecisions` (ADR-0027). An output of a transaction
+decided by `produceWalletOutputDecisions` (ADR-0027). Candidacy uses the
+transaction hash as its primary key: when the outflow's `txid` is non-null,
+equal hashes make the output a candidate regardless of time and amount and
+unequal hashes refuse it; when the outflow's `txid` is `null`, the symmetric
+inclusive 24-hour window and 10 000-sat tolerance decide, beside the structural
+exclusions and the exactly-one-candidate rule (ADR-0131).
+An output of a transaction
 in which the wallet spent its own stored outputs is a receipt only when the
 candidate rule accepts one, so a change output writes nothing (ADR-0036). The
 `unpaired` verdict for an outflow no completed search matches is ADR-0042's: the
@@ -386,13 +392,17 @@ too does a re-decidable receipt that matches the outflow on amount —
 the elected fee read once — however long ago it occurred and with no window
 on its date: the withhold is a withhold and not a pairing, so a receipt
 outside the 24-hour pair window holds the verdict `pending` without pairing
-(ADR-0113). An `unpaired` row is not final for that amount-matching case: a
-later statement-import or wallet-scan pass pairs a sealed outflow again —
+(ADR-0113) unless an equal non-null transaction hash makes it a candidate and
+pairs it under ADR-0131's primary key. An `unpaired` row is not final for that
+amount-matching case: a later statement-import or wallet-scan pass pairs a
+sealed outflow again —
 `isCandidate` admits `pending` and `unpaired`, both with
-`pairedEventId === null` — but only under the unchanged bands, the 24-hour
-`windowMs`, `toleranceSats`, the structural exclusions including ADR-0053's
-floor shape, and the exactly-one-candidate rule, so the unbounded-in-time
-wording of the withhold is not carried over to the pairing itself (ADR-0113).
+`pairedEventId === null` — under the same candidate match key: equal non-null
+transaction hashes pair regardless of the bands, while a null outflow hash falls
+back to the 24-hour `windowMs` and `toleranceSats` (ADR-0131), beside
+the structural exclusions including ADR-0053's floor shape and the
+exactly-one-candidate rule, so the unbounded-in-time wording of the withhold is
+not carried over to the pairing itself (ADR-0113).
 `paired`, `dismissed` (ADR-0089) and `disposed` (ADR-0091) never reopen on
 this path, and a receipt with an asserted (`estimated`) basis (ADR-0093)
 neither pairs through it nor counts in the amount-matching withhold
@@ -585,8 +595,10 @@ its withhold band, no re-decidable receipt matches the outflow on amount
 (ADR-0113), and no stored `estimated` receipt whose own confirmed output
 is still stored and structurally candidate holds the coins (ADR-0042, ADR-0090,
 ADR-0097). An `unpaired` row is not final for the amount-matching case: a later
-pass that finds such a receipt pairs it again under the unchanged bands
-(ADR-0113). `dismissed` is
+pass that finds such a receipt pairs it again under the same candidate match
+key — equal non-null transaction hashes pair regardless of the bands, and a
+null outflow hash falls back to the bands (ADR-0113, ADR-0131).
+`dismissed` is
 written when, and only when, a person unlinks a paired transfer: both sides take it and
 both `pairedEventId`s are cleared. No search produces it, so it is a person's
 claim that the pairing was wrong rather than a search's outcome, and no producer

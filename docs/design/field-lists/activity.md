@@ -96,7 +96,7 @@ because an unresolved read is not an absent source.
 | Counterpart | the event whose id is this event's `pairedEventId` — on the fetched page when present there, otherwise read by id from the local store (`getEvent`) — or null when no stored event has that id, which is the deleted-counterpart case; a transfer-group member names no counterpart and keeps the group badge with its own label only | fetched + derived |
 | Pairing status | the event's own `pairingStatus` (ADR-0007, ADR-0089, ADR-0091), or null for a row that is not a transfer | derived |
 | Group | the stored group claiming the event, or null (from the `transfer-groups` store) | derived |
-| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, `dismissed`, `disposed`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by ADR-0027's automatic window and tolerance — `windowMs = 86_400_000` (24 hours) and `toleranceSats = 10_000` sats — whose widths are chosen rather than measured (ADR-0092) | derived |
+| Pair candidates | events of the opposite transfer type whose `pairedEventId` is null (`isTransferWithoutRecordedCounterpart` admits `pending`, `unpaired`, `dismissed`, `disposed`, and a group member's `paired`, which the group claim has already excluded) and that no group claims — the manual override's own set, deliberately unfiltered by the automatic candidate rule: transaction-hash equality when the outflow carries a non-null `txid`, with the `windowMs = 86_400_000` (24 hours) and `toleranceSats = 10_000` sats fallback when the outflow's `txid` is null, whose widths are chosen rather than measured (ADR-0027, ADR-0092, ADR-0131) | derived |
 | Group candidates | every unclaimed **open** transfer (`pending` outflow, or `pending`/`paired`-with-null-id inflow) and every re-decidable `unknownBasisAcquisition` (the producer's own untouched receipt); an `unpaired` row is never offered, because it is never a group member (ADR-0037), and neither is a `dismissed` row, which is a person's claim rather than an open transfer (ADR-0089), nor a `disposed` row (ADR-0091) | derived |
 
 ### Pagination
@@ -373,10 +373,12 @@ answered by ADR-0092 (the pairing bands' widths).
   `unpaired`, `dismissed` and a group member's `paired`, the last already
   excluded by the group claim), applies no amount or time filter, and the panel
   refuses the ones `readMovement` rejects (an excess). The automatic producer's
-  window and tolerance are ADR-0027's, hold no core default and are 86 400 000
-  (24 hours) and 10 000 sats, chosen rather than measured (ADR-0092); the
-  measurement is filed as #496, never #33's — that issue closed without
-  measuring them (ADR-0015). ADR-0042's `unpaired` evidence reads two bands:
+  primary key is transaction-hash equality when the outflow carries a non-null
+  `txid`, with the window and tolerance deciding when the outflow's `txid` is
+  `null` (ADR-0131); those parameters are ADR-0027's, hold no core default and
+  are 86 400 000 (24 hours) and 10 000 sats, chosen rather than measured
+  (ADR-0092); the measurement is filed as #496, never #33's — that issue closed
+  without measuring them (ADR-0015). ADR-0042's `unpaired` evidence reads two bands:
   the accounting bound `outflow.occurredAt + windowMs`, and the withhold band
   `outflow.occurredAt + withholdWindowMs`, which `wallet-receipts.ts` derives as
   a whole multiple of `WALLET_PAIRING_WINDOW_MS` — 14 times in this change

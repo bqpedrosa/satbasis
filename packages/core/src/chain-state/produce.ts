@@ -136,6 +136,23 @@ const isOwnOutputOfTheNetShape = (
   candidacy.walletIdsOverTheDescriptor.has(event.sourceId) &&
   candidacy.figureOf(event.txid)?.shape === "net";
 
+const matchesByTxidOrBand = (
+  outflow: SelfTransferOutEvent,
+  output: Pick<ConfirmedOutput, "txid" | "blockTime" | "valueSats">,
+  windowMs: number,
+  toleranceSats: number,
+  feeReadingIds: ReadonlySet<string>,
+): boolean =>
+  outflow.txid !== null
+    ? outflow.txid === output.txid
+    : isInsideWindow(output.blockTime, outflow, windowMs) &&
+      isInsideTolerance(
+        outflow,
+        output.valueSats,
+        toleranceSats,
+        feeReadingIds,
+      );
+
 const isCandidate = (
   event: LedgerEvent,
   output: ConfirmedOutput,
@@ -150,9 +167,13 @@ const isCandidate = (
   !claimedOutflowIds.has(event.id) &&
   (event.txid === null || output.spentByTxid !== event.txid) &&
   !isOwnOutputOfTheNetShape(event, output, candidacy) &&
-  Math.abs(event.occurredAt - output.blockTime) <= options.windowMs &&
-  Math.abs(movedSatsOf(event, feeReadingIds) - output.valueSats) <=
-    options.toleranceSats;
+  matchesByTxidOrBand(
+    event,
+    output,
+    options.windowMs,
+    options.toleranceSats,
+    feeReadingIds,
+  );
 
 const makeCandidacy = (
   walletId: string,
@@ -756,10 +777,10 @@ const isOutputCandidate = (
   feeReadingIds: ReadonlySet<string>,
 ): boolean =>
   isStructurallyCandidate(outflow, output, candidacy) &&
-  isInsideWindow(output.blockTime, outflow, options.windowMs) &&
-  isInsideTolerance(
+  matchesByTxidOrBand(
     outflow,
-    output.valueSats,
+    output,
+    options.windowMs,
     options.toleranceSats,
     feeReadingIds,
   );

@@ -107,6 +107,22 @@ const makeOutflow = (
   ...overrides,
 });
 
+const hashlessSpendOutflow = (
+  overrides: Partial<SelfTransferOutEvent> = {},
+): SelfTransferOutEvent => {
+  const externalId = `wallet_a:${SPEND_TXID}`;
+
+  return makeOutflow({
+    id: makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.walletSpend, externalId),
+    occurredAt: SPEND_TIME,
+    sourceId: "wallet_a",
+    sourceLabel: "Cold wallet",
+    externalId,
+    txid: null,
+    ...overrides,
+  });
+};
+
 const makeStoredReceipt = (
   overrides: Partial<UnknownBasisAcquisitionEvent> = {},
 ): UnknownBasisAcquisitionEvent => ({
@@ -619,8 +635,14 @@ describe("produceWalletPassDecisions", () => {
     expect(
       produceWalletPassDecisions(
         passOptions({
-          outputs: [makeSpentRow(), makeChange()],
-          events: [stored],
+          outputs: [
+            makeSpentRow({ blockTime: SPEND_TIME - 2 * 86_400_000 }),
+            makeChange(),
+          ],
+          events: [
+            hashlessSpendOutflow({ sats: 50_000, feeSats: SPEND_FEE_SATS }),
+            stored,
+          ],
         }),
       ).receipts.some((decision) => decision.output.id === makeChange().id),
     ).toBe(false);
@@ -1061,13 +1083,20 @@ describe("a spend with change", () => {
   });
 
   it("C2, C3 — leaves an own output 11 500 sats past the band without a decision, over the same rows", () => {
+    const spent = makeSpentRow({
+      valueSats: 100_000,
+      spentFeeSats: 500,
+      blockTime: SPEND_TIME - 2 * 86_400_000,
+    });
     const own = makeChange({ valueSats: 111_000 });
-    const { receipts, outflows, underivedSpends } = produceWalletPassDecisions(
+    const outputs = [spent, own];
+    const { receipts, underivedSpends } = produceWalletPassDecisions(
       passOptions({
-        outputs: [makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }), own],
+        outputs,
+        events: [hashlessSpendOutflow({ sats: 100_000, feeSats: 500 })],
       }),
     );
-    const [outflow] = outflows;
+    const [outflow] = produceWalletSpendOutflows(spendOptions({ outputs }));
 
     if (outflow === undefined) {
       throw new Error("expected the spending pass to write an outflow");
@@ -1086,13 +1115,20 @@ describe("a spend with change", () => {
   });
 
   it("C16 — puts an own output 10 300 past the band only once the elected fee is subtracted", () => {
+    const spent = makeSpentRow({
+      valueSats: 100_000,
+      spentFeeSats: 500,
+      blockTime: SPEND_TIME - 2 * 86_400_000,
+    });
     const own = makeChange({ valueSats: 109_800 });
-    const { receipts, outflows, underivedSpends } = produceWalletPassDecisions(
+    const outputs = [spent, own];
+    const { receipts, underivedSpends } = produceWalletPassDecisions(
       passOptions({
-        outputs: [makeSpentRow({ valueSats: 100_000, spentFeeSats: 500 }), own],
+        outputs,
+        events: [hashlessSpendOutflow({ sats: 100_000, feeSats: 500 })],
       }),
     );
-    const [outflow] = outflows;
+    const [outflow] = produceWalletSpendOutflows(spendOptions({ outputs }));
 
     if (outflow === undefined) {
       throw new Error("expected the spending pass to write an outflow");

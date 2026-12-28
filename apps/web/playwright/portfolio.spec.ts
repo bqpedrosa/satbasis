@@ -1453,7 +1453,7 @@ test.describe("portfolio card", () => {
     const statement = [
       "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash",
       "d1111111-1111-4111-8111-111111111111,Jun 01 2023 09:00:00,Completed,Purchase,-100.00,,0.00200000,,,50000.00,",
-      `d2222222-2222-4222-8222-222222222222,Jun 02 2023 12:00:00,Completed,Send,,,-0.00100000,,,,${"ab".repeat(32)}`,
+      `d2222222-2222-4222-8222-222222222222,Jun 02 2023 12:00:00,Completed,Send,,,-0.00100000,,,,${txid}`,
     ].join("\n");
 
     await seedPreferences(page, { lastBackupAt: Date.now() });

@@ -11,7 +11,7 @@ import { closeWalletPanel, openWalletPanel } from "./wallet-panel-helpers";
 const HEADER =
   "Transaction ID,Time (UTC),Status,Transaction Type,Amount EUR,Fee EUR,Amount BTC,Fee BTC,Description,Exchange Rate,Transaction Hash";
 
-const SEND_TXID = "9f".repeat(32);
+const SEND_TXID = "a1".repeat(32);
 
 const HISTORY_STATEMENT = [
   HEADER,

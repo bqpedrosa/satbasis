@@ -954,6 +954,31 @@ describe("produceUnpairedOutflowDecisions", () => {
     ).toHaveLength(0);
   });
 
+  it("uses the transaction hash as the primary wallet-output candidate key", () => {
+    const txid = "tx_hash";
+    const hashEqualOutsideBands = makeOutput(txid, 0, {
+      valueSats: 500_000,
+      blockTime: BLOCK_TIME + 10 * WINDOW_MS,
+    });
+    const hashMismatchInsideBands = makeOutput("tx_other", 0, {
+      valueSats: 50_000,
+      blockTime: BLOCK_TIME,
+    });
+
+    expect(
+      decide({
+        ...withOutputs([hashEqualOutsideBands]),
+        events: [makeOutflow({ txid })],
+      }),
+    ).toHaveLength(0);
+    expect(
+      decide({
+        ...withOutputs([hashMismatchInsideBands]),
+        events: [makeOutflow({ txid })],
+      }),
+    ).toHaveLength(1);
+  });
+
   it("C9 — decides independently of input order and never rewrites an unpaired row", () => {
     const options = makeOptions({
       events: [
