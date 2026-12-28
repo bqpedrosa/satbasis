@@ -1,8 +1,6 @@
 # Project-owned configuration for @dark-factory/observe.
 # `setup` creates this starter only when absent and never overwrites it.
 
-series = "docs/metrics/series.ndjson"
-
 [[targets]]
 id = "web"
 root = "apps/web"

@@ -13,8 +13,7 @@
       "!.next",
       "!dist",
       "!build",
-      "!apps/web/public",
-      "!metrics/runs"
+      "!apps/web/public"
     ]
   },
   "formatter": {
