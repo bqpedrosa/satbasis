@@ -20,6 +20,9 @@ const HEADER = /^([a-z]+)(?:\(([^)]+)\))?!?: (.+)$/;
 const SCOPE = /^[a-z0-9._/-]+$/;
 const TRAILER = /^(co-authored-by|generated-by)\s*:/i;
 const FOOTER = /^[A-Za-z-]+:\s/;
+const SIGNOFF_KEY = /^\s*Signed-off-by\s*:/i;
+const SIGNOFF_REQUIRED = "Signed-off-by: Name <email>";
+const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const URL = /:\/\//;
 const BODY_LIMIT = 72;
 
@@ -54,7 +57,17 @@ export const checkHeader = (header) => {
   return problems;
 };
 
-export const checkMessage = (message) => {
+const isSignoff = (line) => {
+  const key = SIGNOFF_KEY.exec(line);
+  if (key === null) return false;
+  const rest = line.slice(key[0].length).trim();
+  const angled = /^(.*?)\s*<([^<>\s]+)>$/.exec(rest);
+  if (angled === null) return false;
+  const name = (angled[1] ?? "").trim();
+  return name !== "" && EMAIL.test(angled[2] ?? "");
+};
+
+export const checkMessage = (message, options = {}) => {
   const hard = [];
   const soft = [];
   const lines = message.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n");
@@ -63,6 +76,17 @@ export const checkMessage = (message) => {
 
   const rest = lines.slice(1);
   const body = rest[0] === "" ? rest.slice(1) : rest;
+
+  if (options.signoff === true) {
+    const signoffs = body.filter((line) => SIGNOFF_KEY.test(line));
+    if (signoffs.length === 0) {
+      hard.push(`missing required trailer ${SIGNOFF_REQUIRED}`);
+    } else if (signoffs.some((line) => !isSignoff(line))) {
+      hard.push(
+        `malformed Signed-off-by trailer: expected ${SIGNOFF_REQUIRED}`,
+      );
+    }
+  }
 
   body.forEach((line, index) => {
     const position = `line ${index + 2}`;

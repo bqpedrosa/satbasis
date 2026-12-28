@@ -6,14 +6,46 @@
 // `factory.toml` names, `main` until the project states one.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { checkMessage, DEPENDENCY_BOT } from "./lib/commit-message.mjs";
 
 const PROBLEM = "::error::";
+const PR_TITLE = "pr-title.txt";
+
+const signoffPolicy = () => {
+  let source;
+  try {
+    source = readFileSync("factory.toml", "utf8");
+  } catch {
+    return false;
+  }
+  let section = "";
+  let signoff = false;
+  for (const raw of source.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    const header = /^\[\s*([^\]]+?)\s*\](?:\s*#.*)?$/.exec(line);
+    if (header !== null) {
+      section = header[1];
+      continue;
+    }
+    if (section !== "commit") continue;
+    const match = /^signoff\s*=\s*(true|false)\s*(?:#.*)?$/.exec(line);
+    if (match !== null) signoff = match[1] === "true";
+  }
+  return signoff;
+};
 
 const arg = process.argv[2];
 
 if (arg === "--stdin") {
-  const { hard, soft } = checkMessage(readFileSync(0, "utf8"));
+  const artifactPath = process.argv[3];
+  const artifact =
+    artifactPath === undefined
+      ? process.env.FACTORY_COMMIT_ARTIFACT
+      : basename(artifactPath);
+  const signoff = signoffPolicy() && artifact !== PR_TITLE;
+  const { hard, soft } = checkMessage(readFileSync(0, "utf8"), { signoff });
   for (const problem of hard) {
     console.error(`${PROBLEM}commit message: ${problem}`);
   }
@@ -61,6 +93,7 @@ try {
 
 const entries = log.split("\u0000").filter((entry) => entry.trim() !== "");
 
+const policy = signoffPolicy();
 let checked = 0;
 let skipped = 0;
 let warnings = 0;
@@ -86,7 +119,7 @@ for (const entry of entries) {
   }
 
   checked += 1;
-  const { hard, soft } = checkMessage(message);
+  const { hard, soft } = checkMessage(message, { signoff: policy });
   warnings += soft.length;
   for (const problem of soft) {
     advisory.push(`${hash.slice(0, 8)} ${subject}: ${problem}`);

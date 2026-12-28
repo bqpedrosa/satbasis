@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": ["FACTORY_COMMIT_ARTIFACT"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
