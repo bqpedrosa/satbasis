@@ -1,9 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { ReconciliationRecord } from "@zk-sats/core";
+import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
 import { DEMO_DATABASE_NAME } from "../src/lib/db/database-names";
+import { readStoreRow } from "./indexed-db";
 import { gotoSettled, reloadSettled } from "./settle";
 import { addStrikeKey } from "./strike-key-helpers";
 
 const API_KEY = "fake-strike-key-for-tests";
+const SEEDED_CHECKED_AT = Date.UTC(2024, 0, 15, 12, 0);
+const SEEDED_LEDGER_SATS = 999_999;
+const STALE_WARNING = /no longer matches the ledger/;
 
 const openReconcile = async (page: Page, label: string): Promise<void> => {
   await page
@@ -119,6 +125,115 @@ const addAccount = async (page: Page): Promise<void> => {
     optIn: false,
     newAccount: true,
   });
+};
+
+const seedReconciliationRecord = async (
+  page: Page,
+  sourceId: string,
+): Promise<void> => {
+  await page.evaluate(
+    async ({ accountSourceId, checkedAt, databaseName, ledgerSats }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(databaseName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction(
+            "reconciliations",
+            "readwrite",
+          );
+          transaction.objectStore("reconciliations").put({
+            sourceId: accountSourceId,
+            checkedAt,
+            ledgerSats,
+            currentSats: 0,
+            pendingSats: 0,
+            reservedSats: 0,
+            outgoingSats: 0,
+            availableSats: 0,
+            stacks: [],
+            exchangeDeposits: [],
+          });
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally {
+        database.close();
+      }
+    },
+    {
+      accountSourceId: sourceId,
+      checkedAt: SEEDED_CHECKED_AT,
+      databaseName: DEMO_DATABASE_NAME,
+      ledgerSats: SEEDED_LEDGER_SATS,
+    },
+  );
+};
+
+const trackStrikeBalanceStatuses = (page: Page): number[] => {
+  const statuses: number[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("api.strike.me/v1/balances")) {
+      statuses.push(response.status());
+    }
+  });
+
+  return statuses;
+};
+
+const openStaleHome = async (page: Page) => {
+  await gotoSettled(page, "/sources");
+  const sourceId = await addStrikeKey(page, {
+    label: "Strike live",
+    apiKey: API_KEY,
+    optIn: true,
+    newAccount: true,
+  });
+  await seedOpenEvent(page, sourceId);
+  await seedReconciliationRecord(page, sourceId);
+  const balanceRequests = trackStrikeBalanceRequests(page);
+  const balanceStatuses = trackStrikeBalanceStatuses(page);
+
+  await gotoSettled(page, "/?strike=refused");
+
+  await expect.poll(() => balanceStatuses.length).toBe(1);
+  expect(balanceStatuses[0]).toBe(401);
+  expect(balanceRequests).toHaveLength(1);
+  await expect(page.getByText(STALE_WARNING)).toBeVisible();
+
+  return { sourceId, balanceRequests, balanceStatuses };
+};
+
+const openSourcesInDocument = async (page: Page): Promise<void> => {
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/sources");
+  await expect(page.getByTestId("sources-add")).toBeVisible();
+};
+
+const importStrikeStatement = async (
+  page: Page,
+  label: string,
+): Promise<void> => {
+  await page.getByTestId("sources-add").click();
+  await expect(page.getByTestId("add-source-dialog")).toBeVisible();
+  await page.getByTestId("add-source-intake").click();
+  await page.getByRole("option", { name: "Strike statements" }).click();
+  await page.getByTestId("strike-account-select").click();
+  await page.getByRole("option", { name: label }).click();
+  await page.getByTestId("sources-csv-input").setInputFiles([
+    {
+      name: "statement.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(STRIKE_CSV_STATEMENT),
+    },
+  ]);
+  await page.getByTestId("strike-csv-submit").click();
+  await expect(page.getByTestId("sources-import-report")).toBeVisible();
+  await page.getByTestId("strike-csv-done").click();
+  await expect(page.getByTestId("add-source-dialog")).toBeHidden();
 };
 
 test("checks an account against Strike and states the stored record on the next visit", async ({
@@ -381,4 +496,67 @@ test("keeps the last observed figure and check date on Home when the automatic r
   );
   await expect(page.getByTestId("source-reconciliation-dialog")).toHaveCount(0);
   await expect(page.getByTestId("reconcile-refused")).toHaveCount(0);
+});
+
+test("re-runs the automatic check after a statement import and clears the stale warning", async ({
+  page,
+}) => {
+  const { sourceId, balanceRequests, balanceStatuses } =
+    await openStaleHome(page);
+
+  await openSourcesInDocument(page);
+  await importStrikeStatement(page, "Strike live");
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+
+  await expect.poll(() => balanceStatuses.length).toBe(2);
+  expect(balanceRequests).toHaveLength(2);
+  expect(balanceStatuses[1]).toBe(200);
+  await expect
+    .poll(async () => {
+      const record = await readStoreRow<ReconciliationRecord>(
+        page,
+        "reconciliations",
+        sourceId,
+      );
+
+      return record?.checkedAt ?? 0;
+    })
+    .toBeGreaterThan(SEEDED_CHECKED_AT);
+  const replaced = await readStoreRow<ReconciliationRecord>(
+    page,
+    "reconciliations",
+    sourceId,
+  );
+
+  expect(replaced?.ledgerSats).not.toBe(SEEDED_LEDGER_SATS);
+  await expect(page.getByText(STALE_WARNING)).toHaveCount(0);
+});
+
+test("keeps the stale record and stale warning when the automatic check after a statement import is refused", async ({
+  page,
+}) => {
+  const { sourceId, balanceRequests, balanceStatuses } =
+    await openStaleHome(page);
+
+  await openSourcesInDocument(page);
+  await importStrikeStatement(page, "Strike live");
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).search).toBe("?strike=refused");
+
+  await expect.poll(() => balanceStatuses.length).toBe(2);
+  expect(balanceRequests).toHaveLength(2);
+  expect(balanceStatuses[1]).toBe(401);
+  const kept = await readStoreRow<ReconciliationRecord>(
+    page,
+    "reconciliations",
+    sourceId,
+  );
+
+  expect(kept).toMatchObject({
+    sourceId,
+    checkedAt: SEEDED_CHECKED_AT,
+    ledgerSats: SEEDED_LEDGER_SATS,
+  });
+  await expect(page.getByText(STALE_WARNING)).toBeVisible();
 });

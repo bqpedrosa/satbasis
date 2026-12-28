@@ -1,20 +1,27 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReconciliationRecord } from "@zk-sats/core";
+import type { ReconciliationRecord, StatementRecord } from "@zk-sats/core";
 import { makeStrikeBalance } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRunStrikeReconciliation } from "@/hooks";
-import { forgetSessionStrikeKey, QUERY_KEYS, rememberStrikeKey } from "@/lib";
+import {
+  derivePortfolioSnapshot,
+  forgetSessionStrikeKey,
+  QUERY_KEYS,
+  rememberStrikeKey,
+} from "@/lib";
 import {
   listEvents,
   listGroups,
   listReconciliations,
+  listStatements,
   listStrikeKeySourceIds,
   readReconciliation,
   saveReconciliation,
   saveStrikeKey,
 } from "@/lib/db";
 import { db } from "@/lib/db/client";
-import { makeAcquisitionEvent } from "../test/backup-fixtures";
+import { makePricePoint, makePriceSeries } from "@/mocks";
+import { makeAcquisitionEvent, makeSource } from "../test/backup-fixtures";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";
 import {
   resetAutoRefreshStrikeReconciliationSession,
@@ -29,6 +36,7 @@ vi.mock("@/lib/db", async (importOriginal) => {
     listEvents: vi.fn(actual.listEvents),
     listGroups: vi.fn(actual.listGroups),
     listReconciliations: vi.fn(actual.listReconciliations),
+    listStatements: vi.fn(actual.listStatements),
     listStrikeKeySourceIds: vi.fn(actual.listStrikeKeySourceIds),
     saveReconciliation: vi.fn(actual.saveReconciliation),
   };
@@ -131,6 +139,7 @@ const seedRecord = async (
 const seedStatement = async (
   sourceId: string,
   importedAt: number,
+  overrides: Partial<StatementRecord> = {},
 ): Promise<void> => {
   await db.statements.put({
     sourceId,
@@ -139,6 +148,7 @@ const seedStatement = async (
     importedAt,
     period: null,
     unrecognisedRows: [],
+    ...overrides,
   });
 };
 
@@ -148,6 +158,7 @@ const SETTLED_KEYS = [
   QUERY_KEYS.ledger.allEvents,
   QUERY_KEYS.ledger.groups,
   QUERY_KEYS.reconciliations.all,
+  QUERY_KEYS.statements.all,
 ] as const;
 
 const renderAuto = (queryClient = createQueryClient()) => ({
@@ -193,6 +204,44 @@ const storeCounts = async () => ({
   groups: await db["transfer-groups"].count(),
   utxos: await db.utxos.count(),
 });
+
+const changeStatements = async (
+  queryClient: ReturnType<typeof createQueryClient>,
+  sourceId: string,
+  importedAt: number,
+  overrides: Partial<StatementRecord> = {},
+): Promise<void> => {
+  await seedStatement(sourceId, importedAt, overrides);
+  await act(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.statements.all,
+    });
+  });
+};
+
+const warningKinds = async (sourceId: string): Promise<string[]> => {
+  const snapshot = derivePortfolioSnapshot(
+    {
+      events: await db.events.toArray(),
+      prices: makePriceSeries({
+        points: [
+          makePricePoint(1_690_000_000_000, 40_000),
+          makePricePoint(Date.now() + 1_000, 60_000),
+        ],
+        spotTimestamp: Date.now() + 1_000,
+      }),
+      groups: await db["transfer-groups"].toArray(),
+      sources: [makeSource({ id: sourceId, kind: "strike", label: "Strike" })],
+      reconciliations: await db.reconciliations.toArray(),
+      statements: await db.statements.toArray(),
+      chainState: [],
+      unlinkedOutputs: [],
+    },
+    Date.now(),
+  );
+
+  return snapshot.warnings.map((warning) => warning.kind);
+};
 
 const expectNoCallWithBlockedInput = async (
   queryKey: (typeof SETTLED_KEYS)[number],
@@ -440,7 +489,7 @@ describe("useAutoRefreshStrikeReconciliation", () => {
     rendered.unmount();
   });
 
-  it("makes no call while the stored-key ids, record or dormancy inputs are loading", async () => {
+  it("makes no call while the stored-key ids, record, statements or dormancy inputs are loading", async () => {
     await saveStrikeKey(SOURCE_ID, STORED_KEY);
     await expectNoCallWithBlockedInput(
       QUERY_KEYS.strikeKeys.all,
@@ -478,9 +527,18 @@ describe("useAutoRefreshStrikeReconciliation", () => {
         );
       },
     );
+    await expectNoCallWithBlockedInput(
+      QUERY_KEYS.statements.all,
+      "pending",
+      () => {
+        vi.mocked(listStatements).mockImplementationOnce(
+          () => new Promise<never>(() => undefined),
+        );
+      },
+    );
   });
 
-  it("makes no call when the stored-key ids, record or dormancy inputs have failed to load", async () => {
+  it("makes no call when the stored-key ids, record, statements or dormancy inputs have failed to load", async () => {
     await saveStrikeKey(SOURCE_ID, STORED_KEY);
     await expectNoCallWithBlockedInput(
       QUERY_KEYS.strikeKeys.all,
@@ -515,6 +573,15 @@ describe("useAutoRefreshStrikeReconciliation", () => {
       () => {
         vi.mocked(listGroups).mockRejectedValueOnce(
           new Error("groups unreadable"),
+        );
+      },
+    );
+    await expectNoCallWithBlockedInput(
+      QUERY_KEYS.statements.all,
+      "error",
+      () => {
+        vi.mocked(listStatements).mockRejectedValueOnce(
+          new Error("statements unreadable"),
         );
       },
     );
@@ -596,6 +663,140 @@ describe("useAutoRefreshStrikeReconciliation", () => {
     });
     expect(await storeCounts()).toEqual(before);
     expect(await db.reconciliations.count()).toBe(1);
+    rendered.unmount();
+  });
+
+  it("retries once when a source's statement set changes and does not loop on an unchanged set", async () => {
+    await saveStrikeKey(SOURCE_ID, STORED_KEY);
+    await seedRecord(SOURCE_ID, { checkedAt: OLD_CHECKED_AT });
+    const fetchSpy = stubHost({ balances: { status: 401, body: {} } });
+    const first = renderAuto();
+
+    await waitForBalances(fetchSpy, 1);
+    await flushEffects();
+    first.unmount();
+
+    const second = renderAuto(first.queryClient);
+    await waitSettled(second.queryClient);
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(1);
+
+    await changeStatements(second.queryClient, SOURCE_ID, NOW);
+    await waitForBalances(fetchSpy, 2);
+    await act(async () => {
+      await second.queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.reconciliations.all,
+      });
+    });
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(2);
+
+    await changeStatements(second.queryClient, SOURCE_ID, NOW + 1);
+    await waitForBalances(fetchSpy, 3);
+    await changeStatements(second.queryClient, SOURCE_ID, NOW + 2, {
+      fileName: "other-statement.csv",
+    });
+    await waitForBalances(fetchSpy, 4);
+    second.unmount();
+
+    const third = renderAuto(second.queryClient);
+    await waitSettled(third.queryClient);
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(4);
+    third.unmount();
+  });
+
+  it("does not retry after another source's statement changes but does after its own", async () => {
+    await saveStrikeKey(SOURCE_ID, STORED_KEY);
+    await seedRecord(SOURCE_ID, { checkedAt: OLD_CHECKED_AT });
+    const fetchSpy = stubHost({ balances: { status: 401, body: {} } });
+    const rendered = renderAuto();
+
+    await waitForBalances(fetchSpy, 1);
+    await flushEffects();
+    await changeStatements(rendered.queryClient, OTHER_SOURCE_ID, NOW);
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(1);
+
+    await changeStatements(rendered.queryClient, SOURCE_ID, NOW + 1);
+    await waitForBalances(fetchSpy, 2);
+    rendered.unmount();
+  });
+
+  it("replaces the record and clears the stale warning after a statement change succeeds", async () => {
+    await saveStrikeKey(SOURCE_ID, STORED_KEY);
+    const seeded = await seedRecord(SOURCE_ID, {
+      checkedAt: OLD_CHECKED_AT,
+      ledgerSats: 1,
+      currentSats: 0,
+      availableSats: 0,
+    });
+    expect(await warningKinds(SOURCE_ID)).toContain("statementLagStale");
+    const refusedFetch = stubHost({ balances: { status: 401, body: {} } });
+    const first = renderAuto();
+
+    await waitForBalances(refusedFetch, 1);
+    await flushEffects();
+    expect(await readReconciliation(SOURCE_ID)).toEqual(seeded);
+    first.unmount();
+
+    const fetchSpy = stubHost();
+    const retried = renderAuto(first.queryClient);
+    await waitSettled(retried.queryClient);
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(0);
+
+    await changeStatements(retried.queryClient, SOURCE_ID, NOW);
+    await waitForBalances(fetchSpy, 1);
+    await waitFor(async () => {
+      const stored = await readReconciliation(SOURCE_ID);
+
+      expect(stored).toMatchObject({ ledgerSats: OPEN_SATS });
+      expect(stored?.checkedAt ?? 0).toBeGreaterThan(seeded.checkedAt);
+    });
+    expect(await warningKinds(SOURCE_ID)).not.toContain("statementLagStale");
+    retried.unmount();
+  });
+
+  it("keeps the stored record and stale warning when a retry after a statement change is refused", async () => {
+    await saveStrikeKey(SOURCE_ID, STORED_KEY);
+    const seeded = await seedRecord(SOURCE_ID, {
+      checkedAt: OLD_CHECKED_AT,
+      ledgerSats: 1,
+      currentSats: 0,
+      availableSats: 0,
+    });
+    const fetchSpy = stubHost({ balances: { status: 401, body: {} } });
+    const rendered = renderAuto();
+
+    await waitForBalances(fetchSpy, 1);
+    await flushEffects();
+    await changeStatements(rendered.queryClient, SOURCE_ID, NOW);
+    await waitForBalances(fetchSpy, 2);
+    await flushEffects();
+    expect(await readReconciliation(SOURCE_ID)).toEqual(seeded);
+    expect(await warningKinds(SOURCE_ID)).toContain("statementLagStale");
+    rendered.unmount();
+
+    const second = renderAuto(rendered.queryClient);
+    await waitSettled(second.queryClient);
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(2);
+    second.unmount();
+  });
+
+  it("makes no second call after a statement change while the record stays fresh", async () => {
+    await saveStrikeKey(SOURCE_ID, STORED_KEY);
+    const fetchSpy = stubHost();
+    const rendered = renderAuto();
+
+    await waitForBalances(fetchSpy, 1);
+    await waitFor(async () => {
+      expect(await readReconciliation(SOURCE_ID)).not.toBeNull();
+    });
+    await changeStatements(rendered.queryClient, SOURCE_ID, NOW);
+    await flushEffects();
+    expect(balanceCalls(fetchSpy)).toHaveLength(1);
     rendered.unmount();
   });
 });

@@ -1,18 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
-import { isDormantStatementLagCorrection } from "@zk-sats/core";
+import {
+  isDormantStatementLagCorrection,
+  type StatementRecord,
+} from "@zk-sats/core";
 import { useEffect } from "react";
 import { QUERY_KEYS } from "@/lib";
-import { listEvents, listGroups, listReconciliations } from "@/lib/db";
+import {
+  listEvents,
+  listGroups,
+  listReconciliations,
+  listStatements,
+} from "@/lib/db";
 import { useRunStrikeReconciliation } from "./use-run-strike-reconciliation";
 import { useSources } from "./use-sources";
 import { useStrikeKeySourceIds } from "./use-strike-key-source-ids";
 
 const DAY_MS = 86_400_000;
 
-const attemptedSourceIds = new Set<string>();
+const attemptedStatementSignatures = new Map<string, string>();
+
+const statementSetSignature = (
+  statements: readonly StatementRecord[],
+  sourceId: string,
+): string =>
+  JSON.stringify(
+    statements
+      .filter((statement) => statement.sourceId === sourceId)
+      .sort((left, right) => left.fileName.localeCompare(right.fileName))
+      .map((statement) => ({
+        fileName: statement.fileName,
+        format: statement.format,
+        importedAt: statement.importedAt,
+        period: statement.period,
+        unrecognisedRows: statement.unrecognisedRows,
+      })),
+  );
 
 export const resetAutoRefreshStrikeReconciliationSession = (): void => {
-  attemptedSourceIds.clear();
+  attemptedStatementSignatures.clear();
 };
 
 export const useAutoRefreshStrikeReconciliation = (): void => {
@@ -30,6 +55,10 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
   const events = useQuery({
     queryKey: QUERY_KEYS.ledger.allEvents,
     queryFn: listEvents,
+  });
+  const statements = useQuery({
+    queryKey: QUERY_KEYS.statements.all,
+    queryFn: listStatements,
   });
 
   const { mutateAsync } = runStrikeReconciliation;
@@ -50,7 +79,10 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
       groups.isError ||
       reconciliations.data === undefined ||
       reconciliations.isPending ||
-      reconciliations.isError
+      reconciliations.isError ||
+      statements.isPending ||
+      statements.isError ||
+      statements.data === undefined
     ) {
       return;
     }
@@ -58,7 +90,9 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
     const now = Date.now();
 
     for (const sourceId of strikeKeySourceIds.data) {
-      if (attemptedSourceIds.has(sourceId)) {
+      const signature = statementSetSignature(statements.data, sourceId);
+
+      if (attemptedStatementSignatures.get(sourceId) === signature) {
         continue;
       }
 
@@ -79,7 +113,7 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
         continue;
       }
 
-      attemptedSourceIds.add(sourceId);
+      attemptedStatementSignatures.set(sourceId, signature);
       void mutateAsync({ sourceId }).catch(() => undefined);
     }
   }, [
@@ -96,6 +130,9 @@ export const useAutoRefreshStrikeReconciliation = (): void => {
     sources.data,
     sources.isError,
     sources.isPending,
+    statements.data,
+    statements.isError,
+    statements.isPending,
     strikeKeySourceIds.data,
     strikeKeySourceIds.isError,
     strikeKeySourceIds.isPending,
