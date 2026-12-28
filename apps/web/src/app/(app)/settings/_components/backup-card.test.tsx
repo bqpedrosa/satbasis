@@ -42,8 +42,8 @@ const openRestore = () => {
   fireEvent.click(screen.getByTestId("backup-restore"));
 };
 
-const chooseFile = () => {
-  const file = new File([new Uint8Array([1, 2, 3])], "backup.zksats");
+const chooseFile = (name = "backup.satbasis") => {
+  const file = new File([new Uint8Array([1, 2, 3])], name);
 
   fireEvent.change(screen.getByLabelText("Backup file"), {
     target: { files: [file] },
@@ -87,7 +87,7 @@ describe("BackupCard restore", () => {
 
     expect(dialog).toBeVisible();
     expect(file).toHaveAttribute("type", "file");
-    expect(file).toHaveAttribute("accept", ".zksats");
+    expect(file).toHaveAttribute("accept", ".satbasis,.zksats");
     expect(file).toBeEnabled();
 
     file.focus();
@@ -110,7 +110,10 @@ describe("BackupCard restore", () => {
       "the passphrase the file was exported with",
     );
     expect(screen.getByTestId("backup-restore-dialog")).toHaveTextContent(
-      "Your current data is exported to a new file first",
+      "Your current data is exported to a new .satbasis file first",
+    );
+    expect(screen.getByTestId("backup-restore-dialog")).toHaveTextContent(
+      "Legacy .zksats files still restore",
     );
     expect(screen.getByTestId("backup-restore-notice")).toHaveTextContent(
       "same passphrase opens both files",
@@ -148,6 +151,24 @@ describe("BackupCard restore", () => {
       PASSPHRASE,
     );
     expect(document.body.textContent).not.toContain(PASSPHRASE);
+  });
+
+  it("restores a legacy .zksats file through the same seam", async () => {
+    restoreSeam.mockResolvedValue(undefined);
+    renderCard();
+    openRestore();
+
+    chooseFile("legacy.zksats");
+    fillPassphrase();
+    fireEvent.click(screen.getByTestId("backup-restore-submit"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("backup-restore-dialog")).toBeNull();
+    });
+    expect(restoreSeam).toHaveBeenCalledWith(
+      new Uint8Array([1, 2, 3]),
+      PASSPHRASE,
+    );
   });
 
   it("keeps the dialog open and names a corrupt file", async () => {

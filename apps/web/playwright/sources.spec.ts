@@ -237,7 +237,7 @@ test.describe("sources screen", () => {
     await page.getByTestId("strike-key-opt-in").click();
     await expect(
       page.getByText(
-        /kept on this device.*\.zksats backup.*passphrase-encrypted/i,
+        /kept on this device.*\.satbasis backup.*passphrase-encrypted/i,
       ),
     ).toBeVisible();
     await page.getByTestId("strike-key-submit").click();

@@ -187,7 +187,7 @@ export const BackupCard = () => {
               <Input
                 id={restoreFileId}
                 type="file"
-                accept=".zksats"
+                accept=".satbasis,.zksats"
                 data-testid="backup-restore-file"
                 onChange={(event) =>
                   setRestoreFile(event.target.files?.[0] ?? null)

@@ -129,7 +129,7 @@ describe("SettingsScreen", () => {
     const shared = screen.getByTestId("settings-trust-shared");
 
     expect(shared).toHaveTextContent(
-      "your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export",
+      "your wallet descriptor leaves this device only inside the passphrase-encrypted .satbasis file you export",
     );
     expect(shared).toHaveTextContent(
       "only individual addresses are ever queried",

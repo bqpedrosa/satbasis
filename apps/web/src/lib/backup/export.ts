@@ -13,7 +13,7 @@ export const backupFileName = (exportedAt: number): string => {
     date.getUTCMonth() + 1,
   ).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 
-  return `zk-sats-backup-${day}.zksats`;
+  return `satbasis-backup-${day}.satbasis`;
 };
 
 export const createBackup = async (

@@ -366,7 +366,7 @@ The copy tells the two states apart — `Sources.strikeKey.privacy`, "It is not
 kept after this session", when the opt-in is off, and
 `Sources.strikeKey.privacyStored` when it is on — and `Settings.strikeKey.action`
 forgets every kept key without touching the account (ADR-0047 §7). A kept key
-travels in a `.zksats` backup payload as the `strikeKeys` member, and a restore
+travels in a `.satbasis` backup payload as the `strikeKeys` member, and a restore
 writes the rows back (ADR-0047 §10, ADR-0020, ADR-0021); `Settings.trust.shared`
 carries the statement about the kept key leaving the device, and what encrypting
 the file protects is *Passphrase*'s to state. Neither state is a key in use by the app:
@@ -524,7 +524,7 @@ rebuild. A runtime-only flip without a rebuild is unsupported.
 
 ## Backup
 
-**Backup file** — an encrypted `.zksats` file holding the local ledger, its
+**Backup file** — an encrypted `.satbasis` file (legacy `.zksats` files still restore) holding the local ledger, its
 transfer groups, its deleted entries' tombstones (with delete-captured
 provenance at format version 5), its statement records,
 deposits, sources (with their wallet descriptors), the opt-in exchange keys and
@@ -546,7 +546,7 @@ forgotten one cannot be recovered (ADR-0020).
 
 **Restore** — replacing the seven carried local database stores (`events`,
 `deposits`, `sources`, `strike-keys`, `transfer-groups`, `deleted-events`,
-`statements`) from a `.zksats` file in one transaction that also
+`statements`) from a `.satbasis` or legacy `.zksats` file in one transaction that also
 clears the derived chain state and the reconciliation records the file does not
 carry, after exporting the current data encrypted under
 the passphrase that opened the file, and then applying the file's currency and
@@ -673,7 +673,7 @@ the instant, the app's open-lot sats, the host's `current`, `pending`,
 `reserved`, `outgoing` and `available`, the Stack `{name, sats}` pairs and each
 `COMPLETED` deposit's `{id, amount, currency}`. One row per account, keyed by the
 source id and replaced by each check, holding nothing a visit can derive and
-nothing derived from the key; it is not carried by a `.zksats` file, so a restore
+nothing derived from the key; it is not carried by a `.satbasis` file, so a restore
 clears it (ADR-0003, ADR-0046, ADR-0085).
 
 **Re-import merge** — matching an imported event to a stored one by id and

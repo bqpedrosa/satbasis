@@ -71,7 +71,7 @@
     },
     "backup": {
       "title": "Backup",
-      "description": "An encrypted copy of your ledger, so a cleared browser is not a lost ledger.",
+      "description": "An encrypted .satbasis copy of your ledger, so a cleared browser is not a lost ledger.",
       "lastBackup": "Last backup",
       "never": "Never",
       "age": "{count, plural, =0 {Today} one {# day ago} other {# days ago}}",
@@ -80,7 +80,7 @@
       "restore": "Restore from backup",
       "exportTitle": "Export backup",
       "restoreTitle": "Restore from backup",
-      "exportDescription": "Choose a passphrase to encrypt this file. The same passphrase is needed to restore it.",
+      "exportDescription": "Choose a passphrase to encrypt this .satbasis file. The same passphrase is needed to restore it.",
       "passphraseLabel": "Passphrase",
       "confirmLabel": "Confirm passphrase",
       "mismatch": "The passphrases do not match.",
@@ -89,7 +89,7 @@
       "exportConfirm": "Export",
       "error": "The backup could not be written, so nothing was saved.",
       "exportErrorInsecureContext": "Backup encryption requires HTTPS or localhost, so nothing was saved.",
-      "restoreDescription": "Restoring replaces everything saved in this browser — sources, ledger and preferences — with the contents of the file. Enter the passphrase the file was exported with. Your current data is exported to a new file first.",
+      "restoreDescription": "Restoring replaces everything saved in this browser — sources, ledger and preferences — with the contents of the file. Enter the passphrase the file was exported with. Your current data is exported to a new .satbasis file first. Legacy .zksats files still restore.",
       "restoreFileLabel": "Backup file",
       "restoreConfirm": "Restore",
       "restoreSafety": "The new file is encrypted with the passphrase you entered, so the same passphrase opens both files. If you forget it, both are lost.",
@@ -154,8 +154,8 @@
       "title": "What this relay can see",
       "description": "satbasis is local-first. The app calls the relay at this address for chain queries and prices, and the connected exchange only for the checks you start.",
       "instance": "satbasis talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. The connected exchange is called directly from this browser with your own read-only key, so it never reaches a server, and CSV statements are parsed on this device.",
-      "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A stored exchange key leaves this device only inside the encrypted backup file you export, and in direct requests to the exchange that issued it.",
-      "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
+      "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .satbasis file you export. A stored exchange key leaves this device only inside the encrypted backup file you export, and in direct requests to the exchange that issued it.",
+      "storage": "Data in this browser is not encrypted. Only the .satbasis backup file you export is encrypted, with your passphrase.",
       "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }
   },
@@ -399,7 +399,7 @@
       "notStored": "The key was not stored. {label} is saved on this device without a key.",
       "optIn": "Keep this key on this device",
       "privacy": "Read-only. It is never sent to our server, never logged and never cached. It is not kept after this session.",
-      "privacyStored": "Read-only. It is kept on this device, and an exported .zksats backup carries it only inside the passphrase-encrypted file. It is never sent to our server, never logged and never cached.",
+      "privacyStored": "Read-only. It is kept on this device, and an exported .satbasis backup carries it only inside the passphrase-encrypted file. It is never sent to our server, never logged and never cached.",
       "rejected": "Strike rejected that key. Check that you copied the whole key.",
       "submit": "Validate and add"
     },

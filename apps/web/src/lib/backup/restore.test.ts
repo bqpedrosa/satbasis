@@ -70,7 +70,7 @@ const PASSPHRASE = "correct horse battery staple";
 const ITERATIONS = 1_000;
 const PRE_RESTORE_BACKUP_AT = 1_600_000_000_000;
 const FILE_EXPORTED_AT = 1_700_000_000_000;
-const FILE_NAME = "zk-sats-backup-2023-11-14.zksats";
+const FILE_NAME = "satbasis-backup-2023-11-14.satbasis";
 const LOCALE_VALUE = "en";
 const THEME_KEY = "theme";
 const THEME_VALUE = "dark";
@@ -278,6 +278,26 @@ describe("restoreBackup away from the UI", () => {
     });
   });
 
+  it("restores the same state from the same bytes named .satbasis or .zksats", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const files = [
+      new File([new Uint8Array(bytes)], "satbasis-backup-2023-11-14.satbasis"),
+      new File([new Uint8Array(bytes)], "zk-sats-backup-2023-11-14.zksats"),
+    ];
+    const restored: Awaited<ReturnType<typeof state>>[] = [];
+
+    for (const file of files) {
+      await wipe();
+      await restoreFile(new Uint8Array(await file.arrayBuffer()));
+      restored.push(await state());
+    }
+
+    expect(restored[0]).toEqual(restored[1]);
+    expect(restored[0]?.strikeKey).toBe("strike-key-secret");
+    expect(restored[0]?.events).toHaveLength(makeLedgerEvents().length);
+  });
+
   it("restores a coinbase source with its kind, label, stamp and events", async () => {
     const account = makeSource({
       id: "src_coinbase",
@@ -464,7 +484,7 @@ describe("restoreBackup away from the UI", () => {
     expect(await listDeletedEvents()).toEqual([]);
   });
 
-  it("C4 — carries tombstone provenance through the .zksats round trip and writes back exactly the file's", async () => {
+  it("C4 — carries tombstone provenance through the .satbasis round trip and writes back exactly the file's", async () => {
     await seedStores();
     const tombstones = [
       {
@@ -643,7 +663,7 @@ describe("restoreBackup away from the UI", () => {
     expect(await listDeletedEvents()).toEqual([]);
   });
 
-  it("carries groups through the .zksats round trip", async () => {
+  it("carries groups through the .satbasis round trip", async () => {
     await seedStores();
     const group = makeTransferGroup();
 
@@ -661,7 +681,7 @@ describe("restoreBackup away from the UI", () => {
     expect(await ledgerRepository.listGroups()).toEqual([group]);
   });
 
-  it("C21 — carries a migrated wallet-spend outflow through the .zksats round trip", async () => {
+  it("C21 — carries a migrated wallet-spend outflow through the .satbasis round trip", async () => {
     await seedStores();
     const txid = "a1".repeat(32);
     const externalId = `src_wallet:${txid}`;
@@ -788,6 +808,24 @@ describe("restoreBackup file validation", () => {
         label,
         await failureOf(restoreFile(bytes, { download })),
       ]).toEqual([label, reason]);
+      expect(download).not.toHaveBeenCalled();
+      expect(await state()).toEqual(before);
+    }
+  });
+
+  it("refuses a corrupt file named .satbasis or .zksats without writing or downloading", async () => {
+    await seedStores();
+    const before = await state();
+    const bytes = new Uint8Array([0, 0, 0, 10, 1, 2]);
+
+    for (const name of ["broken.satbasis", "broken.zksats"]) {
+      const file = new File([bytes], name);
+      const download = vi.fn();
+      const reason = await failureOf(
+        restoreFile(new Uint8Array(await file.arrayBuffer()), { download }),
+      );
+
+      expect([name, reason]).toEqual([name, "corrupt"]);
       expect(download).not.toHaveBeenCalled();
       expect(await state()).toEqual(before);
     }
@@ -1731,7 +1769,7 @@ describe("restoreBackup with the demo store open", () => {
         Uint8Array,
       ];
 
-      expect(safetyFileName).toMatch(/\.zksats$/);
+      expect(safetyFileName).toMatch(/\.satbasis$/);
       const safety = await decryptBackup(safetyBytes, PASSPHRASE);
 
       expect(sortEvents(safety.events)).toEqual(sortEvents(demoEvents));

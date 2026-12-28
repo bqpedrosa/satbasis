@@ -22,7 +22,7 @@ import { backupFileName, createBackup } from "./export";
 describe("backupFileName", () => {
   it("names the file for the export date in UTC", () => {
     expect(backupFileName(1_700_000_000_000)).toBe(
-      "zk-sats-backup-2023-11-14.zksats",
+      "satbasis-backup-2023-11-14.satbasis",
     );
   });
 });
@@ -35,7 +35,7 @@ describe("createBackup", () => {
       now: 1_700_000_000_000,
     });
 
-    expect(fileName).toBe("zk-sats-backup-2023-11-14.zksats");
+    expect(fileName).toBe("satbasis-backup-2023-11-14.satbasis");
     expect(readBackupHeader(bytes).exportedAt).toBe(1_700_000_000_000);
   });
 

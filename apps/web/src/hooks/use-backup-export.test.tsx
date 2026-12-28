@@ -33,7 +33,7 @@ describe("useBackupExport", () => {
     const bytes = new Uint8Array([1, 2, 3]);
 
     createBackup.mockResolvedValue({
-      fileName: "zk-sats-backup-2023-11-14.zksats",
+      fileName: "satbasis-backup-2023-11-14.satbasis",
       bytes,
     });
 
@@ -47,7 +47,7 @@ describe("useBackupExport", () => {
 
     expect(exported).toBe(true);
     expect(downloadBackup).toHaveBeenCalledWith(
-      "zk-sats-backup-2023-11-14.zksats",
+      "satbasis-backup-2023-11-14.satbasis",
       bytes,
     );
     expect(getPreferences().lastBackupAt).not.toBeNull();
@@ -94,7 +94,7 @@ describe("useBackupExport", () => {
     const queryClient = new QueryClient();
 
     createBackup.mockResolvedValue({
-      fileName: "zk-sats-backup-2023-11-14.zksats",
+      fileName: "satbasis-backup-2023-11-14.satbasis",
       bytes: new Uint8Array(),
     });
 

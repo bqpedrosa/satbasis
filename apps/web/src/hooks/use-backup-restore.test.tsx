@@ -15,8 +15,8 @@ import { useBackupRestore } from "./use-backup-restore";
 
 const PASSPHRASE = "correct horse battery staple";
 
-const backupFile = (): File =>
-  new File([new Uint8Array([1, 2, 3])], "zk-sats-backup-2023-11-14.zksats");
+const backupFile = (name = "satbasis-backup-2023-11-14.satbasis"): File =>
+  new File([new Uint8Array([1, 2, 3])], name);
 
 const renderRestore = () => {
   const queryClient = createQueryClient();
@@ -47,6 +47,30 @@ describe("useBackupRestore", () => {
     expect(result.current.failure).toBeNull();
     expect(result.current.isPending).toBe(false);
     expect(restoreBackup).toHaveBeenCalledWith(
+      new Uint8Array([1, 2, 3]),
+      PASSPHRASE,
+    );
+  });
+
+  it("hands a legacy .zksats file's bytes to the same restore seam", async () => {
+    restoreBackup.mockResolvedValue(undefined);
+    const { result } = renderRestore();
+
+    await act(async () => {
+      await result.current.restoreBackup(
+        backupFile("zk-sats-backup-2023-11-14.zksats"),
+        PASSPHRASE,
+      );
+      await result.current.restoreBackup(backupFile(), PASSPHRASE);
+    });
+
+    expect(restoreBackup).toHaveBeenNthCalledWith(
+      1,
+      new Uint8Array([1, 2, 3]),
+      PASSPHRASE,
+    );
+    expect(restoreBackup).toHaveBeenNthCalledWith(
+      2,
       new Uint8Array([1, 2, 3]),
       PASSPHRASE,
     );

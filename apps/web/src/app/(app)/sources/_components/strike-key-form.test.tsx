@@ -266,7 +266,7 @@ describe("StrikeKeyForm", () => {
     expect(screen.getByTestId("strike-key-opt-in")).toBeChecked();
     expect(notice).toHaveTextContent(/^Read-only\./);
     expect(notice).toHaveTextContent(
-      /an exported \.zksats backup carries it only inside the passphrase-encrypted file/,
+      /an exported \.satbasis backup carries it only inside the passphrase-encrypted file/,
     );
     expect(notice).toHaveTextContent(/never sent to our server/);
     expect(notice).toHaveTextContent(/never logged/i);

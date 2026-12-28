@@ -31,18 +31,18 @@ describe("downloadBackup", () => {
   it("offers the backup bytes under the given file name", async () => {
     const bytes = new Uint8Array([1, 2, 3]);
 
-    downloadBackup("zk-sats-backup-2023-11-14.zksats", bytes);
+    downloadBackup("satbasis-backup-2023-11-14.satbasis", bytes);
 
     const blob = createObjectURL.mock.calls[0]?.[0] as Blob;
 
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
-    expect(clickedAnchor?.download).toBe("zk-sats-backup-2023-11-14.zksats");
+    expect(clickedAnchor?.download).toBe("satbasis-backup-2023-11-14.satbasis");
     expect(clickedAnchor?.getAttribute("href")).toBe(OBJECT_URL);
   });
 
   it("revokes the object URL once the download is triggered", () => {
-    downloadBackup("zk-sats-backup-2023-11-14.zksats", new Uint8Array([4]));
+    downloadBackup("satbasis-backup-2023-11-14.satbasis", new Uint8Array([4]));
 
     expect(revokeObjectURL).toHaveBeenCalledWith(OBJECT_URL);
   });

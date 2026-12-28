@@ -103,7 +103,7 @@ persisted" contract; the value stays in module scope for the session and is what
 a reconciliation uses when no key is stored (ADR-0085). With it on, the key is
 written to the dedicated `strike-keys` store keyed by the source id and read only
 through `readStrikeKey` (#96, #90); no list read returns it. A stored key leaves
-the browser in two directions only: inside the `.zksats` backup a person exports,
+the browser in two directions only: inside the `.satbasis` backup a person exports (legacy `.zksats` files still restore),
 whose passphrase-encrypted payload carries it (ADR-0020, and a restore writes the
 rows back per ADR-0021), and as the `Authorization` header of the two reads a
 reconciliation makes against Strike (ADR-0085). A key may be added to an account
@@ -563,7 +563,7 @@ Three follow-ups this creates:
 - **Resolved — the Strike key persists only on opt-in, in its own table.** #96
   stores it on this device at the user's choice, in the `strike-keys` store
   keyed by the source id, read only at the call site and never through a list
-  (#90). It is plaintext in IndexedDB; only the exported `.zksats` backup is
+  (#90). It is plaintext in IndexedDB; only the exported `.satbasis` backup is
   encrypted (#31). The opt-in is reversible from Settings and delete-all clears
   it.
 - **Resolved — the import report does not survive navigation, its facts do.**
@@ -637,7 +637,7 @@ Summarised here because #43 and #31 both need it:
   `strike-keys` store, keyed by the source id and read only through
   `readStrikeKey`; when the opt-in is off nothing is persisted, and the session
   value is what a check falls back to. A stored key leaves the browser only
-  inside the exported `.zksats` file, whose payload carries it in the
+  inside the exported `.satbasis` file, whose payload carries it in the
   passphrase-encrypted ciphertext (ADR-0020), and as the `Authorization` header
   of the two reads a reconciliation makes against Strike (ADR-0085).
 - The descriptor follows the same rule. No list read returns it; the reads that

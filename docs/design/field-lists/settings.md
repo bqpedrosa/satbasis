@@ -20,7 +20,7 @@ repository. Four consequences worth carrying into #43:
   Adding a language stays a file change: drop `messages/<locale>.json`, add the
   code to `LOCALES`, and the selector grows by one option.
 - **Export and restore are wired.** Export asks for a passphrase, encrypts the
-  local stores into a `.zksats` v1 file and downloads it, and a successful
+  local stores into a `.satbasis` v1 file and downloads it (legacy `.zksats` files still restore), and a successful
   export sets `lastBackupAt`, so the card reports an honest age. Restore takes
   the file and its passphrase, validates the whole payload in memory, exports
   the current data automatically, replaces every store in one transaction and
@@ -93,7 +93,7 @@ issues no relay request for this card (`README.md`, `CONTRIBUTING.md` §5.4,
 | Not-recoverable note | `Settings.backup.notRecoverable` | static copy |
 | Cancel, export | `Settings.backup.cancel`, `.exportConfirm` | static copy |
 | Restore dialog: title, description | `Settings.backup.restoreTitle`, `.restoreDescription` | static copy |
-| Backup file field | `<input type="file" accept=".zksats">`, labelled `Settings.backup.restoreFileLabel`, operable from the keyboard | user input |
+| Backup file field | `<input type="file" accept=".satbasis,.zksats">`, labelled `Settings.backup.restoreFileLabel`, operable from the keyboard | user input |
 | Restore passphrase field | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
 | Replacement notice | `Settings.backup.restoreDescription` says the file replaces the local stores | static copy |
 | Safety-export notice | `Settings.backup.restoreDescription` says the current data is exported to a new file first; `Settings.backup.restoreSafety` says that file is encrypted with the passphrase just entered, so one passphrase opens both and a forgotten one loses both | static copy |
@@ -159,8 +159,8 @@ both.
 | --- | --- | --- |
 | Section title, description | `Settings.trust.title`, `.description` | static copy |
 | Instance statement | `Settings.trust.instance` states that the app talks only to the relay at this address, that whoever runs that relay can see which addresses are queried and nothing else, that the connected exchange is called directly from the browser with the person's own read-only key (exchange-agnostically, never naming a single exchange as the only one), and that CSV statements are parsed on this device | static copy |
-| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, that the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` file a person exports, and that a stored exchange key leaves the device only inside the encrypted backup file a person exports and in direct requests to the exchange that issued it | static copy |
-| Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.zksats` file is | static copy |
+| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, that the wallet descriptor leaves the device only inside the passphrase-encrypted `.satbasis` file a person exports, and that a stored exchange key leaves the device only inside the encrypted backup file a person exports and in direct requests to the exchange that issued it | static copy |
+| Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.satbasis` file is | static copy |
 | Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
 
 ## Contract additions this screen forced
@@ -185,7 +185,7 @@ both.
   describes the instance the person is on — whoever runs the relay at this
   address — and has no hosted/self-hosted flag, badge or column (#731).
 - **Resolved — the backup format and membership are fixed.** Export writes a
-  `.zksats` v1 file ([ADR-0020](../adr/0020-zksats-v1-backup-format.md)):
+  `.satbasis` v1 file (legacy `.zksats` files still restore) ([ADR-0020](../adr/0020-zksats-v1-backup-format.md)):
   events, deposits, sources with their wallet descriptors, the opt-in Strike
   keys and the preferences, never the price cache. The payload carries the
   stored `lastBackupAt`, while the header's export timestamp is authoritative

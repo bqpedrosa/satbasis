@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { DATABASE_NAME, DEMO_SEEDED_KEY } from "../src/lib/db/database-names";
 import {
@@ -115,7 +116,9 @@ test.describe("settings screen", () => {
 
     const download = await downloadPromise;
 
-    expect(download.suggestedFilename()).toMatch(/\.zksats$/);
+    expect(download.suggestedFilename()).toMatch(
+      /^satbasis-backup-\d{4}-\d{2}-\d{2}\.satbasis$/,
+    );
     await expect(page.getByTestId("backup-export-dialog")).toHaveCount(0);
     await expect(page.getByTestId("backup-last")).toHaveText("Today");
   });
@@ -142,7 +145,9 @@ test.describe("settings screen", () => {
     const backup = await exportDownload;
     const backupPath = await backup.path();
 
-    expect(backup.suggestedFilename()).toMatch(/^zk-sats-backup-.+\.zksats$/);
+    expect(backup.suggestedFilename()).toMatch(
+      /^satbasis-backup-\d{4}-\d{2}-\d{2}\.satbasis$/,
+    );
     expect(backupPath).not.toBeNull();
 
     await page.getByTestId("settings-delete-open").click();
@@ -176,7 +181,7 @@ test.describe("settings screen", () => {
     const safety = await safetyDownload;
 
     expect(safety.suggestedFilename()).toMatch(
-      /^zk-sats-backup-\d{4}-\d{2}-\d{2}\.zksats$/,
+      /^satbasis-backup-\d{4}-\d{2}-\d{2}\.satbasis$/,
     );
     await expect(page.getByTestId("backup-restore-dialog")).toHaveCount(0);
     await expect(page.getByTestId("settings-currency")).toContainText(
@@ -194,6 +199,52 @@ test.describe("settings screen", () => {
     expect(
       consoleMessages.filter((message) => message.includes(passphrase)),
     ).toEqual([]);
+  });
+
+  test("restores a legacy .zksats backup file", async ({ page }) => {
+    const passphrase = "correct horse battery staple";
+
+    await gotoSettled(page, "/settings");
+    await chooseCurrency(page, "Euro (EUR)");
+    await page.getByTestId("backup-export").click();
+    await page.getByTestId("backup-passphrase").fill(passphrase);
+    await page.getByTestId("backup-passphrase-confirm").fill(passphrase);
+
+    const exportDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-export-submit").click();
+
+    const backup = await exportDownload;
+    const backupPath = await backup.path();
+
+    expect(backupPath).not.toBeNull();
+    const legacyBytes = await readFile(backupPath as string);
+
+    await page.getByTestId("settings-delete-open").click();
+    await page.getByTestId("settings-delete-confirm").click();
+    await expect(page.getByTestId("backup-last")).toHaveText("Never");
+
+    await page.getByTestId("backup-restore").click();
+    await page.getByLabel("Backup file").setInputFiles({
+      name: "zk-sats-backup-2023-11-14.zksats",
+      mimeType: "application/octet-stream",
+      buffer: legacyBytes,
+    });
+    await page.getByTestId("backup-restore-passphrase").fill(passphrase);
+
+    const safetyDownload = page.waitForEvent("download");
+
+    await page.getByTestId("backup-restore-submit").click();
+    await safetyDownload;
+
+    await expect(page.getByTestId("backup-restore-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("settings-currency")).toContainText(
+      "Euro (EUR)",
+    );
+    await expect(page.getByTestId("backup-last")).toHaveText("Today");
+
+    await page.getByRole("link", { name: "Sources" }).click();
+    await expect(page.getByTestId("source-row")).toHaveCount(3);
   });
 
   test("refuses a corrupt backup file and leaves the data alone", async ({
@@ -416,7 +467,9 @@ test.describe("settings screen", () => {
     const backup = await exportDownload;
     const backupPath = await backup.path();
 
-    expect(backup.suggestedFilename()).toMatch(/\.zksats$/);
+    expect(backup.suggestedFilename()).toMatch(
+      /^satbasis-backup-\d{4}-\d{2}-\d{2}\.satbasis$/,
+    );
     expect(backupPath).not.toBeNull();
     expect(await readStoreRows(page, "sources", DATABASE_NAME)).toEqual(
       realSourcesBefore,

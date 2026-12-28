@@ -8,13 +8,13 @@
 
 **Local-first.** Your ledger, your exchange key and your wallet descriptor live in your browser. CSV statements are parsed on this device. There are no accounts and no server-side database, and the app keeps working offline against the data it already holds.
 
-**Only the backup file is encrypted.** Live browser storage is not encrypted, and the browser may clear it — after a long idle period, or when it needs the space. Export a backup to keep your ledger: the `.zksats` file is encrypted with a passphrase only you hold, and it is the copy that survives a cleared browser.
+**Only the backup file is encrypted.** Live browser storage is not encrypted, and the browser may clear it — after a long idle period, or when it needs the space. Export a backup to keep your ledger: the `.satbasis` file is encrypted with a passphrase only you hold, and it is the copy that survives a cleared browser (legacy `.zksats` backups still restore).
 
-**Your descriptor leaves your device only in the passphrase-encrypted `.zksats` file you export.** An extended public key (`zpub`) is not a spending secret, but anyone holding one can derive every address you have used or will ever use, cluster them and watch your balance indefinitely — and that cannot be undone short of generating a new wallet. `zk-sats` derives addresses locally and never transmits a descriptor anywhere. Only individual addresses are ever queried.
+**Your descriptor leaves your device only in the passphrase-encrypted `.satbasis` file you export.** An extended public key (`zpub`) is not a spending secret, but anyone holding one can derive every address you have used or will ever use, cluster them and watch your balance indefinitely — and that cannot be undone short of generating a new wallet. `zk-sats` derives addresses locally and never transmits a descriptor anywhere. Only individual addresses are ever queried.
 
 **Only the relay at this address sees your queries.** The browser calls the connected exchange directly with your own read-only API key, so it never reaches a server at all. `apps/api` is a stateless service with no database, no stored ledger and no credentials; it exists to query an Esplora-compatible node over REST. Whoever runs the relay at this address can see which addresses are queried, and nothing else.
 
-**A stored exchange key leaves only in the encrypted backup and direct exchange requests.** A read-only key you choose to keep on this device leaves it only inside the passphrase-encrypted `.zksats` file you export and in direct requests to the exchange that issued it.
+**A stored exchange key leaves only in the encrypted backup and direct exchange requests.** A read-only key you choose to keep on this device leaves it only inside the passphrase-encrypted `.satbasis` file you export and in direct requests to the exchange that issued it.
 
 ## Supported sources
 
@@ -108,7 +108,7 @@ Pass overrides with `docker run -e VARIABLE=value …` or the matching entries i
 
 ### HTTPS and remote access
 
-Encrypted backup export and restore — and the service-worker/PWA features — need a **secure context**. A browser only exposes WebCrypto's `crypto.subtle` over HTTPS or on `localhost`, so `http://localhost:8080` works while `http://<LAN-IP>:8080` does not: on a plain-HTTP LAN origin export and restore report that HTTPS or localhost is required, and the same `.zksats` file and passphrase work once the app is opened over HTTPS or localhost.
+Encrypted backup export and restore — and the service-worker/PWA features — need a **secure context**. A browser only exposes WebCrypto's `crypto.subtle` over HTTPS or on `localhost`, so `http://localhost:8080` works while `http://<LAN-IP>:8080` does not: on a plain-HTTP LAN origin export and restore report that HTTPS or localhost is required, and the same `.satbasis` (or legacy `.zksats`) file and passphrase work once the app is opened over HTTPS or localhost.
 
 Tailscale Serve is one way to put HTTPS in front of the loopback-bound container. With the Mac (or other host) and the client signed into the same tailnet:
 
@@ -138,7 +138,7 @@ Operational limits to keep in mind:
 - Tailscale Serve is private to your tailnet.
 - Never router-forward port `8080` to the public internet: the app has no login gate.
 
-Self-hosting changes only who runs the relay: the browser still calls the connected exchange directly with the read-only key the user holds; the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` backup a person exports, and a stored exchange key leaves only in that backup and in direct requests to the exchange that issued it; the operator's relay sees which addresses are queried and nothing else. The app talks to the relay at `/api` on the same origin and has no configurable relay URL.
+Self-hosting changes only who runs the relay: the browser still calls the connected exchange directly with the read-only key the user holds; the wallet descriptor leaves the device only inside the passphrase-encrypted `.satbasis` backup a person exports, and a stored exchange key leaves only in that backup and in direct requests to the exchange that issued it; the operator's relay sees which addresses are queried and nothing else. The app talks to the relay at `/api` on the same origin and has no configurable relay URL.
 
 ## Philosophy
 
