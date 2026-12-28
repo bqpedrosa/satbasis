@@ -89,7 +89,7 @@ describe("AppSidebar", () => {
     expect(
       screen.queryByRole("button", { name: "Toggle sidebar" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("zk-sats")).toBeInTheDocument();
+    expect(screen.getByText("satbasis")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
       "href",
       "/",
@@ -103,6 +103,6 @@ describe("AppSidebar", () => {
   it("renders the brand on the home route", () => {
     renderSidebar();
 
-    expect(screen.getByText("zk-sats")).toBeInTheDocument();
+    expect(screen.getByText("satbasis")).toBeInTheDocument();
   });
 });

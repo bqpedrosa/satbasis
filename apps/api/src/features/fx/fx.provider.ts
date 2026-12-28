@@ -1,4 +1,4 @@
-import type { Currency, FxPoint, FxSeries } from "@zk-sats/core";
+import type { Currency, FxPoint, FxSeries } from "@satbasis/core";
 import { z } from "zod";
 
 export const fxProviderSchema = z.object({

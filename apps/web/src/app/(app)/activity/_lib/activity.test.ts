@@ -2,12 +2,12 @@ import {
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   type UnderivedSpend,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   makeConsolidationChain,
   makeDemoSources,
   makeExcessPair,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { makeDemoLedgerEvents } from "@/mocks";
 import {

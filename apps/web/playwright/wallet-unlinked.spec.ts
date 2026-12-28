@@ -4,7 +4,7 @@ import type {
   ChainStateUtxo,
   LedgerEvent,
   Source,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   type StoredPriceRow,
   seedLedgerRows,

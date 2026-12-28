@@ -1,7 +1,7 @@
 "use client";
 
+import type { LedgerEventType, LedgerOrder } from "@satbasis/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { LedgerEventType, LedgerOrder } from "@zk-sats/core";
 import { QUERY_KEYS } from "@/lib";
 import { queryEventPage } from "@/lib/db";
 

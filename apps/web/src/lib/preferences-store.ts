@@ -1,4 +1,4 @@
-import { type Currency, SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import { type Currency, SUPPORTED_CURRENCIES } from "@satbasis/core";
 import { DEFAULT_CURRENCY } from "./currency";
 
 const STORAGE_KEY = "zk-sats.preferences";

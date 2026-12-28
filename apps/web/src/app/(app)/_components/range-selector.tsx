@@ -1,6 +1,6 @@
 "use client";
 
-import { RANGE_OPTIONS, type RangeValue } from "@zk-sats/core";
+import { RANGE_OPTIONS, type RangeValue } from "@satbasis/core";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui";
 import { segmentedItemClass } from "./segmented-item-class";

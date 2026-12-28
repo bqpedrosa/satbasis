@@ -1,6 +1,6 @@
 "use client";
 
-import type { Currency, Source, WalletDescriptorRecord } from "@zk-sats/core";
+import type { Currency, Source, WalletDescriptorRecord } from "@satbasis/core";
 import {
   recordWalletReceipts,
   sourceRepository,

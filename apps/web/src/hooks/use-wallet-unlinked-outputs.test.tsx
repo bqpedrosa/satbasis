@@ -1,6 +1,6 @@
+import type { ChainStateUtxo } from "@satbasis/core";
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
-import type { ChainStateUtxo } from "@zk-sats/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { QUERY_KEYS } from "@/lib";
 import {

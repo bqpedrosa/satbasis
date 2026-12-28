@@ -3,7 +3,7 @@ import {
   type ChainStateUtxo,
   makeAddressId,
   makeUtxoId,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { describe, expect, it } from "vitest";
 import type { ChainHistoryTransaction } from "@/lib/chain";
 import {

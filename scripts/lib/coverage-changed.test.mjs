@@ -12,9 +12,9 @@ import {
 } from "./coverage-changed.mjs";
 
 const PACKAGES = [
-  { package: "@zk-sats/core", dir: "packages/core", slug: "core" },
-  { package: "@zk-sats/api", dir: "apps/api", slug: "api" },
-  { package: "@zk-sats/web", dir: "apps/web", slug: "web" },
+  { package: "@satbasis/core", dir: "packages/core", slug: "core" },
+  { package: "@satbasis/api", dir: "apps/api", slug: "api" },
+  { package: "@satbasis/web", dir: "apps/web", slug: "web" },
 ];
 
 const span = (start, end = start) => ({
@@ -80,7 +80,7 @@ describe("judgedPaths", () => {
 
 describe("artifactPaths", () => {
   it("makes the report's absolute keys repository-relative", () => {
-    const root = join("work", "zk-sats");
+    const root = join("work", "satbasis");
     const paths = artifactPaths(
       {
         [join(root, "packages", "core", "src", "wallet", "thing.ts")]: {},
@@ -92,11 +92,11 @@ describe("artifactPaths", () => {
   });
 
   it("drops a key another tree wrote", () => {
-    const root = join("work", "zk-sats");
+    const root = join("work", "satbasis");
     const paths = artifactPaths(
       {
         [join(root, "packages", "core", "src", "wallet", "thing.ts")]: {},
-        [join("elsewhere", "zk-sats", SOURCE)]: {},
+        [join("elsewhere", "satbasis", SOURCE)]: {},
       },
       root,
     );

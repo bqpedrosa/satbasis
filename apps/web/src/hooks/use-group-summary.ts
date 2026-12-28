@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   computeLots,
   FIFO_LOT_STRATEGY,
   type MovementSummary,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "@/lib";
 import { listEvents, listGroups } from "@/lib/db";
 

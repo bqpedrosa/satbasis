@@ -3,8 +3,8 @@ import type {
   CsvImportReport,
   SelfTransferInEvent,
   SelfTransferOutEvent,
-} from "@zk-sats/core";
-import { makeLedgerEventId, parseStrikeCsv } from "@zk-sats/core";
+} from "@satbasis/core";
+import { makeLedgerEventId, parseStrikeCsv } from "@satbasis/core";
 import {
   COINBASE_CSV_EXPORT,
   COINBASE_CSV_HEADER,
@@ -12,7 +12,7 @@ import {
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_QUOTED_BOM_CRLF,
   STRIKE_CSV_STATEMENT,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import {

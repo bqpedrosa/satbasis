@@ -5,7 +5,7 @@ import {
   type SourceStatus,
   sourceSchema,
   type WalletDescriptorRecord,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { db, type StoredSource } from "./client";
 import { toSourceKind } from "./source-kind";
 

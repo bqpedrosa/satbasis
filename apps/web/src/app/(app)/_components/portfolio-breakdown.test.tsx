@@ -1,5 +1,5 @@
+import type { PortfolioSourceBreakdown } from "@satbasis/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { PortfolioSourceBreakdown } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 import messages from "../../../../messages/en.json";

@@ -1,13 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ScanFailureCode, Source, WalletScan } from "@zk-sats/core";
+import type { ScanFailureCode, Source, WalletScan } from "@satbasis/core";
 import {
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

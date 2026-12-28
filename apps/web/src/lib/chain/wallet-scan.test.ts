@@ -14,8 +14,8 @@ import {
   type ScanFailureCode,
   UNUSED_ADDRESS_GAP,
   type WalletScan,
-} from "@zk-sats/core";
-import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { DEMO_WALLET_DESCRIPTOR } from "@satbasis/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
   type ChainHistoryPage,

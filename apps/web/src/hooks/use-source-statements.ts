@@ -1,5 +1,5 @@
+import type { StatementRecord } from "@satbasis/core";
 import { useQuery } from "@tanstack/react-query";
-import type { StatementRecord } from "@zk-sats/core";
 import { QUERY_KEYS } from "@/lib";
 import { statementRepository } from "@/lib/db";
 

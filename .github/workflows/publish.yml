@@ -21,8 +21,8 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/bqpedrosa/zk-sats
-      PACKAGE: zk-sats
+      IMAGE: ghcr.io/bqpedrosa/satbasis
+      PACKAGE: satbasis
       KEEP_SHA_TAGS: 10
     steps:
       - name: Checkout

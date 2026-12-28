@@ -1,14 +1,14 @@
 [
   {
-    "package": "@zk-sats/core",
+    "package": "@satbasis/core",
     "dir": "packages/core"
   },
   {
-    "package": "@zk-sats/api",
+    "package": "@satbasis/api",
     "dir": "apps/api"
   },
   {
-    "package": "@zk-sats/web",
+    "package": "@satbasis/web",
     "dir": "apps/web"
   }
 ]

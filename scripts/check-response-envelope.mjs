@@ -129,7 +129,7 @@ if (violations.length > 0) {
     const file = toPosix(relative(ROOT, violation.file));
 
     process.stderr.write(
-      `::error::§4.7 ${file} declares ${violation.name}; the envelope is declared in ${ENVELOPE} and used by importing it from @zk-sats/api\n`,
+      `::error::§4.7 ${file} declares ${violation.name}; the envelope is declared in ${ENVELOPE} and used by importing it from @satbasis/api\n`,
     );
   }
 

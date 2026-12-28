@@ -13,7 +13,7 @@ import {
   type TransferGroup,
   ungroupLedgerEvents,
   unpairLedgerEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { db } from "./client";
 import { ledgerRepository } from "./ledger-repository";
 import { sourceRepository } from "./source-repository";

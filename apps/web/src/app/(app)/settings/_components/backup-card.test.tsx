@@ -161,7 +161,7 @@ describe("BackupCard restore", () => {
 
     const alert = await screen.findByTestId("backup-restore-error");
 
-    expect(alert).toHaveTextContent("not a valid zk-sats backup");
+    expect(alert).toHaveTextContent("not a valid satbasis backup");
     expect(screen.getByTestId("backup-restore-dialog")).toBeVisible();
     expect(document.body.textContent).not.toContain(PASSPHRASE);
   });
@@ -190,7 +190,7 @@ describe("BackupCard restore", () => {
     fireEvent.click(screen.getByTestId("backup-restore-submit"));
 
     expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(
-      "newer version of zk-sats",
+      "newer version of satbasis",
     );
   });
 

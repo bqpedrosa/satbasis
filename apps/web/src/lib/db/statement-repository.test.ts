@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import type { StatementRecord } from "@zk-sats/core";
+import type { StatementRecord } from "@satbasis/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   makeAcquisitionEvent,

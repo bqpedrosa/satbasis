@@ -1,4 +1,4 @@
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { makeDemoLedgerEvents } from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import {

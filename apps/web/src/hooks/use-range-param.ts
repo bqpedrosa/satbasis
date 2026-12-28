@@ -5,7 +5,7 @@ import {
   parseRange,
   RANGE_PARAM,
   type RangeValue,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 export const useRangeParam = (): [RangeValue, (range: RangeValue) => void] => {

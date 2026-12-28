@@ -1,6 +1,6 @@
 "use client";
 
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import { Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { StateAlert } from "@/components/state-alert";

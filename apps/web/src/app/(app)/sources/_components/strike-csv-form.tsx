@@ -1,6 +1,6 @@
 "use client";
 
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import { useSourceIntake } from "@/hooks";
 import { StatementCsvForm } from "./statement-csv-form";
 

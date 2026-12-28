@@ -4,7 +4,7 @@ import {
   type Source,
   scanFailureCodeSchema,
   type WalletScan,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useEffect, useRef, useState } from "react";

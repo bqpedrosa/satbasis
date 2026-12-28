@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { ReconciliationRecord } from "@zk-sats/core";
-import { STRIKE_CSV_STATEMENT } from "@zk-sats/core/fixtures";
+import type { ReconciliationRecord } from "@satbasis/core";
+import { STRIKE_CSV_STATEMENT } from "@satbasis/core/fixtures";
 import { DEMO_DATABASE_NAME } from "../src/lib/db/database-names";
 import { readStoreRow } from "./indexed-db";
 import { gotoSettled, reloadSettled } from "./settle";

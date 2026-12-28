@@ -8,8 +8,8 @@ import type {
   ReconciliationRecord,
   Source,
   StatementRecord,
-} from "@zk-sats/core";
-import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { DEMO_WALLET_DESCRIPTOR } from "@satbasis/core/fixtures";
 import {
   DEMO_DATABASE_NAME,
   DEMO_SEEDED_KEY,

@@ -4,7 +4,7 @@ import {
   buildPortfolioRangeView,
   type RangeValue,
   type Realisation,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { Info, TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";

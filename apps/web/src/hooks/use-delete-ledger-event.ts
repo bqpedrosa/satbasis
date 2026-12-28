@@ -1,5 +1,5 @@
+import type { LedgerEvent } from "@satbasis/core";
 import { useMutation } from "@tanstack/react-query";
-import type { LedgerEvent } from "@zk-sats/core";
 import { useEffect, useState } from "react";
 import {
   subscribeToLocalDataCleared,

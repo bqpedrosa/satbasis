@@ -1,6 +1,6 @@
+import type { Source, WalletScan } from "@satbasis/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { Source, WalletScan } from "@zk-sats/core";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QUERY_KEYS } from "@/lib";

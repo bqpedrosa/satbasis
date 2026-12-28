@@ -1,4 +1,4 @@
-import type { ApiResponse, AppType } from "@zk-sats/api";
+import type { ApiResponse, AppType } from "@satbasis/api";
 import { hc } from "hono/client";
 
 export const apiClient = hc<AppType>("");

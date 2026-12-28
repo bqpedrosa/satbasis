@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   reactCompiler: true,
-  transpilePackages: ["@zk-sats/core"],
+  transpilePackages: ["@satbasis/core"],
   turbopack: {
     resolveAlias: { "msw/browser": "./node_modules/msw/lib/browser/index.js" },
   },

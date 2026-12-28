@@ -1,10 +1,10 @@
-import type { PriceSeriesResponse } from "@zk-sats/api";
+import type { PriceSeriesResponse } from "@satbasis/api";
 import type {
   AcquisitionEvent,
   Currency,
   FxSeries,
   PricePoint,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 
 const FIXTURE_EPOCH = Date.UTC(2024, 0, 1);
 

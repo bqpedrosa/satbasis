@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { LedgerEvent, Source } from "@zk-sats/core";
+import type { LedgerEvent, Source } from "@satbasis/core";
 import { readStoreRows } from "./indexed-db";
 import {
   importStatement,

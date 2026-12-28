@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
+import { COINBASE_CSV_EXPORT } from "@satbasis/core/fixtures";
 import {
   expandImportReports,
   seedPreferences,

@@ -1,9 +1,9 @@
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import {
   makeDemoLedgerEvents,
   makeDemoSource,
   makeDemoSources,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ledgerRepository, sourceRepository } from "@/lib/db";
 import { DEMO_SEEDED_KEY } from "./database-names";

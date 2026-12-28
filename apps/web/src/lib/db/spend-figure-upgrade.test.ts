@@ -5,7 +5,7 @@ import {
   makeLedgerEventId,
   type SelfTransferOutEvent,
   type UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { describe, expect, it } from "vitest";
 import { makeUtxo } from "../../test/wallet-fixtures";
 import { spendFigureUpdates } from "./spend-figure-upgrade";

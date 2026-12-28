@@ -1,5 +1,5 @@
+import { makeStrikeBalance } from "@satbasis/core/fixtures";
 import { renderHook } from "@testing-library/react";
-import { makeStrikeBalance } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetSessionStrikeKey, QUERY_KEYS, rememberStrikeKey } from "@/lib";
 import {

@@ -1,4 +1,4 @@
-import type { LedgerEventType, LedgerOrder } from "@zk-sats/core";
+import type { LedgerEventType, LedgerOrder } from "@satbasis/core";
 import type { Currency } from "./currency";
 
 const FX_KEYS = {

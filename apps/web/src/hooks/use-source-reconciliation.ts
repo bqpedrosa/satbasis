@@ -1,5 +1,5 @@
+import type { ReconciliationRecord, StrikeCsvDeposit } from "@satbasis/core";
 import { useQuery } from "@tanstack/react-query";
-import type { ReconciliationRecord, StrikeCsvDeposit } from "@zk-sats/core";
 import { QUERY_KEYS } from "@/lib";
 import { listDeposits, readReconciliation } from "@/lib/db";
 

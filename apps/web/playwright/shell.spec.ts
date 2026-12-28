@@ -3,7 +3,7 @@ import {
   makeDemoLedgerEvents,
   makeDemoSource,
   makeDemoSources,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { boxOf, seedLedgerRows } from "./ledger-helpers";
 import { gotoSettled } from "./settle";
 

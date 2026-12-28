@@ -1,5 +1,5 @@
+import type { Source } from "@satbasis/core";
 import { renderHook, waitFor } from "@testing-library/react";
-import type { Source } from "@zk-sats/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryWrapper } from "../test/query-wrapper";
 import { useWalletIds } from "./use-wallet-ids";

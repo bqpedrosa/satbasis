@@ -1,6 +1,6 @@
 "use client";
 
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import { useLocale, useTranslations } from "next-intl";
 import {
   useWalletSummaries,

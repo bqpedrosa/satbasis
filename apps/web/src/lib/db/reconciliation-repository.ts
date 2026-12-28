@@ -3,7 +3,7 @@ import {
   type ReconciliationRecord,
   type ReconciliationRepository,
   reconciliationRecordSchema,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { db } from "./client";
 
 export const saveReconciliation = async (

@@ -4,7 +4,7 @@ import {
   descriptorKeyMaterial,
   type Source,
   type SourceKind,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   chainStateRepository,
   reconciliationRepository,

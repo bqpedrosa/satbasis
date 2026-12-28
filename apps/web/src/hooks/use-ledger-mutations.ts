@@ -1,5 +1,5 @@
+import type { ReceiptClassification } from "@satbasis/core";
 import { useMutation } from "@tanstack/react-query";
-import type { ReceiptClassification } from "@zk-sats/core";
 import {
   classifyStoredLedgerEvent,
   pairStoredLedgerEvents,

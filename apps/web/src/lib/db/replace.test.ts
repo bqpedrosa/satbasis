@@ -3,7 +3,7 @@ import {
   type ChainStateUtxo,
   makeAddressId,
   makeUtxoId,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredStrikeKey } from "@/lib/db/client";
 import {

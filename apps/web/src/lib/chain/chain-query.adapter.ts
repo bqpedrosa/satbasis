@@ -2,8 +2,8 @@ import type {
   ChainHistoryResponse,
   ChainOutspendResponse,
   ChainUtxoResponse,
-} from "@zk-sats/api";
-import { isChainRelayFailureCode } from "@zk-sats/core";
+} from "@satbasis/api";
+import { isChainRelayFailureCode } from "@satbasis/core";
 import { ApiError, apiClient, unwrapApi } from "@/lib";
 import {
   type ChainHistoryOutpoint,

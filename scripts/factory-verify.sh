@@ -189,7 +189,7 @@ check build pnpm build
 # It runs the build only — the smoke probes stay in scripts/image-smoke.sh on
 # pull requests — and a missing or unreachable daemon fails with the build's
 # error as cause lines rather than skipping (docs/design/adr/0126).
-container_tag="zk-sats-verify-gate:$$"
+container_tag="satbasis-verify-gate:$$"
 log="$(mktemp)"
 if docker build --tag "$container_tag" . >"$log" 2>&1; then
   printf 'PASS container\n'
@@ -266,8 +266,8 @@ retain_artifacts() {
 # binary).
 browser_ok=1
 log="$(mktemp)"
-if ! pnpm --filter @zk-sats/web exec playwright install chromium-headless-shell >"$log" 2>&1 ||
-  ! pnpm --filter @zk-sats/web exec playwright install firefox >>"$log" 2>&1; then
+if ! pnpm --filter @satbasis/web exec playwright install chromium-headless-shell >"$log" 2>&1 ||
+  ! pnpm --filter @satbasis/web exec playwright install firefox >>"$log" 2>&1; then
   cat "$log"
   printf 'FAIL browser\n'
   failed=1
@@ -284,7 +284,7 @@ if [ "$browser_ok" -eq 1 ]; then
   port=$((3111 + (${digits:-0} % 40)))
   log="$(mktemp)"
   err="$(mktemp)"
-  if ! PLAYWRIGHT_PORT="$port" pnpm --filter @zk-sats/web exec playwright test --reporter=json >"$log" 2>"$err"; then
+  if ! PLAYWRIGHT_PORT="$port" pnpm --filter @satbasis/web exec playwright test --reporter=json >"$log" 2>"$err"; then
     retained="$(retain_artifacts "$run_id" "$log" "$err")"
     signatures="$(node scripts/playwright-failures.mjs "$err" <"$log")"
     if [ -z "$signatures" ]; then

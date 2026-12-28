@@ -1,5 +1,5 @@
+import type { PortfolioWarning } from "@satbasis/core";
 import { useQuery } from "@tanstack/react-query";
-import type { PortfolioWarning } from "@zk-sats/core";
 import { usePreferences } from "@/hooks/use-preferences";
 import { QUERY_KEYS } from "@/lib";
 import { countEvents } from "@/lib/db";

@@ -1,5 +1,5 @@
+import { makeConsolidationChain } from "@satbasis/core/fixtures";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { makeConsolidationChain } from "@zk-sats/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { upsertEvents } from "@/lib/db";
 import { makeDemoLedgerEvents } from "@/mocks";

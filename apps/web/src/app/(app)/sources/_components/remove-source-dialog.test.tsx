@@ -1,7 +1,7 @@
+import type { LedgerEvent, Source } from "@satbasis/core";
+import { makeDemoSource } from "@satbasis/core/fixtures";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { LedgerEvent, Source } from "@zk-sats/core";
-import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ledgerRepository, saveStrikeKey } from "@/lib/db";

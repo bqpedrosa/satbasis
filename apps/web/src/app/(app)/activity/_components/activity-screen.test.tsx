@@ -1,7 +1,7 @@
+import type { ChainStateUtxo, Source } from "@satbasis/core";
+import { makeDemoSources } from "@satbasis/core/fixtures";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ChainStateUtxo, Source } from "@zk-sats/core";
-import { makeDemoSources } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QUERY_KEYS } from "@/lib";

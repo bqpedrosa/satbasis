@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import {
   COINBASE_CSV_EXPORT,
   COINBASE_CSV_OTHER_ASSET,
   makeDemoSource,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QUERY_KEYS } from "@/lib";

@@ -1,5 +1,5 @@
+import type { LedgerEventType } from "@satbasis/core";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { LedgerEventType } from "@zk-sats/core";
 import { describe, expect, it } from "vitest";
 import { ledgerRepository } from "@/lib/db";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";

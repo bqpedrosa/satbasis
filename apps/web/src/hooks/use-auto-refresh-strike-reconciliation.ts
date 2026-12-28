@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   isDormantStatementLagCorrection,
   type StatementRecord,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { QUERY_KEYS } from "@/lib";
 import {

@@ -1,6 +1,6 @@
 {
   "Metadata": {
-    "title": "zk-sats",
+    "title": "satbasis",
     "description": "Bitcoin-native trading and explorer dashboard"
   },
   "Pagination": {
@@ -21,7 +21,7 @@
     "storageWrite": "Couldn't save that change in this browser. This site may be out of storage space — free some up and try again."
   },
   "Shell": {
-    "brand": "zk-sats",
+    "brand": "satbasis",
     "nav": {
       "home": "Home",
       "activity": "Activity",
@@ -93,8 +93,8 @@
       "restoreFileLabel": "Backup file",
       "restoreConfirm": "Restore",
       "restoreSafety": "The new file is encrypted with the passphrase you entered, so the same passphrase opens both files. If you forget it, both are lost.",
-      "restoreErrorCorrupt": "That file is not a valid zk-sats backup, or it is damaged. Nothing was changed.",
-      "restoreErrorVersion": "That file was written by a newer version of zk-sats, so it cannot be restored here. Nothing was changed.",
+      "restoreErrorCorrupt": "That file is not a valid satbasis backup, or it is damaged. Nothing was changed.",
+      "restoreErrorVersion": "That file was written by a newer version of satbasis, so it cannot be restored here. Nothing was changed.",
       "restoreErrorUnreadable": "That passphrase did not open the file, or the file has been changed since it was exported. Nothing was changed.",
       "restoreErrorInsecureContext": "Backup encryption requires HTTPS or localhost. Nothing was changed.",
       "restoreErrorFailed": "The backup could not be restored. Nothing was changed."
@@ -152,8 +152,8 @@
     },
     "trust": {
       "title": "What this relay can see",
-      "description": "zk-sats is local-first. The app calls the relay at this address for chain queries and prices, and the connected exchange only for the checks you start.",
-      "instance": "zk-sats talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. The connected exchange is called directly from this browser with your own read-only key, so it never reaches a server, and CSV statements are parsed on this device.",
+      "description": "satbasis is local-first. The app calls the relay at this address for chain queries and prices, and the connected exchange only for the checks you start.",
+      "instance": "satbasis talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. The connected exchange is called directly from this browser with your own read-only key, so it never reaches a server, and CSV statements are parsed on this device.",
       "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A stored exchange key leaves this device only inside the encrypted backup file you export, and in direct requests to the exchange that issued it.",
       "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
       "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
@@ -440,11 +440,11 @@
       "placeholder": "zpub… or xpub…",
       "security": "Never a seed phrase, never a private key. The descriptor stays on this device and only individual addresses are ever queried.",
       "malformed": "That does not look like an extended public key.",
-      "wrongNetwork": "That is a testnet key. zk-sats tracks mainnet accounts.",
+      "wrongNetwork": "That is a testnet key. satbasis tracks mainnet accounts.",
       "checksumMismatch": "That key did not pass its checksum — a character is probably missing or mistyped. Copy the whole key again from your wallet.",
       "notAccountLevel": "That is not an account key. It looks like a master or chain key, so no addresses can be derived from it. Export the account's extended public key instead.",
       "prefixMismatch": "This key is {prefix}, which does not match the {accountType} account you selected.",
-      "unsupportedAccountType": "zk-sats derives native segwit addresses only, so a {accountType} account cannot be tracked yet. Nothing was added.",
+      "unsupportedAccountType": "satbasis derives native segwit addresses only, so a {accountType} account cannot be tracked yet. Nothing was added.",
       "unconfirmedTitle": "Ledger Live calls this an xpub",
       "unconfirmedBody": "For a Ledger Live \"Bitcoin\" account, an xpub is the same key as a zpub — only the label differs, and this is correct. Confirm the account is native segwit: deriving from a \"Bitcoin Legacy\" or \"Bitcoin Taproot\" account would produce the wrong addresses.",
       "unconfirmedField": "I checked, and this is a native segwit account",

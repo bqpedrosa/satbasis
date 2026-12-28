@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import type {
   AccountType,
   CsvImportReport,
@@ -7,7 +6,8 @@ import type {
   Source,
   SourceKind,
   WalletScan,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   noteStorageWrite,
   QUERY_KEYS,

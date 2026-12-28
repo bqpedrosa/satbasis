@@ -1,4 +1,4 @@
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { makeDemoLedgerEvents } from "@satbasis/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { backupPayloadSchema } from "./payload";
 

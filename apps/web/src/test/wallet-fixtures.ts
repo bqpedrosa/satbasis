@@ -5,7 +5,7 @@ import {
   makeUtxoId,
   type SelfTransferOutEvent,
   UNUSED_ADDRESS_GAP,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { recordAddresses, recordUtxos } from "@/lib/db";
 
 export const BLOCK_HEIGHT = 800_000;

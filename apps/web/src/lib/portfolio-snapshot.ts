@@ -29,7 +29,7 @@ import {
   statementLagDormancyCause,
   unrealisedGain,
   valueSeries,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import type { WalletUnlinkedOutputs } from "./unlinked-outputs";
 import type { WalletShortWalk } from "./wallet-summary";
 

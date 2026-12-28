@@ -1,5 +1,5 @@
+import { makeShortfallMovement } from "@satbasis/core/fixtures";
 import { renderHook, waitFor } from "@testing-library/react";
-import { makeShortfallMovement } from "@zk-sats/core/fixtures";
 import { afterEach, describe, expect, it } from "vitest";
 import { ledgerRepository } from "@/lib/db";
 import { groupMovement } from "../test/ledger-helpers";

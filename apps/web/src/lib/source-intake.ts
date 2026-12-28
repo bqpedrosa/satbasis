@@ -2,7 +2,7 @@ import {
   type DescriptorIntake,
   type DescriptorValidation,
   validateDescriptor,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 
 const KEY_VERIFICATION_MS = 300;
 

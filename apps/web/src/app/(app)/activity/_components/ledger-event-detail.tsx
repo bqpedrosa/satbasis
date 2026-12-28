@@ -22,7 +22,7 @@ import {
   type TransferGroup,
   usableFxPoints,
   usablePrices,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";

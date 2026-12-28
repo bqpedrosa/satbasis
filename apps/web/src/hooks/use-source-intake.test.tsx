@@ -1,10 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
 import {
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   type Source,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   COINBASE_CSV_EXPORT,
   DEMO_WALLET_DESCRIPTOR,
@@ -13,7 +11,9 @@ import {
   makeDemoSource,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
 import { HttpResponse, http } from "msw/http";
 import type { ReactNode } from "react";
 import {

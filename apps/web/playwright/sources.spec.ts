@@ -1,12 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import {
   COINBASE_CSV_EXPORT,
   DEMO_CHAIN_FIRST_ADDRESS,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { countAddressRowsForWallet } from "./chain-state-helpers";
 import {
   addWallet,

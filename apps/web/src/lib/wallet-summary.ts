@@ -7,7 +7,7 @@ import {
   storedGapState,
   type WalletChain,
   type WalletCoverage,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 
 export type WalletChainSummary = {
   addresses: number;

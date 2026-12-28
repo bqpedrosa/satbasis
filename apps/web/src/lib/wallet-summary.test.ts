@@ -4,7 +4,7 @@ import {
   type ChainStateUtxo,
   makeAddressId,
   makeUtxoId,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { clearChainState, listUtxos, recordAddresses, recordUtxos } from "./db";
 import {

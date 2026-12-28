@@ -7,7 +7,7 @@ import {
   type SelfTransferInEvent,
   type SelfTransferOutEvent,
   type UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeOutflow, makeUtxo, seedWallet } from "../../test/wallet-fixtures";
 import { db } from "./client";

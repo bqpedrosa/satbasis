@@ -1,4 +1,4 @@
-import type { ApiResponse } from "@zk-sats/api";
+import type { ApiResponse } from "@satbasis/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiClient, unwrapApi } from "./api-client";
 

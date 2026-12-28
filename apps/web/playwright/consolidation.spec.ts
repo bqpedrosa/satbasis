@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   CONSOLIDATION_STATEMENT_ONE,
   CONSOLIDATION_STATEMENT_TWO,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import {
   addWallet,
   importStatement,

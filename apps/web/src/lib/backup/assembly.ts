@@ -4,7 +4,7 @@ import type {
   SourceRepository,
   StatementRepository,
   StrikeKeyRepository,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { getPreferences, type Preferences } from "@/lib";
 import {
   depositRepository,

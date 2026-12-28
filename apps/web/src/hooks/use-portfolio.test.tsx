@@ -1,5 +1,5 @@
+import { makeDemoSource } from "@satbasis/core/fixtures";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { HttpResponse, http } from "msw/http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Currency, QUERY_KEYS } from "@/lib";

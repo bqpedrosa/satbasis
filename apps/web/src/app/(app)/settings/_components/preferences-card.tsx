@@ -1,6 +1,6 @@
 "use client";
 
-import { type Currency, SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import { type Currency, SUPPORTED_CURRENCIES } from "@satbasis/core";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useState } from "react";

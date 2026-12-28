@@ -4,7 +4,7 @@ import {
   downsamplePricePointsLttb,
   type PricePoint,
   type RangeValue,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";

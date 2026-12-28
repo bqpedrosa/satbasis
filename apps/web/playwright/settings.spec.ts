@@ -220,7 +220,7 @@ test.describe("settings screen", () => {
     await page.getByTestId("backup-restore-submit").click();
 
     await expect(page.getByTestId("backup-restore-error")).toContainText(
-      "not a valid zk-sats backup",
+      "not a valid satbasis backup",
     );
     await expect(page.getByTestId("backup-restore-dialog")).toBeVisible();
     expect(downloads).toBe(0);

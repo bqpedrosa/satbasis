@@ -1,5 +1,5 @@
 import "client-only";
-import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
+import { makeDemoLedgerEvents, makeDemoSources } from "@satbasis/core/fixtures";
 import { DEMO_SEEDED_KEY } from "./database-names";
 import { ledgerRepository } from "./ledger-repository";
 import { sourceRepository } from "./source-repository";

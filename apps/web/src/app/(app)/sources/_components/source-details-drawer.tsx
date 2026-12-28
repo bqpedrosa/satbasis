@@ -1,6 +1,6 @@
 "use client";
 
-import type { Source, SourceKind, StatementRecord } from "@zk-sats/core";
+import type { Source, SourceKind, StatementRecord } from "@satbasis/core";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui";

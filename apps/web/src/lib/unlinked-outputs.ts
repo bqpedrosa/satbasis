@@ -3,7 +3,7 @@ import {
   deriveUnlinkedOutputs,
   type LedgerEvent,
   type Source,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 
 export type WalletUnlinkedOutputs = {
   sourceId: string;

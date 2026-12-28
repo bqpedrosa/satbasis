@@ -294,11 +294,11 @@ describe("check-boundaries", () => {
   it("passes a type-only api import in apps/web, named, namespace or re-exported", () => {
     const root = writeTree({
       "apps/web/src/lib/app-type.ts":
-        'import type { ApiResponse, AppType } from "@zk-sats/api";\n\nexport const read = (value: ApiResponse<AppType>) => value;\n',
+        'import type { ApiResponse, AppType } from "@satbasis/api";\n\nexport const read = (value: ApiResponse<AppType>) => value;\n',
       "apps/web/src/lib/app-type-namespace.ts":
-        'import type * as api from "@zk-sats/api";\n\nexport const envelope = api;\n',
+        'import type * as api from "@satbasis/api";\n\nexport const envelope = api;\n',
       "apps/web/src/lib/app-type-barrel.ts":
-        'export type { AppType } from "@zk-sats/api";\n',
+        'export type { AppType } from "@satbasis/api";\n',
     });
 
     assert.equal(run(root).status, 0);
@@ -307,10 +307,10 @@ describe("check-boundaries", () => {
   it("refuses every value form of an api import in apps/web", () => {
     const root = writeTree({
       "apps/web/src/named.ts":
-        'import { apiResponseSuccess } from "@zk-sats/api";\n',
-      "apps/web/src/default.ts": 'import appType from "@zk-sats/api";\n',
-      "apps/web/src/namespace.ts": 'import * as api from "@zk-sats/api";\n',
-      "apps/web/src/side-effect.ts": 'import "@zk-sats/api";\n',
+        'import { apiResponseSuccess } from "@satbasis/api";\n',
+      "apps/web/src/default.ts": 'import appType from "@satbasis/api";\n',
+      "apps/web/src/namespace.ts": 'import * as api from "@satbasis/api";\n',
+      "apps/web/src/side-effect.ts": 'import "@satbasis/api";\n',
     });
 
     const result = run(root);
@@ -327,7 +327,7 @@ describe("check-boundaries", () => {
   it("refuses a value re-export of the api package in apps/web", () => {
     const root = writeTree({
       "apps/web/src/lib/envelope.ts":
-        'export { apiResponseSuccess } from "@zk-sats/api";\n',
+        'export { apiResponseSuccess } from "@satbasis/api";\n',
     });
 
     const result = run(root);
@@ -357,7 +357,7 @@ describe("check-boundaries", () => {
   it("passes the workspace package name, the api rule binding apps/web alone", () => {
     const root = writeTree({
       "apps/api/src/lib/probe.ts":
-        'import { apiResponseError } from "@zk-sats/api";\nimport { createLedger } from "@zk-sats/core";\n',
+        'import { apiResponseError } from "@satbasis/api";\nimport { createLedger } from "@satbasis/core";\n',
     });
 
     assert.equal(run(root, ["apps/api/src"]).status, 0);

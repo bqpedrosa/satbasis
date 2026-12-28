@@ -1,5 +1,5 @@
 import "client-only";
-import type { Currency } from "@zk-sats/core";
+import type { Currency } from "@satbasis/core";
 import { db, type StoredPriceSeries } from "./client";
 
 export const PRICE_CACHE_STALE_MS = 60_000;

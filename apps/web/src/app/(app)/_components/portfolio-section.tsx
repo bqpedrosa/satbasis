@@ -1,6 +1,6 @@
 "use client";
 
-import type { RangeValue } from "@zk-sats/core";
+import type { RangeValue } from "@satbasis/core";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ScreenErrorCard } from "@/components/screen-error-card";

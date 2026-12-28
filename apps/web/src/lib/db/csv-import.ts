@@ -11,7 +11,7 @@ import {
   type StatementRecord,
   type StrikeCsvDeposit,
   type StrikeCsvParseResult,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { applyAutomaticPairing } from "./automatic-pairing";
 import { db } from "./client";
 import { depositRepository } from "./deposit-repository";

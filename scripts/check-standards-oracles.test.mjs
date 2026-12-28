@@ -104,8 +104,8 @@ describe("oracleIsKnown", () => {
     for (const value of [
       "Biome `style/noEnum`.",
       'Biome `style/useConsistentTypeDefinitions` (`style: "type"`).',
-      "Semgrep (`.semgrep/rules/zk-sats-boundaries.yaml`).",
-      "Semgrep (`zk-sats.no-raw-process-env`).",
+      "Semgrep (`.semgrep/rules/satbasis-boundaries.yaml`).",
+      "Semgrep (`satbasis.no-raw-process-env`).",
       "Vitest for the unit suite.",
       "Playwright for the browser cases.",
       "knip for the dead exports.",
@@ -168,7 +168,7 @@ describe("oracleIsKnown", () => {
   it("reads the tool by name, and not the word a rule id happens to carry (#586)", () => {
     assert.equal(
       oracleIsKnown(
-        "Semgrep (`zk-sats.no-raw-process-env`) — a rule id carrying `process`",
+        "Semgrep (`satbasis.no-raw-process-env`) — a rule id carrying `process`",
         context,
       ),
       true,
@@ -237,7 +237,7 @@ describe("scanDocument", () => {
     const { findings, markers } = scanDocument(
       "CONTRIBUTING.md",
       document([
-        "## Workspace Imports — held by: Semgrep `zk-sats.boundaries`",
+        "## Workspace Imports — held by: Semgrep `satbasis.boundaries`",
       ]),
       context,
     );

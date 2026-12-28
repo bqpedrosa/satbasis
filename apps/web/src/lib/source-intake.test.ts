@@ -2,7 +2,7 @@ import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
   DEMO_YPUB_DESCRIPTOR,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { describe, expect, it } from "vitest";
 import { validateStrikeKey, validateWalletDescriptor } from "./source-intake";
 

@@ -12,8 +12,8 @@ import {
   type SelfTransferInEvent,
   type Source,
   type UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
-import { makeDemoSource } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { makeDemoSource } from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { derivePortfolioSnapshot } from "@/lib";
 import {

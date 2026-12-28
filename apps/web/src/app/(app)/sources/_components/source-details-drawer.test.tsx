@@ -1,3 +1,13 @@
+import {
+  type LedgerEvent,
+  makeCoverageId,
+  type Source,
+  type StatementRecord,
+} from "@satbasis/core";
+import {
+  COINBASE_CSV_EXPORT,
+  STRIKE_CSV_STATEMENT,
+} from "@satbasis/core/fixtures";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
@@ -6,16 +16,6 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import {
-  type LedgerEvent,
-  makeCoverageId,
-  type Source,
-  type StatementRecord,
-} from "@zk-sats/core";
-import {
-  COINBASE_CSV_EXPORT,
-  STRIKE_CSV_STATEMENT,
-} from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WalletSummary } from "@/lib";

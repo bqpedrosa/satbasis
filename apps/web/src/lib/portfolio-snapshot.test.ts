@@ -15,7 +15,7 @@ import {
   type UnknownBasisAcquisitionEvent,
   unrealisedGain,
   valueSeries,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { describe, expect, it } from "vitest";
 import type { WalletUnlinkedOutputs } from "@/lib";
 import { makeLedgerEvent, makePricePoint, makePriceSeries } from "@/mocks";

@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
-import type { LedgerEvent, Source } from "@zk-sats/core";
+import type { LedgerEvent, Source } from "@satbasis/core";
 import {
   makeConsolidationChain,
   makeDemoSources,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
+import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import { makeDemoLedgerEvents, makeLedgerEvent } from "@/mocks";

@@ -3,7 +3,7 @@ import {
   type StatementRecord,
   type StatementRepository,
   statementRecordSchema,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { db } from "./client";
 
 export const saveStatements = async (

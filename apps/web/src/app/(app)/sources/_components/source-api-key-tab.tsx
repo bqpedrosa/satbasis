@@ -1,7 +1,7 @@
 "use client";
 
+import type { Source } from "@satbasis/core";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Source } from "@zk-sats/core";
 import { KeyRound, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

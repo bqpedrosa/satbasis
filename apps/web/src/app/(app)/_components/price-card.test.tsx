@@ -1,6 +1,6 @@
+import type { PricePoint, RangeValue } from "@satbasis/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
-import type { PricePoint, RangeValue } from "@zk-sats/core";
 import { HttpResponse, http } from "msw/http";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

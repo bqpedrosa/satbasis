@@ -1,5 +1,5 @@
 rules:
-  - id: zk-sats.no-raw-process-env
+  - id: satbasis.no-raw-process-env
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
@@ -28,7 +28,7 @@ rules:
       references:
         - CONTRIBUTING.md §5.5
 
-  - id: zk-sats.no-backend-secret-in-web
+  - id: satbasis.no-backend-secret-in-web
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
@@ -55,14 +55,14 @@ rules:
       references:
         - CONTRIBUTING.md §5.4
 
-  - id: zk-sats.dexie-only-in-storage-adapter
+  - id: satbasis.dexie-only-in-storage-adapter
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
       `dexie` is imported outside the storage adapter. CONTRIBUTING §5.1
       confines the storage library to `apps/web/src/lib/db` so persistence
       cannot spread into components. Reach the ledger through the repository
-      ports in `@zk-sats/core`.
+      ports in `@satbasis/core`.
     patterns:
       - pattern-either:
           - pattern: import { $...SPECIFIERS } from "dexie"

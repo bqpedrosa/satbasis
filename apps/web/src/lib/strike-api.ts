@@ -1,4 +1,4 @@
-import type { StrikeTransport } from "@zk-sats/core";
+import type { StrikeTransport } from "@satbasis/core";
 
 export const STRIKE_API_ORIGIN = "https://api.strike.me";
 

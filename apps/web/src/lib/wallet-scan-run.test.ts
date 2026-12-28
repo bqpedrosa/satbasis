@@ -10,8 +10,8 @@ import {
   type Source,
   type WalletCoverage,
   type WalletScan,
-} from "@zk-sats/core";
-import { DEMO_WALLET_DESCRIPTOR } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { DEMO_WALLET_DESCRIPTOR } from "@satbasis/core/fixtures";
 import { describe, expect, it, vi } from "vitest";
 import {
   type ChainHistoryTransaction,

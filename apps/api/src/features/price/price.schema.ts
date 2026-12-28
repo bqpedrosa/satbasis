@@ -1,4 +1,4 @@
-import { priceSeriesSchema, SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import { priceSeriesSchema, SUPPORTED_CURRENCIES } from "@satbasis/core";
 import { z } from "zod";
 
 export const priceQuerySchema = z.object({

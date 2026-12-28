@@ -1,4 +1,4 @@
-import { makeDemoSources } from "@zk-sats/core/fixtures";
+import { makeDemoSources } from "@satbasis/core/fixtures";
 import { clearSources, clearStrikeKeys, upsertSources } from "@/lib/db";
 
 export const resetSourceStore = async (): Promise<void> => {

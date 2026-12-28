@@ -1,4 +1,4 @@
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+import { makeDemoLedgerEvents } from "@satbasis/core/fixtures";
 import { ledgerRepository } from "@/lib/db";
 
 export const resetLedgerStore = async (): Promise<void> => {

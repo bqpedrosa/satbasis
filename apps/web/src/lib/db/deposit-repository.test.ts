@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import type { StrikeCsvDeposit } from "@zk-sats/core";
+import type { StrikeCsvDeposit } from "@satbasis/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
 import { depositRepository, listDeposits, upsertDeposits } from "./index";

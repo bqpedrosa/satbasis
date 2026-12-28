@@ -1,4 +1,4 @@
-import type { Currency } from "@zk-sats/core";
+import type { Currency } from "@satbasis/core";
 
 export type { Currency };
 

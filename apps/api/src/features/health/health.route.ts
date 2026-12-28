@@ -20,7 +20,7 @@ export const healthRoutes = new Hono().get(
 
     const status: HealthResponse = {
       status: "ok",
-      service: "zk-sats-api",
+      service: "satbasis-api",
       timestamp: new Date().toISOString(),
       version: verbose ? "0.1.0" : "",
     };

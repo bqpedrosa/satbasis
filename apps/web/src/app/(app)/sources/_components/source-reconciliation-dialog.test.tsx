@@ -1,5 +1,5 @@
+import type { ReconciliationRecord, Source } from "@satbasis/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReconciliationRecord, Source } from "@zk-sats/core";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReconciliationRun } from "@/hooks/use-run-strike-reconciliation";

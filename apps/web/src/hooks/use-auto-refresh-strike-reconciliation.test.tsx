@@ -1,6 +1,6 @@
+import type { ReconciliationRecord, StatementRecord } from "@satbasis/core";
+import { makeStrikeBalance } from "@satbasis/core/fixtures";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReconciliationRecord, StatementRecord } from "@zk-sats/core";
-import { makeStrikeBalance } from "@zk-sats/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRunStrikeReconciliation } from "@/hooks";
 import {

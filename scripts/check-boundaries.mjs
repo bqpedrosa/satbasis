@@ -7,7 +7,7 @@
 // §8.3.2 production code must not import from @/mocks
 // §8.4  a test must take a barrel-exposed symbol from the barrel, and production
 //       code must not import a test helper
-// §5.2  an apps/web module takes only types from @zk-sats/api, and no walked
+// §5.2  an apps/web module takes only types from @satbasis/api, and no walked
 //       file reaches across an app boundary with a relative apps/ path
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
@@ -273,7 +273,7 @@ const reportTestHelperImports = (file, source) => {
 
 // A clause is type-only when it opens with `type`, which is the syntax fact and
 // not a reading of the types: `import type { … }` and
-// `export type { … } from "@zk-sats/api"` pass, and a clause that instead
+// `export type { … } from "@satbasis/api"` pass, and a clause that instead
 // spells its specifiers `{ type X }` does not.
 const isTypeOnly = (clause) => /^\s*type\b/.test(clause);
 
@@ -299,7 +299,7 @@ const reportWorkspaceImports = (file, source, inWeb) => {
       continue;
     }
 
-    if (!inWeb || specifier !== "@zk-sats/api" || isTypeOnly(clause)) {
+    if (!inWeb || specifier !== "@satbasis/api" || isTypeOnly(clause)) {
       continue;
     }
 
@@ -444,7 +444,7 @@ const CORE_SRC = resolve("packages/core/src");
 const APPS_ROOT = resolve("apps");
 const CORE_FORBIDDEN = [
   /^apps\//,
-  /^@zk-sats\/(?!core$)/,
+  /^@satbasis\/(?!core$)/,
   /^dexie(\/|$)/,
   /^(node|bun|deno):/,
 ];

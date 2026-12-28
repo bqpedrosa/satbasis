@@ -25,7 +25,7 @@ COPY scripts/prune-image-manifests.mjs scripts/prune-image-manifests.mjs
 # the image build fetches no private git dependency and needs no credentials
 # (docs/design/adr/0126).
 RUN node scripts/prune-image-manifests.mjs . \
-  && pnpm install --frozen-lockfile --filter @zk-sats/web... --filter @zk-sats/api...
+  && pnpm install --frozen-lockfile --filter @satbasis/web... --filter @satbasis/api...
 
 FROM deps AS build
 
@@ -34,7 +34,7 @@ COPY . .
 # COPY . . restores the unpruned tracked root manifests, so prune them again
 # before pnpm's pre-run dependency check sees them (docs/design/adr/0126).
 RUN node scripts/prune-image-manifests.mjs . \
-  && pnpm --filter @zk-sats/web build
+  && pnpm --filter @satbasis/web build
 
 RUN node --input-type=module -e 'import { createRequire } from "node:module"; import { realpathSync } from "node:fs"; const require = createRequire(realpathSync("apps/api/node_modules/tsx/package.json")); const { build } = await import(require.resolve("esbuild")); await build({ entryPoints: ["apps/api/src/server.ts"], bundle: true, platform: "node", format: "esm", target: "node24", outfile: "apps/api/dist/server.mjs", banner: { js: `import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);` } });'
 
@@ -46,20 +46,20 @@ ENV NODE_ENV=production \
   TRUSTED_PROXY_HOPS=1 \
   CORS_ORIGIN=http://localhost:8080
 
-RUN groupadd --system --gid 1001 zksats \
-  && useradd --system --uid 1001 --gid zksats --home-dir /app --shell /usr/sbin/nologin zksats
+RUN groupadd --system --gid 1001 satbasis \
+  && useradd --system --uid 1001 --gid satbasis --home-dir /app --shell /usr/sbin/nologin satbasis
 
 WORKDIR /app
 
-COPY --from=build --chown=zksats:zksats /app/apps/web/.next/standalone ./
-COPY --from=build --chown=zksats:zksats /app/apps/web/.next/static ./apps/web/.next/static
-COPY --from=build --chown=zksats:zksats /app/apps/web/public ./apps/web/public
-COPY --from=build --chown=zksats:zksats /app/apps/api/dist/server.mjs ./api/server.mjs
-COPY --chown=zksats:zksats docker/proxy.mjs docker/entrypoint.sh ./docker/
+COPY --from=build --chown=satbasis:satbasis /app/apps/web/.next/standalone ./
+COPY --from=build --chown=satbasis:satbasis /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=satbasis:satbasis /app/apps/web/public ./apps/web/public
+COPY --from=build --chown=satbasis:satbasis /app/apps/api/dist/server.mjs ./api/server.mjs
+COPY --chown=satbasis:satbasis docker/proxy.mjs docker/entrypoint.sh ./docker/
 
 RUN chmod +x ./docker/entrypoint.sh
 
-USER zksats
+USER satbasis
 
 EXPOSE 8080
 

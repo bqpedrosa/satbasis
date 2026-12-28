@@ -19,7 +19,7 @@ import {
   type WalletChain,
   type WalletScan,
   type WalletWalk,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   type ChainHistoryPage,
   type ChainHistoryTransaction,

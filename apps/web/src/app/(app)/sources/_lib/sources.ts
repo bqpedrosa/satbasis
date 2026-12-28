@@ -3,7 +3,7 @@ import type {
   SourceKind,
   SourceStatus,
   WalletScan,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 
 export const NEW_ACCOUNT_ID = "__new";
 

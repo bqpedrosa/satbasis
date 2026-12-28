@@ -1,5 +1,5 @@
 import "client-only";
-import type { Currency, FxSeries } from "@zk-sats/core";
+import type { Currency, FxSeries } from "@satbasis/core";
 import { db, type StoredFxSeries } from "./client";
 
 export const FX_CACHE_STALE_MS = 86_400_000;

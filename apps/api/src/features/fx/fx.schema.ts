@@ -1,4 +1,4 @@
-import { fxSeriesSchema, SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import { fxSeriesSchema, SUPPORTED_CURRENCIES } from "@satbasis/core";
 import { z } from "zod";
 
 export const fxQuerySchema = z

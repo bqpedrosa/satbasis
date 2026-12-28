@@ -4,7 +4,7 @@ import type {
   StatementRecord,
   StrikeCsvDeposit,
   TransferGroup,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { db, type StoredSource, type StoredStrikeKey } from "./client";
 
 export type ReplaceStoresInput = {

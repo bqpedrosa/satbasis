@@ -1,6 +1,6 @@
 "use client";
 
-import type { LedgerOrder, Source } from "@zk-sats/core";
+import type { LedgerOrder, Source } from "@satbasis/core";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {

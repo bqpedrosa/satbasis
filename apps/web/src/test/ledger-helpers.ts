@@ -8,7 +8,7 @@ import {
   type TransferEvent,
   type TransferGroup,
   type UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 
 const GROUPED_AT = 1_700_000_000_000;
 

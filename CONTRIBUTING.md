@@ -90,7 +90,7 @@ Mandatory for high-frequency or real-time event feeds (blocks, orders, transacti
 - `limit`: Items per batch (`number`). Default: `20`, Max: `100`.
 - `direction`: `"forward" | "backward"`. Default: `"forward"`.
 
-`CursorPaginatedResponse<T>` lives in `packages/core/src/contract/index.ts` and is exported from `@zk-sats/core`; `paginateByCursor` in `packages/core/src/pagination/index.ts` is what builds one.
+`CursorPaginatedResponse<T>` lives in `packages/core/src/contract/index.ts` and is exported from `@satbasis/core`; `paginateByCursor` in `packages/core/src/pagination/index.ts` is what builds one.
 
 ## 4.4 Naming Conventions
 
@@ -127,7 +127,7 @@ A default export is allowed only where a framework requires one: the Next.js spe
 
 ## 4.7 Standard API Response Envelope — held by: node scripts/check-response-envelope.mjs
 
-Oracle: `node scripts/check-response-envelope.mjs`, run by `pnpm lint` as `pnpm check:response-envelope`. The types live in `apps/api/src/index.ts` and are exported from `@zk-sats/api`.
+Oracle: `node scripts/check-response-envelope.mjs`, run by `pnpm lint` as `pnpm check:response-envelope`. The types live in `apps/api/src/index.ts` and are exported from `@satbasis/api`.
 
 All non-paginated backend responses use `ApiResponse<T>` — `apiResponseSuccess(data)` or `apiResponseError(code, message, details)`. Do not declare a second envelope; import the type and the helpers.
 
@@ -135,11 +135,11 @@ All non-paginated backend responses use `ApiResponse<T>` — `apiResponseSuccess
 
 Oracle: `scripts/check-boundaries.mjs`, run by `pnpm lint`, for the barrel import shape and the `"use client"` re-export ban; review for the rest — whether a barrel exists, sibling imports staying acyclic, and bootstrap work or a types-only entry point.
 
-- A module exposes its public surface through an `index.ts` barrel, and consumers import from it (`@/components/ui`, `@zk-sats/core`) rather than an internal path (`@/components/ui/button`). This keeps import paths stable when files move or split.
+- A module exposes its public surface through an `index.ts` barrel, and consumers import from it (`@/components/ui`, `@satbasis/core`) rather than an internal path (`@/components/ui/button`). This keeps import paths stable when files move or split.
 - A test imports its subject by relative path, because it sits beside it (§8.1).
 - Import a `"use client"` module by its own path instead of re-exporting it through a shared barrel, so the barrel stays safe for a server component to import. This is why `apps/web/src/components` has no wholesale barrel.
 - Inside a module, import siblings relatively (`./button`) to keep the barrel acyclic.
-- Package entry points must not run bootstrap work or acquire long-lived resources on import; that belongs in a runtime entry such as `apps/api/src/server.ts`. One-shot fail-fast config parsing (`envSchema.parse(process.env)`, §5.5) is fine at startup, but a types-only contract package such as `@zk-sats/api` should export types only, so `import type` stays erased.
+- Package entry points must not run bootstrap work or acquire long-lived resources on import; that belongs in a runtime entry such as `apps/api/src/server.ts`. One-shot fail-fast config parsing (`envSchema.parse(process.env)`, §5.5) is fine at startup, but a types-only contract package such as `@satbasis/api` should export types only, so `import type` stays erased.
 
 ## 4.9 Optional Chaining — held by: Biome complexity/useOptionalChain
 
@@ -187,8 +187,8 @@ Oracle: `scripts/check-boundaries.mjs` enforces `packages/core` purity; review f
 
 Oracle: `node scripts/check-boundaries.mjs`, run by `pnpm lint` as `pnpm check:boundaries`.
 
-- Cross-app imports between `apps/web` and `apps/api` are restricted to TypeScript type definitions only (`import type { AppType } from "@zk-sats/api"`).
-- Keep the `@zk-sats/api` entry types-only (§4.8) so this stays true even if a value import is introduced by mistake.
+- Cross-app imports between `apps/web` and `apps/api` are restricted to TypeScript type definitions only (`import type { AppType } from "@satbasis/api"`).
+- Keep the `@satbasis/api` entry types-only (§4.8) so this stays true even if a value import is introduced by mistake.
 - Avoid reaching across app boundaries with relative paths (`../../apps/*`); import through the workspace package instead.
 
 ### 5.3 Component Placement Rules
@@ -201,7 +201,7 @@ Oracle: review.
 
 ### 5.4 Secret Isolation
 
-Oracle: Semgrep (`.semgrep/rules/zk-sats-secrets.yaml`) and review.
+Oracle: Semgrep (`.semgrep/rules/satbasis-secrets.yaml`) and review.
 
 **Operator secrets.** Anything the deployment owns rather than the user: signing keys, backend database credentials, infrastructure tokens.
 
@@ -220,7 +220,7 @@ Oracle: Semgrep (`.semgrep/rules/zk-sats-secrets.yaml`) and review.
 
 ### 5.5 Environment Variable Validation — held by: Semgrep
 
-Oracle: Semgrep (`zk-sats.no-raw-process-env`), and it is late (§9.4).
+Oracle: Semgrep (`satbasis.no-raw-process-env`), and it is late (§9.4).
 
 Raw `process.env` access without schema parsing is prohibited. Each application parses and validates environment variables at startup using a Zod schema. `apps/api/src/lib/env.ts` is the reference.
 
@@ -263,7 +263,7 @@ Organise `apps/api` by feature (domain), not by technical layer. Each feature ow
 
 **Centralise errors.** Schema-validation failures belong to `@hono/zod-validator`'s error hook, which returns the `ApiResponseError` envelope with a `400` (§6.2). When a route or service first needs to signal a domain failure, add `lib/errors.ts`: an `AppError` base plus subclasses that carry `code`, `status` and optional `details`. Routes and services `throw` these errors; `app.onError` maps an `AppError` to `apiResponseError(code, message, details)` with its status, and falls back to a `500 INTERNAL_SERVER_ERROR` for anything else. Do not hand-roll status codes or error envelopes for domain failures inside individual handlers (§6.4).
 
-**Keep runtime schemas shared deliberately.** Endpoint DTOs and the §4.7 `ApiResponse` envelope live in `apps/api`; `apps/web` imports only inferred types from it (§5.2). Domain schemas live in `packages/core` (`@zk-sats/core`): `LedgerEvent`, `Source`, `Wallet`, `Address`, `Utxo`, the price and portfolio types, and the §4.3 cursor envelope — `CursorPaginatedResponse` and the `paginateByCursor` helper — because a persistence port declared in core returns it and core must not import from `apps/api` (ADR-0018). `apps/api` response schemas compose these rather than mirroring them, and `apps/web` may import the core runtime schemas. This is ADR-0006's exception to "runtime schemas live in `apps/api`", amended for the cursor envelope by ADR-0018. Move a runtime schema into `packages/core` when it is a domain concept or a port return type, not when a second consumer appears. Transport concerns stay in `apps/api`.
+**Keep runtime schemas shared deliberately.** Endpoint DTOs and the §4.7 `ApiResponse` envelope live in `apps/api`; `apps/web` imports only inferred types from it (§5.2). Domain schemas live in `packages/core` (`@satbasis/core`): `LedgerEvent`, `Source`, `Wallet`, `Address`, `Utxo`, the price and portfolio types, and the §4.3 cursor envelope — `CursorPaginatedResponse` and the `paginateByCursor` helper — because a persistence port declared in core returns it and core must not import from `apps/api` (ADR-0018). `apps/api` response schemas compose these rather than mirroring them, and `apps/web` may import the core runtime schemas. This is ADR-0006's exception to "runtime schemas live in `apps/api`", amended for the cursor envelope by ADR-0018. Move a runtime schema into `packages/core` when it is a domain concept or a port return type, not when a second consumer appears. Transport concerns stay in `apps/api`.
 
 ---
 
@@ -284,7 +284,7 @@ Consult the guidance corpus with `pnpm -w mwg search "<2–5 word query>"` or `p
 - **Component Installation:** Adding a primitive with the shadcn CLI is a person's step, run outside an agent session — a session's guard refuses a runner that installs code the tree does not pin, and `@latest` would make the generated files unreproducible besides. The CLI is `apps/web`'s devDependency (`shadcn` `^4.24.1`, resolved to `4.24.1` by `pnpm-lock.yaml`), so the version comes from the lockfile:
 
 ```bash
-pnpm --filter @zk-sats/web exec shadcn add <component-name>
+pnpm --filter @satbasis/web exec shadcn add <component-name>
 ```
 
 - **Primitive Engine:** Driven by **Base UI** primitives with native CSS animations and clean React 19 support.
@@ -440,7 +440,7 @@ Oracle: `pnpm lint`.
 - production code must not import `@/mocks` (§8.3.2);
 - a test must take a barrel-exposed symbol from the barrel (§8.4).
 
-`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, `.semgrep/rules/` enforces §5.4 and §5.5, and `check-boundaries.mjs` enforces §5.2: a value import of `@zk-sats/api` in `apps/web`, and a relative traversal into `apps/`. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
+`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, `.semgrep/rules/` enforces §5.4 and §5.5, and `check-boundaries.mjs` enforces §5.2: a value import of `@satbasis/api` in `apps/web`, and a relative traversal into `apps/`. `check-constants.mjs` mechanically enforces the §4.4 constant rule and `pnpm test:scripts` pins what it accepts and rejects, so its verdict is the finding. Run either check script on its own with `pnpm check:boundaries` or `pnpm check:constants`.
 
 `check-hooks.mjs` mechanically enforces the colocated test §7.3.3 requires: a `use-*.ts(x)` module that imports TanStack Query must sit beside a `.test.ts(x)`. It judges nothing else in that section. `pnpm test:scripts` pins it too, and `pnpm check:hooks` runs it alone.
 
@@ -472,9 +472,9 @@ The engine's implement stage is the one that writes a change, and it is handed n
 | the Playwright spec of any slice the round changed under `apps/web` (§8.2) | a person reading the round's reply: `PASS integration` records the whole suite running after the stage, so no gate line says the touched spec ran inside it. |
 | the reply naming the checks it ran | a person reading the round's reply — `held by: —`, because no check reads it. |
 
-Run the unit subset as `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false`: the three configs enable coverage with 80% thresholds, which a subset cannot meet, and the full unit run the verify makes is what writes the report §8.5's gate reads. Run the browser case as `PLAYWRIGHT_PORT=<port> pnpm --filter @zk-sats/web exec playwright test playwright/<spec>`: the spec is written relative to `apps/web/playwright.config.ts`'s `testDir`, and the port is the round's own and never 3000, because a dev server there may already answer and the config reuses a server it finds.
+Run the unit subset as `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false`: the three configs enable coverage with 80% thresholds, which a subset cannot meet, and the full unit run the verify makes is what writes the report §8.5's gate reads. Run the browser case as `PLAYWRIGHT_PORT=<port> pnpm --filter @satbasis/web exec playwright test playwright/<spec>`: the spec is written relative to `apps/web/playwright.config.ts`'s `testDir`, and the port is the round's own and never 3000, because a dev server there may already answer and the config reuses a server it finds.
 
-Inside the round, that boundary names commands, not only gates. The round's unit check is `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false` and its browser check is `PLAYWRIGHT_PORT=<port> pnpm --filter @zk-sats/web exec playwright test playwright/<spec>`; the whole-tree forms are not the round's to run. `bash scripts/factory-verify.sh` and `pnpm verify` are the verify's command, and a round runs neither to preview the gate that follows it. `pnpm test:unit` and `pnpm test:integration` are whole suites, as are a workspace `vitest run` and a `playwright test` naming no spec — filtering to one workspace narrows whose suite runs, not that the whole of it runs. Looping a full suite, or repeating it to hunt a flake, still runs it inside the round: a flake hunt repeats the touched spec by the subset commands above and leaves the suite to the verify, which runs it once after the stage.
+Inside the round, that boundary names commands, not only gates. The round's unit check is `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false` and its browser check is `PLAYWRIGHT_PORT=<port> pnpm --filter @satbasis/web exec playwright test playwright/<spec>`; the whole-tree forms are not the round's to run. `bash scripts/factory-verify.sh` and `pnpm verify` are the verify's command, and a round runs neither to preview the gate that follows it. `pnpm test:unit` and `pnpm test:integration` are whole suites, as are a workspace `vitest run` and a `playwright test` naming no spec — filtering to one workspace narrows whose suite runs, not that the whole of it runs. Looping a full suite, or repeating it to hunt a flake, still runs it inside the round: a flake hunt repeats the touched spec by the subset commands above and leaves the suite to the verify, which runs it once after the stage.
 
 The gates left to the verify are the ones that need the whole tree or the whole report: `pnpm build` and the full unit suite are `pnpm verify`'s, and the full Playwright suite (§8.2) and the coverage artifact §8.5 reads are `scripts/factory-verify.sh`'s, which `pnpm verify` does not run. The browser command builds `apps/web` before it starts its server, so a web slice's build is answered there; none of these is run twice.
 

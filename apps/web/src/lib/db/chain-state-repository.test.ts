@@ -9,7 +9,7 @@ import {
   makeUtxoId,
   utxoSchema,
   type WalletCoverage,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
 import {

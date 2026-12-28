@@ -1,4 +1,4 @@
-import type { PriceSeries } from "@zk-sats/core";
+import type { PriceSeries } from "@satbasis/core";
 import { describe, expect, it } from "vitest";
 import {
   appendCurrentPrice,

@@ -1,5 +1,5 @@
+import type { ChainStateUtxo } from "@satbasis/core";
 import { renderHook, waitFor } from "@testing-library/react";
-import type { ChainStateUtxo } from "@zk-sats/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryWrapper } from "../test/query-wrapper";
 import { useChainState } from "./use-chain-state";

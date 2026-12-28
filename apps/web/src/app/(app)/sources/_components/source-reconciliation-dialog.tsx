@@ -7,7 +7,7 @@ import {
   readReconciliationVisit,
   type Source,
   type StrikeCsvDeposit,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui";

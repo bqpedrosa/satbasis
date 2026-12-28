@@ -12,12 +12,12 @@ import {
 const PACKAGES = [
   {
     dir: "apps/web",
-    name: "@zk-sats/web",
+    name: "@satbasis/web",
     entries: { ".": "apps/web/src/index.ts" },
   },
   {
     dir: "packages/core",
-    name: "@zk-sats/core",
+    name: "@satbasis/core",
     entries: {
       ".": "packages/core/src/index.ts",
       "./fixtures": "packages/core/src/fixtures/index.ts",
@@ -121,9 +121,10 @@ describe("dependencyRecords", () => {
         "packages/core/src/ledger.ts": "export const ledger = 1;",
         "packages/core/src/fixtures/index.ts": "export const fixture = 1;",
         "packages/core/src/fixtures/run.ts": "export const run = 1;",
-        "apps/web/src/lib/a.test.ts": 'import { ledger } from "@zk-sats/core";',
+        "apps/web/src/lib/a.test.ts":
+          'import { ledger } from "@satbasis/core";',
         "apps/web/src/lib/b.test.ts":
-          'import { fixture } from "@zk-sats/core/fixtures";',
+          'import { fixture } from "@satbasis/core/fixtures";',
       },
       ["apps/web/src/lib/a.test.ts", "apps/web/src/lib/b.test.ts"],
     );
@@ -151,7 +152,7 @@ describe("dependencyRecords", () => {
       {
         "packages/core/src/index.ts": "export const ledger = 1;",
         "apps/web/src/lib/a.test.ts":
-          'import { x } from "@zk-sats/core/internal";',
+          'import { x } from "@satbasis/core/internal";',
       },
       ["apps/web/src/lib/a.test.ts"],
     );

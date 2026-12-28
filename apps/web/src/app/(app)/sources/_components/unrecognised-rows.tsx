@@ -4,7 +4,7 @@ import {
   type CsvImportRowClass,
   type CsvImportUnrecognisedRow,
   csvImportRowClass,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 

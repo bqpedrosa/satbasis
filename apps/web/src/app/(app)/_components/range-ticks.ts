@@ -1,4 +1,4 @@
-import type { RangeValue } from "@zk-sats/core";
+import type { RangeValue } from "@satbasis/core";
 
 export const RANGE_TICK_OPTIONS: Record<
   RangeValue,

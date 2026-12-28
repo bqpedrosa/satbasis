@@ -1,6 +1,6 @@
 "use client";
 
-import type { SourceKind } from "@zk-sats/core";
+import type { SourceKind } from "@satbasis/core";
 import { useState } from "react";
 import { useSources } from "@/hooks";
 import {

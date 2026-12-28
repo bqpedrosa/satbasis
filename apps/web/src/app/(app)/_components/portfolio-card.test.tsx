@@ -1,4 +1,3 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   FxSeries,
   LedgerEvent,
@@ -7,7 +6,8 @@ import type {
   ReconciliationRecord,
   Source,
   StatementRecord,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import {

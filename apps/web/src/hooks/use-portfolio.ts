@@ -1,5 +1,5 @@
+import type { Currency } from "@satbasis/core";
 import { useQuery } from "@tanstack/react-query";
-import type { Currency } from "@zk-sats/core";
 import { useMemo } from "react";
 import {
   derivePortfolioSnapshot,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RangeValue } from "@zk-sats/core";
+import type { RangeValue } from "@satbasis/core";
 import type { Currency } from "@/lib";
 import { PriceCard } from "./price-card";
 

@@ -5,11 +5,11 @@ import type {
   SelfTransferInEvent,
   SelfTransferOutEvent,
   Source,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   DEMO_WALLET_DESCRIPTOR,
   STRIKE_CSV_QUOTED_BOM_CRLF,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import {
   boxOf,
   expandImportReports,

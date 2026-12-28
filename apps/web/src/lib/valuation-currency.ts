@@ -1,4 +1,4 @@
-import { type Currency, valuationCurrency } from "@zk-sats/core";
+import { type Currency, valuationCurrency } from "@satbasis/core";
 import { listEvents } from "./db";
 import { getPreferences } from "./preferences-store";
 

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { AcquisitionEvent } from "@zk-sats/core";
+import type { AcquisitionEvent } from "@satbasis/core";
 import { seedLedgerRows, seedPreferences } from "./ledger-helpers";
 
 const VIEWPORT_HEIGHT = 720;

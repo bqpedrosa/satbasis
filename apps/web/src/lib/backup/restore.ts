@@ -1,4 +1,4 @@
-import type { TransferGroup } from "@zk-sats/core";
+import type { TransferGroup } from "@satbasis/core";
 import { ZodError } from "zod";
 import {
   notifyLocalDataRestored,

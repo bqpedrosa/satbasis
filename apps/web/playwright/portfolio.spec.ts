@@ -10,8 +10,8 @@ import type {
   Source,
   StatementRecord,
   UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
-import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "@zk-sats/core";
+} from "@satbasis/core";
+import { LEDGER_EVENT_ID_NAMESPACE, makeLedgerEventId } from "@satbasis/core";
 import {
   boxOf,
   importStatement,

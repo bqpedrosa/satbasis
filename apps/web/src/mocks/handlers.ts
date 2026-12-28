@@ -1,5 +1,5 @@
-import type { HealthResponse } from "@zk-sats/api";
-import { SUPPORTED_CURRENCIES } from "@zk-sats/core";
+import type { HealthResponse } from "@satbasis/api";
+import { SUPPORTED_CURRENCIES } from "@satbasis/core";
 import {
   DEMO_CHAIN_ANSWERS,
   DEMO_CHAIN_BOUNDARY_ADDRESS,
@@ -15,7 +15,7 @@ import {
   type DemoChainSpend,
   type DemoChainTransaction,
   type DemoChainUtxo,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { HttpResponse, http } from "msw/http";
 import { type Currency, DEFAULT_CURRENCY } from "@/lib";
 import {
@@ -31,7 +31,7 @@ import {
 
 export const MOCK_HEALTH: HealthResponse = {
   status: "ok",
-  service: "zk-sats-api",
+  service: "satbasis-api",
   timestamp: "2024-01-01T00:00:00.000Z",
   version: "0.1.0",
 };

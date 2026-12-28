@@ -4,7 +4,7 @@ import type {
   PortfolioWarning,
   PortfolioWarningKind,
   Source,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { MobileDisclosure } from "@/components/mobile-disclosure";

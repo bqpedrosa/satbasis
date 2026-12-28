@@ -1,6 +1,6 @@
 "use client";
 
-import type { CsvImportReport } from "@zk-sats/core";
+import type { CsvImportReport } from "@satbasis/core";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

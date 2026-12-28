@@ -6,7 +6,7 @@ import {
   statementRecordSchema,
   strikeCsvDepositSchema,
   transferGroupSchema,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { z } from "zod";
 import { STORED_SOURCE_KINDS, toSourceKind } from "@/lib/db";
 

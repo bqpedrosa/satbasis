@@ -6,7 +6,7 @@ import {
   type RangeValue,
   referenceTime,
   usablePrices,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";

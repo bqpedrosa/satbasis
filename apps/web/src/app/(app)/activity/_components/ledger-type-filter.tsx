@@ -1,6 +1,6 @@
 "use client";
 
-import { LEDGER_EVENT_TYPES, type LedgerEventType } from "@zk-sats/core";
+import { LEDGER_EVENT_TYPES, type LedgerEventType } from "@satbasis/core";
 import { useTranslations } from "next-intl";
 import {
   Select,

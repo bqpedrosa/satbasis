@@ -12,7 +12,7 @@ import {
   type TransferEvent,
   type TransferGroup,
   type UnderivedSpend,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { formatBtc } from "@/lib";
 
 export type LedgerMovement = {

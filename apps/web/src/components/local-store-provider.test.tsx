@@ -1,11 +1,11 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
 import {
   type Address,
   type ChainStateUtxo,
   makeAddressId,
   makeUtxoId,
-} from "@zk-sats/core";
-import { makeDemoLedgerEvents, makeDemoSources } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { makeDemoLedgerEvents, makeDemoSources } from "@satbasis/core/fixtures";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

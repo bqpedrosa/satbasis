@@ -1,4 +1,4 @@
-import { type LedgerEvent, produceAutomaticPairing } from "@zk-sats/core";
+import { type LedgerEvent, produceAutomaticPairing } from "@satbasis/core";
 import { db } from "./client";
 import { ledgerRepository, listEvents, listGroups } from "./ledger-repository";
 

@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   buildReconciliationRecord,
   createStrikeClient,
   type ReconciliationRecord,
   type StrikeRead,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   noteStorageWrite,
   QUERY_KEYS,

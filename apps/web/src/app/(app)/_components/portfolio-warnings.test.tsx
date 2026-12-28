@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   PortfolioWarning,
   PortfolioWarningKind,
   Source,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 import messages from "../../../../messages/en.json";

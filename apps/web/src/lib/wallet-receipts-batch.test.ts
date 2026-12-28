@@ -4,8 +4,8 @@ import {
   makeLedgerEventId,
   type Source,
   unrealisedGain,
-} from "@zk-sats/core";
-import { makeDemoSource } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { makeDemoSource } from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPreferences, setCurrency } from "@/lib";
 import { makeLedgerEvent, makePriceSeries } from "@/mocks";

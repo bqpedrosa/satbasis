@@ -1,6 +1,6 @@
+import type { Source, WalletScan } from "@satbasis/core";
+import { makeDemoSource } from "@satbasis/core/fixtures";
 import { render, screen, within } from "@testing-library/react";
-import type { Source, WalletScan } from "@zk-sats/core";
-import { makeDemoSource } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import type { WalletSummary } from "@/lib";

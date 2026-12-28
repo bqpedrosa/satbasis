@@ -1,6 +1,6 @@
+import type { Source } from "@satbasis/core";
+import { makeDemoSource, makeDemoSources } from "@satbasis/core/fixtures";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { Source } from "@zk-sats/core";
-import { makeDemoSource, makeDemoSources } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import messages from "../../../../../messages/en.json";

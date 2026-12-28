@@ -1,6 +1,6 @@
 "use client";
 
-import type { CsvImportReport, Source } from "@zk-sats/core";
+import type { CsvImportReport, Source } from "@satbasis/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";

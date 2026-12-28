@@ -1,5 +1,5 @@
-import type { ChainStateUtxo, LedgerEvent } from "@zk-sats/core";
-import { deriveWalletSpendFigure, isWalletSpendOutflow } from "@zk-sats/core";
+import type { ChainStateUtxo, LedgerEvent } from "@satbasis/core";
+import { deriveWalletSpendFigure, isWalletSpendOutflow } from "@satbasis/core";
 
 export type SpendFigureUpdate = { id: string; sats: number };
 

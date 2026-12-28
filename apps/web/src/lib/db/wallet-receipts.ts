@@ -7,7 +7,7 @@ import {
   type WalletDescriptorRecord,
   type WalletEvidence,
   type WalletOutputDecision,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { applyAutomaticPairing } from "./automatic-pairing";
 import { listAddresses, listUtxos } from "./chain-state-repository";
 import { db } from "./client";

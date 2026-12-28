@@ -1,5 +1,5 @@
 {
-  "name": "zk-sats",
+  "name": "satbasis",
   "private": true,
   "engines": {
     "node": "24"
@@ -26,7 +26,7 @@
     "security": "node scripts/security.mjs",
     "security:rules": "node scripts/semgrep-rule-fixtures.mjs",
     "mwg": "node scripts/mwg.mjs",
-    "probe:chain": "pnpm --filter @zk-sats/api probe:chain",
+    "probe:chain": "pnpm --filter @satbasis/api probe:chain",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build",
     "hooks:install": "git config core.hooksPath .githooks",
     "typecheck": "turbo run typecheck",

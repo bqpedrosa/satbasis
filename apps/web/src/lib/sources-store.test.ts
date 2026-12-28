@@ -3,7 +3,7 @@ import {
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
   makeDemoLedgerEvents,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetAllSessionStrikeKeys,

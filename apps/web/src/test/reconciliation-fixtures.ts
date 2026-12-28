@@ -1,4 +1,4 @@
-import type { ReconciliationRecord } from "@zk-sats/core";
+import type { ReconciliationRecord } from "@satbasis/core";
 
 export const makeReconciliationRecord = (
   overrides: Partial<ReconciliationRecord> = {},

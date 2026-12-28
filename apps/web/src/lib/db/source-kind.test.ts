@@ -1,4 +1,4 @@
-import { PORTFOLIO_BUCKET_KINDS, SOURCE_KINDS } from "@zk-sats/core";
+import { PORTFOLIO_BUCKET_KINDS, SOURCE_KINDS } from "@satbasis/core";
 import { describe, expect, it } from "vitest";
 import { STORED_SOURCE_KINDS, toSourceKind } from "./source-kind";
 

@@ -1,5 +1,5 @@
+import { makeDemoCsvImportReport } from "@satbasis/core/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { makeDemoCsvImportReport } from "@zk-sats/core/fixtures";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 import messages from "../../../../../messages/en.json";

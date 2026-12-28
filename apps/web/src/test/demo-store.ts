@@ -9,7 +9,7 @@ import type {
   StrikeCsvDeposit,
   TransferGroup,
   WalletCoverage,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { vi } from "vitest";
 import { clearRawDatabase, type openRawDatabase } from "@/lib/db";
 import { makeReconciliationRecord } from "./reconciliation-fixtures";

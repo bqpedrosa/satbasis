@@ -8,7 +8,7 @@ import {
   observeAddress,
   observeUtxo,
   type WalletCoverage,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { db } from "./client";
 
 const ADDRESS_ID_MISMATCH =

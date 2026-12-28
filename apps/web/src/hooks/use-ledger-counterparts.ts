@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   claimedEventIds,
   isTransfer,
   type LedgerEvent,
   type TransferGroup,
-} from "@zk-sats/core";
+} from "@satbasis/core";
+import { useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "@/lib";
 import { getEvent } from "@/lib/db";
 

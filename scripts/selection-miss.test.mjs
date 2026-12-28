@@ -32,7 +32,7 @@ const fixture = ({
     root,
     "packages/core/package.json",
     JSON.stringify({
-      name: "@zk-sats/core",
+      name: "@satbasis/core",
       exports: { ".": "./src/index.ts" },
     }),
   );

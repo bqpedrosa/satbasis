@@ -1,4 +1,4 @@
-import type { Address, ChainStateUtxo, WalletChain } from "@zk-sats/core";
+import type { Address, ChainStateUtxo, WalletChain } from "@satbasis/core";
 
 export type WalletUtxoRow = {
   txid: string;

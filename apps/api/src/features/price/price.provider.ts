@@ -3,7 +3,7 @@ import {
   isUsablePrice,
   type PricePoint,
   type PriceSeries,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { z } from "zod";
 
 const MILLISECONDS_PER_SECOND = 1000;

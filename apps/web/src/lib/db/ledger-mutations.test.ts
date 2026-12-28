@@ -7,12 +7,12 @@ import {
   mergeImportedEvents,
   resolveGroups,
   type SelfTransferOutEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   makeDemoLedgerEvents,
   makeDemoSources,
   makeShortfallMovement,
-} from "@zk-sats/core/fixtures";
+} from "@satbasis/core/fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup, decryptBackup, restoreBackup } from "@/lib/backup";
 import {

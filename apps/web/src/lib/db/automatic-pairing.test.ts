@@ -3,7 +3,7 @@ import type {
   LedgerEvent,
   SelfTransferInEvent,
   SelfTransferOutEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import {

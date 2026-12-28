@@ -1,4 +1,4 @@
-import type { DepositRepository, StrikeCsvDeposit } from "@zk-sats/core";
+import type { DepositRepository, StrikeCsvDeposit } from "@satbasis/core";
 import { db } from "./client";
 
 export const upsertDeposits = async (

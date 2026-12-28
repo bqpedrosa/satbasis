@@ -6,7 +6,7 @@ import {
   type DescriptorValidation,
   type ScanFailureCode,
   type WalletScan,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { StorageWriteError } from "@/components/storage-write-error";

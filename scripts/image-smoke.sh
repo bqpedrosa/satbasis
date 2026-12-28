@@ -5,8 +5,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${IMAGE:-zk-sats-image-smoke:$$}"
-CONTAINER="${CONTAINER:-zk-sats-image-smoke-$$}"
+IMAGE="${IMAGE:-satbasis-image-smoke:$$}"
+CONTAINER="${CONTAINER:-satbasis-image-smoke-$$}"
 PORT="${PORT:-18080}"
 RELAY_PORT=4000
 BUDGET=3

@@ -1,4 +1,4 @@
-import { makeDemoSource, makeDemoWalletScan } from "@zk-sats/core/fixtures";
+import { makeDemoSource, makeDemoWalletScan } from "@satbasis/core/fixtures";
 import { describe, expect, it } from "vitest";
 import {
   accountsOfKind,

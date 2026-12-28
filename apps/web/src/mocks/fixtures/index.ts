@@ -1,4 +1,4 @@
-export { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
+export { makeDemoLedgerEvents } from "@satbasis/core/fixtures";
 export {
   MOCK_FX_SERIES,
   makeLedgerEvent,

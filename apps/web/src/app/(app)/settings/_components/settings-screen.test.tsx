@@ -94,7 +94,7 @@ describe("SettingsScreen", () => {
     const instance = screen.getByTestId("settings-trust-instance");
 
     expect(instance).toHaveTextContent(
-      "zk-sats talks only to the relay at this address.",
+      "satbasis talks only to the relay at this address.",
     );
     expect(instance).toHaveTextContent(
       /whoever runs the relay at this address/i,

@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import type { Source } from "@zk-sats/core";
+import type { Source } from "@satbasis/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
 import {

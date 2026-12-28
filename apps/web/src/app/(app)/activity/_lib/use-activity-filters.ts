@@ -5,7 +5,7 @@ import {
   LEDGER_ORDERS,
   type LedgerEventType,
   type LedgerOrder,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 const NO_RECORDED_BASIS = "noRecordedBasis";

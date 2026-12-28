@@ -1,4 +1,4 @@
-import type { CursorPaginatedResponse } from "@zk-sats/core";
+import type { CursorPaginatedResponse } from "@satbasis/core";
 import { z } from "zod";
 
 const BASE58_ADDRESS_PATTERN = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/;

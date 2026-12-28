@@ -1,5 +1,5 @@
+import { makeDemoLedgerEvents } from "@satbasis/core/fixtures";
 import { act, renderHook } from "@testing-library/react";
-import { makeDemoLedgerEvents } from "@zk-sats/core/fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ledgerRepository, listEvents } from "@/lib/db";
 import { createQueryClient, createQueryWrapper } from "../test/query-wrapper";

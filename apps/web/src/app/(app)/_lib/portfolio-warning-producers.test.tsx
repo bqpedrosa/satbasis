@@ -1,12 +1,12 @@
-import { renderHook, waitFor } from "@testing-library/react";
 import {
   type LedgerEvent,
   PORTFOLIO_WARNING_KINDS,
   type PortfolioWarningKind,
   type SelfTransferInEvent,
   type SelfTransferOutEvent,
-} from "@zk-sats/core";
-import { makeDemoSource } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { makeDemoSource } from "@satbasis/core/fixtures";
+import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   derivePortfolioSnapshot,

@@ -1,4 +1,4 @@
-import type { LedgerEvent } from "@zk-sats/core";
+import type { LedgerEvent } from "@satbasis/core";
 import { listEvents } from "@/lib/db";
 
 export const storedRow = async (id: string): Promise<LedgerEvent> => {

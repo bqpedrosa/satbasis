@@ -14,7 +14,7 @@ import type {
   StrikeCsvDeposit,
   TransferGroup,
   WalletCoverage,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import Dexie, { type Table } from "dexie";
 import { env } from "../env";
 import { DATABASE_NAME, DEMO_DATABASE_NAME } from "./database-names";

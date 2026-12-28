@@ -1,4 +1,4 @@
-import { deriveUnderivedSpends, type UnderivedSpend } from "@zk-sats/core";
+import { deriveUnderivedSpends, type UnderivedSpend } from "@satbasis/core";
 import { useMemo } from "react";
 import { useChainState } from "./use-chain-state";
 import { useWalletIds } from "./use-wallet-ids";

@@ -1,5 +1,5 @@
 {
-  "name": "@zk-sats/api",
+  "name": "@satbasis/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -24,7 +24,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@hono/zod-validator": "^0.9.1",
-    "@zk-sats/core": "workspace:*",
+    "@satbasis/core": "workspace:*",
     "hono": "^4.13.23",
     "pino": "^10.4.0",
     "zod": "^4.6.7"

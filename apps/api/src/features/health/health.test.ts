@@ -10,7 +10,7 @@ describe("GET /api/v1/health", () => {
 
     const data = await expectSuccess<HealthResponse>(res);
     expect(data.status).toBe("ok");
-    expect(data.service).toBe("zk-sats-api");
+    expect(data.service).toBe("satbasis-api");
     expect(data.version).toBe("");
   });
 

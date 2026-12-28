@@ -7,7 +7,7 @@ import type {
   LedgerOrder,
   LedgerRepository,
   TransferGroup,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   type Collection,
   db,

@@ -3,7 +3,7 @@ import type {
   SelfTransferInEvent,
   SelfTransferOutEvent,
   UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./client";
 import {

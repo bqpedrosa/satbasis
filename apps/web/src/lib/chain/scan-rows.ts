@@ -6,7 +6,7 @@ import {
   makeUtxoId,
   type WalletChain,
   type WalletWalk,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import type { ChainHistoryTransaction, ChainObservedUtxo } from "./chain-query";
 
 export type ObservedWalletUtxo = {

@@ -1,4 +1,4 @@
-import { SOURCE_KINDS, type SourceKind } from "@zk-sats/core";
+import { SOURCE_KINDS, type SourceKind } from "@satbasis/core";
 
 const LEGACY_SOURCE_KINDS = ["strike-api", "strike-csv"] as const;
 

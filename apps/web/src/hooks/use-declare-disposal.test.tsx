@@ -1,6 +1,6 @@
+import type { LedgerEvent } from "@satbasis/core";
 import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import type { LedgerEvent } from "@zk-sats/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listEvents, upsertEvents } from "@/lib/db";
 import { pendingOutflowEvent, transferAt } from "../test/ledger-helpers";

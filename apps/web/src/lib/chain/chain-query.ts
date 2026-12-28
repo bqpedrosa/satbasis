@@ -1,4 +1,4 @@
-import type { ScanFailureCode } from "@zk-sats/core";
+import type { ScanFailureCode } from "@satbasis/core";
 
 export type ChainObservedUtxo = {
   txid: string;

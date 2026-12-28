@@ -503,7 +503,7 @@ tests and isolated development. Local-first data is never HTTP-mocked; it is
 seeded into a local store instead (ADR-0017).
 
 **Demo seed** — the core fixture rows (`makeDemoLedgerEvents` /
-`makeDemoSources` from `@zk-sats/core/fixtures`) written into a local store
+`makeDemoSources` from `@satbasis/core/fixtures`) written into a local store
 when mocking is enabled. The seed runs once per store: a demo-scoped seeded
 flag, or both the ledger and source stores already being non-empty, skips it,
 so a deletion survives within demo mode.

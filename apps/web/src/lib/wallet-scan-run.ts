@@ -20,7 +20,7 @@ import {
   type WalletCoverage,
   type WalletDescriptorRecord,
   type WalletScan,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import {
   type ChainQueryPort,
   type ChainStateWriter,

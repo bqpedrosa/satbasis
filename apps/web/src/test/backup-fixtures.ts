@@ -9,7 +9,7 @@ import type {
   StrikeCsvDeposit,
   TransferGroup,
   UnknownBasisAcquisitionEvent,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import type { BackupDeps, BackupPayload } from "@/lib/backup";
 
 const HEADER_LENGTH_BYTES = 4;

@@ -242,7 +242,7 @@ const checkFixture = (id, half, directory) => {
     return { half, ok: false, message: `FAIL ${label} → ${error.message}` };
   }
 
-  const root = mkdtempSync(join(tmpdir(), "zk-sats-semgrep-"));
+  const root = mkdtempSync(join(tmpdir(), "satbasis-semgrep-"));
 
   try {
     const target = join(root, fixture.declared);

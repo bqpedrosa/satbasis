@@ -5,7 +5,7 @@ import {
   makeLedgerEventId,
   type Source,
   type StrikeCsvDeposit,
-} from "@zk-sats/core";
+} from "@satbasis/core";
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {

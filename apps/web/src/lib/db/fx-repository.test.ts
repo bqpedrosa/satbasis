@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import type { FxSeries, Source } from "@zk-sats/core";
+import type { FxSeries, Source } from "@satbasis/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import {

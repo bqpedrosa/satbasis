@@ -1,5 +1,5 @@
+import type { WalletScan } from "@satbasis/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { WalletScan } from "@zk-sats/core";
 import { useState } from "react";
 import { QUERY_KEYS } from "@/lib";
 import { runWalletScan, type WalletScanRunResult } from "@/lib/wallet-scan-run";

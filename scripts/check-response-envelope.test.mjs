@@ -102,7 +102,7 @@ describe("check-response-envelope", () => {
       "apps/api/src/index.ts":
         'export type {\n  ApiResponse,\n  ApiResponseError,\n  ApiResponseSuccess,\n} from "./lib";\n',
       "apps/web/src/client.ts":
-        'import type { ApiResponse } from "@zk-sats/api";\n\nexport const read = (response: ApiResponse<number>) => response;\n',
+        'import type { ApiResponse } from "@satbasis/api";\n\nexport const read = (response: ApiResponse<number>) => response;\n',
     });
 
     assert.equal(run(root).status, 0);

@@ -1,5 +1,5 @@
 import "client-only";
-import type { StrikeKeyRepository } from "@zk-sats/core";
+import type { StrikeKeyRepository } from "@satbasis/core";
 import { db } from "./client";
 
 export const saveStrikeKey = async (

@@ -1,5 +1,5 @@
+import type { FxSeries } from "@satbasis/core";
 import { useQuery } from "@tanstack/react-query";
-import type { FxSeries } from "@zk-sats/core";
 import { apiClient, QUERY_KEYS, unwrapApi } from "@/lib";
 import {
   appendFxSeries,

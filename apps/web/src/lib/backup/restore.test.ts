@@ -1,10 +1,10 @@
-import type { LedgerEvent, Source } from "@zk-sats/core";
+import type { LedgerEvent, Source } from "@satbasis/core";
 import {
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   parseCoinbaseCsv,
-} from "@zk-sats/core";
-import { COINBASE_CSV_EXPORT } from "@zk-sats/core/fixtures";
+} from "@satbasis/core";
+import { COINBASE_CSV_EXPORT } from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import {

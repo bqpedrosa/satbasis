@@ -15,7 +15,7 @@ const REDACT_PATHS = [
 const createLogger = (destination?: pino.DestinationStream): Logger =>
   pino(
     {
-      name: "zk-sats-api",
+      name: "satbasis-api",
       level: env.LOG_LEVEL,
       redact: { paths: REDACT_PATHS, censor: "[REDACTED]" },
     },
