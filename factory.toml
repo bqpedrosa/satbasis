@@ -108,6 +108,10 @@ validate = "pnpm check:commits && pnpm check:pr --run {id}"
 # one-line `pr-title.txt` from the full commit message (dark-factory ADR-0396).
 commitCheck = "node scripts/check-commits.mjs --stdin {file} < {file}"
 
+# DCO sign-off: every non-exempt commit carries `Signed-off-by: Name <email>`.
+[commit]
+signoff = true
+
 [series]
 project = "zk-sats"
 
