@@ -237,6 +237,20 @@ describe("PortfolioSection", () => {
     expect(screen.queryByTestId("portfolio-warnings")).not.toBeInTheDocument();
   });
 
+  it("renders the exchange-agnostic empty-state description", async () => {
+    renderSection();
+
+    const empty = await screen.findByTestId("portfolio-empty");
+    const description = within(empty).getByText(
+      "Add an exchange account or a watch-only wallet to build your portfolio.",
+    );
+
+    expect(description.textContent).toBe(
+      "Add an exchange account or a watch-only wallet to build your portfolio.",
+    );
+    expect(empty).not.toHaveTextContent(/Strike|Coinbase/i);
+  });
+
   it("shows the empty state even when the price request fails", async () => {
     failPrices();
 

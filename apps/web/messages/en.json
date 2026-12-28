@@ -152,9 +152,9 @@
     },
     "trust": {
       "title": "What this relay can see",
-      "description": "zk-sats is local-first. The app calls the relay at this address for chain queries and prices, and Strike for the account checks you start.",
-      "instance": "This app talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. Strike is called directly from the browser with your own read-only API key, so it never reaches a server at all.",
-      "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A read-only Strike key kept on this device leaves it only inside the encrypted backup file you export, and in the request that asks Strike about that account directly from this browser.",
+      "description": "zk-sats is local-first. The app calls the relay at this address for chain queries and prices, and the connected exchange only for the checks you start.",
+      "instance": "zk-sats talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. The connected exchange is called directly from this browser with your own read-only key, so it never reaches a server, and CSV statements are parsed on this device.",
+      "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .zksats file you export. A stored exchange key leaves this device only inside the encrypted backup file you export, and in direct requests to the exchange that issued it.",
       "storage": "Data in this browser is not encrypted. Only the backup file you export is encrypted, with your passphrase.",
       "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
     }
@@ -380,8 +380,9 @@
     "removeChecking": "Checking what this account holds…",
     "removeCountFailed": "Couldn't check what this account holds, so it cannot be removed yet.",
     "removeDescription": "This account still holds {count, plural, one {# ledger entry} other {# ledger entries}}. The ledger keeps them, with your notes and pairings. Delete them in Activity, or move them to another account there, and then remove this one.",
-    "removeAllowedDescription": "This account holds no ledger entries. Removing it also forgets any Strike key stored on this device.",
-    "removeRevoke": "Revoke this key on Strike's side. Removing it here does not revoke it.",
+    "removeAllowedDescription": "This account holds no ledger entries. Removing it removes this account from this device.",
+    "removeAllowedDescriptionKeyed": "This account holds no ledger entries. Removing it also forgets the key stored for it on this device.",
+    "removeRevoke": "Revoke this key at the exchange side. Removing it here does not revoke it.",
     "removeConfirm": "Remove source",
     "removeCancel": "Keep source",
     "removePartial": "Removed {removed}, but this source could not be removed. Try again to finish removing it.",
@@ -637,8 +638,7 @@
       "removeDescription": "The persisted key and the session key for this account are removed from this device. Your source stays, and you can add a key again whenever you like. Revoke it on Strike's side to invalidate it there.",
       "removeConfirm": "Remove key",
       "removeCancel": "Keep the key",
-      "removePending": "Removing…",
-      "coinbaseUnavailable": "The Coinbase API key feed is not available yet."
+      "removePending": "Removing…"
     }
   },
   "Range": {
@@ -729,7 +729,7 @@
       "statementLagStale": "{label}: the check on {checkedAt} no longer matches the ledger — run a fresh check in Sources"
     },
     "emptyTitle": "No sources yet",
-    "emptyDescription": "Add a Strike account or a watch-only wallet to build your portfolio.",
+    "emptyDescription": "Add an exchange account or a watch-only wallet to build your portfolio.",
     "addSource": "Add a source"
   }
 }

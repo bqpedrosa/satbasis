@@ -42,7 +42,9 @@ export const RemoveSourceDialog = ({
   const locale = useLocale();
   const eventCount = useSourceEventCount(source.id);
   const keySourceIds = useStrikeKeySourceIds();
-  const hasStoredKey = (keySourceIds.data ?? []).includes(source.id);
+  const canHoldKey = source.kind === "strike";
+  const hasStoredKey =
+    canHoldKey && (keySourceIds.data ?? []).includes(source.id);
   const isRemovable = eventCount.status === "settled" && eventCount.count === 0;
   const partialMessage = !forgottenSteps?.length
     ? null
@@ -70,7 +72,9 @@ export const RemoveSourceDialog = ({
                 ? t("removeCountFailed")
                 : eventCount.count > 0
                   ? t("removeDescription", { count: eventCount.count })
-                  : t("removeAllowedDescription")}
+                  : hasStoredKey
+                    ? t("removeAllowedDescriptionKeyed")
+                    : t("removeAllowedDescription")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {hasStoredKey ? (

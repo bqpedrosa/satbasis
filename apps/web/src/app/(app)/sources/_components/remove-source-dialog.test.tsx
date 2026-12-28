@@ -22,7 +22,7 @@ const renderDialog = (
     defaultOptions: { queries: { retry: false } },
   });
 
-  render(
+  const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={queryClient}>
         <RemoveSourceDialog
@@ -36,7 +36,12 @@ const renderDialog = (
     </NextIntlClientProvider>,
   );
 
-  return { onConfirm, onOpenChange };
+  return { onConfirm, onOpenChange, unmount };
+};
+
+const expectNoStoredKey = (description: HTMLElement) => {
+  expect(description).not.toHaveTextContent(/key/i);
+  expect(screen.queryByTestId("remove-source-revoke")).not.toBeInTheDocument();
 };
 
 beforeEach(() => {
@@ -50,24 +55,35 @@ describe("RemoveSourceDialog", () => {
     expect(screen.getByText("Remove Passport?")).toBeInTheDocument();
   });
 
-  it("reminds the user to revoke a stored key", async () => {
-    await saveStrikeKey("src_passport", "fake-strike-key-for-tests");
+  it("mentions a stored key only for a strike source that holds one", async () => {
+    const source = makeDemoSource({
+      id: "src_keyed_strike",
+      kind: "strike",
+      label: "Keyed Strike",
+    });
+    await saveStrikeKey(source.id, "fake-strike-key-for-tests");
 
-    renderDialog();
+    renderDialog(source);
 
+    const description = await screen.findByText(/holds no ledger entries/);
+
+    expect(description).toHaveTextContent(
+      "This account holds no ledger entries. Removing it also forgets the key stored for it on this device.",
+    );
     expect(await screen.findByTestId("remove-source-revoke")).toHaveTextContent(
-      "Revoke this key on Strike's side.",
+      "Revoke this key at the exchange side. Removing it here does not revoke it.",
     );
   });
 
   it("does not mention revocation when the source holds no stored key", async () => {
     renderDialog();
 
-    await screen.findByTestId("remove-source-confirm");
+    const description = await screen.findByText(/holds no ledger entries/);
 
-    expect(
-      screen.queryByTestId("remove-source-revoke"),
-    ).not.toBeInTheDocument();
+    expect(description).toHaveTextContent(
+      "This account holds no ledger entries. Removing it removes this account from this device.",
+    );
+    expectNoStoredKey(description);
   });
 
   it("does not mention revocation for a keyless strike account", async () => {
@@ -75,11 +91,38 @@ describe("RemoveSourceDialog", () => {
       makeDemoSource({ id: "src_keyless_strike", label: "Keyless" }),
     );
 
-    await screen.findByText(/holds no ledger entries/);
+    const description = await screen.findByText(/holds no ledger entries/);
 
-    expect(
-      screen.queryByTestId("remove-source-revoke"),
-    ).not.toBeInTheDocument();
+    expectNoStoredKey(description);
+  });
+
+  it("mentions no key for coinbase, wallet or manual sources even with a stray stored key row", async () => {
+    const sources = [
+      makeDemoSource({
+        id: "src_stray_coinbase",
+        kind: "coinbase",
+        label: "Coinbase",
+      }),
+      makeDemoSource({
+        id: "src_stray_wallet",
+        kind: "wallet",
+        label: "Wallet",
+      }),
+      makeDemoSource({
+        id: "src_stray_manual",
+        kind: "manual",
+        label: "Manual",
+      }),
+    ];
+
+    for (const source of sources) {
+      await saveStrikeKey(source.id, "fake-strike-key-for-tests");
+      const { unmount } = renderDialog(source);
+      const description = await screen.findByText(/holds no ledger entries/);
+
+      expectNoStoredKey(description);
+      unmount();
+    }
   });
 
   it("refuses while the account owns ledger entries and names the count", async () => {

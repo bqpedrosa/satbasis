@@ -94,14 +94,20 @@ describe("SettingsScreen", () => {
     const instance = screen.getByTestId("settings-trust-instance");
 
     expect(instance).toHaveTextContent(
-      /talks only to the relay at this address/i,
+      "zk-sats talks only to the relay at this address.",
     );
     expect(instance).toHaveTextContent(
       /whoever runs the relay at this address/i,
     );
     expect(instance).toHaveTextContent(/nothing else/i);
     expect(instance).toHaveTextContent(
-      /Strike is called directly from the browser/i,
+      /the connected exchange is called directly from this browser with your own read-only key/i,
+    );
+    expect(instance).toHaveTextContent(
+      /CSV statements are parsed on this device/i,
+    );
+    expect(screen.getByTestId("settings-trust")).not.toHaveTextContent(
+      /Strike/i,
     );
     expect(
       screen.queryByTestId("settings-trust-self-hosted"),
@@ -117,7 +123,7 @@ describe("SettingsScreen", () => {
     );
   });
 
-  it("says the descriptor and the exchange key leave only in the exported backup and the Strike call", () => {
+  it("says the descriptor and the exchange key leave only in the exported backup and direct requests to the issuing exchange", () => {
     renderScreen();
 
     const shared = screen.getByTestId("settings-trust-shared");
@@ -131,10 +137,13 @@ describe("SettingsScreen", () => {
     expect(shared).not.toHaveTextContent("both modes");
     expect(shared).not.toHaveTextContent("never transmitted");
     expect(shared).not.toHaveTextContent("never leaves this device");
-    expect(shared).toHaveTextContent("encrypted backup file you export");
     expect(shared).toHaveTextContent(
-      "asks Strike about that account directly from this browser",
+      "A stored exchange key leaves this device only inside the encrypted backup file you export",
     );
+    expect(shared).toHaveTextContent(
+      "in direct requests to the exchange that issued it",
+    );
+    expect(shared).not.toHaveTextContent(/Strike/i);
   });
 
   it("surfaces a storage failure when the currency cannot be written", async () => {

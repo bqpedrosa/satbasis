@@ -6,13 +6,22 @@
 
 ## Principles
 
-**Local-first.** Your ledger, your exchange key and your wallet descriptor live in your browser. There are no accounts and no server-side database, and the app keeps working offline against the data it already holds.
+**Local-first.** Your ledger, your exchange key and your wallet descriptor live in your browser. CSV statements are parsed on this device. There are no accounts and no server-side database, and the app keeps working offline against the data it already holds.
 
 **Only the backup file is encrypted.** Live browser storage is not encrypted, and the browser may clear it — after a long idle period, or when it needs the space. Export a backup to keep your ledger: the `.zksats` file is encrypted with a passphrase only you hold, and it is the copy that survives a cleared browser.
 
 **Your descriptor leaves your device only in the passphrase-encrypted `.zksats` file you export.** An extended public key (`zpub`) is not a spending secret, but anyone holding one can derive every address you have used or will ever use, cluster them and watch your balance indefinitely — and that cannot be undone short of generating a new wallet. `zk-sats` derives addresses locally and never transmits a descriptor anywhere. Only individual addresses are ever queried.
 
-**Only the relay at this address sees your queries.** The web app talks to Strike directly with your own read-only API key, so it never reaches a server at all. `apps/api` is a stateless service with no database, no stored ledger and no credentials; it exists to query an Esplora-compatible node over REST. Whoever runs the relay at this address can see which addresses are queried, and nothing else.
+**Only the relay at this address sees your queries.** The browser calls the connected exchange directly with your own read-only API key, so it never reaches a server at all. `apps/api` is a stateless service with no database, no stored ledger and no credentials; it exists to query an Esplora-compatible node over REST. Whoever runs the relay at this address can see which addresses are queried, and nothing else.
+
+**A stored exchange key leaves only in the encrypted backup and direct exchange requests.** A read-only key you choose to keep on this device leaves it only inside the passphrase-encrypted `.zksats` file you export and in direct requests to the exchange that issued it.
+
+## Supported sources
+
+- **Strike** — monthly account statements (CSV) and a read-only Strike API key, which reconciles the account's balance and deposits against the ledger from the browser.
+- **Coinbase** — Coinbase transaction-history exports (CSV) only. There is no Coinbase API integration and no balance reconciliation. Eight Coinbase transaction types are not mapped and are reported as unrecognised: `Convert`, `Staking Income`, `Rewards Income`, `Coinbase Earn`, `Learning Rewards`, `Asset Migration`, `Pro Withdrawal` and `Pro Deposit`.
+- **Watch-only wallet** — an account-level extended public key descriptor (`zpub` or `xpub`); addresses are derived locally and only individual addresses are queried.
+- **Manual entries** — entered by hand.
 
 ## Architecture
 
@@ -44,7 +53,7 @@ The factory's `scripts/factory-verify.sh` additionally runs the pre-landing cont
 
 ## Self-hosting
 
-Publishing the image is a manual dispatch on `master`: run `gh workflow run publish.yml` on the `master` branch, or use Actions → Publish → Run workflow with `master` selected. Each dispatch publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`, carrying an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so private-package storage stays bounded.
+Publishing the image is a manual dispatch on `master`: run `gh workflow run publish.yml` on the `master` branch, or use Actions → Publish → Run workflow with `master` selected. Each dispatch publishes one container image to the GitHub Container Registry: `ghcr.io/bqpedrosa/zk-sats`, carrying an immutable `:sha-<short-sha>` tag for the commit it built and the moving `:latest` tag. The ten newest `:sha-*` tags are kept beside `:latest`, and older ones are pruned so package storage stays bounded.
 
 The published image is a multi-platform manifest covering `linux/amd64` and `linux/arm64`, so an Apple Silicon host pulls `:latest` without a `--platform` override.
 
@@ -74,13 +83,13 @@ docker compose up --detach
 
 ### Image access
 
-While this repository is private, the GHCR package is private too, so a pull needs a GitHub token carrying `read:packages`:
+The GHCR package may be private. If it is private, a pull needs a GitHub token carrying `read:packages`:
 
 ```bash
 echo "$GITHUB_TOKEN" | docker login ghcr.io --username <github-user> --password-stdin
 ```
 
-Once the repository becomes public, its owner flips the package to Public once in the package settings — a one-way change — so anonymous pulls work.
+A package owner can make a private package public once in the package settings — a one-way change — so anonymous pulls work. If the package is already public, no login is needed.
 
 ### Environment configuration
 
@@ -129,7 +138,7 @@ Operational limits to keep in mind:
 - Tailscale Serve is private to your tailnet.
 - Never router-forward port `8080` to the public internet: the app has no login gate.
 
-Self-hosting changes only who runs the relay: the browser still calls Strike directly with the read-only key the user holds, the wallet descriptor never leaves the device, and the operator's relay sees which addresses are queried and nothing else. The app talks to the relay at `/api` on the same origin and has no configurable relay URL.
+Self-hosting changes only who runs the relay: the browser still calls the connected exchange directly with the read-only key the user holds; the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` backup a person exports, and a stored exchange key leaves only in that backup and in direct requests to the exchange that issued it; the operator's relay sees which addresses are queried and nothing else. The app talks to the relay at `/api` on the same origin and has no configurable relay URL.
 
 ## Philosophy
 

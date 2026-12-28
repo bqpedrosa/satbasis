@@ -681,13 +681,9 @@ describe("SourceDetailsDrawer", () => {
     const coinbaseDrawer = renderDrawer(coinbase);
 
     expect(screen.getByText(description)).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("source-details-tab-api-key"));
-    expect(screen.queryByText(description)).not.toBeInTheDocument();
     expect(
-      await screen.findByText(
-        "The Coinbase API key feed is not available yet.",
-      ),
-    ).toBeInTheDocument();
+      screen.queryByTestId("source-details-tab-api-key"),
+    ).not.toBeInTheDocument();
     coinbaseDrawer.unmount();
 
     await renderWalletDrawer();
@@ -831,7 +827,7 @@ describe("SourceDetailsDrawer", () => {
     ).toHaveLength(1);
   });
 
-  it("opens an exchange drawer on Statements with an API Key tab after it", async () => {
+  it("opens a Strike drawer on Statements with an API Key tab after it", async () => {
     renderDrawer();
 
     const statementsTab = screen.getByTestId("source-details-tab-statements");
@@ -850,6 +846,46 @@ describe("SourceDetailsDrawer", () => {
     expect(
       await screen.findByText("No key is kept for this account."),
     ).toBeInTheDocument();
+  });
+
+  it("shows Statements alone for a Coinbase source with no API-key tab or unavailable placeholder", async () => {
+    const coinbase = makeSource({
+      id: "src_coinbase",
+      kind: "coinbase",
+      label: "Coinbase",
+    });
+    await upsertSources([coinbase]);
+    renderDrawer(coinbase);
+
+    expect(
+      await screen.findByTestId("source-details-statements"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-details-tab-api-key"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-details-tab-statements"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("source-api-key-coinbase"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("source-details-drawer")).not.toHaveTextContent(
+      "The Coinbase API key feed is not available yet.",
+    );
+    expect(Object.keys(messages.Sources.apiKeyTab)).toEqual([
+      "persisted",
+      "sessionOnly",
+      "none",
+      "add",
+      "delete",
+      "addDisabled",
+      "removeTitle",
+      "removeDescription",
+      "removeConfirm",
+      "removeCancel",
+      "removePending",
+    ]);
   });
 
   it("renders no API Key tab in a wallet or manual drawer", async () => {

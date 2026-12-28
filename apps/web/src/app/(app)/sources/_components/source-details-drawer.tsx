@@ -34,7 +34,7 @@ type DrawerTab = "statements" | "apiKey";
 
 const DRAWER_TABS: Record<SourceKind, readonly DrawerTab[]> = {
   strike: ["statements", "apiKey"],
-  coinbase: ["statements", "apiKey"],
+  coinbase: ["statements"],
   wallet: [],
   manual: ["statements"],
 };

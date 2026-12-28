@@ -139,6 +139,8 @@ stack, Portfolio then Price:
   unchanged card content and links, and no warnings row when the list is
   empty.
 - Portfolio empty, loading skeleton, error/offline with retry, and shown.
+- Portfolio empty state with exchange-agnostic copy that names no single
+  exchange.
 - Price loading skeleton, error/offline with retry, unavailable spot,
   insufficient range change, and shown.
 - Portfolio warnings card with warning links, and no warnings card when the
@@ -152,8 +154,9 @@ What must not happen: the selected mobile tab must not appear in the URL; a
 chart must not reserve a different height for empty
 or single-point data or plot invented marks; a definition must not add an
 in-flow row or hide the known/estimated figures; retired currency,
-comparability or coverage captions must not return; and a warnings-absent
-Breakdown must not stay confined to one grid column.
+comparability or coverage captions must not return; a warnings-absent
+Breakdown must not stay confined to one grid column; and the empty copy must
+name no single exchange.
 
 ### What to match
 
@@ -172,6 +175,10 @@ current one-column Breakdown placement as the target.
 
 Guides retrieved for this sitting: `accessibility`, `responsive-design`,
 `interest-triggered-tooltips`, `size-aware-styling`. Reference only, never
+criteria.
+
+The release-readiness sitting also followed `accessibility`,
+`content-first-noise-reduction` and `privacy`. Reference only, never
 criteria.
 
 ## Activity
@@ -280,7 +287,7 @@ retry and empty states replace the table as the field list defines.
   and the page never scrolls sideways.
 - **Source details drawer:** a shared `Sheet` that is full-width below `sm`,
   capped at 42rem (`max-w-2xl`) from `sm`, full height and internally
-  scrollable. Strike and Coinbase sources show Statements and Api Key tabs;
+  scrollable. Strike sources show Statements and Api Key tabs; Coinbase and
   manual sources show the Statements panel alone; wallet sources show the
   wallet panel alone. Close remains reachable after scrolling in every source
   kind and drawer state.
@@ -311,18 +318,24 @@ retry and empty states replace the table as the field list defines.
   checking/failed/settled states, statement records and unreadable-row
   disclosures, wallet no-scan/no-output/lower-bound/undecided/UTXO states,
   and API-key presence, add, remove, pending and error states.
+- Coinbase drawer with Statements alone and no API-key tab or unavailable
+  placeholder.
 - Add source dialog for every intake, with label/descriptor validation,
   duplicate refusals, file selection, import report expansion, pending
   submit/disabled confirm, partial import and separate receipt-write
   failures.
-- Remove confirmation, Strike reconciliation dialog states, and row-label
+- Remove confirmation states with exchange-agnostic copy, naming a forgotten
+  stored key only for a source that holds one, a keyless or non-Strike source
+  mentioning no key, Strike reconciliation dialog states, and row-label
   tooltip shown only for an overflowing label.
 
 What must not happen: the label column must not unpin; a tooltip must not
 appear for a fitting label or before measurement; a source row must not push
 page-level horizontal scrolling; the drawer's close control must not become
-unreachable after scrolling; and horizontal table overflow must not be left
-without any visible affordance.
+unreachable after scrolling; horizontal table overflow must not be left
+without any visible affordance; the Coinbase drawer must not show an API-key
+tab or unavailable placeholder; and remove copy for a source without a stored
+key must mention no key.
 
 ### What to match
 
@@ -340,6 +353,10 @@ cue is visible. Do not show the row-label tooltip for labels that fit.
 
 Guides retrieved for this sitting: `responsive-table`, `dialog`,
 `interest-triggered-tooltips`, `forms`. Reference only, never criteria.
+
+The release-readiness sitting also followed `accessibility`,
+`content-first-noise-reduction` and `privacy`. Reference only, never
+criteria.
 
 ## Settings
 
@@ -364,9 +381,12 @@ local data.
 - **Backup:** last-backup age and date, with export and restore flows in the
   shared dialog geometry.
 - **Trust:** one statement about the instance the person is on — the app talks
-  only to the relay at this address, whoever runs that relay can see which
-  addresses are queried and nothing else, and Strike is called directly from
-  the browser — plus the shared, storage and eviction statements. No
+  only to the relay at this address, and whoever runs that relay can see which
+  addresses are queried and nothing else; the exchange connected for the checks
+  the person starts is called directly from the browser with their own read-only
+  key; CSV statements are parsed on this device; and a stored exchange key
+  leaves only inside the encrypted backup and in direct requests to the exchange
+  that issued it — plus the shared, storage and eviction statements. No
   self-hosted/hosted columns and no mode badge.
 - **Deleted entries:** a read-only list of every stored tombstone with its
   deletion and entry dates, translated entry type, sats amount and source and
@@ -392,6 +412,8 @@ local data.
 - Backup never-backed-up and age states; export and restore dialogs with
   passphrase mismatch, pending, disabled and failure messages; restore failure
   reasons from the field list.
+- Exchange-agnostic Trust copy with no single exchange named as the only
+  supported source, and on-device CSV parsing.
 - Stored Strike key card hidden when none is stored, shown with forget
   confirmation pending and storage-write failure states.
 - Deleted entries list empty state, populated rows with provenance, and legacy
@@ -405,8 +427,10 @@ local data.
 
 What must not happen: no extra or fake locale option, no disabled language
 selector, no runtime mode badge, no editable deployment fields, no page-level
-sideways scroll, and no dialog overflowing the width/height budget or clipping
-its actions instead of scrolling internally.
+sideways scroll, no dialog overflowing the width/height budget or clipping
+its actions instead of scrolling internally, and Trust copy must not name a
+single exchange as the only supported source or claim a data flow beyond
+those stated.
 
 ### What to match
 
@@ -425,6 +449,10 @@ the current unconstrained confirmation-dialog geometry.
 
 Guides retrieved for this sitting: `forms`, `responsive-design`, `dialog`,
 `accessibility`, `form-factor-adaptation`. Reference only, never criteria.
+
+The release-readiness sitting also followed `accessibility`,
+`content-first-noise-reduction` and `privacy`. Reference only, never
+criteria.
 
 ## Known gaps
 

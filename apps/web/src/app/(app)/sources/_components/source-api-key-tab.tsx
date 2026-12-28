@@ -47,14 +47,6 @@ export const SourceApiKeyTab = ({ source }: Readonly<SourceApiKeyTabProps>) => {
   const [deleteTooltipOpen, setDeleteTooltipOpen] = useState(false);
   const { isPending, run } = usePendingSubmission();
 
-  if (source.kind === "coinbase") {
-    return (
-      <p data-testid="source-api-key-coinbase" className="text-sm">
-        {t("coinbaseUnavailable")}
-      </p>
-    );
-  }
-
   const handleAddKey = (): void => {
     setShowForm(true);
   };

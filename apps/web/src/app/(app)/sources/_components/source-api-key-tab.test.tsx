@@ -326,30 +326,6 @@ describe("SourceApiKeyTab", () => {
     );
   });
 
-  it("coinbase API Key tab states the feed is not available yet and renders no form", async () => {
-    const coinbase = makeSource({
-      id: "src_coinbase",
-      kind: "coinbase",
-      label: "Coinbase",
-    });
-    renderTab(coinbase);
-
-    expect(
-      await screen.findByText(
-        "The Coinbase API key feed is not available yet.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId("strike-key-input")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("source-api-key-add")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("source-api-key-masked"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Delete API Key" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("strike-key-submit")).not.toBeInTheDocument();
-  });
-
   it("forgets a session-only key on confirmed remove", async () => {
     const source = makeStrikeSource();
     rememberStrikeKey(source.id, SECRET);

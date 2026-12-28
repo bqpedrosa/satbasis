@@ -993,6 +993,35 @@ test.describe("sources screen", () => {
     ).toContainText("unreadable amount");
   });
 
+  test("shows Statements alone for a Coinbase source with no API-key tab", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Coinbase statements");
+    await page.getByTestId("source-label-input").fill("Coinbase drawer");
+    await addStatement(page, "coinbase-transactions.csv", COINBASE_CSV_EXPORT);
+    await page.getByTestId("coinbase-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await page.getByTestId("coinbase-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await openStatements(page, "Coinbase drawer");
+
+    const drawer = page.getByTestId("source-details-drawer");
+    await expect(drawer.getByTestId("source-details-statements")).toBeVisible();
+    await expect(drawer.getByTestId("source-details-tab-api-key")).toHaveCount(
+      0,
+    );
+    await expect(
+      drawer.getByTestId("source-details-tab-statements"),
+    ).toHaveCount(0);
+    await expect(drawer.getByRole("tablist")).toHaveCount(0);
+    await expect(drawer).not.toContainText(
+      "The Coinbase API key feed is not available yet.",
+    );
+  });
+
   test("adds a statement from inside the drawer and still lists it after a reload", async ({
     page,
   }) => {

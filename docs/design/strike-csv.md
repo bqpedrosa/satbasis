@@ -109,8 +109,9 @@ per dialect is the costlier option. `d3-dsv` was rejected because it pulls
 `iconv-lite` and `commander` (Node built-ins); `csv-parse` is Node-first.
 
 The tokenizer parses text, not bytes. A statement exported as UTF-16 or Latin-1
-must be decoded with `TextDecoder` before it reaches the wrapper. No exchange
-other than Strike does this yet, so decoding is unhandled.
+must be decoded with `TextDecoder` before it reaches the wrapper. The current
+CSV dialects (Strike and Coinbase) are parsed as UTF-8 text; non-UTF-8 decoding
+remains unhandled.
 
 ## Mapping to `LedgerEvent`
 

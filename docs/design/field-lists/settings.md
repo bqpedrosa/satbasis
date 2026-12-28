@@ -158,8 +158,8 @@ both.
 | Element | Value | Source |
 | --- | --- | --- |
 | Section title, description | `Settings.trust.title`, `.description` | static copy |
-| Instance statement | `Settings.trust.instance` states that the app talks only to the relay at this address, that whoever runs that relay can see which addresses are queried and nothing else, and that Strike is called directly from the browser | static copy |
-| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, that the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` file a person exports, and that a read-only Strike key kept on this device leaves it only inside the encrypted backup file a person exports and in the request that asks Strike about that account directly from the browser | static copy |
+| Instance statement | `Settings.trust.instance` states that the app talks only to the relay at this address, that whoever runs that relay can see which addresses are queried and nothing else, that the connected exchange is called directly from the browser with the person's own read-only key (exchange-agnostically, never naming a single exchange as the only one), and that CSV statements are parsed on this device | static copy |
+| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, that the wallet descriptor leaves the device only inside the passphrase-encrypted `.zksats` file a person exports, and that a stored exchange key leaves the device only inside the encrypted backup file a person exports and in direct requests to the exchange that issued it | static copy |
 | Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.zksats` file is | static copy |
 | Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
 
