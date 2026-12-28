@@ -108,7 +108,7 @@ validate = "pnpm check:commits && pnpm check:pr --run {id}"
 commitCheck = "node scripts/check-commits.mjs --stdin < {file}"
 
 [series]
-dir = "metrics/runs"
+project = "zk-sats"
 
 [agent]
 command = "pi"
