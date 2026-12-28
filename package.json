@@ -1,6 +1,7 @@
 {
   "name": "satbasis",
   "private": true,
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": "24"
   },

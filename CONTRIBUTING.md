@@ -33,6 +33,17 @@ All commit messages follow the Conventional Commits specification:
 
 ---
 
+## 2.3 Licensing and Contribution Terms
+
+Oracle: review.
+
+- **Inbound = outbound.** Contributions are accepted under the project licence, AGPL-3.0-only; by submitting a contribution you agree to license it under the same terms.
+- **Copyright.** Copyright in this project is held by Bernardo Pedrosa. Contributors retain copyright in their own contributions and license them under AGPL-3.0-only.
+- **Developer Certificate of Origin.** Every commit must carry a `Signed-off-by:` trailer certifying the [Developer Certificate of Origin](https://developercertificate.org/). Sign off commits with `git commit -s`, which appends `Signed-off-by: Name <email>` from your git identity; add the trailer to every commit, including fixups before they are squashed.
+- **No CLA.** No contributor licence agreement is required.
+
+---
+
 ## 3.1 Title and Criteria — held by: `node scripts/check-pull-request.mjs`
 
 Oracle: `node scripts/check-pull-request.mjs`, run as `pnpm check:pr` — in a run, by the engine as `commands.validate`, handed the run's id.

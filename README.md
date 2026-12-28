@@ -1,3 +1,5 @@
+**Not financial or tax advice.** satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional.
+
 # zk-sats ⚡
 
 > A private, local-first Bitcoin portfolio and cost-basis tracker.
@@ -146,4 +148,8 @@ Not your keys, not your coins. Not your database, not your privacy. Tracking wha
 
 ## License
 
-[AGPL-3.0](LICENSE)
+This project is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](LICENSE) for the full license text.
+
+Copyright © Bernardo Pedrosa.
+
+Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
