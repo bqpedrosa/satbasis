@@ -2,7 +2,8 @@ import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 import { resolveWorkerBound } from "./src/lib/worker-bound";
 
-const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
+// The observe harness runs this config without PLAYWRIGHT_PORT while the dev server uses 3000.
+const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3211);
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${PORT}`;
 
 const workerBound = resolveWorkerBound(
