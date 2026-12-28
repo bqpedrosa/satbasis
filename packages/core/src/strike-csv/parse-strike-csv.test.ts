@@ -352,7 +352,10 @@ describe("parseStrikeCsv", () => {
       sourceLabel: "Strike CSV export",
     });
     expect(receive?.id).toBe(
-      makeLedgerEventId(LEDGER_EVENT_ID_NAMESPACE.strikeCsv, JANUARY_RECEIVE_ID),
+      makeLedgerEventId(
+        LEDGER_EVENT_ID_NAMESPACE.strikeCsv,
+        JANUARY_RECEIVE_ID,
+      ),
     );
   });
 
@@ -408,9 +411,7 @@ describe("parseStrikeCsv", () => {
   it("reproduces the three synthetic inflow rows in their own fixture", () => {
     const { events } = parseStrikeCsv(STRIKE_CSV_INFLOWS, OPTIONS);
 
-    expect(events.reduce((total, event) => total + event.sats, 0)).toBe(
-      80_277,
-    );
+    expect(events.reduce((total, event) => total + event.sats, 0)).toBe(80_277);
     expect(events.map((event) => event.externalId)).toEqual([
       JANUARY_RECEIVE_ID,
       FEBRUARY_CREDIT_ID,
@@ -433,7 +434,9 @@ describe("parseStrikeCsv", () => {
       STRIKE_CSV_INFLOWS,
       OPTIONS,
     );
-    const credit = events.find((event) => event.externalId === FEBRUARY_CREDIT_ID);
+    const credit = events.find(
+      (event) => event.externalId === FEBRUARY_CREDIT_ID,
+    );
 
     expect(credit).toMatchObject({
       type: "selfTransferIn",
