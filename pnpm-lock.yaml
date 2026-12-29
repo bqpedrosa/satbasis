@@ -198,9 +198,6 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.10
         version: 2.6.10
-      '@dark-factory/observe':
-        specifier: github:bqpedrosa/dark-factory#observe-v0.2.1&path:plugins/observe
-        version: git+https://github.com/bqpedrosa/dark-factory.git#8ae07cd3c8987d0e1f169fa3cf6bc96e0846621c&path:plugins/observe
       knip:
         specifier: 6.52.0
         version: 6.52.0
@@ -641,12 +638,6 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
-
-  '@dark-factory/observe@git+https://github.com/bqpedrosa/dark-factory.git#8ae07cd3c8987d0e1f169fa3cf6bc96e0846621c&path:plugins/observe':
-    resolution: {commit: 8ae07cd3c8987d0e1f169fa3cf6bc96e0846621c, path: plugins/observe, repo: https://github.com/bqpedrosa/dark-factory.git, type: git}
-    version: 0.2.1
-    engines: {node: '>=24'}
-    hasBin: true
 
   '@dotenvx/dotenvx@1.75.1':
     resolution: {integrity: sha512-/BITOC9dmS/edY2zQwZNicQ059O6RKabtQfyEafV0nGtfYRNHYy1DIPiYVcov40+tob9hfmBnbR963dS+EQ1DQ==}
@@ -4174,8 +4165,6 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.10':
     optional: true
-
-  '@dark-factory/observe@git+https://github.com/bqpedrosa/dark-factory.git#8ae07cd3c8987d0e1f169fa3cf6bc96e0846621c&path:plugins/observe': {}
 
   '@dotenvx/dotenvx@1.75.1':
     dependencies:

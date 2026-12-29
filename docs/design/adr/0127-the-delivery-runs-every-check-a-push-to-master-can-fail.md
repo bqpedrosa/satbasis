@@ -1,5 +1,7 @@
 # ADR-0127: The delivery runs every check a push to master can fail
 
+- Corrected: #799 — the private observe plugin dependency is removed from the
+  manifests (commit 5ed6855b260ee6dff03c8c514c26c7751d6c1d60)
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.
@@ -19,7 +21,7 @@
 Run 736 landed `703c497` on `master`. Its delivery gate (`pnpm verify`) and the
 trunk `guard` were green, but the master CI workflow failed in the push-only
 `Publish image` job because the Docker build could not fetch the private
-`@dark-factory/observe` git dependency. The concrete repair landed as #740 in
+observe plugin git dependency. The concrete repair landed as #740 in
 ADR-0126: the container image build is credential-free and a `container` gate
 in `scripts/factory-verify.sh` runs `docker build` after `build`.
 

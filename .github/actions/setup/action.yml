@@ -1,11 +1,6 @@
 name: Setup workspace
 description: Install pnpm, Node.js and workspace dependencies
 
-inputs:
-  observe_plugin_token:
-    required: false
-    default: ""
-
 runs:
   using: composite
   steps:
@@ -38,14 +33,6 @@ runs:
         restore-keys: |
           turbo-${{ runner.os }}-${{ github.job }}-
           turbo-${{ runner.os }}-
-
-    - name: Configure Git auth for private observe plugin
-      if: ${{ inputs.observe_plugin_token != '' }}
-      shell: bash
-      env:
-        OBSERVE_PLUGIN_TOKEN: ${{ inputs.observe_plugin_token }}
-      run: |
-        git config --global url."https://x-access-token:${OBSERVE_PLUGIN_TOKEN}@github.com/".insteadOf "https://github.com/"
 
     - name: Install dependencies
       shell: bash

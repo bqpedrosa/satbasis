@@ -19,22 +19,14 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY packages/core/package.json packages/core/package.json
-COPY scripts/prune-image-manifests.mjs scripts/prune-image-manifests.mjs
 
-# Drop the private dev-only observe plugin from this stage's manifest copies so
-# the image build fetches no private git dependency and needs no credentials
-# (docs/design/adr/0126).
-RUN node scripts/prune-image-manifests.mjs . \
-  && pnpm install --frozen-lockfile --filter @satbasis/web... --filter @satbasis/api...
+RUN pnpm install --frozen-lockfile --filter @satbasis/web... --filter @satbasis/api...
 
 FROM deps AS build
 
 COPY . .
 
-# COPY . . restores the unpruned tracked root manifests, so prune them again
-# before pnpm's pre-run dependency check sees them (docs/design/adr/0126).
-RUN node scripts/prune-image-manifests.mjs . \
-  && pnpm --filter @satbasis/web build
+RUN pnpm --filter @satbasis/web build
 
 RUN node --input-type=module -e 'import { createRequire } from "node:module"; import { realpathSync } from "node:fs"; const require = createRequire(realpathSync("apps/api/node_modules/tsx/package.json")); const { build } = await import(require.resolve("esbuild")); await build({ entryPoints: ["apps/api/src/server.ts"], bundle: true, platform: "node", format: "esm", target: "node24", outfile: "apps/api/dist/server.mjs", banner: { js: `import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);` } });'
 
