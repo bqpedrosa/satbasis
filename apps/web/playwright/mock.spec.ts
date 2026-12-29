@@ -22,6 +22,23 @@ test.describe("mock page", () => {
 
     await expect(page.getByTestId("health-status")).toHaveText("ok");
   });
+
+  test("values the demo seed at the mocked price and reports its holdings", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/");
+
+    const value = page.getByTestId("portfolio-value");
+
+    await expect(value).toBeVisible();
+    await expect(value).not.toHaveText("Unavailable");
+    await expect(value).toHaveText("$1,693.98");
+
+    const holdings = page.getByTestId("portfolio-holdings");
+
+    await expect(holdings).toContainText("0.02754448 BTC");
+    await expect(holdings).toContainText("2,754,448 sats");
+  });
 });
 
 test.describe("when the demo seed cannot reach the local store", () => {

@@ -485,14 +485,14 @@ test.describe("activity screen", () => {
     await gotoSettled(page, "/activity");
 
     await expect(page.getByTestId("activity-row").first()).toContainText(
-      "Sep 29",
+      "Feb 28",
     );
 
     await page.getByTestId("activity-sort-date").click();
 
     await expect(page).toHaveURL(/\?order=asc$/);
     await expect(page.getByTestId("activity-row").first()).toContainText(
-      "Sep 6",
+      "Feb 5",
     );
   });
 
@@ -516,7 +516,7 @@ test.describe("activity screen", () => {
       .first()
       .getByTestId("signed-btc-amount");
 
-    await expect(rowAmount).toContainText("+₿0.00079000");
+    await expect(rowAmount).toContainText("+₿0.00116300");
     await expect(rowAmount.locator("svg")).toBeVisible();
 
     await page.getByTestId("activity-row-open").first().click();
@@ -527,7 +527,7 @@ test.describe("activity screen", () => {
       .getByRole("dialog")
       .getByTestId("signed-btc-amount");
 
-    await expect(detailAmount).toContainText("+₿0.00079000");
+    await expect(detailAmount).toContainText("+₿0.00116300");
     await expect(detailAmount.locator("svg")).toBeVisible();
   });
 

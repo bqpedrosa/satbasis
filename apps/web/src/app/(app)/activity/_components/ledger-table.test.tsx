@@ -485,7 +485,7 @@ describe("LedgerTable amount cell", () => {
 
 describe("LedgerTable signed BTC amount", () => {
   it.each([
-    ["evt_buy_1", "+₿0.00079000"],
+    ["evt_buy_1", "+₿0.00116300"],
     ["evt_sale_1", "-₿0.00100000"],
   ])(
     "renders %s with a decorative SVG and the unchanged signed text",

@@ -355,8 +355,8 @@ describe("useLedgerEvents", () => {
     const { result } = renderHook(
       () =>
         useLedgerEvents({
-          from: Date.UTC(2024, 8, 27),
-          to: Date.UTC(2024, 8, 28),
+          from: Date.UTC(2024, 1, 27),
+          to: Date.UTC(2024, 1, 28),
         }),
       { wrapper: createQueryWrapper() },
     );
@@ -368,15 +368,15 @@ describe("useLedgerEvents", () => {
     expect(ids(result.current)).toEqual([
       "evt_transfer_in_paired",
       "evt_transfer_out_paired",
-      "evt_buy_3",
+      "evt_buy_2",
     ]);
     expect(result.current.total).toBe(3);
   });
 
   it("does not serve one range's page as another's", async () => {
     const queryClient = createQueryClient();
-    const from = Date.UTC(2024, 8, 27);
-    const to = Date.UTC(2024, 8, 28);
+    const from = Date.UTC(2024, 1, 27);
+    const to = Date.UTC(2024, 1, 28);
     const { result, rerender } = renderHook(
       ({ range }: { range: { from: number; to: number } }) =>
         useLedgerEvents(range),
@@ -391,11 +391,11 @@ describe("useLedgerEvents", () => {
     });
 
     rerender({
-      range: { from: Date.UTC(2024, 8, 28), to: Date.UTC(2024, 8, 29) },
+      range: { from: Date.UTC(2024, 1, 28), to: Date.UTC(2024, 1, 29) },
     });
 
     await waitFor(() => {
-      expect(ids(result.current)).toEqual(["evt_buy_2"]);
+      expect(ids(result.current)).toEqual(["evt_buy_1"]);
     });
     expect(
       queryClient

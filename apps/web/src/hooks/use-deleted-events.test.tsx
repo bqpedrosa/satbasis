@@ -47,7 +47,7 @@ describe("useDeletedEvents", () => {
           deletedAt: expect.any(Number),
           occurredAt: captured.occurredAt,
           type: "acquisition",
-          sats: 79_000,
+          sats: 116_300,
           sourceLabel: "Strike",
           description: "Via an on-chain transaction",
         },

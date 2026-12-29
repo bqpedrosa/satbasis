@@ -9,7 +9,7 @@ import type {
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-const DEMO_NOW = Date.UTC(2024, 8, 29, 10, 15);
+const DEMO_NOW = Date.UTC(2024, 1, 29, 10, 15);
 const STRIKE_SOURCE_ID = "src_strike";
 const COLD_SOURCE_ID = "src_cold";
 const PURCHASE_COUNT = 24;
@@ -27,11 +27,11 @@ const PURCHASES: AcquisitionEvent[] = Array.from(
   (_, index) => ({
     id: `evt_buy_${index + 1}`,
     type: "acquisition",
-    occurredAt: DEMO_NOW - index * DAY_MS,
-    updatedAt: DEMO_NOW - index * DAY_MS,
+    occurredAt: DEMO_NOW - (index + 1) * DAY_MS,
+    updatedAt: DEMO_NOW - (index + 1) * DAY_MS,
     settlementCurrency: "EUR",
     amountMinor: 6_500,
-    sats: 79_000 + index * 421,
+    sats: 116_300 + index * 48,
     feeSats: null,
     description: "Via an on-chain transaction",
     note: null,
@@ -149,7 +149,7 @@ const REMAINDER: LedgerEvent[] = [
     occurredAt: DEMO_NOW - 8 * DAY_MS,
     updatedAt: DEMO_NOW - 8 * DAY_MS,
     settlementCurrency: "EUR",
-    amountMinor: 6_200,
+    amountMinor: 5_500,
     sats: 100_000,
     feeSats: null,
     description: "Sold bitcoin",

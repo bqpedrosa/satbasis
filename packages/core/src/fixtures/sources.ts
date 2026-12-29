@@ -6,7 +6,7 @@ import type {
 } from "../contract";
 
 const DAY_MS = 86_400_000;
-const DEMO_NOW = Date.UTC(2024, 8, 29, 10, 15);
+const DEMO_NOW = Date.UTC(2024, 1, 29, 10, 15);
 
 export const DEMO_WALLET_DESCRIPTOR =
   "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";

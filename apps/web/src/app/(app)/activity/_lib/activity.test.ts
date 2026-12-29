@@ -184,7 +184,7 @@ describe("getFiatAmountMinor", () => {
     const disposal = events.find((event) => event.type === "disposal");
 
     expect(acquisition && getFiatAmountMinor(acquisition)).toBe(-6_500);
-    expect(disposal && getFiatAmountMinor(disposal)).toBe(6_200);
+    expect(disposal && getFiatAmountMinor(disposal)).toBe(5_500);
   });
 
   it("keeps a recorded zero as a zero", () => {

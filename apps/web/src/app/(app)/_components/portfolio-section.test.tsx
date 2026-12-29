@@ -143,11 +143,16 @@ describe("PortfolioSection", () => {
       expect(screen.getByTestId("portfolio-breakdown")).toBeInTheDocument();
     });
 
-    expect(
-      within(screen.getByTestId("portfolio-breakdown")).queryAllByRole(
-        "listitem",
-      ),
-    ).toEqual([]);
+    const breakdown = screen.getByTestId("portfolio-breakdown");
+    const rows = within(breakdown).getAllByRole("listitem");
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Cold storage");
+    expect(rows[0]).toHaveTextContent("800,000 sats");
+    expect(rows[0]).toHaveTextContent("$492.00");
+    expect(rows[1]).toHaveTextContent("Strike");
+    expect(rows[1]).toHaveTextContent("1,954,448 sats");
+    expect(rows[1]).toHaveTextContent("$1,201.98");
     expect(
       await screen.findByRole("link", { name: /Last backup was 12 days ago/ }),
     ).toHaveAttribute("href", "/settings");
