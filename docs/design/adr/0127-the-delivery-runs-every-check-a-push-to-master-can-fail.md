@@ -1,5 +1,7 @@
 # ADR-0127: The delivery runs every check a push to master can fail
 
+- Corrected: #799 — the private observe plugin dependency is removed from the
+  manifests (commit 5ed6855b260ee6dff03c8c514c26c7751d6c1d60)
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.

@@ -1,5 +1,8 @@
 # ADR-0126: The container build is credential-free and gated before landing
 
+- Corrected: #799 — the observe plugin and manifest-pruning helper are gone;
+  the build and setup install the tracked manifests directly
+  (commit 5ed6855b260ee6dff03c8c514c26c7751d6c1d60)
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.
