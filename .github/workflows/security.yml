@@ -115,8 +115,6 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
-        with:
-          observe_plugin_token: ${{ secrets.OBSERVE_PLUGIN_TOKEN || secrets.AGENT_TOKEN }}
 
       - name: Audit
         run: pnpm audit --audit-level=high

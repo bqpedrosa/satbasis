@@ -19,7 +19,7 @@
 Run 736 landed `703c497` on `master`. Its delivery gate (`pnpm verify`) and the
 trunk `guard` were green, but the master CI workflow failed in the push-only
 `Publish image` job because the Docker build could not fetch the private
-`@dark-factory/observe` git dependency. The concrete repair landed as #740 in
+observe plugin git dependency. The concrete repair landed as #740 in
 ADR-0126: the container image build is credential-free and a `container` gate
 in `scripts/factory-verify.sh` runs `docker build` after `build`.
 

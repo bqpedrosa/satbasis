@@ -37,9 +37,8 @@ layering details:
   while one is open the page behind it does not scroll, Escape dismisses the
   topmost overlay unless a pending action holds it open, and focus returns to
   the control that opened it.
-- Checked viewports are 375×667 and 412×915 (the mobile `observe` profile)
-  for phones, 700×800 for tablet, and 1024×768, 1280×800 and 1280×720 (the
-  desktop `observe` profile) for desktop; the breakpoints are `sm` 640px,
+- Checked viewports are 375×667 and 412×915 for phones, 700×800 for tablet,
+  and 1024×768, 1280×800 and 1280×720 for desktop; the breakpoints are `sm` 640px,
   `md` 768px and `lg` 1024px.
 
 ## Home

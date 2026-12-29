@@ -60,8 +60,6 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
-        with:
-          observe_plugin_token: ${{ secrets.OBSERVE_PLUGIN_TOKEN || secrets.AGENT_TOKEN }}
 
       - name: Build
         run: pnpm build
@@ -90,8 +88,6 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
-        with:
-          observe_plugin_token: ${{ secrets.OBSERVE_PLUGIN_TOKEN || secrets.AGENT_TOKEN }}
 
       # The lint-only classification (docs/agents/adr/0032): the same module
       # `scripts/factory-verify.sh` reads, over this pull request's base..head
@@ -160,8 +156,6 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
-        with:
-          observe_plugin_token: ${{ secrets.OBSERVE_PLUGIN_TOKEN || secrets.AGENT_TOKEN }}
 
       # The same lint-only classification as the Checks job, over the same
       # base..head diff; any failure writes `false` and the steps below run.

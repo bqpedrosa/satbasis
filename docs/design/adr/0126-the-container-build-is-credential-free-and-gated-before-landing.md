@@ -15,8 +15,8 @@
 
 ## Context
 
-The root `package.json` names `@dark-factory/observe` in `devDependencies`, a
-git dependency on the private `bqpedrosa/dark-factory` repository. The image's
+The root `package.json` named the private observe plugin in `devDependencies`,
+a git dependency on the private `bqpedrosa/dark-factory` repository. The image's
 deps stage ran a workspace-root `pnpm install --frozen-lockfile --filter
 @zk-sats/web... --filter @zk-sats/api...`, which still fetched that private
 dependency. On a runner or clean Docker host with no git credentials the build
@@ -33,18 +33,14 @@ the pull-request `image` job.
 ## Decision
 
 1. **The image build carries no private git dependency and no credentials.** The
-   `Dockerfile` deps stage copies a single tested helper,
-   `scripts/prune-image-manifests.mjs`, and uses it to produce deterministic
-   copies of the root `package.json` and `pnpm-lock.yaml` with the private
-   dev-only git dependency removed before running `pnpm install
-   --frozen-lockfile --filter @zk-sats/web... --filter @zk-sats/api...`. The
-   tracked manifests on the host and the host/CI `pnpm install` stay unchanged,
-   and the latter keeps using `OBSERVE_PLUGIN_TOKEN || AGENT_TOKEN` through the
-   setup action. The helper refuses a private dependency outside
-   `devDependencies` and refuses a lockfile where a private reference survives,
-   so pruning fails closed. No BuildKit secret, token, new repository or
-   Dependabot secret, or workflow permission change is added, and no
-   `secrets.*` value is passed to any `docker build` step. A clean Docker host
+   `Dockerfile` deps stage runs `pnpm install --frozen-lockfile --filter
+   @zk-sats/web... --filter @zk-sats/api...` directly against the tracked root
+   `package.json` and `pnpm-lock.yaml`, which carry no private git dependency,
+   and so fetches no private repository. The tracked manifests on the host and
+   the host/CI `pnpm install` stay unchanged, and the setup action installs them
+   without credentials or observation tokens. No BuildKit secret, token, new
+   repository or Dependabot secret, or workflow permission change is added, and
+   no `secrets.*` value is passed to any `docker build` step. A clean Docker host
    with empty `HOME`, no git credentials and an empty pnpm store builds the
    image; `docker compose build`, `scripts/image-smoke.sh`, the pull-request
    `image` job (same-repo, Dependabot and fork), the post-guard `publish` job
@@ -88,12 +84,10 @@ accepted record is edited.
 
 ## Consequences
 
-- **The credential-free build is held by the Dockerfile and the helper.**
-  `Dockerfile`'s deps stage runs `scripts/prune-image-manifests.mjs` before the
-  frozen-lockfile filtered install; `scripts/prune-image-manifests.test.mjs`,
-  run by `pnpm test:scripts`, covers the manifest and lockfile pruning, the
-  refusal of a non-dev private dependency and the failure on a surviving private
-  reference.
+- **The credential-free build is held by the Dockerfile and `pnpm-lock.yaml`.**
+  `Dockerfile`'s deps stage runs the frozen-lockfile filtered install directly
+  against the tracked manifests; `pnpm-lock.yaml` and the root `package.json`
+  carry no private git dependency, so the install needs no credentials.
 - **The pre-landing gate is held by `scripts/factory-verify.sh`.** A non-lint-only
   delivery builds the image after `build`, reporting `PASS container` or one
   `FAIL container` with cause lines; a markdown-only or root-`factory.toml`-only
@@ -107,7 +101,7 @@ accepted record is edited.
   need.** The pull-request `image` job and the `publish` job build with no build
   secret; no workflow permission changes are required.
 - **No product contract moves.** `Dockerfile` changes only its deps-stage
-  manifest view; `compose.yaml`, the image topology, `apps/api/src/lib/env.ts`,
+  install; `compose.yaml`, the image topology, `apps/api/src/lib/env.ts`,
   schemas, stored shapes, routes, backup format and deployment copy are
   untouched.
 

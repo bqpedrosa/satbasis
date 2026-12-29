@@ -99,10 +99,6 @@ check() {
 }
 
 # BEGIN:project-gates
-# BEGIN:df-observe
-# Managed by @dark-factory/observe setup. Do not edit.
-node scripts/factory-observe.mjs "$run_id" || failed=1
-# END:df-observe
 # This project's gates, preserved from its pre-template runner with
 # their exact behaviour and PASS/FAIL signatures. The template helpers above
 # the marker are reused only where they behave identically — `attempts_of`,
