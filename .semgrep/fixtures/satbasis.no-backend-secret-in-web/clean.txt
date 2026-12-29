@@ -1,2 +1,5 @@
 // semgrep-fixture: apps/web/src/lib/env.ts
 export const apiUrl = () => process.env.NEXT_PUBLIC_API_URL;
+export const apiKeyTabKeys = (messages: {
+  Sources: { apiKeyTab: Record<string, string> };
+}) => Object.keys(messages.Sources.apiKeyTab);

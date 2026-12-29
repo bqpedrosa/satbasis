@@ -43,7 +43,7 @@ rules:
           - pattern: "z.object({..., $VAR: $VALUE, ...})"
       - metavariable-regex:
           metavariable: $VAR
-          regex: (?i)^(.*(api[_-]?key|api[_-]?secret|secret|passphrase|private[_-]?key|credential|access[_-]?token|database[_-]?url|db[_-].*)).*$
+          regex: (?i)^(.*(api[_-]?keys?$|api[_-]?secret|secret|passphrase|private[_-]?key|credential|access[_-]?token|database[_-]?url|db[_-].*)).*$
     paths:
       include:
         - "apps/web/**"
