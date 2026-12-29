@@ -7,6 +7,12 @@
 // apps/web/playwright/evidence/ — so this refuses one by name, except in the two
 // files whose own subject is the navigation: the helper itself, and csp.spec.ts,
 // whose cases claim response headers and load a document the app does not own.
+//
+// It reads `goto` and `reload` only, blanks comments before it looks (so a call
+// a comment names is not read, and a `//` inside a URL is not taken for one),
+// and judges nothing about whether the state a case waits on is the right one.
+// `pnpm test:scripts` pins the shapes it accepts and rejects, and
+// `pnpm check:navigations` runs it alone.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 

@@ -1,11 +1,23 @@
 #!/usr/bin/env node
 
 // The delete-all report names every part it removed from Settings.danger.removed.*,
-// so each member of LocalDataClearPart needs a label there and each label needs a
-// member. Both sides are read from the tree; this file names neither list. An input
-// it cannot read, a declaration it cannot find, and a member that is not a bare
-// string literal all fail closed: a check that compared two empty sets would read
-// exactly like a rule that passes.
+// so every member of LocalDataClearPart needs a non-empty
+// Settings.danger.removed.<part> string in apps/web/messages/en.json, and every
+// direct child of that group must name a member; a part with no label and a
+// label no part names each fail with the unpaired name and the catalogue it was
+// read from. Both sides are derived from the tree — the members out of
+// apps/web/src/lib/local-data.ts, the labels out of that one catalogue — and
+// this file names neither list.
+//
+// What it cannot see: the siblings of `removed` under `Settings.danger`, which
+// neither satisfy a part nor count as a label no part names; a second locale
+// catalogue, because `LOCALES` ships `en` alone (§7.5); and anything about the
+// copy's wording. An input it cannot read, a declaration it cannot find, and a
+// member that is not a bare string literal all fail closed rather than passing,
+// because a check that compared two empty sets would read exactly like a rule
+// that passes (`docs/agents/adr/0011-an-oracle-runs-or-is-withdrawn.md`).
+// `pnpm test:scripts` pins the shapes it accepts and rejects, and
+// `pnpm check:clear-part-labels` runs it alone.
 
 import { readFileSync } from "node:fs";
 

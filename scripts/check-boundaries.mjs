@@ -9,6 +9,10 @@
 //       code must not import a test helper
 // §5.2  an apps/web module takes only types from @satbasis/api, and no walked
 //       file reaches across an app boundary with a relative apps/ path
+//
+// The vendored components/ui primitives and the mock setup are exempt from the
+// production barrel-path and @/mocks rules where the code exempts them; the
+// mock allowlist and the sibling-leaf allowlist name the individual exceptions.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import {

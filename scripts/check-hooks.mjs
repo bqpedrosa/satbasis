@@ -4,7 +4,8 @@
 // finding. The check is deliberately narrow: it reads the import that makes a
 // module a React Query hook and looks for a sibling test file, and it judges no
 // other part of the section (one hook per file, composition) — those are still a
-// review's to decide.
+// review's to decide. `pnpm test:scripts` pins it, and `pnpm check:hooks` runs
+// it alone.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import {
   basename,

@@ -3,8 +3,15 @@
 // Proves every rule `.semgrep/rules` holds still fires: each rule carries a
 // seeded violating and a clean snippet under `.semgrep/fixtures/<rule id>/`,
 // which this copies into a temporary tree at the path its first line declares
-// and scans once. A rule without fixtures, a fixture whose rule is gone, and a
-// scan that could not run each fail the pass rather than reading as a green.
+// and scans once. A rule that fires on nothing, a rule with no fixture, a
+// fixture whose rule is gone and a scan that could not run each fail the pass
+// naming what is wrong rather than reading as a green.
+//
+// What it cannot see: a seeded snippet proves the rule fires on that snippet
+// rather than on the code the rule was written for, and a clean half is no more
+// than the engine reading it, so a snippet the engine parses permissively —
+// `export const = ;` is listed in `paths.scanned` and yields no result rather
+// than an `errors[]` entry — passes without proving the pattern's negative.
 //
 // It is a step of `pnpm security` and of the weekly job in
 // `.github/workflows/security.yml` (CONTRIBUTING.md §9.4, ADR-0027,
