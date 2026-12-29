@@ -4,7 +4,12 @@
 
 > A private, local-first Bitcoin portfolio and cost-basis tracker.
 
-![satbasis demo in dark mode: Home portfolio, Activity ledger, Sources list and Settings privacy notes](docs/assets/demo.gif)
+<table>
+  <tr>
+    <td valign="top"><img src="docs/assets/demo.gif" alt="satbasis desktop demo in dark mode: Home portfolio, Activity ledger, Sources list and Settings privacy notes" width="680"></td>
+    <td valign="top"><img src="docs/assets/demo-mobile.gif" alt="satbasis mobile demo in dark mode: Home portfolio, Activity ledger detail, Sources list and Settings privacy notes" width="196"></td>
+  </tr>
+</table>
 
 **satbasis** reconciles your exchange purchases with the bitcoin you hold in cold storage, so you can see your stack, your blended acquisition cost and your unrealized P&L in one place — without handing your financial history to anyone.
 
