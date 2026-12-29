@@ -51,7 +51,7 @@ in an edit of the record that carried it.
 - **ADR-0059 dates its own read to the past.** The sentence grounds a dynamic
   render on "has always" reading `next/headers`, but the `next/headers` import in
   `apps/web/src/app/layout.tsx` is the change ADR-0059 records: the layout at
-  `ba68ce0^` imported `getLocale` and `getTranslations` from `next-intl/server`
+  `4c73119^` imported `getLocale` and `getTranslations` from `next-intl/server`
   and nothing from `next/headers`. The condition the sentence cites as
   pre-existing is the one the change creates, which is what the log's evidence
   rule refuses.
@@ -102,7 +102,7 @@ what it does not" (:85-109) and its clearing non-goal (:267).
 
 ### The `next/headers` read is ADR-0059's own change
 
-`git show ba68ce0^:apps/web/src/app/layout.tsx` prints a layout that imports
+`git show 4c73119^:apps/web/src/app/layout.tsx` prints a layout that imports
 `getLocale` and `getTranslations` from `next-intl/server` and nothing from
 `next/headers`; at `HEAD` the same file imports `headers` from `next/headers`
 beside them. The locale read is older than the record; the request-header read
@@ -139,7 +139,7 @@ document served from a prerender could carry neither.
   `apps/web/src/lib/db/chain-state-repository.test.ts` — its import at line 17,
   its `describe` at line 379, and the four calls at lines 390, 398, 408 and 534.
 - **The second correction is held by a commit and two cases.** `git show
-  ba68ce0^:apps/web/src/app/layout.tsx` and the same path at `HEAD` differ by the
+  4c73119^:apps/web/src/app/layout.tsx` and the same path at `HEAD` differ by the
   `next/headers` import, which dates the read; `apps/web/playwright/csp.spec.ts`
   at `:53` and `:70` asserts one nonce-bearing policy per document path and a
   fresh nonce on a second request, which is the per-request render the corrected
@@ -172,7 +172,7 @@ document served from a prerender could carry neither.
   outflow", ending "#421 changes it"; ADR-0062 §Consequences already replaces both
   cases. No finding names it, so this record does not reach it.
 - **The criterion quoting ADR-0057 §Consequences' "No case holds the moved row's
-  own reading".** That sentence is absent from the tree: `e617720` replaced it,
+  own reading".** That sentence is absent from the tree: `151a27e` replaced it,
   and the bullet at `:227-241` now cites the three case groups the finding said
   were uncited. There is nothing left to supersede.
 - **Retuning the stage budgets #423's out-of-scope names.** This record makes a

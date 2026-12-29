@@ -8,7 +8,7 @@
 - Reads: ADR-0117 (the settle-return this record reinstates),
   ADR-0118 (the record this record supersedes in named clauses),
   `apps/web/playwright/evidence/641-home-sidebar-toggle.md` (#641's baseline
-  measurement, landed `da0b411`),
+  measurement, landed `46531e7`),
   `apps/web/playwright/evidence/644-home-sidebar-toggle-residual.md` (#644's
   settle-flip residual and recommendation), and
   `apps/web/playwright/evidence/646-home-sidebar-toggle.md` (#646's

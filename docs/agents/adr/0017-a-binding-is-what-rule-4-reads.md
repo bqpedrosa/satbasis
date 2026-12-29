@@ -2,7 +2,7 @@
 
 Date: 2026-11-17
 
-`815bd74` added rule 4 to `scripts/check-test-assertions.mjs` — an equality
+`f2f4a3f` added rule 4 to `scripts/check-test-assertions.mjs` — an equality
 expectation whose actual is a bare identifier the case body binds to a literal
 cannot fail — with a guard sentence the code did not keep ("A name declared more
 than once in the body, under any keyword, is skipped rather than guessed"). #393
@@ -55,7 +55,7 @@ state the same boundary, because `docs/agents/README.md` gives one fact one home
 - `let` and `var` are never rule 4's binding. The guard counts them so a
   reassigned initialiser is skipped, and `bindsLiteral` requires `const`.
 - The measurement the header records stands: rule 4 fired zero times over the
-  files the check selected on `412975a`, and counting a binder can only remove a
+  files the check selected on `96ca8fc`, and counting a binder can only remove a
   firing. `node scripts/check-test-assertions.mjs` is the command that decides
   whether it still does: it sweeps `apps` and `packages`, prints one
   `assertions: checked <n> test file(s), no violations` line, and exits 0 on
@@ -77,7 +77,7 @@ state the same boundary, because `docs/agents/README.md` gives one fact one home
   `pnpm test:scripts` and `pnpm check:test-assertions`, both under `pnpm lint`,
   run them.
 - The six cases are the regression, and the command a fresh checkout carries is
-  `git show b44b772:scripts/check-test-assertions.mjs` over the body the case
+  `git show 990f439:scripts/check-test-assertions.mjs` over the body the case
   holds: that script reports `literal-expectation` and exits 1, where the tree's
   script exits 0 and prints no violation.
 - `CONTRIBUTING.md` §8.4 and §9.1, `docs/agents/test-strategy.md` and the

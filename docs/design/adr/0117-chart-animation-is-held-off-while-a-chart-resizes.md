@@ -6,7 +6,7 @@
 - Date: 2026-12-15
 - Issues: #642
 - Reads: `apps/web/playwright/evidence/641-home-sidebar-toggle.md` (#641's
-  measurement, landed `da0b411`), `CONTRIBUTING.md` §5.3 (component placement)
+  measurement, landed `46531e7`), `CONTRIBUTING.md` §5.3 (component placement)
   and §7.2 (compose around vendored primitives, never edit them), ADR-0076
   (the settle seam the scenario navigates through)
 - Answers/adds to: #640's three-state policy (on for mount/data change, off

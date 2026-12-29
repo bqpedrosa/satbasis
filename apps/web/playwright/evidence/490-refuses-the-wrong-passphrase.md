@@ -109,13 +109,13 @@ the durations describe this host.
 
 ## The tree the three runs describe
 
-The ticket dates them at `b948e11` = master `22b26f1`. The reports were made in a
+The ticket dates them at `b948e11` = master `918ddf6`. The reports were made in a
 different checkout: `config.rootDir` is the main checkout,
 `<repo>/apps/web/playwright`, whose
-`HEAD` is `795d73b` and whose `playwright test --list` prints 105 tests in 17
+`HEAD` is `8535da0` and whose `playwright test --list` prints 105 tests in 17
 files — the suite run's `expected: 105`. This tree prints 115 tests in 18 files,
 so 105 is that checkout's suite and not today's. The case's bytes are unchanged
-between the two: `git diff --stat 795d73b HEAD` over the spec,
+between the two: `git diff --stat 8535da0 HEAD` over the spec,
 `apps/web/src/lib/backup`, the settings route folder and `apps/web/src/components`
 names three files, and never the spec, the codec or the backup card.
 

@@ -94,10 +94,10 @@ for its titles, and each was found at the line this tree holds it:
 
 ## The tree these runs describe
 
-`git log -1` on the measured tree is `86ec7a5` plus this change's slices, whose only
+`git log -1` on the measured tree is `ac8228a` plus this change's slices, whose only
 Playwright-side edit is `apps/web/playwright.config.ts`; no case, no module the suite
 drives and no `expect.timeout` was touched. The earlier two full runs recorded in
-`context.md` (2026-12-08, `86ec7a5`, implicit workers) were also green at
+`context.md` (2026-12-08, `ac8228a`, implicit workers) were also green at
 `119 expected / 0 unexpected`, so this note's five extend a series the same bound
 produced rather than standing alone.
 
@@ -118,7 +118,7 @@ nothing for this note, because it touches no file under `packages/core/src`,
 
 It is not a kept report of a red run (#390): the reports behind the table are the
 runs' own JSON, and the gate prints its own signatures. It repairs no case — #531 and
-#534 were repaired by `8e43aa6` (#482), whose two notes carry the cause and the runs
+#534 were repaired by `928f077` (#482), whose two notes carry the cause and the runs
 (`482-activity-keyboard-edit.md`, `482-activity-pointer-edit.md`) — and it claims no
 cause for the ticket's three red cases beyond their being suite-level. It adds no
 `retries`, no expectation `timeout` and no wait, and nothing checks it.

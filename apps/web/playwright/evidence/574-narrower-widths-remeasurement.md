@@ -1,15 +1,15 @@
 # #574 — the named cases re-measured at the narrower widths (2 and 1) on HEAD
 
-#548 (`a18c662`) measured the suite at worker widths 2 and 1 in five separate
+#548 (`92227ce`) measured the suite at worker widths 2 and 1 in five separate
 runs each, all clean. Its preliminary runs then held six one-off events across
 five distinct cases, at inflated durations (552,961 ms at width 2; 705,871 ms
 and 499,050 ms at width 1), with no cause recorded and no case repeating. This
 note is a fresh measurement of those five cases on the current HEAD, in the
 same protocol, claiming no cause.
 
-The tree these runs describe is `c9bf18a4ab9e73f82f606761c751c6e144ef8028`
+The tree these runs describe is `2d5ccef05d6de55665656f98f92118c559f7d3c0`
 (`git log -1` before any run, working tree clean). It is three docs commits
-past #548 (`a18c662`): `ac94de9`, `8858a72`, `c9bf18a`. The diff from `a18c662`
+past #548 (`92227ce`): `06766a9`, `4b9a37d`, `2d5ccef`. The diff from `92227ce`
 to HEAD touches no file under `apps/web/src`, `apps/web/playwright`,
 `apps/api/src` or `packages/core/src`, so no `apps/web` source change since
 #548 is in the tree measured. This host reports
@@ -57,7 +57,7 @@ own assertion observable:
 
 The stale Found-column case the ticket's first finding named is not work this
 run owes: `sources.spec.ts:369`'s tooltip case expects `135,000 sats` at
-`:428` since `18b3f6f` (#582, under ADR-0101), agreeing with the file's three
+`:428` since `905b493` (#582, under ADR-0101), agreeing with the file's three
 sibling `wallet-found` expectations (`:296`, `:309`, `:593`). That case passed
 in all ten runs below, so the figure reads green on this tree as measured.
 

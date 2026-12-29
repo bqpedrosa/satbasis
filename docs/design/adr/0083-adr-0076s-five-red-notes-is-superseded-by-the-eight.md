@@ -31,7 +31,7 @@ five notes, and its §Context counted them: "the mechanism the five red notes
 under that directory share".
 
 Three notes have arrived since: `462-import-landing.md`, `462-missing-backup.md`
-and `462-paired-history.md`, all added by `af690568` (#462, 2026-11-29). The
+and `462-paired-history.md`, all added by `73086904` (#462, 2026-11-29). The
 directory therefore holds eight, and the sentence a reader follows to that
 directory now states a class a third smaller than the one they land on.
 
@@ -75,7 +75,7 @@ size opens this record.
   is not edited; this record is where the correction is found.
 - **The class is the directory's eight.** `ls apps/web/playwright/evidence`
   prints the eight paths named above, and `git show --name-only --format=""
-  af690568 -- apps/web/playwright/evidence` prints the three `462-…` notes that
+  73086904 -- apps/web/playwright/evidence` prints the three `462-…` notes that
   made five stale after ADR-0076 was accepted.
 - **The convention's home is the agent document.** `rg -n 'kept measurement and
   holds no rule' docs/agents/test-strategy.md` prints the bullet that states it,

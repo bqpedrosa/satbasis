@@ -52,7 +52,7 @@
 // `"x"` against `'x'`, are different literals here: the rule under-fires rather
 // than guess.
 //
-// Measured on `412975a` over the 158 files `TEST_FILE` selects — its pattern
+// Measured on `96ca8fc` over the 158 files `TEST_FILE` selects — its pattern
 // `/\.(?:test|spec)\.[cm]?[jt]sx?$/` over apps/ and packages/, 143 `*.test.*`
 // and 15 `*.spec.*` — rule 4 fires zero times, and each shape the issue widened
 // to counts zero on its own:
@@ -66,7 +66,7 @@
 // The per-shape keys are this record's, not a flag: the check reports the one
 // class as `literal-expectation`, and prints the file count it swept. The
 // revision before #389, taken with `git show
-// 412975a^:packages/core/src/accounting/basis.test.ts` into a scratch root and
+// 96ca8fc^:packages/core/src/accounting/basis.test.ts` into a scratch root and
 // swept with `node scripts/check-test-assertions.mjs <root>`, fires once, at
 // line 209 of that file.
 //
@@ -113,11 +113,11 @@
 //   3. else Playwright's default, `30_000`.
 //
 // `webServer.timeout` (`apps/web/playwright.config.ts:27`, `180_000`) and
-// `expect.timeout` are nested, so neither is the test timeout. On `3e39c4a` the
+// `expect.timeout` are nested, so neither is the test timeout. On `b99e273` the
 // config declares no top-level `timeout`, so `unpaired.spec.ts:60-62`'s
 // `30_000` equals the default and is refused.
 //
-// Measured on `3e39c4a` over the 174 files `TEST_FILE` selects: rule 5 fires
+// Measured on `b99e273` over the 174 files `TEST_FILE` selects: rule 5 fires
 // once, at `unpaired.spec.ts:60`. Every other ceiling in the tree is below the
 // default — `settings.spec.ts:309` (20 000), `activity.spec.ts:208` (15 000),
 // `sources.spec.ts:293,302,306` (15 000) and `wallet-spend.spec.ts:15,37`
@@ -164,7 +164,7 @@
 // `click`, a `fill`, a helper's assertion: the action waits for its target to
 // be actionable, so the document had booted before the claim.
 //
-// Measured on `3e39c4a`: rule 6 fires twice, both in
+// Measured on `b99e273`: rule 6 fires twice, both in
 // `apps/web/playwright/activity.spec.ts` — the delete-and-remove case and "C22 —
 // keeps a deleted entry deleted across a re-import of the same statement".
 // Both were repaired in the change that added the rule, so it fires zero times
@@ -190,7 +190,7 @@
 //   * What the action after a navigation was. Any call left once the assertions
 //     are blanked accepts the case, so a `waitForTimeout` or a helper call
 //     under-fires rather than being judged.
-//   * `toBeHidden` and `not.toBeAttached` as absences. On `3e39c4a` no case's
+//   * `toBeHidden` and `not.toBeAttached` as absences. On `b99e273` no case's
 //     only post-navigation claim is either, so the narrower set costs nothing.
 //
 // Two rules that were considered are absent on evidence, not on taste. They are

@@ -12,7 +12,7 @@ the candidate mechanisms live as temporary builds, and names the branch and
 mechanism for the follow-on fix child of #639. No production behaviour
 changes in this delivery: only this note and the extended env-gated probe
 (`apps/web/playwright/home-sidebar-toggle.spec.ts`) are in the tree. The
-tree these runs describe is `915f389` (#642 as landed) plus the probe
+tree these runs describe is `5d94921` (#642 as landed) plus the probe
 extension. This host is an Apple M6, `availableParallelism() = 12`, arm64,
 Darwin; its display refreshes at 120Hz, which the headed runs below use.
 

@@ -158,7 +158,7 @@ bypass.
 ## Consequences
 
 - **The guard costs 78 seconds per landing.** Measured on run `44797320716`, the
-  guard on `437ae31`, the commit that landed this record, as
+  guard on `0741157`, the commit that landed this record, as
   `gh run view 44797320716 --json jobs` prints it: the job took 73 s — checkout
   2 s, the setup action's frozen-lockfile install 16 s, `pnpm build` 40 s, and the
   10 s Post Setup — and the run 78 s end to end. `Checks` and `Integration tests`

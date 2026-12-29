@@ -121,7 +121,7 @@ same on either. So `:414`'s `await page.reload()` is removed and the assertion a
 | Instrument | Reload present | Reload dropped |
 | --- | --- | --- |
 | the ticket's own full-suite runs at `35feb6c` | 2 red in 7 | — |
-| full suite, this tree (`8c874a0`), 9 runs | 0 red on this case; 2 red on other cases | — |
+| full suite, this tree (`030c9e2`), 9 runs | 0 red on this case; 2 red on other cases | — |
 | `--repeat-each=20`, this case | `unexpected: 1` (`ERR_ABORTED`, trace above) | `unexpected: 0`, `expected: 20` |
 
 The nine full-suite runs are the ticket's lifecycle and did not reproduce this

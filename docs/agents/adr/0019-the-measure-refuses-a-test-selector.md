@@ -61,11 +61,11 @@ confirm the lower quartile or the sample it was drawn from;
 
 ## What a verify attempt costs, per gate
 
-One local sample each, on the tree at `8c47f50` with `node_modules` installed by
+One local sample each, on the tree at `c3c9e04` with `node_modules` installed by
 `pnpm install --frozen-lockfile`, timed with `date +%s%3N` around each command in
 `scripts/factory-verify.sh`'s order, on Windows (MINGW64_NT-10.0-26300), 12 CPUs,
 Node v24.19.0, pnpm 12.4.2. The gate list is the one the script runs once #454 lands
-(`437ae31`): lint, typecheck, build, unit, scenario, coverage-changed. **One run on
+(`0741157`): lint, typecheck, build, unit, scenario, coverage-changed. **One run on
 one host is one sample**, and the cold numbers are the ones a run pays: a run's
 worktree holds bytes turbo has not seen.
 

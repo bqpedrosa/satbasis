@@ -11,7 +11,7 @@ measures which of the candidate causes accounts for the lag, tries the two
 candidate mechanisms live, and names the branch #642 should implement. No
 production behaviour changes in this delivery: the temporary A/B builds
 below were measurement instruments and are not in the tree. The tree these
-runs describe is `aa29687a61b1c0ea6d722dbc34603b0c4b76dde2` (working tree
+runs describe is `77a84cd29a21f2ffbc6a7d017c1078de2415f6c7` (working tree
 clean apart from the probe spec and this note). This host is an Apple M6
 with `availableParallelism() = 12`, Darwin; timings are this machine's.
 

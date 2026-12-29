@@ -2,7 +2,7 @@
 
 - Corrected: #799 — the observe plugin and manifest-pruning helper are gone;
   the build and setup install the tracked manifests directly
-  (commit 5ed6855b260ee6dff03c8c514c26c7751d6c1d60)
+  (commit e52da94dd2246056a5d5b758d076a5a018975a06)
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.

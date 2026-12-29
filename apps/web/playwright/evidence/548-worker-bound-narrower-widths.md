@@ -47,7 +47,7 @@ these greens.
 
 ## The tree these runs describe
 
-`git log -1` on the measured tree is `3dc3e3b` plus this change's slices, whose
+`git log -1` on the measured tree is `fcc491d` plus this change's slices, whose
 Playwright-side edit is `apps/web/playwright.config.ts` computing the bound
 through `resolveWorkerBound` in `apps/web/src/lib/worker-bound.ts` with
 unchanged semantics, held by `worker-bound.test.ts`. The 12-core width-6

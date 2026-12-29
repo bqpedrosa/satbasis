@@ -80,7 +80,7 @@ note and this record, and the one file that lands under `apps/web/src` is a test
 No retry, expectation timeout or `expect.timeout` is raised, no dependency
 changes, and no new `pnpm lint` gate is added — the pin's guard is one step of a
 composite action that already runs. The two Activity text-edit cases are not
-repaired here: `8e43aa6` (#482) repaired them with `waitForFocusFrame`, and
+repaired here: `928f077` (#482) repaired them with `waitForFocusFrame`, and
 `482-activity-keyboard-edit.md` and `482-activity-pointer-edit.md` carry their
 cause and their runs.
 
@@ -102,7 +102,7 @@ cause and their runs.
 - The jsdom suites run identically on Node 24 and Node 26. The reproduction —
   `PATH=/opt/homebrew/opt/node@26/bin:$PATH pnpm --filter @zk-sats/web exec vitest
   run src/lib/preferences-store.test.ts --coverage.enabled=false` — was run on
-  2026-12-08 on both sides of this setup: against `86ec7a5`'s `apps/web/vitest.setup.ts`
+  2026-12-08 on both sides of this setup: against `ac8228a`'s `apps/web/vitest.setup.ts`
   it printed `Test Files 1 failed (1)` and `Tests no tests`, because
   `TypeError: Cannot read properties of undefined (reading 'getItem')` stops the
   suite at collection; against this tree it printed `Test Files 1 passed (1)` and

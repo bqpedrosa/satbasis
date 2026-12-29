@@ -99,7 +99,7 @@ names. The two path-shaped excludes the tree already carries stay — the api en
   report entry whatever the module now declares`.
   `scripts/lib/mutation-changed.test.mjs` pins the same selection through
   `runsFor` and `judge`. `pnpm test:scripts`, inside `pnpm lint`, runs them.
-- `pnpm check:mutation-evidence 78d4fd6`, the command run against the base this
+- `pnpm check:mutation-evidence 4dcd4aa`, the command run against the base this
   branch's diff is read from, printed `Mutation evidence: no changed sources to
   cover.` and exited 0, for a diff whose only new source is
   `packages/core/src/chain-state/repository.ts` — the port

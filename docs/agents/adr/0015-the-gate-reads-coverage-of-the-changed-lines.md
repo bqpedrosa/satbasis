@@ -88,7 +88,7 @@ paid for twice and one fault would print two signatures.
 ## The measurement
 
 A scratch diff of one line in `packages/core/src/chain-state/identity.ts` and one
-line in `apps/web/src/lib/db/source-kind.ts` — 266's package pair — at `da4e840`,
+line in `apps/web/src/lib/db/source-kind.ts` — 266's package pair — at `23774ea`,
 measured on this machine (Node v24.19.0):
 
 | Run | Wall clock | What it paid for |
@@ -100,7 +100,7 @@ measured on this machine (Node v24.19.0):
 The command that reproduces it, run twice from the repository root — the first
 call pays the suites, the second is the replay a run always gets:
 
-    node scripts/coverage-changed.mjs da4e8406df35a32660b08173f71ccb880922acb8
+    node scripts/coverage-changed.mjs 23774eae59b834d5998b6dd9d25f0bee0ee6013e
 
 **1.6 s** against the 2,400 s bound, and against 0014's two files at 160 s and run
 266's two attempts at 521 s and 484 s. The cold figure is recorded beside it

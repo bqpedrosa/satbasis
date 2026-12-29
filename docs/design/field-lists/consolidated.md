@@ -15,8 +15,8 @@ survive, which are removal candidates, and which unknowns are handed to #30.
 
 ## The provisional contract is already gone
 
-The provisional contract was created in `37d8050` (#44) and deleted in
-`e932ff6` (#45); it is absent at HEAD. Its entity shapes now live in
+The provisional contract was created in `a75c730` (#44) and deleted in
+`08f5dc0` (#45); it is absent at HEAD. Its entity shapes now live in
 `packages/core/src/contract/index.ts` as plain TypeScript, and
 `apps/web/src/mocks` types against them through `@satbasis/core` and
 `@satbasis/api` inferred types.

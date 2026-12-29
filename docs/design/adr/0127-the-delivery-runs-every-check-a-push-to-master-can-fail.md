@@ -1,7 +1,7 @@
 # ADR-0127: The delivery runs every check a push to master can fail
 
 - Corrected: #799 — the private observe plugin dependency is removed from the
-  manifests (commit 5ed6855b260ee6dff03c8c514c26c7751d6c1d60)
+  manifests (commit e52da94dd2246056a5d5b758d076a5a018975a06)
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.
@@ -18,7 +18,7 @@
 
 ## Context
 
-Run 736 landed `703c497` on `master`. Its delivery gate (`pnpm verify`) and the
+Run 736 landed `0b84127` on `master`. Its delivery gate (`pnpm verify`) and the
 trunk `guard` were green, but the master CI workflow failed in the push-only
 `Publish image` job because the Docker build could not fetch the private
 observe plugin git dependency. The concrete repair landed as #740 in

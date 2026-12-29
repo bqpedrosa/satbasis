@@ -87,12 +87,12 @@ a state that says so; a seed that settles later clears it.**
   fires — and asserts the stalled test id and its copy inside Playwright's
   built-in 5 000 ms expectation timeout (`apps/web/playwright.config.ts`
   declares no `expect.timeout`), with the `Home` link absent. On the tree before
-  this change — the provider at commit `0e858b5` — the same case fails with
+  this change — the provider at commit `0ea8887` — the same case fails with
   `Timeout: 5000ms` and `Error: element(s) not found`, because that provider
   returns `null` while `state === "starting"` and never writes the test id. A
   reader reproduces it by checking the parent's provider, message catalogue and
   unit file out over the working tree with
-  `git checkout 0e858b5 -- apps/web/src/components/local-store-provider.tsx apps/web/messages/en.json apps/web/src/components/local-store-provider.test.tsx`,
+  `git checkout 0ea8887 -- apps/web/src/components/local-store-provider.tsx apps/web/messages/en.json apps/web/src/components/local-store-provider.test.tsx`,
   running `pnpm --filter @zk-sats/web exec playwright test mock.spec.ts --grep "never settles"`,
   and restoring them with `git checkout HEAD --`.
 - **The commands a fresh checkout carries.**

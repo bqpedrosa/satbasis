@@ -92,10 +92,10 @@ renders a state that says so; a worker that starts later clears it.**
   Playwright's built-in 5 000 ms expectation timeout
   (`apps/web/playwright.config.ts` declares no `expect.timeout`), with the `Home`
   link absent. On the tree before this change — the provider at commit
-  `04d013e` — the same case fails with `Timeout: 5000ms` and
+  `a947c1f` — the same case fails with `Timeout: 5000ms` and
   `Error: element(s) not found`, because that provider returns `null` while
   `state === "starting"` and never writes the test id. A reader reproduces it by
-  `git checkout 04d013e -- apps/web/src/components/mock-provider.tsx`, running
+  `git checkout a947c1f -- apps/web/src/components/mock-provider.tsx`, running
   `pnpm --filter @zk-sats/web exec playwright test mock.spec.ts --grep "never starts"`,
   and restoring it with `git checkout HEAD -- apps/web/src/components/mock-provider.tsx`.
 - **The commands a fresh checkout carries.**

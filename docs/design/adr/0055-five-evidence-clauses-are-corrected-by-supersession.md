@@ -147,7 +147,7 @@ stored exchange key, and this change does not touch that key, that field list or
 its two test sites. `Settings.trust.shared` is repaired here (#325): its
 descriptor clause now says the descriptor leaves the device only inside the
 passphrase-encrypted `.zksats` file a person exports, and its key clause keeps the
-claim #326 (`f9124d9`) put there. Neither notice is the other's scope, and this
+claim #326 (`3fcc397`) put there. Neither notice is the other's scope, and this
 record does not claim #318 covers `Settings.trust.shared`.
 
 ### What the copy may still say

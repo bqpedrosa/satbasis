@@ -34,7 +34,7 @@ gate that cannot start is a gate people learn to skip; gitleaks reads the entire
 history, so its cost grows with the repository and not with the diff; and the
 audit answers to the registry, not to the diff.
 
-That last reason is not hypothetical. On `51f8d64` the audit exits 1 with 8
+That last reason is not hypothetical. On `3ef1b9c` the audit exits 1 with 8
 advisories, 6 high and 2 critical, both critical in `next` ≤16.4.0. Adding it to
 `verify` would have turned every branch red for a reason no branch caused, which
 is how a gate gets bypassed. The advisories are [#258](https://github.com/bqpedrosa/zk-sats/issues/258)
