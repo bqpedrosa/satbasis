@@ -1,21 +1,4 @@
-// Enforces the dead-export half of CONTRIBUTING.md §4.8's surface rule: an
-// exported symbol or type no other module imports fails `pnpm check:dead-exports`.
-// `include` is `exports` and `types` alone, so an unused file, an unused or
-// unlisted dependency, an unresolved import, a duplicate export and an unused
-// class or enum member never fail this gate. It reads the workspace graph pnpm
-// and Turbo lay out — the Next.js route, layout, route-handler, `proxy` and
-// `instrumentation` files, each package's `exports`/`main` map, `scripts/*.mjs`,
-// the `playwright/` and `src/test/` files, and each workspace's `tsconfig.json`
-// path aliases — and the entries below are where it does not supply entry
-// points itself and its one exclusion.
-//
-// What it cannot see: an export an entry re-exports that nothing outside the
-// entry imports, because `includeEntryExports` is off (§4.8 makes the barrel a
-// module's surface, and ADR-0006 a package's `exports` map a declared one); a
-// type a used export's signature names, which knip treats as used; a vendored
-// `apps/web/src/components/ui` primitive, excluded because §5.3 and §8.1 make
-// that directory shadcn CLI output; and a file no import reaches at all, which
-// is a whole-file finding outside this gate's classes.
+// Dead-export half of CONTRIBUTING.md §4.8: include is exports/types; re-exported entry exports, signature types, vendored ui and unreachable files are unseen.
 {
   "$schema": "./node_modules/knip/schema.json",
   "include": ["exports", "types"],

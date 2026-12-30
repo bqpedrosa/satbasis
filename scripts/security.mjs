@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 //
 // The weekly security.yml scans, locally and pinned to the same versions
-// (semgrep 1.177.0, gitleaks 8.30.1).  pnpm security
+// (semgrep 1.177.0, gitleaks 8.30.1).  pnpm security runs four checks: audit,
+// semgrep, gitleaks, and the rule fixtures.
 //
-// The four checks are `pnpm audit --audit-level=high`, semgrep over
-// `.semgrep/rules` and the public packs, `gitleaks git .` over the whole
-// history, and `node scripts/semgrep-rule-fixtures.mjs`, which proves every
-// rule in `.semgrep/rules` still fires; the weekly job runs the same pass in
-// its own job (§9.4, docs/agents/adr/0027, docs/agents/adr/0028).
+// The fourth step proves every rule in .semgrep/rules still fires; the weekly
+// job runs the same pass in its own job (§9.4, docs/agents/adr/0027,
+// docs/agents/adr/0028).
 //
 import { spawnSync } from "node:child_process";
 import { augmentPath, SEMGREP_INSTALL_HINT } from "./lib/security-tools.mjs";

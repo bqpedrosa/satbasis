@@ -25,15 +25,9 @@
  * the review's, because "Prefer clarity over DRY" is a reading of the test and
  * not a line.
  *
- * The counts declared for the tree's own blocks (`TREE_BLOCKS`) are a ratchet:
- * a change fails where it adds a copy and not where the debt it inherits is
- * already counted, and a block at its declared count writes no finding. The
- * check needs no git base, so it decides the same thing in CI's shallow
- * checkout. What stays with the review: whether a helper is the right
- * abstraction, whether a repaired test's existing block should be extracted,
- * and whether the repeated lines assert the right thing. `pnpm test:scripts`
- * pins the shapes it accepts and rejects, and `pnpm check:arrange-blocks` runs
- * it alone.
+ * Whether the helper is the right abstraction, whether a repaired test's
+ * existing block should be extracted, and whether the repeated lines assert the
+ * right thing stay with the review.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";

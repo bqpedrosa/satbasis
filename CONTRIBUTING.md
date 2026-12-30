@@ -8,8 +8,6 @@ Every rule here is this repository's own. The machinery that produces and judges
 
 The section numbers are identifiers rather than a sequence: a number a record cites keeps its value after the section it named is deleted, so a gap in the numbering is a section that went rather than a file cut short.
 
----
-
 ## 2.2 Commit Messages — held by: `pnpm check:commits`
 
 Oracle: `node scripts/check-commits.mjs <base>..<head>`, run as `pnpm check:commits` before opening a pull request.
@@ -29,9 +27,6 @@ All commit messages follow the Conventional Commits specification:
 - **Description:** Imperative, present tense, lowercase, no trailing period.
 - **Body:** Line-wrapped at 72 characters. Focus on context and motivation.
 - **Footer:** Optional; carries issue references or breaking-change notes. Never a co-author or generated-by trailer, including by amending a message after the fact.
-- Type, scope, description and footer breaches fail the check; a body over 72 characters warns.
-
----
 
 ## 2.3 Licensing and Contribution Terms
 
@@ -41,8 +36,6 @@ Oracle: review.
 - **Copyright.** Copyright in this project is held by Bernardo Pedrosa. Contributors retain copyright in their own contributions and license them under AGPL-3.0-only.
 - **Developer Certificate of Origin.** Every commit must carry a `Signed-off-by:` trailer certifying the [Developer Certificate of Origin](https://developercertificate.org/). Sign off commits with `git commit -s`, which appends `Signed-off-by: Name <email>` from your git identity; add the trailer to every commit, including fixups before they are squashed.
 - **No CLA.** No contributor licence agreement is required.
-
----
 
 ## 3.1 Title and Criteria — held by: `node scripts/check-pull-request.mjs`
 
@@ -60,8 +53,6 @@ Oracle: review; the AI review gate.
 - A pull request merges once discussions are resolved and CI passes; a delivery has landed by the moment the guard reads it, so a red guard is not a change that never landed — it is the landing run's repair, and the ticket stays open until the guard concludes green.
 - Every pull request is reviewed, whoever opened it, and the review is of the diff the pull request delivers: a change to the branch after a review makes that review stale, and a stale review is a review again before the pull request leaves draft.
 - A change is ready to land when no finding against it names a rule this file states, every acceptance criterion it or its ticket states is met, and every finding a review raised against it is disposed of. A finding is disposed of when it is repaired in the change, filed as an issue carrying acceptance criteria and a readiness marker ([docs/agents/triage-labels.md](docs/agents/triage-labels.md)), or named as a non-goal in the description the change publishes. A finding with none of the three is not ready ([docs/agents/adr/0013](docs/agents/adr/0013-a-finding-is-disposed-of-in-one-of-three-records.md)).
-
----
 
 ## 4.1 Types vs Interfaces — held by: Biome style/useConsistentTypeDefinitions
 
@@ -110,7 +101,7 @@ Oracle: Biome `style/useFilenamingConvention` for filenames and `scripts/check-c
 - **Files & Directories:** `kebab-case` (e.g., `exchange-client.ts`, `order-table/`).
 - **React Components:** `PascalCase` (e.g., `OrderTable`).
 - **Functions & Variables:** `camelCase` (e.g., `signPayload`, `activeBalance`).
-- **Constants & Environment Variables:** `SCREAMING_SNAKE_CASE` (e.g., `MAX_RETRY_LIMIT`, `MOCK_HEALTH`). `scripts/check-constants.mjs` decides which module-scope `const` declarations this reaches; its header records what it treats as a constant and as `camelCase`, `scripts/check-constants.test.mjs` pins the shapes it accepts and rejects, and its verdict is the finding: a review does not restate it or extend it.
+- **Constants & Environment Variables:** `SCREAMING_SNAKE_CASE` (e.g., `MAX_RETRY_LIMIT`, `MOCK_HEALTH`). `scripts/check-constants.mjs` decides which module-scope `const` declarations this reaches, and its verdict is the finding: a review does not restate it or extend it.
 
 ## 4.5 Enums vs String Unions and Objects with `as const` — held by: Biome style/noEnum
 
@@ -174,15 +165,7 @@ In production source, a run of eight or more consecutive lines that appears twic
 
 `check-duplication` reads production source — `apps/*/src` and `packages/*/src` — and leaves `.test.`, `.spec.`, `playwright/`, `mocks/`, `fixtures/` and the vendored primitives alone: a fixture is data written as literals a factory would obscure, and those paths stay its carve-out. A test file's repetition under `apps/` and `packages/` is `check-arrange-blocks`'s, outside the four path classes its `NOT_JUDGED` skips — `mocks/`, `fixtures/`, `components/ui/` and `src/test/` — where that repetition stays the review's: a run of four or more normalised lines at its third copy, contributing three or more steps, where an exported helper in a `*-helpers.ts` module or under `src/test/` already performs those steps, is one seam too — and a block of five or more steps is refused when the helper performs all but one of them. A run contributing fewer than three steps names no helper and passes, and a `scripts/**/*.test.mjs` file is outside the walk, so its repetition stays the review's. §8.4 states the shapes the review keeps. The repetition no helper makes mechanical — no helper to point at, or the wrong abstraction — stays the review's. `MAX_BLOCKS` in the first script and the copy count each block declares in the second are the tree's debt, not a licence: they may only go down, and the change that fixes a block lowers the number it sits under. A change that adds a block fails at the count it reaches, and every block found is named with its sites.
 
----
-
 ## 5. Workspace Architecture & Boundaries
-
-```text
-apps/api          Hono HTTP backend (stateless relay: price provider, node bridge)
-apps/web          Next.js frontend (UI, local persistence, wallet derivation)
-packages/core     Pure domain logic (schemas, parsing, derivation, FIFO)
-```
 
 ### 5.1 Workspace Layout
 
@@ -235,8 +218,6 @@ Oracle: Semgrep (`satbasis.no-raw-process-env`), and it is late (§9.4).
 
 Raw `process.env` access without schema parsing is prohibited. Each application parses and validates environment variables at startup using a Zod schema. `apps/api/src/lib/env.ts` is the reference.
 
----
-
 ## 6.1 Framework & Runtime
 
 Oracle: review. The backend is built with **Hono**, running on Node.js using web-standard `Fetch`, `Request`, and `Response` interfaces.
@@ -276,8 +257,6 @@ Organise `apps/api` by feature (domain), not by technical layer. Each feature ow
 
 **Keep runtime schemas shared deliberately.** Endpoint DTOs and the §4.7 `ApiResponse` envelope live in `apps/api`; `apps/web` imports only inferred types from it (§5.2). Domain schemas live in `packages/core` (`@satbasis/core`): `LedgerEvent`, `Source`, `Wallet`, `Address`, `Utxo`, the price and portfolio types, and the §4.3 cursor envelope — `CursorPaginatedResponse` and the `paginateByCursor` helper — because a persistence port declared in core returns it and core must not import from `apps/api` (ADR-0018). `apps/api` response schemas compose these rather than mirroring them, and `apps/web` may import the core runtime schemas. This is ADR-0006's exception to "runtime schemas live in `apps/api`", amended for the cursor envelope by ADR-0018. Move a runtime schema into `packages/core` when it is a domain concept or a port return type, not when a second consumer appears. Transport concerns stay in `apps/api`.
 
----
-
 ## 7.1 Route Hierarchy & Domain Colocation
 
 Oracle: review.
@@ -292,12 +271,7 @@ The design target is [`docs/design/app.md`](docs/design/app.md); rendered-state 
 
 Consult the guidance corpus with `pnpm -w mwg search "<2–5 word query>"` or `pnpm -w mwg retrieve "<comma-separated guide ids>"`; a guide too large to print is saved under the repository's `.factory/tmp`, whichever directory the command ran from, and that path is read with the file-reading tool.
 
-- **Component Installation:** Adding a primitive with the shadcn CLI is a person's step, run outside an agent session — a session's guard refuses a runner that installs code the tree does not pin, and `@latest` would make the generated files unreproducible besides. The CLI is `apps/web`'s devDependency (`shadcn` `^4.24.1`, resolved to `4.24.1` by `pnpm-lock.yaml`), so the version comes from the lockfile:
-
-```bash
-pnpm --filter @satbasis/web exec shadcn add <component-name>
-```
-
+- **Component Installation:** Adding a primitive with the shadcn CLI is a person's step, run outside an agent session — a session's guard refuses a runner that installs code the tree does not pin, and `@latest` would make the generated files unreproducible besides. The CLI is `apps/web`'s devDependency (`shadcn` `^4.24.1`, resolved to `4.24.1` by `pnpm-lock.yaml`), so the version comes from the lockfile: `pnpm --filter @satbasis/web exec shadcn add <component-name>`.
 - **Primitive Engine:** Driven by **Base UI** primitives with native CSS animations and clean React 19 support.
 - **Design Preset:** Standardized on the **Nova** preset, utilizing **Lucide** icons and **Geist** typography.
 - **Location:** All UI primitives live in `apps/web/src/components/ui` (§5.3).
@@ -332,7 +306,7 @@ Oracle: `pnpm lint` for the colocated test (§9.1); review for the rest.
 
 A React Query hook is its own module: one hook per file, named after the hook (`use-sources.ts` exports `useSources`), with a colocated test file (`use-sources.test.tsx`). A file that exports several hooks hides which one a failing test belongs to.
 
-The colocated test is mechanical, so it is a check; its header records what it judges. One hook per file and composition are judgement, and stay with the review.
+The colocated test is mechanical, so it is a check; one hook per file and composition are judgement, and stay with the review.
 
 Composition belongs in the component, not in the hook module. A hook that wraps other hooks — `useSourceIntake` calling `useAddSource`, say — is still one hook and still gets one file.
 
@@ -355,13 +329,9 @@ Asset units and tickers are the exception. `sats`, `BTC`, `Bitcoin` and the Bitc
 
 Oracle: review.
 
-These keep the trust model in `README.md` and §5.4 true at runtime.
-
 - **No third-party scripts and no analytics; one policy the browser enforces.** No external script tags, no tag managers, no telemetry. Every document response carries exactly one `Content-Security-Policy` header, built per request by `apps/web/src/proxy.ts` from `apps/web/src/lib/csp.ts`: `default-src 'self'`, `script-src 'self' 'nonce-<per-request>' 'strict-dynamic'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self' https://api.strike.me` — the same origin and the party that issued a read-only Strike key, which the browser asks directly ([docs/design/adr/0085](docs/design/adr/0085-a-strike-account-is-reconciled-from-the-browser.md), [docs/design/adr/0123](docs/design/adr/0123-same-origin-relay-and-static-deployment-copy.md)), `worker-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` and `form-action 'self'` ([docs/design/adr/0059](docs/design/adr/0059-the-origin-runs-only-what-a-per-request-nonce-names.md)), and the same response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()` from `SECURITY_HEADERS` ([docs/design/adr/0065](docs/design/adr/0065-the-framing-form-and-response-headers-join-the-policy.md)). Adding a third-party origin is a decision for an ADR, not a configuration change, and `apps/web/playwright/csp.spec.ts` is where a render that violates the policy fails.
 - **Secrets are never rendered, logged, or cached.** A credential must not reach a rendered node, a log sink, an error reporter, or the TanStack Query cache. Read it from the local store at the call site and keep it out of every derived structure.
 - **Drag-and-drop is never the only way to supply a file.** Every dropzone pairs with a real `<input type="file">` that is operable by keyboard alone.
-
----
 
 ## 8.1 Unit Testing (Vitest)
 
@@ -405,10 +375,10 @@ Tests are code and are held to the same naming (§4.4), formatting (§9.1) and t
 
 - **Imports.** A colocated test imports its subject by relative path (`./use-health`, `./health.route`). It may also import the composition root (`../../app`) to assert cross-cutting behaviour that exists only at the app level — CORS, 404 handling, the error envelope. A test does not import a sibling module's internals when a barrel already exposes them: take every symbol you can from the barrel and keep an internal path only for one it withholds, such as `resetSourcesStore`.
 - **Fixtures.** A test never uses a credential literal shaped like a real provider's, such as `sk_live_…`. The secret scan walks the entire history, so one such string keeps the weekly scan red until it is out of the history, not only on the change that added it. Use an obvious placeholder of the length the code under test needs, and annotate the single line with `gitleaks:allow` on the rare occasion a value has to look real.
-- **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times, where one repetition is four or more consecutive lines after whitespace is normalised. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup. `scripts/check-arrange-blocks.mjs` decides the repetition a helper already performs under §4.11, whose excluded classes stay with the review; its header records what it accepts, refuses and leaves to the review. Three shapes stay the review's: a repetition no helper performs, where the helper is the change's to create; a repetition already at the tree's declared count in a test a change repairs; and whether the helper is the right abstraction. So this threshold binds the test lines a change touches: a test a change adds or repairs, whose copy appears a third time, gets the helper in that change. The arrange blocks the tree already carries are not this rule's work, and the counts that exempt them may only go down.
+- **Helpers.** Extract mechanical boilerplate — narrowing an `ApiResponse`, repeating the same envelope assertion — into a local helper once it appears three or more times, where one repetition is four or more consecutive lines after whitespace is normalised. Move it to `src/test/` when a second test file needs it; test helpers are imported by relative path and never re-exported from a production barrel. Prefer clarity over DRY for descriptive setup. `scripts/check-arrange-blocks.mjs` decides the repetition a helper already performs under §4.11, whose excluded classes stay with the review. Three shapes stay the review's: a repetition no helper performs, where the helper is the change's to create; a repetition already at the tree's declared count in a test a change repairs; and whether the helper is the right abstraction. So this threshold binds the test lines a change touches: a test a change adds or repairs, whose copy appears a third time, gets the helper in that change. The arrange blocks the tree already carries are not this rule's work, and the counts that exempt them may only go down.
 - **Waits.** Synchronising with the test runner (`await waitFor(…)`, `await screen.findBy…`) is mechanics, not shared boilerplate, and a repeated readiness wait does not need extracting. The helper rule still applies to assertions about the subject.
-- **Navigations.** Every `page.goto(` and `page.reload(` in `apps/web/playwright` goes through the helper in `apps/web/playwright/settle.ts`, except in the helper's own file and `csp.spec.ts`, whose cases claim response headers and load a document the app does not own; `scripts/check-navigations.mjs` enforces it, and its header records what it reads. The helper issues the navigation and resolves once the loaded document publishes at least one `[data-gate-state]` and none of them reads `starting` — `ready`, `stalled` and `failed` are all settled, because a document that named a stall or a failure has left `starting` and its answer is the alert. The helper is mechanics like the waits above, not this rule's boilerplate, and it takes no timeout of its own: a document that never settles fails its case through Playwright's own budget.
-- **Assertions.** A test asserts something that can fail. `scripts/check-test-assertions.mjs` enforces the shapes a line can decide; its header records what it catches, what it cannot carry, and the measurements behind both. Those shapes are not repeated here, and what it leaves alone stays with the review.
+- **Navigations.** Every `page.goto(` and `page.reload(` in `apps/web/playwright` goes through the helper in `apps/web/playwright/settle.ts`, except in the helper's own file and `csp.spec.ts`, whose cases claim response headers and load a document the app does not own; `scripts/check-navigations.mjs` enforces it. The helper issues the navigation and resolves once the loaded document publishes at least one `[data-gate-state]` and none of them reads `starting` — `ready`, `stalled` and `failed` are all settled, because a document that named a stall or a failure has left `starting` and its answer is the alert. The helper is mechanics like the waits above, not this rule's boilerplate, and it takes no timeout of its own: a document that never settles fails its case through Playwright's own budget.
+- **Assertions.** A test asserts something that can fail. `scripts/check-test-assertions.mjs` enforces the shapes a line can decide; what it leaves alone stays with the review.
 
 ## 8.5 Deriving Tests from the Design Context
 
@@ -422,19 +392,10 @@ A test is derived from the design, never from the implementation. A test written
 - **Unit, scenario, typecheck or review.** Each criterion says where it is verified: `unit` for behaviour under §8.1, `scenario` for a user-visible flow under §8.2, `typecheck` for a claim carried by a declaration and `pnpm typecheck` (§9.2), or `review` where a reading of the diff is what decides it — as it is for a change that alters no behaviour or flow. A criterion that names none of the four is unfinished.
 - **Names its test, and its oracle stays a kind.** A criterion names the test file and the test that proves it, in the criterion's own words, and its `Verified by` cell names only a kind, spelled as `scripts/factory-verify.sh` prints the line that answers it: `unit`, `typecheck`, and `integration` for a user-visible flow under §8.2 — the gate prints `PASS unit`, `PASS typecheck` and `PASS integration` — or `review`, which names no gate line because a reading of the diff is what decides it. A cell spelling a kind no gate prints, such as `scenario` for that flow, names an oracle nothing answers. How the factory joins a cell's kind to the line it names, and what a landing records for a criterion no line joins, are the factory's ([dark-factory ADR-0072](https://github.com/bqpedrosa/dark-factory/blob/main/docs/adr/0072-a-claim-the-run-acts-on-is-one-it-can-show.md)). A cell saying `unit:apps/web/src/lib/chain/wallet-scan.test.ts` names an oracle nothing prints. Where the behaviour is a transport fact — what the configured upstream answers, or which route it is asked — the criterion names the probe or the scenario that reads that host, and one recorded run of it. No gate in this repository probes an upstream ([docs/design/adr/0039](docs/design/adr/0039-a-history-page-is-paged-by-the-chain-route.md) §Consequences), so that run is evidence and not a gate, the shape `pnpm security` already has (§9.4).
 - **A floor, not a ceiling.** The criteria are the minimum a change must show. Behaviour found while implementing is added to them; it does not fall outside the list.
-- **Changed lines.** The per-change rule is coverage of the changed lines: `scripts/factory-verify.sh` runs `node scripts/coverage-changed.mjs` as its last gate, and its header records what it reads, prints and where it does not run ([docs/agents/adr/0020](docs/agents/adr/0020-mutation-testing-is-removed.md) is the decision, its measured cost and the paths it cannot see).
+- **Changed lines.** The per-change rule is coverage of the changed lines: `scripts/factory-verify.sh` runs `node scripts/coverage-changed.mjs` as its last gate ([docs/agents/adr/0020](docs/agents/adr/0020-mutation-testing-is-removed.md)).
 - **Traceability.** The criteria a change is judged by belong in the ticket's `Acceptance criteria` section under `- [ ]` items (§3.1), which `pnpm check:pr` counts and reads in no other form; a pull request states them in its description instead, and a delivery's description restates them. A criterion that lives only in a chat or a commit message is judged against nothing.
 
-Two rows show the shape:
-
-| Criterion | Verified by |
-| --- | --- |
-| `apps/web/src/lib/chain/wallet-scan.test.ts`'s "costs the gap per chain plus one history request per used address" holds one `history` call per used address. | unit |
-| `pnpm probe:chain --address <address>` reads one address's history from the configured host and prints the calls it made, the pages it read and whether a refusal carried `Retry-After`. | review |
-
 [docs/agents/test-strategy.md](docs/agents/test-strategy.md) records which oracle is responsible for what.
-
----
 
 ## 9.1 Linting and Formatting — held by: `pnpm lint`
 
@@ -444,11 +405,7 @@ Oracle: `pnpm lint`.
 
 `--error-on-warnings` is what makes §9.1 a rule rather than a report: a warning the tree carries is a rule nobody keeps, and two runs of carried warnings is what [#253](https://github.com/bqpedrosa/zk-sats/issues/253) was filed for. A warning a change introduces is fixed in the change, or turned off where it is wrong about the line — and §4.10 decides which of the two ways, because it leaves nowhere to write a reason inline in `apps/*/src` or `packages/*/src`. In `scripts/`, `// biome-ignore <rule>: <reason>` on the line; `scripts/check-constants.test.mjs` carries one, for the literal template string that is the checker's own input. In application and package source, a named path in `biome.json`'s `overrides`: `apps/web/src/lib/formatters.test.ts` carries one, for a spy whose implementation replaces `Intl.NumberFormat`, which the code under test constructs with `new`, so it cannot be the arrow the rule suggests. The vendored `components/ui` primitives are §4.10's third case: a rule they ship with is turned off for their paths, never suppressed line by line.
 
-`biome.json` also enforces §4.1, §4.4 (filenames), §4.5 and §4.6, `.semgrep/rules/` enforces §5.4 and §5.5, `check-boundaries.mjs` enforces §5.2, `check-constants.mjs` enforces §4.4's constant rule, and `check-arrange-blocks.mjs` mechanically enforces §4.11. Run one check script on its own with `pnpm check:boundaries`, `pnpm check:constants`, or `pnpm check:arrange-blocks`.
-
-`check-clear-part-labels.mjs` mechanically enforces that every member of `LocalDataClearPart` needs a non-empty `Settings.danger.removed.<part>` string in `apps/web/messages/en.json` and every direct child of that group must name a member, so a part with no label and a label no part names each fail `pnpm check:clear-part-labels`.
-
-`knip`, run as `pnpm check:dead-exports`, mechanically enforces the dead-export half of §4.8's surface rule: an exported symbol or type no other module imports fails it; its limits and exclusions live in `knip.jsonc`.
+`check-arrange-blocks.mjs` mechanically enforces §4.11; `check-clear-part-labels.mjs` mechanically enforces that every member of `LocalDataClearPart` needs a non-empty `Settings.danger.removed.<part>` string in `apps/web/messages/en.json` and every direct child of that group must name a member; `knip`, run as `pnpm check:dead-exports`, mechanically enforces the dead-export half of §4.8's surface rule: an exported symbol or type no other module imports fails it.
 
 ## 9.2 Type Checking — held by: `pnpm typecheck`
 
@@ -456,23 +413,11 @@ Oracle: `pnpm typecheck` (zero TypeScript errors across all workspace packages).
 
 ## 9.3 What the Implement Stage Runs
 
-Oracle: review — a person reads the round's reply, and each check it claims is decided as the table below says.
+Oracle: review.
 
-The implement-round/verify boundary is the factory's, stated in [dark-factory's implement skill](https://github.com/bqpedrosa/dark-factory/blob/main/skills/implement/SKILL.md); this section states this repository's own facts on it. The verify is `factory.toml`'s `[commands] verify`, `bash scripts/factory-verify.sh {id}`, which runs the whole-tree form of each check below. So the boundary sits at the checks its slice can break, and a check that reads the whole tree is run on every slice rather than matched against a list of paths: a round replies only after running the checks its slice can break, and names in its reply what it ran and what it left to the verify.
+The implement-round/verify boundary is the factory's, stated in [dark-factory's implement skill](https://github.com/bqpedrosa/dark-factory/blob/main/skills/implement/SKILL.md); this section states this repository's own facts on it. The verify is `factory.toml`'s `[commands] verify`, `bash scripts/factory-verify.sh {id}`, which runs `pnpm lint` (§9.1), `pnpm typecheck` (§9.2), `pnpm build`, the container build, the full unit suite, the full Playwright suite (§8.2) and `node scripts/coverage-changed.mjs` (§8.5).
 
-| Check the round runs | What decides whether it ran |
-| --- | --- |
-| `pnpm lint` (§9.1), on every slice: it walks the whole tree, so no path list names what its checks read | the gate runs the same command, and its line — `PASS lint` or `FAIL lint` — is what reads it. |
-| `pnpm typecheck` (§9.2) | the gate runs the same command, and its line — `PASS typecheck` or `FAIL typecheck` — is what reads it. |
-| the unit specs that cover the files the slice changed (§8.1) | a person reading the round's reply: `PASS unit` records the whole suite running after the stage, so no gate line says a subset ran inside it. |
-| the Playwright spec of any slice the round changed under `apps/web` (§8.2) | a person reading the round's reply: `PASS integration` records the whole suite running after the stage, so no gate line says the touched spec ran inside it. |
-| the reply naming the checks it ran | a person reading the round's reply — `held by: —`, because no check reads it. |
-
-Inside the round, that boundary names commands, not only gates. The round's unit check is `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false`: the three configs enable coverage with 80% thresholds, which a subset cannot meet, and the full unit run the verify makes is what writes the report §8.5's gate reads. Its browser check is `PLAYWRIGHT_PORT=<port> pnpm --filter @satbasis/web exec playwright test playwright/<spec>`: the spec is written relative to `apps/web/playwright.config.ts`'s `testDir`, and the port is the round's own and never 3000, because a dev server there may already answer and the config reuses a server it finds. The whole-tree forms are not the round's to run. `bash scripts/factory-verify.sh` and `pnpm verify` are the verify's command, and a round runs neither to preview the gate that follows it. `pnpm test:unit` and `pnpm test:integration` are whole suites, as are a workspace `vitest run` and a `playwright test` naming no spec — filtering to one workspace narrows whose suite runs, not that the whole of it runs. Looping a full suite, or repeating it to hunt a flake, still runs it inside the round: a flake hunt repeats the touched spec by the subset commands above and leaves the suite to the verify, which runs it once after the stage.
-
-The gates left to the verify are the ones that need the whole tree or the whole report: `pnpm build` and the full unit suite are `pnpm verify`'s, and the full Playwright suite (§8.2) and the coverage artifact §8.5 reads are `scripts/factory-verify.sh`'s, which `pnpm verify` does not run. The browser command builds `apps/web` before it starts its server, so a web slice's build is answered there; none of these is run twice.
-
-One case makes running the touched check the wrong answer: a gate red for a reason the change cannot fix — a broken base, a missing tool, a design that does not decide. Repairing it spends the round's attempts on a tree it did not break, so the work stops for a person at the stage's blocker rather than taking another round.
+A round here runs the checks its slice can break and names them in its reply. Its unit subset is `pnpm --filter <workspace> exec vitest run <spec> --coverage.enabled=false` and its browser spec is `PLAYWRIGHT_PORT=<port> pnpm --filter @satbasis/web exec playwright test playwright/<spec>`, with the port its own and never 3000; it runs neither `bash scripts/factory-verify.sh` nor `pnpm verify`, nor the whole suites.
 
 ## 9.4 The Security Scan Outside the Gates
 
@@ -482,9 +427,7 @@ Oracle: review.
 
 Its oracle is `.github/workflows/security.yml`, on the default branch every Monday and on dispatch ([docs/agents/adr/0003](docs/agents/adr/0003-consolidated-pull-request-checks.md)), and a workflow the repository's settings disable is not an oracle either: `gh workflow list --all` is how to see one that is off, [docs/agents/adr/0011](docs/agents/adr/0011-an-oracle-runs-or-is-withdrawn.md) records which were as this was written, and enabling one is a maintainer's setting rather than a change (#253 is where the missing sentence was found).
 
-The fixture pass is `pnpm security:rules` on its own. It is a step of the local script and of the weekly job: `.github/workflows/security.yml` runs it in its own `Rule fixtures` job under the same pinned semgrep version the scan uses, so a rule that stops firing turns the Monday pass red ([docs/agents/adr/0027](docs/agents/adr/0027-a-fixture-proves-each-semgrep-rule-still-fires.md), [docs/agents/adr/0028](docs/agents/adr/0028-the-weekly-job-runs-the-rule-fixtures.md)); its header records what it checks and what it cannot see.
-
----
+The fixture pass is `pnpm security:rules` on its own. It is a step of the local script and of the weekly job: `.github/workflows/security.yml` runs it in its own `Rule fixtures` job under the same pinned semgrep version the scan uses, so a rule that stops firing turns the Monday pass red ([docs/agents/adr/0027](docs/agents/adr/0027-a-fixture-proves-each-semgrep-rule-still-fires.md), [docs/agents/adr/0028](docs/agents/adr/0028-the-weekly-job-runs-the-rule-fixtures.md)).
 
 ## 10. Versioning
 

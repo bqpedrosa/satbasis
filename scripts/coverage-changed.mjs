@@ -16,11 +16,7 @@
  * nothing prints no line, because a gate that did not run must not read as one
  * that passed (ADR-0011).
  *
- * The judged paths are changed source under `packages/core/src`,
- * `apps/api/src` and `apps/web/src`. `pnpm verify`, CI's `checks` job and
- * `.githooks/pre-push` do not run it, so no pull request, hook or draft gate
- * fails a change on a line no unit test executes (ADR-0020 is the decision,
- * its measured cost and the paths it cannot see).
+ * `pnpm verify`, CI's `checks` job and `.githooks/pre-push` do not run it (ADR-0020).
  *
  * `pnpm test:unit` runs before this gate, so the artifact is on disk and the
  * `turbo run test:unit` below is a cache replay, not a second suite. Asking turbo

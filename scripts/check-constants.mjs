@@ -4,13 +4,6 @@
 // naming convention selects by declaration kind, modifier and scope only, so
 // it cannot tell a static array from a client or a repository declared with
 // `const`; this inspects the initializer instead.
-//
-// It treats an array, `as const`, `Object.freeze` or a primitive literal as a
-// constant, and a computed or otherwise non-literal initializer, a multi-line
-// annotation, a function, a Zod schema, a client and an app/router instance as
-// `camelCase`. Its verdict is the finding: a review does not restate it or
-// extend it. `pnpm test:scripts` pins the shapes it accepts and rejects, and
-// `pnpm check:constants` runs it alone.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 
