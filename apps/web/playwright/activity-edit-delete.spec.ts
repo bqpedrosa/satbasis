@@ -1,0 +1,414 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import type {
+  AcquisitionEvent,
+  LedgerEvent,
+  SelfTransferInEvent,
+  SelfTransferOutEvent,
+} from "@satbasis/core";
+import { STRIKE_CSV_QUOTED_BOM_CRLF } from "@satbasis/core/fixtures";
+import {
+  eventBase,
+  HOUR_MS,
+  SEED_AT,
+  seededSource,
+  sourceCellOf,
+  waitForFocusFrame,
+} from "./activity-helpers";
+import {
+  expandImportReports,
+  importStatement,
+  seedLedgerRows,
+  waitForStoredEventText,
+} from "./ledger-helpers";
+import { gotoSettled, reloadSettled } from "./settle";
+
+const seededEvents = (): LedgerEvent[] => [
+  {
+    ...eventBase,
+    id: "evt_live",
+    type: "acquisition",
+    occurredAt: SEED_AT,
+    updatedAt: SEED_AT,
+    sats: 100_000,
+    amountMinor: 6_500,
+    description: "Live row",
+    sourceId: "src_live",
+    sourceLabel: "Strike",
+  } satisfies AcquisitionEvent,
+  {
+    ...eventBase,
+    id: "evt_gone",
+    type: "acquisition",
+    occurredAt: SEED_AT - HOUR_MS,
+    updatedAt: SEED_AT - HOUR_MS,
+    sats: 50_000,
+    amountMinor: 3_250,
+    description: "Vanished row",
+    sourceId: "src_gone",
+    sourceLabel: "Strike",
+  } satisfies AcquisitionEvent,
+  {
+    ...eventBase,
+    id: "evt_pair_out",
+    type: "selfTransferOut",
+    occurredAt: SEED_AT + HOUR_MS,
+    updatedAt: SEED_AT + HOUR_MS,
+    sats: 250_000,
+    description: "Pair row",
+    sourceId: "src_gone",
+    sourceLabel: "Gone Wallet",
+    pairingStatus: "paired",
+    pairedEventId: "evt_pair_in",
+  } satisfies SelfTransferOutEvent,
+  {
+    ...eventBase,
+    id: "evt_pair_in",
+    type: "selfTransferIn",
+    occurredAt: SEED_AT + 2 * HOUR_MS,
+    updatedAt: SEED_AT + 2 * HOUR_MS,
+    sats: 250_000,
+    description: null,
+    sourceId: "src_live",
+    sourceLabel: "Strike",
+    pairingStatus: "paired",
+    pairedEventId: "evt_pair_out",
+  } satisfies SelfTransferInEvent,
+];
+
+const seedOneLiveAccount = async (page: Page): Promise<void> => {
+  await seedLedgerRows(page, {
+    sources: [seededSource("src_live", "Renamed Strike")],
+    events: seededEvents(),
+  });
+  await gotoSettled(page, "/activity");
+  await expect(page.getByTestId("activity-row")).toHaveCount(3);
+};
+
+const openRow = async (page: Page, rowText: string): Promise<void> => {
+  await page
+    .getByTestId("activity-row")
+    .filter({ hasText: rowText })
+    .getByTestId("activity-row-open")
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+};
+
+const detailSourceOf = (dialog: Locator): Locator =>
+  dialog.getByText("Source", { exact: true }).locator("..").locator("dd");
+
+const soleEvent = (): LedgerEvent[] => [
+  {
+    ...eventBase,
+    id: "evt_sole",
+    type: "acquisition",
+    occurredAt: SEED_AT,
+    updatedAt: SEED_AT,
+    sats: 100_000,
+    amountMinor: 6_500,
+    description: "Only row",
+    sourceId: "src_sole",
+    sourceLabel: "Solo Strike",
+  } satisfies AcquisitionEvent,
+];
+
+const detailTextRowOf = (dialog: Locator, label: string): Locator =>
+  dialog.getByText(label, { exact: true }).locator("..").locator("dd");
+
+const reachByTab = async (page: Page, target: Locator): Promise<void> => {
+  for (let press = 0; press < 8; press += 1) {
+    if (
+      await target.evaluate((element) => element === document.activeElement)
+    ) {
+      return;
+    }
+
+    await page.keyboard.press("Tab");
+  }
+};
+
+test.describe("activity source mark", () => {
+  test("marks a row whose source is gone and leaves a live source unqualified", async ({
+    page,
+  }) => {
+    await seedOneLiveAccount(page);
+
+    await expect(sourceCellOf(page, "Live row")).toHaveText("Strike");
+    await expect(sourceCellOf(page, "Vanished row")).toHaveText(
+      "Strike (removed source)",
+    );
+    await expect(sourceCellOf(page, "Pair row")).toHaveText(
+      "Gone Wallet (removed source) → Strike",
+    );
+  });
+
+  test("marks the detail sheet's source row when the source is gone", async ({
+    page,
+  }) => {
+    await seedOneLiveAccount(page);
+
+    await openRow(page, "Vanished row");
+    await expect(detailSourceOf(page.getByRole("dialog"))).toHaveText(
+      "Strike (removed source)",
+    );
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await openRow(page, "Live row");
+    await expect(detailSourceOf(page.getByRole("dialog"))).toHaveText("Strike");
+    await expect(page.getByRole("dialog")).not.toContainText("removed source");
+  });
+});
+
+test.describe("activity entry deletion", () => {
+  test("deletes an entry and then removes the emptied account", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+
+    await reloadSettled(page);
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+
+    await gotoSettled(page, "/sources");
+    await page
+      .getByRole("button", { name: "Remove Solo Strike", exact: true })
+      .click();
+    await expect(page.getByTestId("remove-source-confirm")).toBeVisible();
+    await page.getByTestId("remove-source-confirm").click();
+
+    await expect(page.getByText("Solo Strike")).toHaveCount(0);
+
+    await reloadSettled(page);
+    await expect(page.getByText("Solo Strike")).toHaveCount(0);
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+    await expect(page.getByTestId("activity-loading")).toHaveCount(0);
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+  });
+
+  test("C22 — keeps a deleted entry deleted across a re-import of the same statement", async ({
+    page,
+  }) => {
+    const deletedRow = "Bought, via an on-chain transaction";
+
+    await gotoSettled(page, "/sources");
+    await importStatement(
+      page,
+      "quoted.csv",
+      STRIKE_CSV_QUOTED_BOM_CRLF,
+      "Quoted Strike",
+      1,
+    );
+
+    await gotoSettled(page, "/activity");
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: deletedRow }),
+    ).toHaveCount(1);
+
+    await openRow(page, deletedRow);
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: deletedRow }),
+    ).toHaveCount(0);
+
+    await gotoSettled(page, "/sources");
+    await page.getByTestId("sources-add").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeVisible();
+    await page.getByTestId("add-source-intake").click();
+    await page.getByRole("option", { name: "Strike statements" }).click();
+    await page.getByTestId("sources-csv-input").setInputFiles([
+      {
+        name: "quoted.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(STRIKE_CSV_QUOTED_BOM_CRLF),
+      },
+    ]);
+    await page.getByTestId("strike-csv-submit").click();
+    await expect(page.getByTestId("sources-import-report")).toBeVisible();
+    await expandImportReports(page);
+    await expect(page.getByTestId("report-counts")).toContainText("0 imported");
+    await expect(page.getByTestId("report-counts")).toContainText("1 skipped");
+    await page.getByTestId("strike-csv-done").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-table")).toBeVisible();
+    await expect(page.getByTestId("activity-loading")).toHaveCount(0);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: deletedRow }),
+    ).toHaveCount(0);
+  });
+
+  test("undoing a deletion brings the entry back as it was", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-undo")).toBeVisible();
+
+    await page.getByTestId("activity-undo").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+    await expect(
+      page.getByTestId("activity-row").filter({ hasText: "Only row" }),
+    ).toHaveCount(1);
+    await expect(page.getByTestId("activity-undo")).toHaveCount(0);
+
+    await reloadSettled(page);
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+  });
+
+  test("a deletion is not undoable after a reload", async ({ page }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    await page.getByTestId("activity-delete-open").click();
+    await page.getByTestId("activity-delete-confirm").click();
+
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-undo")).toBeVisible();
+
+    await reloadSettled(page);
+
+    await expect(page.getByTestId("activity-undo")).toHaveCount(0);
+    await expect(page.getByTestId("activity-row")).toHaveCount(0);
+    await expect(page.getByTestId("activity-empty")).toBeVisible();
+  });
+});
+
+test.describe("activity text edit", () => {
+  test("writes a note and a counterparty and keeps them across a reload", async ({
+    page,
+  }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    const dialog = page.getByRole("dialog");
+
+    await expect(detailTextRowOf(dialog, "Note")).toHaveText("Not provided");
+
+    await page.getByTestId("activity-edit-open").click();
+    await waitForFocusFrame(page);
+    await page.getByLabel("Note").fill("rent");
+    await page.getByLabel("Counterparty").fill("Ana");
+    await page.getByTestId("activity-edit-save").click();
+
+    await expect(detailTextRowOf(dialog, "Note")).toHaveText("rent");
+    await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
+    await expect(page.getByTestId("activity-edit-save")).toHaveCount(0);
+
+    await waitForStoredEventText(page, "evt_sole", {
+      note: "rent",
+      counterparty: "Ana",
+    });
+    await reloadSettled(page);
+    await openRow(page, "Only row");
+
+    await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
+      "rent",
+    );
+    await expect(
+      detailTextRowOf(page.getByRole("dialog"), "Counterparty"),
+    ).toHaveText("Ana");
+
+    await page.getByTestId("activity-edit-open").click();
+    await waitForFocusFrame(page);
+    await expect(page.getByLabel("Note")).toHaveValue("rent");
+    await page.getByLabel("Note").fill("");
+    await page.getByTestId("activity-edit-save").click();
+
+    await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
+      "Not provided",
+    );
+
+    await waitForStoredEventText(page, "evt_sole", {
+      note: null,
+      counterparty: "Ana",
+    });
+    await reloadSettled(page);
+    await openRow(page, "Only row");
+
+    await expect(detailTextRowOf(page.getByRole("dialog"), "Note")).toHaveText(
+      "Not provided",
+    );
+    await expect(
+      detailTextRowOf(page.getByRole("dialog"), "Counterparty"),
+    ).toHaveText("Ana");
+  });
+  test("edits both fields from the keyboard alone", async ({ page }) => {
+    await seedLedgerRows(page, {
+      sources: [seededSource("src_sole", "Solo Strike")],
+      events: soleEvent(),
+    });
+
+    await gotoSettled(page, "/activity");
+    await expect(page.getByTestId("activity-row")).toHaveCount(1);
+
+    await openRow(page, "Only row");
+    const dialog = page.getByRole("dialog");
+    const note = page.getByLabel("Note");
+    const counterparty = page.getByLabel("Counterparty");
+    const save = page.getByTestId("activity-edit-save");
+
+    await page.getByTestId("activity-edit-open").focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeFocused();
+    await waitForFocusFrame(page);
+    await expect(note).toBeVisible();
+
+    await reachByTab(page, note);
+
+    await expect(note).toBeFocused();
+    await page.keyboard.type("rent");
+    await page.keyboard.press("Tab");
+
+    await expect(counterparty).toBeFocused();
+    await page.keyboard.type("Ana");
+    await page.keyboard.press("Tab");
+
+    await expect(save).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(detailTextRowOf(dialog, "Note")).toHaveText("rent");
+    await expect(detailTextRowOf(dialog, "Counterparty")).toHaveText("Ana");
+  });
+});

@@ -347,6 +347,7 @@ Oracle: `pnpm test:integration` for the suites it discovers under `apps/web/play
 
 - **Scope:** Critical user flows (e.g., wallet connections, data table interactions, simulated API failures).
 - **Placement:** All E2E test files must remain completely isolated from unit tests, placed inside `apps/web/playwright/`.
+- **Organization:** A Playwright spec file covers one coherent behaviour group, not a whole screen. A new case joins the file that owns its behaviour, and a file that accumulates several groups is split along them. Review judges this rule; it is not a line-count gate.
 
 ## 8.3 API Mocking (MSW)
 
