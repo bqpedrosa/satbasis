@@ -1,5 +1,7 @@
 # ADR-0130: The image is published by manual dispatch on master
 
+- Corrected: #25 — the self-hosting detail cited at `README.md`
+  §Self-hosting now lives in `docs/self-hosting.md`; no decision changes
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.
@@ -27,7 +29,7 @@
 - Reads: ADR-0125 (the publication behaviour this record keeps), ADR-0064 (the
   trunk guard), ADR-0127 (a change-dependent check is not left to a master
   push), `.github/workflows/publish.yml`, `.github/workflows/ci.yml`,
-  `README.md` §Self-hosting
+  `docs/self-hosting.md`
 
 ## Context
 
@@ -93,9 +95,9 @@ accepted record is edited.
   `ci.yml` has no `publish` job and keeps its `push` to `master` and
   `pull_request` triggers and its `Guard`, `Checks`, `Image smoke` and
   `Integration tests` jobs.
-- **The README states the manual dispatch.** `README.md` §Self-hosting names
-  `gh workflow run publish.yml` / Actions → Publish → Run workflow on `master`
-  and keeps the `:sha-<short-sha>`/`:latest` tags, ten-tag retention,
+- **The self-hosting guide states the manual dispatch.** `docs/self-hosting.md`
+  names `gh workflow run publish.yml` / Actions → Publish → Run workflow on
+  `master` and keeps the `:sha-<short-sha>`/`:latest` tags, ten-tag retention,
   multi-platform manifest, private-package `read:packages` requirement and the
   owner's one-way visibility flip.
 - **No product contract moves.** `Dockerfile`, `compose.yaml`, `apps/`,

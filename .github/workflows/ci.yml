@@ -69,10 +69,10 @@ jobs:
     # Pull requests only: a push to master is the guard's, and the rest of the
     # gate is the delivery's own `pnpm verify` (docs/design/adr/0064).
     #
-    # A draft pull request is work in progress: README.md's Setup makes
-    # `pnpm verify` the gate until the change is ready, so no runner is
-    # allocated for every push to a draft. A skipped job allocates no runner
-    # and bills nothing; the checks run once more when it is marked ready.
+    # A draft pull request is work in progress: the change's own `pnpm verify`
+    # is the gate until it is ready, so no runner is allocated for every push
+    # to a draft. A skipped job allocates no runner and bills nothing; the
+    # checks run once more when it is marked ready.
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 25

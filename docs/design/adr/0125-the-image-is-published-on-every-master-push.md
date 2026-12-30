@@ -1,5 +1,7 @@
 # ADR-0125: The image is published on every master push
 
+- Corrected: #25 — the self-hosting detail cited at `README.md`
+  §Self-hosting now lives in `docs/self-hosting.md`; no decision changes
 - Status: Proposed — staged for a person's approval on the diff
   (`docs/design/adr/` is a protected path in `factory.toml`); this record does
   not claim acceptance.
@@ -83,8 +85,9 @@ no schedule is added to `ci.yml`. This record also answers ADR-0124's
 
 - **The trunk path is held by `.github/workflows/ci.yml`.** The `publish` job's
   `needs: guard`, `if: github.event_name == 'push'`, job-scoped `packages:
-  write` permission and `KEEP_SHA_TAGS: 10` declare the publication; `README.md`
-  §Self-hosting states the tags, the access rules and the image defaults.
+  write` permission and `KEEP_SHA_TAGS: 10` declare the publication;
+  `docs/self-hosting.md` states the tags, the access rules and the image
+  defaults.
 - **The tag retention is bounded by the workflow, not by an external cleanup.**
   The pruning step keeps `:latest` and the newest ten `:sha-*` versions and
   deletes older ones; its log names each pruned package version, so the first
