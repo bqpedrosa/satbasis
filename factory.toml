@@ -229,7 +229,8 @@ adrDir = "docs/design/adr"
 specDirs = ["docs/design", "docs/design/field-lists"]
 pinned = ["docs/design/glossary.md"]
 
-# Schedules the driver's weekly audit.
+# Schedules the driver's weekly audit and retro window.
 [schedule]
 audit = "weekly"
 security = "weekly"
+retro = "weekly"
