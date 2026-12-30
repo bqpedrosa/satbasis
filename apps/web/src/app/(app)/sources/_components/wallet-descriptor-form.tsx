@@ -9,6 +9,7 @@ import {
 } from "@satbasis/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { Disclosure } from "@/components/disclosure";
 import { StorageWriteError } from "@/components/storage-write-error";
 import {
   Alert,
@@ -25,13 +26,6 @@ import {
   ProgressLabel,
   ProgressValue,
 } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useSourceIntake } from "@/hooks";
 import { getScanProgress, provesNoUsedAddresses } from "../_lib/sources";
 import { IntakeForm } from "./intake-form";
@@ -55,6 +49,7 @@ export const WalletDescriptorForm = ({
   const descriptorId = useId();
   const labelId = useId();
   const accountTypeId = useId();
+  const accountTypeHelperId = useId();
   const confirmId = useId();
   const [label, setLabel] = useState("");
   const [descriptor, setDescriptor] = useState("");
@@ -72,10 +67,11 @@ export const WalletDescriptorForm = ({
 
   const accountTypeItems = ACCOUNT_TYPES.map((value) => ({
     value,
-    label: t(`wallet.accountTypes.${value}`),
+    label: `${t(`wallet.accountTypes.${value}`)} · ${t(`wallet.accountTypePrefixes.${value}`)}`,
   }));
 
   const accountTypeLabel = t(`wallet.accountTypes.${accountType}`);
+  const accountTypePrefix = t(`wallet.accountTypePrefixes.${accountType}`);
 
   const describeFailure = (
     validation: Extract<DescriptorValidation, { valid: false }>,
@@ -322,29 +318,101 @@ export const WalletDescriptorForm = ({
         </DialogFooter>
       }
     >
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={accountTypeId}>{t("wallet.accountTypeField")}</Label>
-        <Select
-          items={accountTypeItems}
-          value={accountType}
-          onValueChange={(next) => {
-            setAccountType(next as AccountType);
-            setConfirmedPrefix(false);
-            setInvalid(null);
-          }}
+      <fieldset
+        aria-describedby={accountTypeHelperId}
+        data-testid="wallet-account-type-group"
+        className="flex min-w-0 flex-col gap-2"
+      >
+        <legend className="mb-2 text-sm font-medium">
+          {t("wallet.accountTypeField")}
+        </legend>
+        <div className="flex min-w-0 flex-col gap-2">
+          {accountTypeItems.map((item) => {
+            const radioId = `${accountTypeId}-${item.value}`;
+
+            return (
+              <label
+                key={item.value}
+                htmlFor={radioId}
+                className="flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm has-checked:border-foreground has-checked:bg-muted/50"
+              >
+                <input
+                  id={radioId}
+                  type="radio"
+                  name="accountType"
+                  value={item.value}
+                  checked={accountType === item.value}
+                  data-testid={`wallet-account-type-${item.value}`}
+                  onChange={() => {
+                    setAccountType(item.value);
+                    setConfirmedPrefix(false);
+                    setInvalid(null);
+                  }}
+                  className="mt-0.5 size-4 shrink-0 accent-foreground"
+                />
+                <span className="min-w-0 wrap-anywhere">{item.label}</span>
+              </label>
+            );
+          })}
+        </div>
+        <p
+          id={accountTypeHelperId}
+          data-testid="wallet-account-type-helper"
+          className="text-xs text-muted-foreground"
         >
-          <SelectTrigger id={accountTypeId} data-testid="wallet-account-type">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {accountTypeItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
+          {t("wallet.accountTypeHelper")}
+        </p>
+      </fieldset>
+      <p
+        data-testid="wallet-account-type-prefix"
+        className="text-xs text-muted-foreground"
+      >
+        {t("wallet.accountTypePrefixLine", {
+          accountType: accountTypeLabel,
+          prefix: accountTypePrefix,
+        })}
+      </p>
+      <Disclosure
+        label={t("wallet.accountTypeReferenceLabel")}
+        testIdPrefix="wallet-account-type-reference"
+      >
+        <table className="w-full table-fixed border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b">
+              <th scope="col" className="w-1/4 px-2 py-1.5 font-medium">
+                {t("wallet.accountTypeReferenceColumns.prefix")}
+              </th>
+              <th scope="col" className="w-1/3 px-2 py-1.5 font-medium">
+                {t("wallet.accountTypeReferenceColumns.accountType")}
+              </th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                {t("wallet.accountTypeReferenceColumns.ledgerLive")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ACCOUNT_TYPES.map((value) => (
+              <tr key={value} className="border-t">
+                <td className="wrap-anywhere px-2 py-1.5">
+                  {t(`wallet.accountTypePrefixes.${value}`)}
+                </td>
+                <td className="wrap-anywhere px-2 py-1.5">
+                  {t(`wallet.accountTypeReferenceTypes.${value}`)}
+                </td>
+                <td className="wrap-anywhere px-2 py-1.5">
+                  {t(`wallet.accountTypeReferenceLedgerLive.${value}`)}
+                </td>
+              </tr>
             ))}
-          </SelectContent>
-        </Select>
-      </div>
+          </tbody>
+        </table>
+        <p
+          data-testid="wallet-account-type-reference-note"
+          className="text-xs text-muted-foreground"
+        >
+          {t("wallet.accountTypeReferenceNote")}
+        </p>
+      </Disclosure>
       <SourceLabelField
         id={labelId}
         value={label}

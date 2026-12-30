@@ -10,7 +10,13 @@ import {
   DEMO_XPUB_DESCRIPTOR,
 } from "@satbasis/core/fixtures";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -224,12 +230,8 @@ const submit = () => {
   fireEvent.submit(form);
 };
 
-const chooseAccountType = async (name: string) => {
-  fireEvent.click(screen.getByTestId("wallet-account-type"));
-  const option = await screen.findByRole("option", { name });
-
-  fireEvent.pointerDown(option, { pointerType: "mouse", button: 0 });
-  fireEvent.click(option);
+const chooseAccountType = (name: string) => {
+  fireEvent.click(screen.getByRole("radio", { name }));
 };
 
 const waitForResults = () =>
@@ -239,6 +241,14 @@ const waitForResults = () =>
     },
     { timeout: 3000 },
   );
+
+const submitLedgerScan = async (override: WalletScan) => {
+  scanMock.override.current = override;
+  renderForm();
+  fill("Ledger", DEMO_WALLET_DESCRIPTOR);
+  submit();
+  await waitForResults();
+};
 
 beforeEach(async () => {
   await ledgerRepository.clear();
@@ -254,6 +264,121 @@ afterEach(() => {
 });
 
 describe("WalletDescriptorForm", () => {
+  it("labels every account type with its address prefix", () => {
+    renderForm();
+
+    const group = screen.getByRole("group", { name: "Account type" });
+
+    expect(group.tagName).toBe("FIELDSET");
+
+    const radios = within(group).getAllByRole("radio");
+
+    expect(radios).toHaveLength(4);
+    expect(radios[0]).toHaveAccessibleName("Native segwit (BIP84) · bc1q…");
+    expect(radios[1]).toHaveAccessibleName("Nested segwit (BIP49) · 3…");
+    expect(radios[2]).toHaveAccessibleName("Legacy (BIP44) · 1…");
+    expect(radios[3]).toHaveAccessibleName("Taproot (BIP86) · bc1p…");
+  });
+
+  it("names the selected type's prefix", () => {
+    renderForm();
+
+    const prefixLine = screen.getByTestId("wallet-account-type-prefix");
+
+    expect(prefixLine).toHaveTextContent(
+      "Native segwit (BIP84) addresses start with bc1q…",
+    );
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+
+    const selections = [
+      {
+        name: "Nested segwit (BIP49) · 3…",
+        line: "Nested segwit (BIP49) addresses start with 3…",
+      },
+      {
+        name: "Legacy (BIP44) · 1…",
+        line: "Legacy (BIP44) addresses start with 1…",
+      },
+      {
+        name: "Taproot (BIP86) · bc1p…",
+        line: "Taproot (BIP86) addresses start with bc1p…",
+      },
+      {
+        name: "Native segwit (BIP84) · bc1q…",
+        line: "Native segwit (BIP84) addresses start with bc1q…",
+      },
+    ];
+
+    for (const selection of selections) {
+      chooseAccountType(selection.name);
+
+      expect(prefixLine).toHaveTextContent(selection.line);
+    }
+  });
+
+  it("links the helper line to the account type group", () => {
+    renderForm();
+
+    const group = screen.getByRole("group", { name: "Account type" });
+    const helper = screen.getByTestId("wallet-account-type-helper");
+
+    expect(helper).toHaveTextContent(
+      "Check the first characters of a receive address from the account.",
+    );
+    expect(group).toHaveAttribute("aria-describedby", helper.id);
+    expect(group).toHaveAccessibleDescription(
+      "Check the first characters of a receive address from the account.",
+    );
+  });
+
+  it("opens the account type reference beside its disclosure", () => {
+    renderForm();
+
+    const toggle = screen.getByRole("button", {
+      name: "How do I know my account type?",
+    });
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    const table = screen.getByRole("table");
+
+    expect(
+      within(table).getByRole("columnheader", { name: "Address prefix" }),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", { name: "Account type" }),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", {
+        name: "Ledger Live account name",
+      }),
+    ).toBeInTheDocument();
+
+    const rows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent),
+      );
+
+    expect(rows).toEqual([
+      ["bc1q…", "Native segwit", "Bitcoin"],
+      ["3…", "Nested segwit", "Bitcoin"],
+      ["1…", "Legacy", "Bitcoin Legacy"],
+      ["bc1p…", "Taproot", "Bitcoin Taproot"],
+    ]);
+    expect(
+      screen.getByTestId("wallet-account-type-reference-note"),
+    ).toHaveTextContent("xpub/zpub label says nothing about the account type");
+  });
+
   it("asks for a label before deriving anything", () => {
     const { onDone } = renderForm();
 
@@ -326,7 +451,7 @@ describe("WalletDescriptorForm", () => {
   it("asks for confirmation naming the declared type before reading a legacy xpub", async () => {
     const { onDone } = renderForm();
 
-    await chooseAccountType("Legacy (BIP44)");
+    chooseAccountType("Legacy (BIP44) · 1…");
     fill("Old wallet", DEMO_BIP44_XPUB_DESCRIPTOR);
     submit();
 
@@ -345,7 +470,7 @@ describe("WalletDescriptorForm", () => {
   it("asks for confirmation naming nested segwit before reading its xpub", async () => {
     renderForm();
 
-    await chooseAccountType("Nested segwit (BIP49)");
+    chooseAccountType("Nested segwit (BIP49) · 3…");
     fill("Nested wallet", DEMO_XPUB_DESCRIPTOR);
     submit();
 
@@ -360,7 +485,7 @@ describe("WalletDescriptorForm", () => {
   it("derives a legacy account once confirmed", async () => {
     renderForm();
 
-    await chooseAccountType("Legacy (BIP44)");
+    chooseAccountType("Legacy (BIP44) · 1…");
     fill("Old wallet", DEMO_BIP44_XPUB_DESCRIPTOR);
     submit();
 
@@ -374,16 +499,14 @@ describe("WalletDescriptorForm", () => {
     );
     const record = await readWalletDescriptor(stored?.id ?? "");
 
-    expect(record).toMatchObject({
-      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
-      scriptType: "p2pkh",
-    });
+    expect(record).toMatchObject({ descriptor: DEMO_BIP44_XPUB_DESCRIPTOR });
+    expect(record?.scriptType).toBe("p2pkh");
   });
 
   it("derives a nested segwit account from a ypub", async () => {
     renderForm();
 
-    await chooseAccountType("Nested segwit (BIP49)");
+    chooseAccountType("Nested segwit (BIP49) · 3…");
     fill("Nested wallet", DEMO_BIP49_YPUB_DESCRIPTOR);
     submit();
 
@@ -394,16 +517,14 @@ describe("WalletDescriptorForm", () => {
     );
     const record = await readWalletDescriptor(stored?.id ?? "");
 
-    expect(record).toMatchObject({
-      descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
-      scriptType: "p2sh-p2wpkh",
-    });
+    expect(record).toMatchObject({ descriptor: DEMO_BIP49_YPUB_DESCRIPTOR });
+    expect(record?.scriptType).toBe("p2sh-p2wpkh");
   });
 
   it("asks for confirmation naming taproot before reading an xpub", async () => {
     renderForm();
 
-    await chooseAccountType("Taproot (BIP86)");
+    chooseAccountType("Taproot (BIP86) · bc1p…");
     fill("Taproot wallet", DEMO_BIP86_XPUB_DESCRIPTOR);
     submit();
 
@@ -425,7 +546,7 @@ describe("WalletDescriptorForm", () => {
   it("derives a taproot account once confirmed", async () => {
     renderForm();
 
-    await chooseAccountType("Taproot (BIP86)");
+    chooseAccountType("Taproot (BIP86) · bc1p…");
     fill("Taproot wallet", DEMO_BIP86_XPUB_DESCRIPTOR);
     submit();
 
@@ -439,10 +560,8 @@ describe("WalletDescriptorForm", () => {
     );
     const record = await readWalletDescriptor(stored?.id ?? "");
 
-    expect(record).toMatchObject({
-      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
-      scriptType: "p2tr",
-    });
+    expect(record).toMatchObject({ descriptor: DEMO_BIP86_XPUB_DESCRIPTOR });
+    expect(record?.scriptType).toBe("p2tr");
     expect(screen.getByTestId("wallet-scan-done")).toHaveTextContent(
       "4 UTXOs found",
     );
@@ -459,6 +578,12 @@ describe("WalletDescriptorForm", () => {
 
     await waitForResults();
 
+    const stored = (await listSources()).find(
+      (source) => source.label === "Ledger",
+    );
+    const record = await readWalletDescriptor(stored?.id ?? "");
+
+    expect(record?.scriptType).toBe("p2wpkh");
     expect(screen.getByTestId("wallet-scan-done")).toHaveTextContent(
       "4 UTXOs found",
     );
@@ -582,21 +707,27 @@ describe("WalletDescriptorForm", () => {
     expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
   });
 
-  it("warns when a completed scan found no used addresses", async () => {
-    scanMock.override.current = scanMock.empty;
-    renderForm();
-
-    fill("Ledger", DEMO_WALLET_DESCRIPTOR);
-    submit();
-
-    await waitForResults();
+  it("warns that the declared account type is probably wrong", async () => {
+    await submitLedgerScan(scanMock.empty);
 
     const warning = screen.getByTestId("wallet-empty-scan");
 
     expect(warning).toHaveTextContent(
-      "check that the declared account type matches the wallet",
+      "the declared account type is probably wrong",
     );
-    expect(warning).not.toHaveTextContent("not native segwit");
+    expect(warning).not.toHaveTextContent("native segwit");
+  });
+
+  it("suppresses the empty-account warning when a chain stops at a limit", async () => {
+    await submitLedgerScan(scanMock.unusedBoundary);
+
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
+  });
+
+  it("suppresses the empty-account warning when a chain is inconclusive", async () => {
+    await submitLedgerScan(scanMock.stoppedUnused);
+
+    expect(screen.queryByTestId("wallet-empty-scan")).not.toBeInTheDocument();
   });
 
   it("surfaces a storage failure at the submit control", async () => {

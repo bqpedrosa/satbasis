@@ -430,6 +430,33 @@
       "lastErrorPartial": "Some addresses could not be read, or the scan's rows could not be saved on this device ({message}) · the scan kept what it recorded, so these totals are a lower bound.",
       "description": "Paste the account key of the wallet you want to watch.",
       "accountTypeField": "Account type",
+      "accountTypePrefixes": {
+        "nativeSegwit": "bc1q…",
+        "nestedSegwit": "3…",
+        "legacy": "1…",
+        "taproot": "bc1p…"
+      },
+      "accountTypeHelper": "Check the first characters of a receive address from the account.",
+      "accountTypePrefixLine": "{accountType} addresses start with {prefix}",
+      "accountTypeReferenceLabel": "How do I know my account type?",
+      "accountTypeReferenceColumns": {
+        "prefix": "Address prefix",
+        "accountType": "Account type",
+        "ledgerLive": "Ledger Live account name"
+      },
+      "accountTypeReferenceTypes": {
+        "nativeSegwit": "Native segwit",
+        "nestedSegwit": "Nested segwit",
+        "legacy": "Legacy",
+        "taproot": "Taproot"
+      },
+      "accountTypeReferenceLedgerLive": {
+        "nativeSegwit": "Bitcoin",
+        "nestedSegwit": "Bitcoin",
+        "legacy": "Bitcoin Legacy",
+        "taproot": "Bitcoin Taproot"
+      },
+      "accountTypeReferenceNote": "The key's own xpub/zpub label says nothing about the account type.",
       "accountTypes": {
         "nativeSegwit": "Native segwit (BIP84)",
         "nestedSegwit": "Nested segwit (BIP49)",
@@ -516,7 +543,7 @@
         "CHAIN_STATE_WRITE_FAILED": "The scan result could not be saved on this device.",
         "CHAIN_TRANSACTION_NOT_FOUND": "The chain service does not know a transaction this wallet has recorded."
       },
-      "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, check that the declared account type matches the wallet.",
+      "emptyScan": "No address on this account has ever been used. That is expected for a fresh wallet, but if you expected funds here, the declared account type is probably wrong.",
       "receiptsError": "The wallet and its scan are saved on this device, but its outputs are missing from Activity.",
       "submit": "Derive and add",
       "done": "Done"

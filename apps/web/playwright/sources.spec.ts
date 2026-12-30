@@ -35,6 +35,7 @@ import {
 } from "./strike-key-helpers";
 import {
   addWalletAccountAndScan,
+  chooseWalletAccountType,
   openWalletDescriptorIntake,
 } from "./wallet-account-helpers";
 import { closeWalletPanel, openWalletPanel } from "./wallet-panel-helpers";
@@ -111,6 +112,83 @@ const dialogMetrics = async (page: Page) =>
       bodyScrollHeight: body?.scrollHeight ?? 0,
     };
   });
+
+const assertWalletIntakeViewport = async (
+  page: Page,
+  viewport: { width: number; height: number },
+) => {
+  await page.setViewportSize(viewport);
+  await openWalletDescriptorIntake(page);
+
+  const disclosure = page.getByRole("button", {
+    name: "How do I know my account type?",
+  });
+
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+
+  const group = page.getByRole("group", { name: "Account type" });
+  const action = page.getByTestId("wallet-descriptor-submit");
+
+  await expect(group).toBeVisible();
+  await expect(action).toBeInViewport({ ratio: 1 });
+
+  const metrics = await page
+    .getByTestId("add-source-dialog")
+    .evaluate((dialog) => {
+      const body = dialog.querySelector("[data-slot='dialog-body']");
+      const fieldset = dialog.querySelector(
+        "[data-testid='wallet-account-type-group']",
+      );
+      const bodyRect = body?.getBoundingClientRect();
+      const groupRect = fieldset?.getBoundingClientRect();
+      const labels = Array.from(
+        dialog.querySelectorAll(
+          "[data-testid='wallet-account-type-group'] label",
+        ),
+      ).map((label) => {
+        const text = label.querySelector("span");
+        const labelRect = label.getBoundingClientRect();
+        const textRect = text?.getBoundingClientRect();
+
+        return {
+          clipped: text === null || text.scrollWidth > text.clientWidth + 1,
+          overflowWrap:
+            text === null ? "" : getComputedStyle(text).overflowWrap,
+          withinBody:
+            bodyRect !== undefined &&
+            labelRect.left >= bodyRect.left - 1 &&
+            labelRect.right <= bodyRect.right + 1 &&
+            textRect !== undefined &&
+            textRect.left >= bodyRect.left - 1 &&
+            textRect.right <= bodyRect.right + 1,
+        };
+      });
+
+      return {
+        bodyOverflow: body === null ? 1 : body.scrollWidth - body.clientWidth,
+        dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+        groupWithinBody:
+          bodyRect !== undefined &&
+          groupRect !== undefined &&
+          groupRect.left >= bodyRect.left - 1 &&
+          groupRect.right <= bodyRect.right + 1,
+        labels,
+      };
+    });
+
+  expect(metrics.dialogOverflow).toBeLessThanOrEqual(0);
+  expect(metrics.bodyOverflow).toBeLessThanOrEqual(0);
+  expect(metrics.groupWithinBody).toBe(true);
+  expect(metrics.labels).toHaveLength(4);
+
+  for (const label of metrics.labels) {
+    expect(label.clipped).toBe(false);
+    expect(label.withinBody).toBe(true);
+    expect(["anywhere", "break-word"]).toContain(label.overflowWrap);
+  }
+};
 
 test.describe("sources screen", () => {
   test("lists every configured source", async ({ page }) => {
@@ -266,6 +344,7 @@ test.describe("sources screen", () => {
     page,
   }) => {
     await openWalletDescriptorIntake(page);
+    await chooseWalletAccountType(page, "Native segwit (BIP84) · bc1q…");
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
@@ -610,6 +689,18 @@ test.describe("sources screen", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test("keeps the account type radio group and the dialog action in view at 375px", async ({
+    page,
+  }) => {
+    await assertWalletIntakeViewport(page, { width: 375, height: 667 });
+  });
+
+  test("keeps the account type radio group and the dialog action in view at 412px", async ({
+    page,
+  }) => {
+    await assertWalletIntakeViewport(page, { width: 412, height: 915 });
+  });
+
   test("keeps a long rejected row inside the dialog", async ({ page }) => {
     await gotoSettled(page, "/sources");
     await openAddFlow(page);
@@ -643,6 +734,9 @@ test.describe("sources screen", () => {
   }) => {
     await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
+    await expect(
+      page.getByRole("radio", { name: "Native segwit (BIP84) · bc1q…" }),
+    ).toBeChecked();
     await page.getByTestId("wallet-descriptor-input").fill(XPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
 
@@ -661,13 +755,15 @@ test.describe("sources screen", () => {
     await page.getByTestId("wallet-scan-done-button").click();
 
     await expect(page.getByTestId("source-row")).toHaveCount(4);
-    await expect(page.getByText("Ledger")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open details for Ledger" }),
+    ).toBeVisible();
   });
 
   test("adds a legacy account from an xpub and scans it", async ({ page }) => {
     const legacySourceId = await addWalletAccountAndScan(page, {
       label: "Old wallet",
-      accountType: "Legacy (BIP44)",
+      accountType: "Legacy (BIP44) · 1…",
       descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
       confirmation: "Legacy (BIP44)",
     });
@@ -751,7 +847,7 @@ test.describe("sources screen", () => {
   }) => {
     const nestedSourceId = await addWalletAccountAndScan(page, {
       label: "Nested wallet",
-      accountType: "Nested segwit (BIP49)",
+      accountType: "Nested segwit (BIP49) · 3…",
       descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
     });
 
@@ -795,7 +891,7 @@ test.describe("sources screen", () => {
   test("adds a taproot account from an xpub and scans it", async ({ page }) => {
     const taprootSourceId = await addWalletAccountAndScan(page, {
       label: "Taproot wallet",
-      accountType: "Taproot (BIP86)",
+      accountType: "Taproot (BIP86) · bc1p…",
       descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
       confirmation: "Taproot (BIP86)",
     });
@@ -860,6 +956,7 @@ test.describe("sources screen", () => {
   }) => {
     await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
+    await chooseWalletAccountType(page, "Native segwit (BIP84) · bc1q…");
     await page.getByTestId("wallet-descriptor-input").fill(YPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
 

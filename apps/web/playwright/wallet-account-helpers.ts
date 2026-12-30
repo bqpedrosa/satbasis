@@ -10,6 +10,13 @@ export const openWalletDescriptorIntake = async (page: Page) => {
   await page.getByRole("option", { name: "Wallet descriptor" }).click();
 };
 
+export const chooseWalletAccountType = async (
+  page: Page,
+  accountType: string,
+) => {
+  await page.getByRole("radio", { name: accountType }).check();
+};
+
 export const addWalletAccountAndScan = async (
   page: Page,
   {
@@ -25,8 +32,7 @@ export const addWalletAccountAndScan = async (
   },
 ): Promise<string> => {
   await openWalletDescriptorIntake(page);
-  await page.getByTestId("wallet-account-type").click();
-  await page.getByRole("option", { name: accountType }).click();
+  await chooseWalletAccountType(page, accountType);
   await page.getByTestId("source-label-input").fill(label);
   await page.getByTestId("wallet-descriptor-input").fill(descriptor);
   await page.getByTestId("wallet-descriptor-submit").click();
