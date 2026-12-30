@@ -79,7 +79,9 @@ describe("createBackup", () => {
 
     expect(restored.events).toEqual(makeLedgerEvents());
     expect(restored.deposits).toEqual([makeDeposit()]);
-    expect(restored.sources).toEqual([{ ...makeSource(), descriptor: "zpub" }]);
+    expect(restored.sources).toEqual([
+      { ...makeSource(), descriptor: "zpub", scriptType: "p2wpkh" },
+    ]);
     expect(restored.deletedEvents).toEqual([
       {
         id: "evt_deleted",

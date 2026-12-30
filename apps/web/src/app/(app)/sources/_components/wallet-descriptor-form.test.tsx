@@ -1,5 +1,7 @@
 import type { ScanFailureCode, Source, WalletScan } from "@satbasis/core";
 import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
@@ -221,6 +223,14 @@ const submit = () => {
   fireEvent.submit(form);
 };
 
+const chooseAccountType = async (name: string) => {
+  fireEvent.click(screen.getByTestId("wallet-account-type"));
+  const option = await screen.findByRole("option", { name });
+
+  fireEvent.pointerDown(option, { pointerType: "mouse", button: 0 });
+  fireEvent.click(option);
+};
+
 const waitForResults = () =>
   waitFor(
     () => {
@@ -298,15 +308,112 @@ describe("WalletDescriptorForm", () => {
     fill("Ledger", DEMO_XPUB_DESCRIPTOR);
     submit();
 
-    expect(await screen.findByTestId("wallet-prefix-notice")).toHaveTextContent(
-      "Ledger Live calls this an xpub",
+    const notice = await screen.findByTestId("wallet-prefix-notice");
+
+    expect(notice).toHaveTextContent(
+      "Confirm the xpub is a Native segwit (BIP84) account",
     );
+    expect(notice).toHaveTextContent("this is a Native segwit (BIP84) account");
     expect(screen.getByTestId("wallet-prefix-confirm")).toBeInTheDocument();
     expect(
       screen.queryByTestId("wallet-descriptor-error"),
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("asks for confirmation naming the declared type before reading a legacy xpub", async () => {
+    const { onDone } = renderForm();
+
+    await chooseAccountType("Legacy (BIP44)");
+    fill("Old wallet", DEMO_BIP44_XPUB_DESCRIPTOR);
+    submit();
+
+    const notice = await screen.findByTestId("wallet-prefix-notice");
+
+    expect(notice).toHaveTextContent(
+      "Confirm the xpub is a Legacy (BIP44) account",
+    );
+    expect(notice).toHaveTextContent(
+      "I checked, and this is a Legacy (BIP44) account",
+    );
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("asks for confirmation naming nested segwit before reading its xpub", async () => {
+    renderForm();
+
+    await chooseAccountType("Nested segwit (BIP49)");
+    fill("Nested wallet", DEMO_XPUB_DESCRIPTOR);
+    submit();
+
+    const notice = await screen.findByTestId("wallet-prefix-notice");
+
+    expect(notice).toHaveTextContent(
+      "Confirm the xpub is a Nested segwit (BIP49) account",
+    );
+    expect(notice).toHaveTextContent("this is a Nested segwit (BIP49) account");
+  });
+
+  it("derives a legacy account once confirmed", async () => {
+    renderForm();
+
+    await chooseAccountType("Legacy (BIP44)");
+    fill("Old wallet", DEMO_BIP44_XPUB_DESCRIPTOR);
+    submit();
+
+    fireEvent.click(await screen.findByTestId("wallet-prefix-confirm"));
+    submit();
+
+    await waitForResults();
+
+    const stored = (await listSources()).find(
+      (source) => source.label === "Old wallet",
+    );
+    const record = await readWalletDescriptor(stored?.id ?? "");
+
+    expect(record).toMatchObject({
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      scriptType: "p2pkh",
+    });
+  });
+
+  it("derives a nested segwit account from a ypub", async () => {
+    renderForm();
+
+    await chooseAccountType("Nested segwit (BIP49)");
+    fill("Nested wallet", DEMO_BIP49_YPUB_DESCRIPTOR);
+    submit();
+
+    await waitForResults();
+
+    const stored = (await listSources()).find(
+      (source) => source.label === "Nested wallet",
+    );
+    const record = await readWalletDescriptor(stored?.id ?? "");
+
+    expect(record).toMatchObject({
+      descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
+      scriptType: "p2sh-p2wpkh",
+    });
+  });
+
+  it("refuses taproot and does not claim legacy or nested cannot be tracked", async () => {
+    renderForm();
+
+    await chooseAccountType("Taproot (BIP86)");
+    fill("Taproot wallet", DEMO_WALLET_DESCRIPTOR);
+    submit();
+
+    const error = await screen.findByTestId("wallet-descriptor-error");
+
+    expect(error).toHaveTextContent("Taproot (BIP86)");
+    expect(error).not.toHaveTextContent("native segwit addresses only");
+    expect(error).toHaveTextContent(
+      "satbasis derives native segwit, nested segwit and legacy addresses",
+    );
+    expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
   });
 
   it("derives from an xpub once the account type is confirmed", async () => {
@@ -452,9 +559,12 @@ describe("WalletDescriptorForm", () => {
 
     await waitForResults();
 
-    expect(screen.getByTestId("wallet-empty-scan")).toHaveTextContent(
-      "the account type is probably not native segwit",
+    const warning = screen.getByTestId("wallet-empty-scan");
+
+    expect(warning).toHaveTextContent(
+      "check that the declared account type matches the wallet",
     );
+    expect(warning).not.toHaveTextContent("not native segwit");
   });
 
   it("surfaces a storage failure at the submit control", async () => {
@@ -558,9 +668,9 @@ describe("WalletDescriptorForm", () => {
       (source) => source.label === "Cold storage",
     );
 
-    expect(await readWalletDescriptor(stored?.id ?? "")).toBe(
-      DEMO_WALLET_DESCRIPTOR,
-    );
+    expect(await readWalletDescriptor(stored?.id ?? "")).toMatchObject({
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+    });
 
     for (const spy of spies) {
       expect(JSON.stringify(spy.mock.calls)).not.toContain(

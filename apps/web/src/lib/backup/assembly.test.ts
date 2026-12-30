@@ -169,11 +169,41 @@ describe("readBackupPayload source membership", () => {
       },
     });
 
-    expect(payload.sources[0]).toEqual({ ...wallet, descriptor: "zpub-live" });
+    expect(payload.sources[0]).toEqual({
+      ...wallet,
+      descriptor: "zpub-live",
+      scriptType: "p2wpkh",
+    });
     expect(payload.sources[1]).toEqual(strike);
     expect(Object.hasOwn(payload.sources[1] as object, "descriptor")).toBe(
       false,
     );
+  });
+
+  it("carries a wallet's declared script type beside its descriptor", async () => {
+    const wallet = makeSource({ id: "src_wallet", kind: "wallet" });
+    const deps = makeBackupDeps();
+    const payload = await readBackupPayload({
+      ...deps,
+      sources: {
+        ...deps.sources,
+        listSources: async () => [wallet],
+        listWalletDescriptors: async () => [
+          {
+            sourceId: "src_wallet",
+            descriptor: "xpub-legacy",
+            createdAt: 1,
+            scriptType: "p2pkh",
+          },
+        ],
+      },
+    });
+
+    expect(payload.sources[0]).toEqual({
+      ...wallet,
+      descriptor: "xpub-legacy",
+      scriptType: "p2pkh",
+    });
   });
 
   it("carries a key only for the sources that opted in", async () => {
@@ -384,7 +414,11 @@ describe("readBackupPayload with the demo store open", () => {
       ]);
       expect(
         payload.sources.find((source) => source.id === "src_demo_wallet"),
-      ).toEqual({ ...demoWallet, descriptor: "zpub-demoonly" });
+      ).toEqual({
+        ...demoWallet,
+        descriptor: "zpub-demoonly",
+        scriptType: "p2wpkh",
+      });
       expect(
         payload.sources.find((source) => source.id === "src_demo_strike"),
       ).toEqual(demoStrike);

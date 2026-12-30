@@ -384,9 +384,13 @@ export const WalletDescriptorForm = ({
       </div>
       {isUnconfirmedPrefix(invalid) ? (
         <Alert data-testid="wallet-prefix-notice">
-          <AlertTitle>{t("wallet.unconfirmedTitle")}</AlertTitle>
+          <AlertTitle>
+            {t("wallet.unconfirmedTitle", { accountType: accountTypeLabel })}
+          </AlertTitle>
           <AlertDescription>
-            <p>{t("wallet.unconfirmedBody")}</p>
+            <p>
+              {t("wallet.unconfirmedBody", { accountType: accountTypeLabel })}
+            </p>
             <div className="mt-2 flex items-start gap-2">
               <Checkbox
                 id={confirmId}
@@ -395,7 +399,9 @@ export const WalletDescriptorForm = ({
                 onCheckedChange={(checked) => setConfirmedPrefix(checked)}
               />
               <Label htmlFor={confirmId} className="text-sm font-normal">
-                {t("wallet.unconfirmedField")}
+                {t("wallet.unconfirmedField", {
+                  accountType: accountTypeLabel,
+                })}
               </Label>
             </div>
           </AlertDescription>

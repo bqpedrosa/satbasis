@@ -1,10 +1,14 @@
 import type { LedgerEvent, Source } from "@satbasis/core";
 import {
+  deriveAddress,
   LEDGER_EVENT_ID_NAMESPACE,
   makeLedgerEventId,
   parseCoinbaseCsv,
 } from "@satbasis/core";
-import { COINBASE_CSV_EXPORT } from "@satbasis/core/fixtures";
+import {
+  COINBASE_CSV_EXPORT,
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+} from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
 import {
@@ -269,6 +273,7 @@ describe("restoreBackup away from the UI", () => {
         sourceId: "src_wallet",
         descriptor: "zpub-test-descriptor",
         createdAt: 1_700_000_000_000,
+        scriptType: "p2wpkh",
       },
     ]);
     expect(await readStrikeKey("src_strike")).toBe("strike-key-secret");
@@ -277,6 +282,59 @@ describe("restoreBackup away from the UI", () => {
       currency: "EUR",
       lastBackupAt: FILE_EXPORTED_AT,
     });
+  });
+
+  it("carries a legacy wallet's script type through export and restore", async () => {
+    await sourceRepository.saveWalletSource({
+      source: makeSource({ id: "src_legacy", label: "Old wallet" }),
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      scriptType: "p2pkh",
+    });
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.sources).toContainEqual(
+      expect.objectContaining({
+        id: "src_legacy",
+        scriptType: "p2pkh",
+      }),
+    );
+
+    await wipe();
+    await restoreFile(bytes);
+
+    const [record] = await sourceRepository.listWalletDescriptors();
+
+    expect(record).toEqual({
+      sourceId: "src_legacy",
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      createdAt: 1_700_000_000_000,
+      scriptType: "p2pkh",
+    });
+    expect(
+      deriveAddress(
+        { descriptor: record?.descriptor ?? "", accountType: "legacy" },
+        0,
+        0,
+      ).address,
+    ).toBe("1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA");
+  });
+
+  it("restores a pre-field backup's wallet as native segwit", async () => {
+    const oldPayload = makeBackupPayload({
+      sources: [{ ...makeSource({ id: "src_old" }), descriptor: "zpub-old" }],
+    });
+
+    await restoreFile(await encryptPayload(oldPayload));
+
+    expect(await sourceRepository.listWalletDescriptors()).toEqual([
+      {
+        sourceId: "src_old",
+        descriptor: "zpub-old",
+        createdAt: 1_700_000_000_000,
+        scriptType: "p2wpkh",
+      },
+    ]);
   });
 
   it("restores the same state from the same bytes named .satbasis or .zksats", async () => {
@@ -401,6 +459,7 @@ describe("restoreBackup away from the UI", () => {
         sourceId: "src_wallet",
         descriptor: "zpub-test-descriptor",
         createdAt: 1_700_000_000_000,
+        scriptType: "p2wpkh",
       },
     ]);
 
@@ -413,7 +472,7 @@ describe("restoreBackup away from the UI", () => {
     expect(readBackupHeader(reexport.bytes).version).toBe(
       BACKUP_FORMAT_VERSION,
     );
-    expect(BACKUP_FORMAT_VERSION).toBe(5);
+    expect(BACKUP_FORMAT_VERSION).toBe(6);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -513,7 +572,7 @@ describe("restoreBackup away from the UI", () => {
     const bytes = await exportSeeded();
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
-    expect(readBackupHeader(bytes).version).toBe(5);
+    expect(readBackupHeader(bytes).version).toBe(6);
     expect(payload.deletedEvents).toEqual(tombstones);
 
     await wipe();
@@ -1045,7 +1104,11 @@ describe("restoreBackup side effects", () => {
         events: makeLedgerEvents(),
         deposits: [makeDeposit()],
         sources: [
-          { ...makeSource(), descriptor: "zpub-test-descriptor" },
+          {
+            ...makeSource(),
+            descriptor: "zpub-test-descriptor",
+            scriptType: "p2wpkh",
+          },
           makeSource({ id: "src_strike", kind: "strike", label: "Strike" }),
         ],
         strikeKeys: [{ sourceId: "src_strike", key: "strike-key-secret" }],
@@ -1212,6 +1275,7 @@ describe("restoreBackup side effects", () => {
         sourceId: "src_file",
         descriptor: "zpub-file-descriptor",
         createdAt: 1_700_000_000_000,
+        scriptType: "p2wpkh",
       },
     ]);
     expect(await readStrikeKey("src_file_strike")).toBe("file-strike-key");
@@ -1519,6 +1583,7 @@ describe("restoreBackup payload fields", () => {
         sourceId: "src_wallet",
         descriptor: "zpub-test-descriptor",
         createdAt: 1_700_000_000_000,
+        scriptType: "p2wpkh",
       },
     ]);
   });
@@ -1825,7 +1890,11 @@ describe("restoreBackup with the demo store open", () => {
       expect(safety.deposits).toEqual([demoDeposit]);
       expect(
         safety.sources.find((source) => source.id === "src_demoonly_wallet"),
-      ).toEqual({ ...demoWallet, descriptor: "zpub-demoonly" });
+      ).toEqual({
+        ...demoWallet,
+        descriptor: "zpub-demoonly",
+        scriptType: "p2wpkh",
+      });
       expect(
         safety.sources.find((source) => source.id === "src_demoonly_strike"),
       ).toEqual(demoStrike);

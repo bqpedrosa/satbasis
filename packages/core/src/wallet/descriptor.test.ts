@@ -1,6 +1,8 @@
 import { base58, hex } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
@@ -19,6 +21,18 @@ const NATIVE_SEGWIT = {
 const CONFIRMED_XPUB = {
   accountType: "nativeSegwit",
   confirmedPrefix: true,
+} as const;
+const LEGACY_XPUB = {
+  accountType: "legacy",
+  confirmedPrefix: false,
+} as const;
+const CONFIRMED_LEGACY_XPUB = {
+  accountType: "legacy",
+  confirmedPrefix: true,
+} as const;
+const NESTED_SEGWIT = {
+  accountType: "nestedSegwit",
+  confirmedPrefix: false,
 } as const;
 
 describe("validateDescriptor", () => {
@@ -54,47 +68,107 @@ describe("validateDescriptor", () => {
     });
   });
 
-  it("rejects a ypub even when confirmed, because nested segwit is not derived", () => {
-    expect(validateDescriptor(DEMO_YPUB_DESCRIPTOR, CONFIRMED_XPUB)).toEqual({
-      valid: false,
-      reason: "prefixMismatch",
-      detectedPrefix: "ypub",
+  it("accepts a legacy xpub once confirmed", () => {
+    expect(
+      validateDescriptor(DEMO_BIP44_XPUB_DESCRIPTOR, CONFIRMED_LEGACY_XPUB),
+    ).toEqual({
+      valid: true,
+      prefix: "xpub",
+      accountType: "legacy",
+      scriptType: "p2pkh",
     });
   });
 
-  it("rejects a legacy account however the key is labelled", () => {
+  it("refuses a legacy xpub until it is confirmed", () => {
+    expect(validateDescriptor(DEMO_BIP44_XPUB_DESCRIPTOR, LEGACY_XPUB)).toEqual(
+      {
+        valid: false,
+        reason: "unconfirmedPrefix",
+        detectedPrefix: "xpub",
+      },
+    );
+  });
+
+  it("accepts a nested segwit ypub", () => {
+    expect(
+      validateDescriptor(DEMO_BIP49_YPUB_DESCRIPTOR, NESTED_SEGWIT),
+    ).toEqual({
+      valid: true,
+      prefix: "ypub",
+      accountType: "nestedSegwit",
+      scriptType: "p2sh-p2wpkh",
+    });
+  });
+
+  it("asks for confirmation before treating an xpub as nested segwit", () => {
     expect(
       validateDescriptor(DEMO_XPUB_DESCRIPTOR, {
-        accountType: "legacy",
-        confirmedPrefix: true,
-      }),
-    ).toEqual({
-      valid: false,
-      reason: "unsupportedAccountType",
-      detectedPrefix: "xpub",
-    });
-  });
-
-  it("rejects a taproot account rather than deriving segwit addresses for it", () => {
-    expect(
-      validateDescriptor(DEMO_WALLET_DESCRIPTOR, {
-        accountType: "taproot",
-        confirmedPrefix: true,
-      }),
-    ).toEqual({
-      valid: false,
-      reason: "unsupportedAccountType",
-      detectedPrefix: "zpub",
-    });
-  });
-
-  it("rejects a nested segwit account", () => {
-    expect(
-      validateDescriptor(DEMO_YPUB_DESCRIPTOR, {
         accountType: "nestedSegwit",
         confirmedPrefix: false,
       }),
-    ).toMatchObject({ valid: false, reason: "unsupportedAccountType" });
+    ).toEqual({
+      valid: false,
+      reason: "unconfirmedPrefix",
+      detectedPrefix: "xpub",
+    });
+    expect(
+      validateDescriptor(DEMO_XPUB_DESCRIPTOR, {
+        accountType: "nestedSegwit",
+        confirmedPrefix: true,
+      }),
+    ).toEqual({
+      valid: true,
+      prefix: "xpub",
+      accountType: "nestedSegwit",
+      scriptType: "p2sh-p2wpkh",
+    });
+  });
+
+  it("refuses a zpub when another account type is declared", () => {
+    for (const accountType of ["nestedSegwit", "legacy"] as const) {
+      expect(
+        validateDescriptor(DEMO_WALLET_DESCRIPTOR, {
+          accountType,
+          confirmedPrefix: true,
+        }),
+      ).toEqual({
+        valid: false,
+        reason: "prefixMismatch",
+        detectedPrefix: "zpub",
+      });
+    }
+  });
+
+  it("refuses a ypub declared native segwit", () => {
+    for (const accountType of ["nativeSegwit", "legacy"] as const) {
+      expect(
+        validateDescriptor(DEMO_YPUB_DESCRIPTOR, {
+          accountType,
+          confirmedPrefix: true,
+        }),
+      ).toEqual({
+        valid: false,
+        reason: "prefixMismatch",
+        detectedPrefix: "ypub",
+      });
+    }
+  });
+
+  it("refuses a taproot account rather than deriving segwit addresses for it", () => {
+    for (const descriptor of [
+      DEMO_WALLET_DESCRIPTOR,
+      DEMO_BIP44_XPUB_DESCRIPTOR,
+    ]) {
+      expect(
+        validateDescriptor(descriptor, {
+          accountType: "taproot",
+          confirmedPrefix: false,
+        }),
+      ).toMatchObject({
+        valid: false,
+        reason: "unsupportedAccountType",
+      });
+    }
   });
 
   it("rejects a testnet key", () => {

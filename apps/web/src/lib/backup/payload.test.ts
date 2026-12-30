@@ -257,6 +257,44 @@ describe("backupPayloadSchema", () => {
     expect(parsed.success).toBe(false);
   });
 
+  it("carries a wallet source's script type and defaults an old file's absence", () => {
+    const base = {
+      events: [],
+      deposits: [],
+      strikeKeys: [],
+      preferences: { currency: "USD", lastBackupAt: null },
+    };
+    const source = (extra: Record<string, unknown> = {}) => ({
+      id: "src_wallet",
+      createdAt: 1,
+      updatedAt: 1,
+      kind: "wallet",
+      label: "Ledger",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      descriptor: "xpub-legacy",
+      ...extra,
+    });
+    const legacy = backupPayloadSchema.parse({
+      ...base,
+      sources: [source({ scriptType: "p2pkh" })],
+    });
+    const old = backupPayloadSchema.parse({
+      ...base,
+      sources: [source()],
+    });
+
+    expect(legacy.sources[0]).toMatchObject({ scriptType: "p2pkh" });
+    expect(old.sources[0]).not.toHaveProperty("scriptType");
+    expect(
+      backupPayloadSchema.safeParse({
+        ...base,
+        sources: [source({ scriptType: "p2tr" })],
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects a source whose descriptor is not a string", () => {
     const result = backupPayloadSchema.safeParse({
       events: [],

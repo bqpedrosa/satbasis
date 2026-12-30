@@ -390,7 +390,11 @@ export const useSourceIntake = () => {
     }
 
     const creation = await createOrRefuse(() =>
-      beginWalletSource({ label, descriptor }),
+      beginWalletSource({
+        label,
+        descriptor,
+        scriptType: validation.scriptType,
+      }),
     );
 
     if (!creation.ok) {

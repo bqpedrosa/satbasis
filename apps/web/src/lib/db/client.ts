@@ -8,6 +8,7 @@ import type {
   LedgerEvent,
   PricePoint,
   ReconciliationRecord,
+  ScriptType,
   Source,
   StatementKey,
   StatementRecord,
@@ -72,6 +73,7 @@ const STORES_SINCE_VERSION_7 = {
 export type StoredSource = Omit<Source, "kind"> & {
   kind: StoredSourceKind;
   descriptor?: string;
+  scriptType?: ScriptType;
 };
 export type StoredStrikeKey = { sourceId: string; key: string };
 export type StoredFxSeries = {

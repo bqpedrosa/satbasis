@@ -209,10 +209,14 @@ export const walletScanSchema = z.object({
 
 export type WalletScan = z.infer<typeof walletScanSchema>;
 
+export const SCRIPT_TYPES = ["p2wpkh", "p2sh-p2wpkh", "p2pkh"] as const;
+
+export type ScriptType = (typeof SCRIPT_TYPES)[number];
+
 export const walletSchema = sourceSchema.extend({
   kind: z.literal("wallet"),
   descriptor: z.string(),
-  scriptType: z.literal("p2wpkh"),
+  scriptType: z.enum(SCRIPT_TYPES),
   scan: walletScanSchema,
 });
 
@@ -271,7 +275,22 @@ export const ACCOUNT_TYPES = [
 
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-export const SUPPORTED_ACCOUNT_TYPE = "nativeSegwit" satisfies AccountType;
+export const SUPPORTED_ACCOUNT_TYPES = [
+  "nativeSegwit",
+  "nestedSegwit",
+  "legacy",
+] as const;
+
+export type SupportedAccountType = (typeof SUPPORTED_ACCOUNT_TYPES)[number];
+
+export const ACCOUNT_TYPE_SCRIPT_TYPES: Record<
+  SupportedAccountType,
+  ScriptType
+> = {
+  nativeSegwit: "p2wpkh",
+  nestedSegwit: "p2sh-p2wpkh",
+  legacy: "p2pkh",
+};
 
 export type DescriptorValidationReason =
   | "malformed"
@@ -291,8 +310,8 @@ export type DescriptorValidation =
   | {
       valid: true;
       prefix: DescriptorPrefix;
-      accountType: typeof SUPPORTED_ACCOUNT_TYPE;
-      scriptType: "p2wpkh";
+      accountType: SupportedAccountType;
+      scriptType: ScriptType;
     }
   | {
       valid: false;

@@ -1,6 +1,7 @@
 import {
   deletedEventSchema,
   ledgerEventSchema,
+  SCRIPT_TYPES,
   SUPPORTED_CURRENCIES,
   sourceSchema,
   statementRecordSchema,
@@ -15,6 +16,7 @@ const backupSourceSchema = sourceSchema
   .extend({
     kind: z.enum(STORED_SOURCE_KINDS),
     descriptor: z.string().optional(),
+    scriptType: z.enum(SCRIPT_TYPES).optional(),
   })
   .transform((source) => ({ ...source, kind: toSourceKind(source.kind) }));
 

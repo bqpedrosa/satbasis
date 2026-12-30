@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type AccountType,
   type Address,
   type ChainBoundaryState,
   type ChainStateRepository,
@@ -10,9 +11,9 @@ import {
   EXTENSION_BATCH_SIZE,
   makeCoverageId,
   type ScanFailureCode,
+  type ScriptType,
   type Source,
   type StoredGapState,
-  SUPPORTED_ACCOUNT_TYPE,
   storedGapState,
   UNUSED_ADDRESS_GAP,
   validateDescriptor,
@@ -43,7 +44,9 @@ type WalletScanChainState = ChainStateWriter &
   Pick<ChainStateRepository, "listAddresses" | "recordCoverage">;
 
 type WalletScanSourceStore = {
-  readWalletDescriptor: (sourceId: string) => Promise<string | null>;
+  readWalletDescriptor: (
+    sourceId: string,
+  ) => Promise<WalletDescriptorRecord | null>;
   recordWalletScanOutcome: (
     sourceId: string,
     outcome: WalletScanOutcome,
@@ -103,6 +106,12 @@ export type WalletScanRunOptions = {
 };
 
 const CHAINS = ["external", "internal"] as const;
+
+const ACCOUNT_TYPE_BY_SCRIPT_TYPE: Record<ScriptType, AccountType> = {
+  p2wpkh: "nativeSegwit",
+  "p2sh-p2wpkh": "nestedSegwit",
+  p2pkh: "legacy",
+};
 
 const CHAIN_KEYS: Record<WalletChain, (typeof CHAINS)[number]> = {
   0: "external",
@@ -231,20 +240,28 @@ export const runWalletScan = async ({
   receipts = recordWalletReceipts,
   currency = readValuationCurrency,
 }: WalletScanRunOptions): Promise<WalletScanRunResult> => {
-  let descriptor: string | null;
+  let record: WalletDescriptorRecord | null;
 
   try {
-    descriptor = await sources.readWalletDescriptor(walletId);
+    record = await sources.readWalletDescriptor(walletId);
   } catch {
     return { ok: false, reason: "unavailable" };
   }
 
-  if (descriptor === null) {
+  if (record === null) {
+    return { ok: false, reason: "unavailable" };
+  }
+
+  const descriptor = record.descriptor;
+  const scriptType = record.scriptType ?? "p2wpkh";
+  const accountType = ACCOUNT_TYPE_BY_SCRIPT_TYPE[scriptType] ?? null;
+
+  if (accountType === null) {
     return { ok: false, reason: "unavailable" };
   }
 
   const validation = validateDescriptor(descriptor, {
-    accountType: SUPPORTED_ACCOUNT_TYPE,
+    accountType,
     confirmedPrefix: true,
   });
 

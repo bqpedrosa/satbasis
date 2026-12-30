@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+} from "../fixtures";
+import { pairLedgerEvents } from "../ledger";
+import {
   makeAcquisition,
   makeDisposal,
   makeInflow,
@@ -8,6 +14,7 @@ import {
 } from "../test/ledger-events";
 import { makeLotFixture as lot } from "../test/lots";
 import { makeRandomLog, shuffled } from "../test/random-log";
+import { deriveWalletChains, validateDescriptor } from "../wallet";
 import { computeLots } from "./compute-lots";
 import { FIFO_LOT_STRATEGY, type LotStrategy, type Lots } from "./index";
 
@@ -706,6 +713,144 @@ describe("computeLots transfers", () => {
     ]);
     expect(result.totalBasisMinor).toBe(5_000);
     expect(result.unknownBasisSats).toBe(0);
+  });
+
+  const expectKnownBasisCarriedToNative = ({
+    sourceId,
+    sourceLabel,
+    descriptor,
+    accountType,
+    confirmedPrefix,
+    expectedPrefix,
+    expectedScriptType,
+    expectedAddressPrefix,
+  }: {
+    sourceId: string;
+    sourceLabel: string;
+    descriptor: string;
+    accountType: "legacy" | "nestedSegwit";
+    confirmedPrefix: boolean;
+    expectedPrefix: "xpub" | "ypub";
+    expectedScriptType: "p2pkh" | "p2sh-p2wpkh";
+    expectedAddressPrefix: "1" | "3";
+  }) => {
+    const validation = validateDescriptor(descriptor, {
+      accountType,
+      confirmedPrefix,
+    });
+
+    expect(validation).toEqual({
+      valid: true,
+      prefix: expectedPrefix,
+      accountType,
+      scriptType: expectedScriptType,
+    });
+
+    const nativeValidation = validateDescriptor(DEMO_WALLET_DESCRIPTOR, {
+      accountType: "nativeSegwit",
+      confirmedPrefix: false,
+    });
+
+    expect(nativeValidation).toEqual({
+      valid: true,
+      prefix: "zpub",
+      accountType: "nativeSegwit",
+      scriptType: "p2wpkh",
+    });
+
+    const legacyWalk = deriveWalletChains({ descriptor, accountType });
+    const nativeWalk = deriveWalletChains({
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+      accountType: "nativeSegwit",
+    });
+
+    expect(
+      legacyWalk.external.addresses[0]?.address.startsWith(
+        expectedAddressPrefix,
+      ),
+    ).toBe(true);
+    expect(nativeWalk.external.addresses[0]?.address.startsWith("bc1")).toBe(
+      true,
+    );
+
+    const pendingEvents = [
+      makeAcquisition({
+        id: "evt_buy",
+        occurredAt: 1_000,
+        sourceId,
+        sourceLabel,
+        externalId: "old_wallet_buy",
+      }),
+      makeOutflow({
+        id: "evt_out",
+        occurredAt: 2_000,
+        sourceId,
+        sourceLabel,
+        externalId: "old_wallet_send",
+        sats: 1_000,
+      }),
+      makeInflow({
+        id: "evt_in",
+        occurredAt: 3_000,
+        sourceId: "src_native",
+        sourceLabel: "Native wallet",
+        externalId: "native_receive",
+        sats: 1_000,
+      }),
+    ];
+    const events = pairLedgerEvents(pendingEvents, "evt_out", "evt_in", 4_000);
+    const outflow = events.find((event) => event.id === "evt_out");
+    const inflow = events.find((event) => event.id === "evt_in");
+
+    expect(outflow).toMatchObject({
+      type: "selfTransferOut",
+      pairingStatus: "paired",
+      pairedEventId: "evt_in",
+      sourceId,
+    });
+    expect(inflow).toMatchObject({
+      type: "selfTransferIn",
+      pairingStatus: "paired",
+      pairedEventId: "evt_out",
+      sourceId: "src_native",
+    });
+
+    const result = computeLots(events, FIFO_LOT_STRATEGY, []);
+
+    expect(result.lots).toEqual([
+      lot({
+        sourceId: "src_native",
+        sourceLabel: "Native wallet",
+      }),
+    ]);
+    expect(result.totalBasisMinor).toBe(5_000);
+    expect(result.unknownBasisSats).toBe(0);
+  };
+
+  it("carries the known basis across a legacy-to-native self-transfer", () => {
+    expectKnownBasisCarriedToNative({
+      sourceId: "src_legacy",
+      sourceLabel: "Old wallet",
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      accountType: "legacy",
+      confirmedPrefix: true,
+      expectedPrefix: "xpub",
+      expectedScriptType: "p2pkh",
+      expectedAddressPrefix: "1",
+    });
+  });
+
+  it("carries the known basis across a nested-to-native self-transfer", () => {
+    expectKnownBasisCarriedToNative({
+      sourceId: "src_nested",
+      sourceLabel: "Nested wallet",
+      descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
+      accountType: "nestedSegwit",
+      confirmedPrefix: false,
+      expectedPrefix: "ypub",
+      expectedScriptType: "p2sh-p2wpkh",
+      expectedAddressPrefix: "3",
+    });
   });
 
   it("hands only the moved part of a lot to the receiving source", () => {

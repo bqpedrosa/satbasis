@@ -175,3 +175,4 @@ record.
 | [0140](0140-the-settings-trust-copy-citations-are-corrected-by-supersession.md) | The Settings trust-copy citations are corrected by supersession — supersedes ADR-0055, supersedes ADR-0047, supersedes ADR-0056, supersedes ADR-0138 |
 | [0141](0141-backup-headers-cap-kdf-iterations-and-pin-salt-iv-lengths.md) | Backup headers cap KDF iterations at 2,000,000 and pin salt and IV lengths — supersedes ADR-0020 |
 | [0142](0142-the-relay-guards-price-and-fx-and-refuses-redirects.md) | The relay guards price and FX, and refuses upstream redirects — adds to ADR-0025 |
+| [0143](0143-the-backup-carries-the-wallet-script-type.md) | The backup carries the wallet's script type at format version 6 — adds to ADR-0020, names ADR-0062, names ADR-0026, names ADR-0128 |

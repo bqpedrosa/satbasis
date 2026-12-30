@@ -2,6 +2,7 @@
 
 import {
   descriptorKeyMaterial,
+  type ScriptType,
   type Source,
   type SourceKind,
 } from "@satbasis/core";
@@ -139,9 +140,11 @@ export const addSource = async (input: NewSource): Promise<Source> => {
 export const beginWalletSource = async ({
   label,
   descriptor,
+  scriptType,
 }: {
   label: string;
   descriptor: string;
+  scriptType: ScriptType;
 }): Promise<Source> => {
   const trimmed = label.trim();
 
@@ -153,7 +156,7 @@ export const beginWalletSource = async ({
     status: "syncing",
   };
 
-  await sourceRepository.saveWalletSource({ source, descriptor });
+  await sourceRepository.saveWalletSource({ source, descriptor, scriptType });
 
   return source;
 };

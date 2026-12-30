@@ -1,5 +1,6 @@
 import {
   type ScanFailureCode,
+  type ScriptType,
   type Source,
   type SourceRepository,
   type SourceStatus,
@@ -21,8 +22,22 @@ const project = (stored: StoredSource): Source =>
     lastError: stored.lastError,
   });
 
+const DEFAULT_SCRIPT_TYPE: ScriptType = "p2wpkh";
+
 const byNewest = (left: Source, right: Source): number =>
   right.createdAt - left.createdAt || left.id.localeCompare(right.id);
+
+const descriptorRecordOf = (
+  stored: StoredSource,
+): WalletDescriptorRecord | null =>
+  stored.kind === "wallet" && typeof stored.descriptor === "string"
+    ? {
+        sourceId: stored.id,
+        descriptor: stored.descriptor,
+        createdAt: stored.createdAt,
+        scriptType: stored.scriptType ?? DEFAULT_SCRIPT_TYPE,
+      }
+    : null;
 
 export type WalletScanOutcome = {
   status: Extract<SourceStatus, "active" | "error" | "syncing">;
@@ -38,10 +53,10 @@ export const listSources = async (): Promise<Source[]> => {
 
 export const readWalletDescriptor = async (
   sourceId: string,
-): Promise<string | null> => {
+): Promise<WalletDescriptorRecord | null> => {
   const stored = await db.sources.get(sourceId);
 
-  return typeof stored?.descriptor === "string" ? stored.descriptor : null;
+  return stored === undefined ? null : descriptorRecordOf(stored);
 };
 
 export const listWalletDescriptors = async (): Promise<
@@ -49,17 +64,11 @@ export const listWalletDescriptors = async (): Promise<
 > => {
   const stored = await db.sources.toArray();
 
-  return stored.flatMap((source) =>
-    source.kind === "wallet" && typeof source.descriptor === "string"
-      ? [
-          {
-            sourceId: source.id,
-            descriptor: source.descriptor,
-            createdAt: source.createdAt,
-          },
-        ]
-      : [],
-  );
+  return stored.flatMap((source) => {
+    const record = descriptorRecordOf(source);
+
+    return record === null ? [] : [record];
+  });
 };
 
 export const upsertSources = async (
@@ -71,11 +80,17 @@ export const upsertSources = async (
 export const saveWalletSource = async ({
   source,
   descriptor,
+  scriptType,
 }: {
   source: Source;
   descriptor: string;
+  scriptType?: ScriptType;
 }): Promise<void> => {
-  await db.sources.put({ ...source, descriptor });
+  await db.sources.put({
+    ...source,
+    descriptor,
+    ...(scriptType === undefined ? {} : { scriptType }),
+  });
 };
 
 export const recordDelivery = async (

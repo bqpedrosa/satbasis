@@ -6,6 +6,7 @@ import {
   clearSources,
   listSources,
   listWalletDescriptors,
+  readWalletDescriptor,
   recordWalletScanOutcome,
   removeSource,
   saveWalletSource,
@@ -196,6 +197,59 @@ describe("listWalletDescriptors", () => {
         sourceId: "src_wallet",
         descriptor: "zpub-descriptor",
         createdAt: 100,
+        scriptType: "p2wpkh",
+      },
+    ]);
+  });
+
+  it("reads a stored row without a script type as native segwit", async () => {
+    await db.sources.put({
+      id: "src_old_wallet",
+      kind: "wallet",
+      label: "Old wallet",
+      status: "active",
+      lastSyncedAt: null,
+      lastError: null,
+      createdAt: 100,
+      updatedAt: 100,
+      descriptor: "zpub-descriptor",
+    });
+
+    expect(await listWalletDescriptors()).toEqual([
+      {
+        sourceId: "src_old_wallet",
+        descriptor: "zpub-descriptor",
+        createdAt: 100,
+        scriptType: "p2wpkh",
+      },
+    ]);
+    expect(await readWalletDescriptor("src_old_wallet")).toEqual({
+      sourceId: "src_old_wallet",
+      descriptor: "zpub-descriptor",
+      createdAt: 100,
+      scriptType: "p2wpkh",
+    });
+  });
+
+  it("stores and returns a legacy script type on the wallet record", async () => {
+    await saveWalletSource({
+      source: makeSource({ id: "src_legacy_wallet" }),
+      descriptor: "xpub-descriptor",
+      scriptType: "p2pkh",
+    });
+
+    expect(await readWalletDescriptor("src_legacy_wallet")).toEqual({
+      sourceId: "src_legacy_wallet",
+      descriptor: "xpub-descriptor",
+      createdAt: 100,
+      scriptType: "p2pkh",
+    });
+    expect(await listWalletDescriptors()).toEqual([
+      {
+        sourceId: "src_legacy_wallet",
+        descriptor: "xpub-descriptor",
+        createdAt: 100,
+        scriptType: "p2pkh",
       },
     ]);
   });

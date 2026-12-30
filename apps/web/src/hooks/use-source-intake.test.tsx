@@ -1698,7 +1698,7 @@ describe("useSourceIntake", () => {
     expect(await db.addresses.count()).toBe(0);
   });
 
-  it("refuses a legacy account rather than deriving from it", async () => {
+  it("adds a legacy wallet from an xpub once confirmed and stores its script type", async () => {
     const { result } = renderIntake();
 
     await act(async () => {
@@ -1710,18 +1710,17 @@ describe("useSourceIntake", () => {
         onProgress: () => {},
       });
 
-      expect(
-        submission.ok === false &&
-          submission.reason === "validation" &&
-          submission.validation,
-      ).toEqual({
-        valid: false,
-        reason: "unsupportedAccountType",
-        detectedPrefix: "xpub",
-      });
+      expect(submission.ok).toBe(true);
     });
 
-    expect(await labels()).not.toContain("Old wallet");
+    const stored = await sourceRepository.listWalletDescriptors();
+
+    expect(stored).toMatchObject([
+      {
+        descriptor: DEMO_XPUB_DESCRIPTOR,
+        scriptType: "p2pkh",
+      },
+    ]);
   });
 
   it("scans a zpub, persists its rows, stamps the completion time and writes its receipt", async () => {

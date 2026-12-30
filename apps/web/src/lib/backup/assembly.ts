@@ -60,12 +60,18 @@ export const readBackupPayload = async (
     deps.statements.listStatements(),
   ]);
   const descriptorBySourceId = new Map(
-    descriptors.map((record) => [record.sourceId, record.descriptor]),
+    descriptors.map((record) => [record.sourceId, record]),
   );
   const backupSources = sources.map((source) => {
-    const descriptor = descriptorBySourceId.get(source.id);
+    const record = descriptorBySourceId.get(source.id);
 
-    return descriptor === undefined ? source : { ...source, descriptor };
+    return record === undefined
+      ? source
+      : {
+          ...source,
+          descriptor: record.descriptor,
+          scriptType: record.scriptType ?? "p2wpkh",
+        };
   });
   const keySourceIds = await deps.strikeKeys.listStrikeKeySourceIds();
   const keyedSourceIds = new Set(keySourceIds);

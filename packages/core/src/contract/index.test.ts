@@ -10,8 +10,10 @@ import {
   portfolioSourceBreakdownSchema,
   portfolioWarningSchema,
   SCAN_FAILURE_CODES,
+  SCRIPT_TYPES,
   SOURCE_KINDS,
   scanFailureCodeSchema,
+  walletSchema,
 } from "./index";
 
 const breakdownRow = (kind: string) => ({
@@ -199,5 +201,48 @@ describe("csv import row classes", () => {
     expect(csvImportRowClass("unrecognisedAsset")).toBe("outOfScope");
     expect(csvImportRowClass("unrecognisedType")).toBe("notRead");
     expect(csvImportRowClass("unrecognisedCurrency")).toBe("notRead");
+  });
+});
+
+describe("wallet script types", () => {
+  const walletRow = (scriptType: string) => ({
+    id: "src_wallet",
+    createdAt: 1,
+    updatedAt: 1,
+    kind: "wallet",
+    label: "Wallet",
+    status: "active",
+    lastSyncedAt: null,
+    lastError: null,
+    descriptor: "zpub-test",
+    scriptType,
+    scan: {
+      status: "complete",
+      utxoCount: 0,
+      chains: {
+        external: {
+          gapLimit: 20,
+          scannedAddresses: 20,
+          usedAddresses: 0,
+          boundaryState: "complete",
+        },
+        internal: {
+          gapLimit: 20,
+          scannedAddresses: 20,
+          usedAddresses: 0,
+          boundaryState: "complete",
+        },
+      },
+    },
+  });
+
+  it("admits exactly the supported script types", () => {
+    expect(SCRIPT_TYPES).toEqual(["p2wpkh", "p2sh-p2wpkh", "p2pkh"]);
+
+    for (const scriptType of SCRIPT_TYPES) {
+      expect(walletSchema.safeParse(walletRow(scriptType)).success).toBe(true);
+    }
+
+    expect(walletSchema.safeParse(walletRow("p2tr")).success).toBe(false);
   });
 });

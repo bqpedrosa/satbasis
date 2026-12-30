@@ -2,12 +2,17 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Source } from "@satbasis/core";
 import {
   COINBASE_CSV_EXPORT,
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
   DEMO_CHAIN_FIRST_ADDRESS,
+  DEMO_CHAIN_LEGACY_FIRST_ADDRESS,
+  DEMO_CHAIN_NESTED_FIRST_ADDRESS,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
 } from "@satbasis/core/fixtures";
 import { countAddressRowsForWallet } from "./chain-state-helpers";
+import { readStoreRows } from "./indexed-db";
 import {
   addWallet,
   boxOf,
@@ -666,21 +671,175 @@ test.describe("sources screen", () => {
     await expect(page.getByText("Ledger")).toBeVisible();
   });
 
-  test("refuses a legacy account rather than deriving from it", async ({
-    page,
-  }) => {
+  test("adds a legacy account from an xpub and scans it", async ({ page }) => {
     await gotoSettled(page, "/sources");
     await openAddFlow(page);
     await chooseIntake(page, "Wallet descriptor");
     await chooseAccountType(page, "Legacy (BIP44)");
     await page.getByTestId("source-label-input").fill("Old wallet");
-    await page.getByTestId("wallet-descriptor-input").fill(XPUB);
+    await page
+      .getByTestId("wallet-descriptor-input")
+      .fill(DEMO_BIP44_XPUB_DESCRIPTOR);
     await page.getByTestId("wallet-descriptor-submit").click();
 
-    await expect(page.getByTestId("wallet-descriptor-error")).toContainText(
-      "cannot be tracked yet",
+    await expect(page.getByTestId("wallet-prefix-notice")).toContainText(
+      "Legacy (BIP44)",
     );
-    await expect(page.getByTestId("wallet-scan")).toBeHidden();
+    await page.getByTestId("wallet-prefix-confirm").click();
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-results")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("wallet-scan-done")).toContainText(
+      "1 UTXO found",
+    );
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const legacySourceId = await findSourceId(page, "Old wallet");
+
+    if (legacySourceId === null) {
+      throw new Error("the legacy source was not persisted");
+    }
+
+    await page
+      .getByRole("button", { name: "Open details for Old wallet" })
+      .click();
+    await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "1 output",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "50,000 sats",
+    );
+    await page.keyboard.press("Escape");
+
+    const legacyRows = (
+      await readStoreRows<{
+        walletId: string;
+        chain: number;
+        index: number;
+        address: string;
+      }>(page, "addresses")
+    ).filter((row) => row.walletId === legacySourceId);
+
+    expect(
+      legacyRows.find((row) => row.chain === 0 && row.index === 0)?.address,
+    ).toBe(DEMO_CHAIN_LEGACY_FIRST_ADDRESS);
+    expect(
+      legacyRows
+        .filter((row) => row.chain === 0)
+        .every((row) => row.address.startsWith("1")),
+    ).toBe(true);
+
+    const storedLegacy = (
+      await readStoreRows<{
+        id: string;
+        descriptor?: string;
+        scriptType?: string;
+      }>(page, "sources")
+    ).find((row) => row.id === legacySourceId);
+
+    expect(storedLegacy).toMatchObject({
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      scriptType: "p2pkh",
+    });
+
+    await reloadSettled(page);
+
+    const reloadedRow = page
+      .getByTestId("source-row")
+      .filter({ hasText: "Old wallet" });
+
+    await expect(reloadedRow).toBeVisible();
+    await reloadedRow.getByTestId("wallet-scan-now").click();
+    await expect(reloadedRow.getByTestId("wallet-scan-now")).toBeEnabled({
+      timeout: 15_000,
+    });
+
+    const rescannedRows = (
+      await readStoreRows<{
+        walletId: string;
+        chain: number;
+        index: number;
+        address: string;
+      }>(page, "addresses")
+    ).filter((row) => row.walletId === legacySourceId);
+
+    expect(
+      rescannedRows.find((row) => row.chain === 0 && row.index === 0)?.address,
+    ).toBe(DEMO_CHAIN_LEGACY_FIRST_ADDRESS);
+    expect(
+      rescannedRows
+        .filter((row) => row.chain === 0)
+        .every((row) => row.address.startsWith("1")),
+    ).toBe(true);
+  });
+
+  test("adds a nested segwit account from a ypub and scans it", async ({
+    page,
+  }) => {
+    await gotoSettled(page, "/sources");
+    await openAddFlow(page);
+    await chooseIntake(page, "Wallet descriptor");
+    await chooseAccountType(page, "Nested segwit (BIP49)");
+    await page.getByTestId("source-label-input").fill("Nested wallet");
+    await page
+      .getByTestId("wallet-descriptor-input")
+      .fill(DEMO_BIP49_YPUB_DESCRIPTOR);
+    await page.getByTestId("wallet-descriptor-submit").click();
+
+    await expect(page.getByTestId("wallet-results")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("wallet-scan-done")).toContainText(
+      "1 UTXO found",
+    );
+    await page.getByTestId("wallet-scan-done-button").click();
+    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
+
+    const nestedSourceId = await findSourceId(page, "Nested wallet");
+
+    if (nestedSourceId === null) {
+      throw new Error("the nested source was not persisted");
+    }
+
+    const nestedRows = (
+      await readStoreRows<{
+        walletId: string;
+        chain: number;
+        index: number;
+        address: string;
+      }>(page, "addresses")
+    ).filter((row) => row.walletId === nestedSourceId);
+
+    expect(
+      nestedRows.find((row) => row.chain === 0 && row.index === 0)?.address,
+    ).toBe(DEMO_CHAIN_NESTED_FIRST_ADDRESS);
+    expect(
+      nestedRows
+        .filter((row) => row.chain === 0)
+        .every((row) => row.address.startsWith("3")),
+    ).toBe(true);
+
+    const storedNested = (
+      await readStoreRows<{
+        id: string;
+        descriptor?: string;
+        scriptType?: string;
+      }>(page, "sources")
+    ).find((row) => row.id === nestedSourceId);
+
+    expect(storedNested).toMatchObject({
+      descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
+      scriptType: "p2sh-p2wpkh",
+    });
+
+    await reloadSettled(page);
+    await expect(
+      page.getByTestId("source-row").filter({ hasText: "Nested wallet" }),
+    ).toBeVisible();
   });
 
   test("refuses a nested segwit key as a native segwit account", async ({

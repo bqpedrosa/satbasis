@@ -1,4 +1,4 @@
-import type { Address, ChainBoundaryState } from "../contract";
+import type { AccountType, Address, ChainBoundaryState } from "../contract";
 import {
   type AccountKey,
   type AddressPoint,
@@ -168,6 +168,7 @@ export const completedChainWalk = (
 
 const walkChain = (
   key: AccountKey,
+  accountType: AccountType,
   chain: WalletChain,
   usedIndices: readonly number[],
   limit: number,
@@ -180,7 +181,10 @@ const walkChain = (
     const index = addresses.length;
     const isUsed = used.has(index);
 
-    addresses.push({ ...addressFromKey(key, chain, index), used: isUsed });
+    addresses.push({
+      ...addressFromKey(key, accountType, chain, index),
+      used: isUsed,
+    });
     state = observeGapWalk(state, index, isUsed);
 
     if (state.gapProven) {
@@ -202,7 +206,13 @@ export const deriveChain = (
   assertLimit(limit);
   assertUsedIndices(usedIndices);
 
-  return walkChain(parseAccountKey(account), chain, usedIndices, limit);
+  return walkChain(
+    parseAccountKey(account),
+    account.accountType,
+    chain,
+    usedIndices,
+    limit,
+  );
 };
 
 export const deriveWalletChains = (
@@ -220,7 +230,7 @@ export const deriveWalletChains = (
   const key = parseAccountKey(account);
 
   return {
-    external: walkChain(key, 0, external, limit),
-    internal: walkChain(key, 1, internal, limit),
+    external: walkChain(key, account.accountType, 0, external, limit),
+    internal: walkChain(key, account.accountType, 1, internal, limit),
   };
 };

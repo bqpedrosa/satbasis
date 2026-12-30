@@ -7,7 +7,11 @@ import {
   DEMO_CHAIN_LATE_ANSWER,
   DEMO_CHAIN_LATE_IMPORT_HISTORY,
 } from "./chain";
-import { DEMO_WALLET_DESCRIPTOR } from "./sources";
+import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+} from "./sources";
 
 const WALK = deriveWalletChains({
   descriptor: DEMO_WALLET_DESCRIPTOR,
@@ -19,13 +23,30 @@ const INTERNAL = new Set(
   WALK.internal.addresses.map((address) => address.address),
 );
 
-const DERIVED = new Set([...EXTERNAL, ...INTERNAL]);
+const LEGACY_WALK = deriveWalletChains({
+  descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+  accountType: "legacy",
+});
+
+const NESTED_WALK = deriveWalletChains({
+  descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
+  accountType: "nestedSegwit",
+});
+
+const DERIVED = new Set([
+  ...EXTERNAL,
+  ...INTERNAL,
+  ...LEGACY_WALK.external.addresses.map((address) => address.address),
+  ...LEGACY_WALK.internal.addresses.map((address) => address.address),
+  ...NESTED_WALK.external.addresses.map((address) => address.address),
+  ...NESTED_WALK.internal.addresses.map((address) => address.address),
+]);
 
 const answerFor = (address: string) =>
   DEMO_CHAIN_ANSWERS.find((answer) => answer.address === address);
 
 describe("the demo chain answers", () => {
-  it("answers for addresses the demo descriptor derives", () => {
+  it("answers for addresses the demo descriptors derive", () => {
     for (const answer of DEMO_CHAIN_ANSWERS) {
       expect(DERIVED.has(answer.address)).toBe(true);
     }

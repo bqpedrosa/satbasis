@@ -3,9 +3,12 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { base58, bech32 } from "@scure/base";
 import { HDKey } from "@scure/bip32";
 import {
+  ACCOUNT_TYPE_SCRIPT_TYPES,
   type AccountType,
   type Address,
-  SUPPORTED_ACCOUNT_TYPE,
+  type ScriptType,
+  SUPPORTED_ACCOUNT_TYPES,
+  type SupportedAccountType,
 } from "../contract";
 
 const DESCRIPTOR_PREFIX_LENGTH = 4;
@@ -22,13 +25,31 @@ const UINT32_LENGTH = 4;
 
 const MAINNET_HRP = "bc";
 const WITNESS_VERSION = 0;
+const P2PKH_VERSION = 0x00;
+const P2SH_VERSION = 0x05;
+const HASH160_LENGTH = 20;
+const CHECKSUM_LENGTH_BYTES = 4;
+const WITNESS_PROGRAM_PREFIX = [0x00, 0x14] as const;
 
 const UNSUPPORTED_ACCOUNT_TYPE_MESSAGE =
-  "Only a native segwit account descriptor derives addresses";
+  "Only a native segwit, nested segwit or legacy account descriptor derives addresses";
 const UNSUPPORTED_DESCRIPTOR_MESSAGE =
-  "Only a mainnet zpub or xpub descriptor derives addresses";
+  "Only a mainnet zpub, ypub or xpub descriptor derives addresses";
+const PREFIX_MISMATCH_MESSAGE =
+  "The descriptor does not match the declared account type";
 const MALFORMED_DESCRIPTOR_MESSAGE =
   "The descriptor is not a decodable extended public key";
+
+const ALLOWED_PREFIXES: Record<SupportedAccountType, readonly string[]> = {
+  nativeSegwit: ["zpub", "xpub"],
+  nestedSegwit: ["ypub", "xpub"],
+  legacy: ["xpub"],
+};
+
+const isSupportedAccountType = (
+  value: AccountType,
+): value is SupportedAccountType =>
+  SUPPORTED_ACCOUNT_TYPES.some((accountType) => accountType === value);
 
 export type WalletChain = Address["chain"];
 
@@ -44,8 +65,8 @@ export type AddressPoint = Pick<
 
 export type AccountKey = HDKey;
 
-const isDerivablePrefix = (prefix: string): boolean =>
-  prefix === "zpub" || prefix === "xpub";
+const isMainnetPrefix = (prefix: string): boolean =>
+  prefix === "zpub" || prefix === "ypub" || prefix === "xpub";
 
 const decode = (value: string): Uint8Array | null => {
   try {
@@ -63,13 +84,13 @@ const readUint32 = (bytes: Uint8Array, offset: number): number =>
   ).getUint32(0);
 
 export const parseAccountKey = (account: DescriptorAccount): AccountKey => {
-  if (account.accountType !== SUPPORTED_ACCOUNT_TYPE) {
+  if (!isSupportedAccountType(account.accountType)) {
     throw new Error(UNSUPPORTED_ACCOUNT_TYPE_MESSAGE);
   }
 
   const prefix = account.descriptor.slice(0, DESCRIPTOR_PREFIX_LENGTH);
 
-  if (!isDerivablePrefix(prefix)) {
+  if (!isMainnetPrefix(prefix)) {
     throw new Error(UNSUPPORTED_DESCRIPTOR_MESSAGE);
   }
 
@@ -77,6 +98,10 @@ export const parseAccountKey = (account: DescriptorAccount): AccountKey => {
 
   if (payload === null || payload.length !== SERIALIZED_LENGTH) {
     throw new Error(MALFORMED_DESCRIPTOR_MESSAGE);
+  }
+
+  if (!ALLOWED_PREFIXES[account.accountType].includes(prefix)) {
+    throw new Error(PREFIX_MISMATCH_MESSAGE);
   }
 
   return new HDKey({
@@ -88,21 +113,64 @@ export const parseAccountKey = (account: DescriptorAccount): AccountKey => {
   });
 };
 
+const base58Check = (body: Uint8Array): string => {
+  const checksum = sha256(sha256(body)).subarray(0, CHECKSUM_LENGTH_BYTES);
+  const payload = new Uint8Array(body.length + CHECKSUM_LENGTH_BYTES);
+
+  payload.set(body);
+  payload.set(checksum, body.length);
+
+  return base58.encode(payload);
+};
+
+const encodeAddress = (scriptType: ScriptType, hash160: Uint8Array): string => {
+  if (scriptType === "p2wpkh") {
+    return bech32.encode(MAINNET_HRP, [
+      WITNESS_VERSION,
+      ...bech32.toWords(hash160),
+    ]);
+  }
+
+  if (scriptType === "p2pkh") {
+    const body = new Uint8Array(1 + HASH160_LENGTH);
+
+    body[0] = P2PKH_VERSION;
+    body.set(hash160, 1);
+
+    return base58Check(body);
+  }
+
+  const redeemScript = new Uint8Array(
+    WITNESS_PROGRAM_PREFIX.length + HASH160_LENGTH,
+  );
+
+  redeemScript.set(WITNESS_PROGRAM_PREFIX);
+  redeemScript.set(hash160, WITNESS_PROGRAM_PREFIX.length);
+  const body = new Uint8Array(1 + HASH160_LENGTH);
+
+  body[0] = P2SH_VERSION;
+  body.set(ripemd160(sha256(redeemScript)), 1);
+
+  return base58Check(body);
+};
+
 export const addressFromKey = (
   key: AccountKey,
+  accountType: AccountType,
   chain: WalletChain,
   index: number,
 ): AddressPoint => {
+  if (!isSupportedAccountType(accountType)) {
+    throw new Error(UNSUPPORTED_ACCOUNT_TYPE_MESSAGE);
+  }
+
   const node = key.deriveChild(chain).deriveChild(index);
   const hash160 = ripemd160(sha256(node.publicKey as Uint8Array));
 
   return {
     chain,
     index,
-    address: bech32.encode(MAINNET_HRP, [
-      WITNESS_VERSION,
-      ...bech32.toWords(hash160),
-    ]),
+    address: encodeAddress(ACCOUNT_TYPE_SCRIPT_TYPES[accountType], hash160),
     derivationPath: `${chain}/${index}`,
   };
 };
@@ -111,4 +179,5 @@ export const deriveAddress = (
   account: DescriptorAccount,
   chain: WalletChain,
   index: number,
-): AddressPoint => addressFromKey(parseAccountKey(account), chain, index);
+): AddressPoint =>
+  addressFromKey(parseAccountKey(account), account.accountType, chain, index);

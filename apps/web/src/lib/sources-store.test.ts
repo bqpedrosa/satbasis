@@ -102,6 +102,7 @@ describe("sources store", () => {
     const source = await beginWalletSource({
       label: "Ledger",
       descriptor: "zpub-descriptor",
+      scriptType: "p2wpkh",
     });
 
     expect(source.status).toBe("syncing");
@@ -125,6 +126,7 @@ describe("sources store", () => {
       beginWalletSource({
         label: "STRIKE MAIN",
         descriptor: "zpub-descriptor",
+        scriptType: "p2wpkh",
       }),
     ).rejects.toThrow(DuplicateSourceLabelError);
 
@@ -156,11 +158,13 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Ledger cold",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     const refusal = beginWalletSource({
       label: "Ledger again",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     await expect(refusal).rejects.toThrow(DuplicateSourceDescriptorError);
@@ -171,12 +175,14 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Ledger cold",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     await expect(
       beginWalletSource({
         label: "Ledger as xpub",
         descriptor: DEMO_XPUB_DESCRIPTOR,
+        scriptType: "p2wpkh",
       }),
     ).rejects.toMatchObject({ label: "Ledger cold" });
   });
@@ -185,24 +191,28 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Account zero",
       descriptor: `  ${DEMO_WALLET_DESCRIPTOR}\n`,
+      scriptType: "p2wpkh",
     });
 
     await expect(
       beginWalletSource({
         label: "Zero again",
         descriptor: DEMO_WALLET_DESCRIPTOR,
+        scriptType: "p2wpkh",
       }),
     ).rejects.toMatchObject({ label: "Account zero" });
 
     await beginWalletSource({
       label: "Account one",
       descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     await expect(
       beginWalletSource({
         label: "One again",
         descriptor: `  ${DEMO_SECOND_ACCOUNT_DESCRIPTOR}\n`,
+        scriptType: "p2wpkh",
       }),
     ).rejects.toMatchObject({ label: "Account one" });
   });
@@ -211,11 +221,13 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Account zero",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     const second = await beginWalletSource({
       label: "Account one",
       descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     expect(second.label).toBe("Account one");
@@ -241,6 +253,7 @@ describe("sources store", () => {
     const source = await beginWalletSource({
       label: "Ledger cold",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     expect(source.label).toBe("Ledger cold");
@@ -263,6 +276,7 @@ describe("sources store", () => {
       beginWalletSource({
         label: "Looks new",
         descriptor: DEMO_XPUB_DESCRIPTOR,
+        scriptType: "p2wpkh",
       }),
     ).rejects.toMatchObject({ label: "Failed wallet" });
   });
@@ -271,11 +285,13 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Placeholder one",
       descriptor: "zpub-placeholder",
+      scriptType: "p2wpkh",
     });
 
     const second = await beginWalletSource({
       label: "Placeholder two",
       descriptor: "zpub-placeholder-again",
+      scriptType: "p2wpkh",
     });
 
     expect(second.label).toBe("Placeholder two");
@@ -285,6 +301,7 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Ledger cold",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
     const before = await listStoreSources();
 
@@ -292,6 +309,7 @@ describe("sources store", () => {
       beginWalletSource({
         label: "Ledger again",
         descriptor: DEMO_XPUB_DESCRIPTOR,
+        scriptType: "p2wpkh",
       }),
     ).rejects.toThrow(DuplicateSourceDescriptorError);
 
@@ -304,12 +322,14 @@ describe("sources store", () => {
     await beginWalletSource({
       label: "Ledger cold",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     await expect(
       beginWalletSource({
         label: "  ledger COLD ",
         descriptor: DEMO_XPUB_DESCRIPTOR,
+        scriptType: "p2wpkh",
       }),
     ).rejects.toThrow(DuplicateSourceLabelError);
   });
@@ -412,10 +432,12 @@ describe("sources store", () => {
     const removed = await beginWalletSource({
       label: "Ledger gone",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
     const kept = await beginWalletSource({
       label: "Ledger kept",
       descriptor: DEMO_SECOND_ACCOUNT_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     await db.addresses.bulkPut([makeAddress(removed.id), makeAddress(kept.id)]);
@@ -440,6 +462,7 @@ describe("sources store", () => {
     const source = await beginWalletSource({
       label: "Ledger empty",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
 
     await expect(removeSource(source.id)).resolves.toBeUndefined();
@@ -453,6 +476,7 @@ describe("sources store", () => {
     const source = await beginWalletSource({
       label: "Ledger moved",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
     const events = makeDemoLedgerEvents();
     const [attributed, deleted] = events;
@@ -487,6 +511,7 @@ describe("sources store", () => {
     const source = await beginWalletSource({
       label: "Ledger stubborn",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
     const removeChainState = vi
       .spyOn(chainStateRepository, "removeWalletChainState")
@@ -547,6 +572,7 @@ describe("sources store", () => {
     const source = await beginWalletSource({
       label: "Ledger partial",
       descriptor: DEMO_WALLET_DESCRIPTOR,
+      scriptType: "p2wpkh",
     });
     const removeChainState = vi
       .spyOn(chainStateRepository, "removeWalletChainState")

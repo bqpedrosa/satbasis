@@ -7,11 +7,15 @@ import {
   EXTENSION_BATCH_SIZE,
   makeAddressId,
   type ScanFailureCode,
+  type ScriptType,
   type Source,
   type WalletCoverage,
   type WalletScan,
 } from "@satbasis/core";
-import { DEMO_WALLET_DESCRIPTOR } from "@satbasis/core/fixtures";
+import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+} from "@satbasis/core/fixtures";
 import { describe, expect, it, vi } from "vitest";
 import {
   type ChainHistoryTransaction,
@@ -29,6 +33,11 @@ vi.mock("./valuation-currency", () => ({
 const ACCOUNT = {
   descriptor: DEMO_WALLET_DESCRIPTOR,
   accountType: "nativeSegwit",
+} as const;
+
+const LEGACY_ACCOUNT = {
+  descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+  accountType: "legacy",
 } as const;
 
 const WALLET_ID = "wallet_run";
@@ -170,6 +179,7 @@ const makeChainState = (options: ChainStateOptions = {}) => {
 
 type SourceOptions = {
   descriptor?: string | null;
+  scriptType?: ScriptType;
   failRead?: boolean;
   failStamp?: boolean;
   vanishOnCompletion?: boolean;
@@ -202,9 +212,19 @@ const makeSources = (options: SourceOptions = {}) => {
           throw new Error("storage blocked");
         }
 
-        return options.descriptor === undefined
-          ? DEMO_WALLET_DESCRIPTOR
-          : options.descriptor;
+        const descriptor =
+          options.descriptor === undefined
+            ? DEMO_WALLET_DESCRIPTOR
+            : options.descriptor;
+
+        return descriptor === null
+          ? null
+          : {
+              sourceId,
+              descriptor,
+              createdAt: source.createdAt,
+              scriptType: options.scriptType ?? "p2wpkh",
+            };
       },
       recordWalletScanOutcome: async (
         _sourceId: string,
@@ -243,6 +263,7 @@ const makeSources = (options: SourceOptions = {}) => {
           sourceId: source.id,
           descriptor: DEMO_WALLET_DESCRIPTOR,
           createdAt: source.createdAt,
+          scriptType: "p2wpkh" as const,
         },
       ],
     },
@@ -449,6 +470,7 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
             sourceId: WALLET_ID,
             descriptor: DEMO_WALLET_DESCRIPTOR,
             createdAt: 500,
+            scriptType: "p2wpkh",
           },
         ],
       },
@@ -669,6 +691,41 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
 
     expect(result).toEqual({ ok: false, reason: "unavailable" });
     expect(calls).toEqual([]);
+  });
+
+  it("reads a stored legacy script type and walks its p2pkh addresses", async () => {
+    const sources = makeSources({
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      scriptType: "p2pkh",
+    });
+    const chainState = makeChainState();
+    const legacyFirst = deriveAddress(LEGACY_ACCOUNT, 0, 0).address;
+    const { port, calls } = makePort({ used: [legacyFirst] });
+
+    const first = await run(port, chainState.store, sources.store);
+
+    expect(first.ok).toBe(true);
+    expect(calls.some((call) => call.address === legacyFirst)).toBe(true);
+    expect(calls.some((call) => call.address === EXTERNAL[0].address)).toBe(
+      false,
+    );
+    expect(
+      [...chainState.rows.values()].find(
+        (row) => row.chain === 0 && row.index === 0,
+      )?.address,
+    ).toBe(legacyFirst);
+    expect(legacyFirst.startsWith("1")).toBe(true);
+
+    const secondPort = makePort({ used: [legacyFirst] });
+    const second = await run(secondPort.port, chainState.store, sources.store);
+
+    expect(second.ok).toBe(true);
+    expect(secondPort.calls.some((call) => call.address === legacyFirst)).toBe(
+      true,
+    );
+    expect(
+      secondPort.calls.some((call) => call.address === EXTERNAL[0].address),
+    ).toBe(false);
   });
 
   it("reads the descriptor by id and never carries it onward", async () => {

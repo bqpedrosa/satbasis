@@ -1,4 +1,6 @@
 import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   DEMO_XPUB_DESCRIPTOR,
   DEMO_YPUB_DESCRIPTOR,
@@ -63,7 +65,35 @@ describe("validateWalletDescriptor", () => {
     ).toMatchObject({ valid: true, prefix: "xpub", scriptType: "p2wpkh" });
   });
 
-  it("rejects a legacy account", () => {
+  it("accepts a legacy xpub once confirmed", () => {
+    expect(
+      validateWalletDescriptor(DEMO_BIP44_XPUB_DESCRIPTOR, {
+        accountType: "legacy",
+        confirmedPrefix: true,
+      }),
+    ).toEqual({
+      valid: true,
+      prefix: "xpub",
+      accountType: "legacy",
+      scriptType: "p2pkh",
+    });
+  });
+
+  it("accepts a nested segwit ypub without an xpub confirmation", () => {
+    expect(
+      validateWalletDescriptor(DEMO_BIP49_YPUB_DESCRIPTOR, {
+        accountType: "nestedSegwit",
+        confirmedPrefix: false,
+      }),
+    ).toEqual({
+      valid: true,
+      prefix: "ypub",
+      accountType: "nestedSegwit",
+      scriptType: "p2sh-p2wpkh",
+    });
+  });
+
+  it("refuses a ypub declared legacy", () => {
     expect(
       validateWalletDescriptor(DEMO_YPUB_DESCRIPTOR, {
         accountType: "legacy",
@@ -71,7 +101,7 @@ describe("validateWalletDescriptor", () => {
       }),
     ).toEqual({
       valid: false,
-      reason: "unsupportedAccountType",
+      reason: "prefixMismatch",
       detectedPrefix: "ypub",
     });
   });

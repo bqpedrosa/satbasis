@@ -1,11 +1,13 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58, hex } from "@scure/base";
 import {
+  ACCOUNT_TYPE_SCRIPT_TYPES,
   DESCRIPTOR_PREFIXES,
   type DescriptorIntake,
   type DescriptorPrefix,
   type DescriptorValidation,
-  SUPPORTED_ACCOUNT_TYPE,
+  SUPPORTED_ACCOUNT_TYPES,
+  type SupportedAccountType,
 } from "../contract";
 
 const DESCRIPTOR_PREFIX_LENGTH = 4;
@@ -19,6 +21,20 @@ const SERIALIZED_LENGTH = EXTENDED_KEY_LENGTH + CHECKSUM_LENGTH;
 const DEPTH_OFFSET = SERIALIZED_VERSION_LENGTH;
 const ACCOUNT_LEVEL_DEPTH = 3;
 const CHAIN_CODE_OFFSET = 13;
+
+const ALLOWED_PREFIXES: Record<
+  SupportedAccountType,
+  readonly DescriptorPrefix[]
+> = {
+  nativeSegwit: ["zpub", "xpub"],
+  nestedSegwit: ["ypub", "xpub"],
+  legacy: ["xpub"],
+};
+
+const isSupportedAccountType = (
+  value: DescriptorIntake["accountType"],
+): value is SupportedAccountType =>
+  SUPPORTED_ACCOUNT_TYPES.some((accountType) => accountType === value);
 
 const readPrefix = (value: string): DescriptorPrefix | null => {
   const candidate = value.slice(0, DESCRIPTOR_PREFIX_LENGTH);
@@ -95,7 +111,7 @@ export const validateDescriptor = (
     return { valid: false, reason: "notAccountLevel", detectedPrefix };
   }
 
-  if (intake.accountType !== SUPPORTED_ACCOUNT_TYPE) {
+  if (!isSupportedAccountType(intake.accountType)) {
     return { valid: false, reason: "unsupportedAccountType", detectedPrefix };
   }
 
@@ -103,14 +119,14 @@ export const validateDescriptor = (
     return { valid: false, reason: "unconfirmedPrefix", detectedPrefix };
   }
 
-  if (detectedPrefix !== "zpub" && detectedPrefix !== "xpub") {
+  if (!ALLOWED_PREFIXES[intake.accountType].includes(detectedPrefix)) {
     return { valid: false, reason: "prefixMismatch", detectedPrefix };
   }
 
   return {
     valid: true,
     prefix: detectedPrefix,
-    accountType: SUPPORTED_ACCOUNT_TYPE,
-    scriptType: "p2wpkh",
+    accountType: intake.accountType,
+    scriptType: ACCOUNT_TYPE_SCRIPT_TYPES[intake.accountType],
   };
 };

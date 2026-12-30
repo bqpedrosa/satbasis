@@ -3,6 +3,7 @@ import {
   type AcquisitionEvent,
   type ChainStateUtxo,
   computeLots,
+  deriveWalletChains,
   FIFO_LOT_STRATEGY,
   LEDGER_EVENT_ID_NAMESPACE,
   type LedgerEvent,
@@ -12,8 +13,14 @@ import {
   type SelfTransferInEvent,
   type Source,
   type UnknownBasisAcquisitionEvent,
+  validateDescriptor,
 } from "@satbasis/core";
-import { makeDemoSource } from "@satbasis/core/fixtures";
+import {
+  DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_WALLET_DESCRIPTOR,
+  makeDemoSource,
+} from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { derivePortfolioSnapshot } from "@/lib";
 import {
@@ -41,9 +48,11 @@ import {
   listGroups,
   listSources,
   listUtxos,
+  listWalletDescriptors,
   queryEventPage,
   recordUtxos,
   recordWalletReceipts,
+  saveWalletSource,
   upsertEvents,
   upsertSources,
 } from "./index";
@@ -1199,5 +1208,212 @@ describe("a deleted receipt and the wallet pass", () => {
         description: null,
       },
     ]);
+  });
+});
+
+describe("a transfer from an added non-native account to a native segwit account", () => {
+  type AccountSeed = {
+    id: string;
+    label: string;
+    descriptor: string;
+    accountType: "legacy" | "nestedSegwit" | "nativeSegwit";
+    confirmedPrefix: boolean;
+    expectedPrefix: "xpub" | "ypub" | "zpub";
+    expectedScriptType: "p2pkh" | "p2sh-p2wpkh" | "p2wpkh";
+    expectedAddressPrefix: "1" | "3" | "bc1";
+  };
+
+  const addAccount = async (account: AccountSeed): Promise<void> => {
+    const validation = validateDescriptor(account.descriptor, {
+      accountType: account.accountType,
+      confirmedPrefix: account.confirmedPrefix,
+    });
+
+    expect(validation).toEqual({
+      valid: true,
+      prefix: account.expectedPrefix,
+      accountType: account.accountType,
+      scriptType: account.expectedScriptType,
+    });
+
+    const walk = deriveWalletChains({
+      descriptor: account.descriptor,
+      accountType: account.accountType,
+    });
+
+    expect(
+      walk.external.addresses[0]?.address.startsWith(
+        account.expectedAddressPrefix,
+      ),
+    ).toBe(true);
+
+    const source: Source = makeDemoSource({
+      id: account.id,
+      kind: "wallet",
+      label: account.label,
+      lastSyncedAt: NOW,
+    });
+
+    await saveWalletSource({
+      source,
+      descriptor: account.descriptor,
+      scriptType: account.expectedScriptType,
+    });
+  };
+
+  const expectKnownBasisCarriedToNative = async (
+    sourceAccount: AccountSeed,
+  ): Promise<void> => {
+    const nativeAccount: AccountSeed = {
+      id: "src_added_native",
+      label: "Native wallet",
+      descriptor: DEMO_WALLET_DESCRIPTOR,
+      accountType: "nativeSegwit",
+      confirmedPrefix: false,
+      expectedPrefix: "zpub",
+      expectedScriptType: "p2wpkh",
+      expectedAddressPrefix: "bc1",
+    };
+
+    await addAccount(sourceAccount);
+    await addAccount(nativeAccount);
+
+    const walletSources = await listWalletDescriptors();
+
+    expect(walletSources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceId: sourceAccount.id,
+          descriptor: sourceAccount.descriptor,
+          scriptType: sourceAccount.expectedScriptType,
+        }),
+        expect.objectContaining({
+          sourceId: nativeAccount.id,
+          descriptor: nativeAccount.descriptor,
+          scriptType: nativeAccount.expectedScriptType,
+        }),
+      ]),
+    );
+
+    const fundingTxid = "f1".repeat(32);
+    const spendTxid = "f2".repeat(32);
+    const spentBlockTime = BLOCK_TIME + 60_000;
+    const funding = makeUtxo(sourceAccount.id, fundingTxid, 0, {
+      blockHeight: 800_000,
+      blockTime: BLOCK_TIME,
+      spentByTxid: spendTxid,
+      spentBlockHeight: 800_010,
+      spentBlockTime,
+      spentFeeSats: 0,
+    });
+    const received = makeUtxo(nativeAccount.id, spendTxid, 0, {
+      valueSats: funding.valueSats,
+      blockHeight: 800_010,
+      blockTime: spentBlockTime,
+    });
+
+    await seedWallet(sourceAccount.id, [funding]);
+    await seedWallet(nativeAccount.id, [received]);
+
+    const acquisition: AcquisitionEvent = {
+      id: receiptIdFor(funding),
+      type: "acquisition",
+      occurredAt: BLOCK_TIME,
+      updatedAt: OLD_NOW,
+      settlementCurrency: "USD",
+      sats: funding.valueSats,
+      feeSats: null,
+      description: null,
+      note: null,
+      sourceId: sourceAccount.id,
+      sourceLabel: sourceAccount.label,
+      counterparty: null,
+      externalId: `${funding.txid}:0`,
+      txid: funding.txid,
+      amountMinor: 5_000,
+      basisProvenance: "recorded",
+      classification: null,
+    };
+
+    await upsertEvents([acquisition]);
+    await recordWalletReceipts({
+      sourceId: sourceAccount.id,
+      sourceLabel: sourceAccount.label,
+      settlementCurrency: "USD",
+      now: NOW,
+      walletSources,
+    });
+    await recordWalletReceipts({
+      sourceId: nativeAccount.id,
+      sourceLabel: nativeAccount.label,
+      settlementCurrency: "USD",
+      now: NOW,
+      walletSources,
+    });
+
+    const events = await listEvents();
+    const outflow = events.find((event) => event.type === "selfTransferOut");
+    const inflow = events.find((event) => event.type === "selfTransferIn");
+
+    if (
+      outflow?.type !== "selfTransferOut" ||
+      inflow?.type !== "selfTransferIn"
+    ) {
+      throw new Error("the wallet pass should write both transfer sides");
+    }
+
+    expect(outflow).toMatchObject({
+      sourceId: sourceAccount.id,
+      sourceLabel: sourceAccount.label,
+      txid: spendTxid,
+      pairingStatus: "paired",
+      pairedEventId: inflow.id,
+    });
+    expect(inflow).toMatchObject({
+      sourceId: nativeAccount.id,
+      sourceLabel: nativeAccount.label,
+      txid: spendTxid,
+      pairingStatus: "paired",
+      pairedEventId: outflow.id,
+    });
+
+    const result = computeLots(events, FIFO_LOT_STRATEGY, []);
+
+    expect(result.lots).toEqual([
+      expect.objectContaining({
+        sourceId: nativeAccount.id,
+        sourceLabel: nativeAccount.label,
+        sats: funding.valueSats,
+        satsRemaining: funding.valueSats,
+        basisMinor: 5_000,
+      }),
+    ]);
+    expect(result.unknownBasisSats).toBe(0);
+  };
+
+  it("pairs a legacy-to-native self-transfer from added accounts and carries the known basis", async () => {
+    await expectKnownBasisCarriedToNative({
+      id: "src_added_legacy",
+      label: "Old wallet",
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      accountType: "legacy",
+      confirmedPrefix: true,
+      expectedPrefix: "xpub",
+      expectedScriptType: "p2pkh",
+      expectedAddressPrefix: "1",
+    });
+  });
+
+  it("pairs a nested-to-native self-transfer from added accounts and carries the known basis", async () => {
+    await expectKnownBasisCarriedToNative({
+      id: "src_added_nested",
+      label: "Nested wallet",
+      descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
+      accountType: "nestedSegwit",
+      confirmedPrefix: false,
+      expectedPrefix: "ypub",
+      expectedScriptType: "p2sh-p2wpkh",
+      expectedAddressPrefix: "3",
+    });
   });
 });
