@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { app } from "../../app";
+import { app, createApp } from "../../app";
 import {
   expectError,
   expectSuccess,
   jsonResponse,
 } from "../../test/json-response";
 import { stubRejectedFetch } from "../../test/transport-failure";
+import { setup, WEB_ORIGIN } from "../../test/web-origin";
 import { type FxSeriesResponse, fetchFxSeries } from ".";
 
 const RANGE_QUERY =
@@ -63,6 +64,51 @@ const expectProviderFailure = async (code: string) => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("GET /api/v1/fx/series access control", () => {
+  it("rejects a request from a disallowed origin", async () => {
+    const fetchMock = stubProvider(SERIES_PAYLOAD);
+    const application = setup(createApp);
+
+    const res = await application.request(`/api/v1/fx/series?${RANGE_QUERY}`, {
+      headers: { origin: "https://foreign.test" },
+    });
+
+    expect(res.status).toBe(403);
+    expect((await expectError(res)).code).toBe("CHAIN_ORIGIN_FORBIDDEN");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("serves the configured origin and a request with no origin", async () => {
+    stubProvider(SERIES_PAYLOAD);
+    const application = setup(createApp);
+
+    expect(
+      (
+        await application.request(`/api/v1/fx/series?${RANGE_QUERY}`, {
+          headers: { origin: WEB_ORIGIN },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await application.request(`/api/v1/fx/series?${RANGE_QUERY}`)).status,
+    ).toBe(200);
+  });
+
+  it("refuses a foreign origin before validating the query", async () => {
+    const fetchMock = stubProvider(SERIES_PAYLOAD);
+    const application = setup(createApp);
+
+    const res = await application.request(
+      "/api/v1/fx/series?baseCurrency=BRL&quoteCurrency=USD",
+      { headers: { origin: "https://foreign.test" } },
+    );
+
+    expect(res.status).toBe(403);
+    expect((await expectError(res)).code).toBe("CHAIN_ORIGIN_FORBIDDEN");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /api/v1/fx/series", () => {
@@ -196,6 +242,31 @@ describe("GET /api/v1/fx/series", () => {
 
     await expectProviderFailure("FX_PROVIDER_INVALID_RESPONSE");
   });
+
+  it("maps a redirected upstream to a bad gateway", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.test/redirected" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await app.request(`/api/v1/fx/series?${RANGE_QUERY}`);
+
+    expect(res.status).toBe(502);
+    const refusal = await expectError(res);
+    expect(refusal.code).toBe("FX_PROVIDER_ERROR");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "https://evil.test/redirected",
+      expect.anything(),
+    );
+    const body = JSON.stringify(refusal);
+    expect(body).not.toContain("evil.test");
+    expect(body).not.toContain("frankfurter");
+  });
 });
 
 describe("fetchFxSeries", () => {
@@ -224,6 +295,7 @@ describe("fetchFxSeries", () => {
     ).rejects.toBe(rejection);
     expect(fetchMock).toHaveBeenCalledWith(expect.any(String), {
       signal: controller.signal,
+      redirect: "manual",
     });
   });
 });

@@ -1,6 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import { apiResponseError, apiResponseSuccess } from "../../lib";
+import {
+  apiResponseError,
+  apiResponseSuccess,
+  type RelayGuard,
+} from "../../lib";
 import {
   type FxQuery,
   type FxSeriesResponse,
@@ -19,10 +23,8 @@ const validateFxQuery = zValidator("query", fxQuerySchema, (result, c) => {
   }
 });
 
-export const fxRoutes = new Hono().get(
-  "/series",
-  validateFxQuery,
-  async (c) => {
+export const createFxRoutes = (guard: RelayGuard) =>
+  new Hono().use("*", guard).get("/series", validateFxQuery, async (c) => {
     const query: FxQuery = c.req.valid("query");
     const series: FxSeriesResponse = await fetchFxSeries(
       query,
@@ -30,5 +32,4 @@ export const fxRoutes = new Hono().get(
     );
 
     return c.json(apiResponseSuccess(series), 200);
-  },
-);
+  });

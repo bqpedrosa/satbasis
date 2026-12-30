@@ -36,7 +36,7 @@ export const requestUpstreamJson = async <T>(
   let response: Response;
 
   try {
-    response = await fetch(url, { signal });
+    response = await fetch(url, { signal, redirect: "manual" });
   } catch (error) {
     if (signal?.aborted) {
       throw error;

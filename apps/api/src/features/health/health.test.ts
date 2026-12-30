@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { app } from "../../app";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { app, createApp } from "../../app";
+import { env } from "../../lib";
 import { expectError, expectSuccess } from "../../test/json-response";
+import { stubUpstreams } from "../../test/stub-upstreams";
 import type { HealthResponse } from ".";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("GET /api/v1/health", () => {
   it("returns the standard success envelope", async () => {
@@ -45,6 +51,30 @@ describe("GET /api/v1/health", () => {
       "http://localhost:3000",
     );
   });
+
+  it.each([
+    ["price", "/api/v1/price/series?currency=USD"],
+    [
+      "FX",
+      "/api/v1/fx/series?baseCurrency=EUR&quoteCurrency=USD&startDate=2024-01-01&endDate=2024-01-31",
+    ],
+    ["chain", "/api/v1/chain/tip"],
+  ])(
+    "answers without an origin and leaves the query budget unspent for %s",
+    async (_label, path) => {
+      stubUpstreams();
+      const application = createApp({
+        config: { ...env, CHAIN_RATE_LIMIT_BUDGET: 1 },
+      });
+      const bind = { incoming: { socket: { remoteAddress: "203.0.113.9" } } };
+
+      const health = await application.request("/api/v1/health", {}, bind);
+      const query = await application.request(path, {}, bind);
+
+      expect(health.status).toBe(200);
+      expect(query.status).toBe(200);
+    },
+  );
 
   it("answers cross-origin preflight requests", async () => {
     const res = await app.request("/api/v1/health", {

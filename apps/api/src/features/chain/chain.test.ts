@@ -741,6 +741,58 @@ describe("chain origin check", () => {
   });
 });
 
+describe("chain redirect refusal", () => {
+  const REDIRECT_TARGET = "https://evil.test/redirected";
+
+  it("reports a redirected upstream as a refusal", async () => {
+    const cases = [
+      {
+        path: `/api/v1/chain/utxos?address=${ADDRESS}`,
+        code: "CHAIN_UTXO_LIMIT_EXCEEDED",
+      },
+      {
+        path: `/api/v1/chain/history?address=${ADDRESS}`,
+        code: "CHAIN_HISTORY_LIMIT_EXCEEDED",
+      },
+      { path: "/api/v1/chain/tip", code: "CHAIN_UPSTREAM_ERROR" },
+      {
+        path: `/api/v1/chain/outspend?txid=${TXID}&vout=0`,
+        code: "CHAIN_UPSTREAM_ERROR",
+      },
+      {
+        path: `/api/v1/chain/transaction?txid=${TXID}`,
+        code: "CHAIN_UPSTREAM_ERROR",
+      },
+    ];
+
+    for (const { path, code } of cases) {
+      const fetchMock = stubFetch(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: REDIRECT_TARGET },
+          }),
+      );
+      const { application } = setup();
+
+      const res = await request(application, path);
+
+      expect(res.status).toBe(502);
+      const refusal = await expectError(res);
+      expect(refusal.code).toBe(code);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        REDIRECT_TARGET,
+        expect.anything(),
+      );
+      const body = JSON.stringify(refusal);
+      expect(body).not.toContain(REDIRECT_TARGET);
+      expect(body).not.toContain("evil.test");
+      expect(body).not.toContain("mempool.space");
+    }
+  });
+});
+
 describe("chain refusal codes", () => {
   it("gives each refusal its own code and a non-200 status", async () => {
     const scenarios: Array<{ status: number; code: string }> = [];

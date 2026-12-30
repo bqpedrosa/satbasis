@@ -10,7 +10,6 @@ export { type Env, env } from "./env";
 export {
   AppError,
   ChainHistoryLimitExceededError,
-  ChainOriginForbiddenError,
   ChainRateLimitedError,
   ChainTransactionNotFoundError,
   ChainUpstreamError,
@@ -26,10 +25,13 @@ export {
 } from "./errors";
 export { httpLoggerMiddleware } from "./http-logger";
 export { type Logger, logger } from "./logger";
+export { createRateLimiter } from "./rate-limit";
 export {
-  createRateLimiter,
-  type RateLimiter,
-} from "./rate-limit";
+  createOriginGuard,
+  createRateLimitGuard,
+  createRelayGuard,
+  type RelayGuard,
+} from "./relay-guards";
 export { createRequestIdMiddleware } from "./request-id";
 export type { AppVariables } from "./types";
 export { requestUpstreamJson } from "./upstream";

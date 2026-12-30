@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { app } from "../../app";
+import { app, createApp } from "../../app";
 import {
   expectError,
   expectSuccess,
   jsonResponse,
 } from "../../test/json-response";
 import { stubRejectedFetch } from "../../test/transport-failure";
+import { setup, WEB_ORIGIN } from "../../test/web-origin";
 import { fetchPriceSeries, type PriceSeriesResponse } from ".";
 
 const SERIES_PAYLOAD = {
@@ -44,6 +45,56 @@ const stubProvider = ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("GET /api/v1/price/series access control", () => {
+  it("rejects a request from a disallowed origin", async () => {
+    const fetchMock = stubProvider({
+      historical: SERIES_PAYLOAD,
+      spot: SPOT_PAYLOAD,
+    });
+    const application = setup(createApp);
+
+    const res = await application.request("/api/v1/price/series?currency=USD", {
+      headers: { origin: "https://foreign.test" },
+    });
+
+    expect(res.status).toBe(403);
+    expect((await expectError(res)).code).toBe("CHAIN_ORIGIN_FORBIDDEN");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("serves the configured origin and a request with no origin", async () => {
+    stubProvider({ historical: SERIES_PAYLOAD, spot: SPOT_PAYLOAD });
+    const application = setup(createApp);
+
+    expect(
+      (
+        await application.request("/api/v1/price/series?currency=USD", {
+          headers: { origin: WEB_ORIGIN },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await application.request("/api/v1/price/series?currency=USD")).status,
+    ).toBe(200);
+  });
+
+  it("refuses a foreign origin before validating the query", async () => {
+    const fetchMock = stubProvider({
+      historical: SERIES_PAYLOAD,
+      spot: SPOT_PAYLOAD,
+    });
+    const application = setup(createApp);
+
+    const res = await application.request("/api/v1/price/series?currency=BRL", {
+      headers: { origin: "https://foreign.test" },
+    });
+
+    expect(res.status).toBe(403);
+    expect((await expectError(res)).code).toBe("CHAIN_ORIGIN_FORBIDDEN");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /api/v1/price/series", () => {
@@ -164,6 +215,55 @@ describe("GET /api/v1/price/series", () => {
     expect(res.status).toBe(502);
     expect((await expectError(res)).code).toBe("PRICE_PROVIDER_ERROR");
   });
+
+  it("maps a redirected historical provider request to a bad gateway", async () => {
+    const fetchMock = vi.fn(async (input: string) =>
+      String(input).includes("historical-price")
+        ? new Response(null, {
+            status: 302,
+            headers: { location: "https://evil.test/redirected" },
+          })
+        : jsonResponse(SPOT_PAYLOAD),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await app.request("/api/v1/price/series?currency=USD");
+
+    expect(res.status).toBe(502);
+    const refusal = await expectError(res);
+    expect(refusal.code).toBe("PRICE_PROVIDER_ERROR");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "https://evil.test/redirected",
+      expect.anything(),
+    );
+    const body = JSON.stringify(refusal);
+    expect(body).not.toContain("evil.test");
+    expect(body).not.toContain("mempool.space");
+  });
+
+  it("keeps the series when the current price request is redirected", async () => {
+    const fetchMock = vi.fn(async (input: string) =>
+      String(input).includes("historical-price")
+        ? jsonResponse(SERIES_PAYLOAD)
+        : new Response(null, {
+            status: 302,
+            headers: { location: "https://evil.test/redirected" },
+          }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await app.request("/api/v1/price/series?currency=USD");
+
+    expect(res.status).toBe(200);
+    const data = await expectSuccess<PriceSeriesResponse>(res);
+    expect(data.spotTimestamp).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "https://evil.test/redirected",
+      expect.anything(),
+    );
+  });
 });
 
 describe("fetchPriceSeries", () => {
@@ -184,6 +284,7 @@ describe("fetchPriceSeries", () => {
     );
     expect(fetchMock).toHaveBeenCalledWith(expect.any(String), {
       signal: controller.signal,
+      redirect: "manual",
     });
   });
 });

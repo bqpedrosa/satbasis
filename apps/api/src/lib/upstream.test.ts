@@ -31,6 +31,29 @@ describe("requestUpstreamJson", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(URL, {
       signal: controller.signal,
+      redirect: "manual",
+    });
+  });
+
+  it("refuses an upstream redirect and reports its status", async () => {
+    const fetchMock = vi.fn(
+      async (_input: string, _init?: RequestInit) =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://upstream.test/moved" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await requestUpstreamJson(schema, URL);
+
+    expect(result).toEqual({
+      ok: false,
+      failure: { reason: "request", status: 302, url: URL, retryAfterMs: null },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      redirect: "manual",
     });
   });
 

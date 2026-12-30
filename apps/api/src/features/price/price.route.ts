@@ -1,6 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import { apiResponseError, apiResponseSuccess } from "../../lib";
+import {
+  apiResponseError,
+  apiResponseSuccess,
+  type RelayGuard,
+} from "../../lib";
 import { type PriceSeriesResponse, priceQuerySchema } from "./price.schema";
 import { fetchPriceSeries } from "./price.service";
 
@@ -19,10 +23,8 @@ const validatePriceQuery = zValidator(
   },
 );
 
-export const priceRoutes = new Hono().get(
-  "/series",
-  validatePriceQuery,
-  async (c) => {
+export const createPriceRoutes = (guard: RelayGuard) =>
+  new Hono().use("*", guard).get("/series", validatePriceQuery, async (c) => {
     const { currency } = c.req.valid("query");
     const series: PriceSeriesResponse = await fetchPriceSeries(
       currency,
@@ -30,5 +32,4 @@ export const priceRoutes = new Hono().get(
     );
 
     return c.json(apiResponseSuccess(series), 200);
-  },
-);
+  });

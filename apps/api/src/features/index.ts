@@ -14,14 +14,18 @@ export {
   createChainConfig,
   createChainRoutes,
 } from "./chain";
-export { type FxQuery, type FxSeriesResponse, fxRoutes } from "./fx";
+export {
+  createFxRoutes,
+  type FxQuery,
+  type FxSeriesResponse,
+} from "./fx";
 export {
   type HealthQuery,
   type HealthResponse,
   healthRoutes,
 } from "./health";
 export {
+  createPriceRoutes,
   type PriceQuery,
   type PriceSeriesResponse,
-  priceRoutes,
 } from "./price";

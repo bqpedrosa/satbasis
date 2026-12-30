@@ -3,14 +3,10 @@ import { Hono } from "hono";
 import {
   apiResponseError,
   apiResponseSuccess,
-  type RateLimiter,
+  type RelayGuard,
 } from "../../lib";
 import type { ChainConfig } from "./chain.config";
-import {
-  createOriginGuard,
-  createRateLimitGuard,
-  createUpstreamAllowlistGuard,
-} from "./chain.guards";
+import { createUpstreamAllowlistGuard } from "./chain.guards";
 import { createChainPort } from "./chain.port";
 import {
   type ChainHistoryResponse,
@@ -109,15 +105,11 @@ const validateTransactionQuery = zValidator(
   },
 );
 
-export const createChainRoutes = (
-  config: ChainConfig,
-  limiter: RateLimiter,
-) => {
+export const createChainRoutes = (config: ChainConfig, guard: RelayGuard) => {
   const port = createChainPort(config);
 
   return new Hono()
-    .use("*", createOriginGuard(config.webOrigin))
-    .use("*", createRateLimitGuard(limiter))
+    .use("*", guard)
     .use("*", createUpstreamAllowlistGuard(config))
     .get("/utxos", validateChainQuery, async (c) => {
       const { address } = c.req.valid("query");

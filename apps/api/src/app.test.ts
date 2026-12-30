@@ -1,8 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { app, createApp } from "./app";
-import { env } from "./lib";
+import { type Env, env } from "./lib";
 import { completedEntries, createCapturedLogger } from "./test/captured-logger";
 import { expectError } from "./test/json-response";
+import { stubUpstreams } from "./test/stub-upstreams";
+
+const PEER = "203.0.113.9";
+const OTHER_PEER = "203.0.113.10";
+const PRICE_PATH = "/api/v1/price/series?currency=USD";
+const FX_PATH =
+  "/api/v1/fx/series?baseCurrency=EUR&quoteCurrency=USD&startDate=2024-01-01&endDate=2024-01-31";
+const CHAIN_PATH = "/api/v1/chain/tip";
+
+const setup = (overrides: Partial<Env> = {}) =>
+  createApp({ config: { ...env, ...overrides } });
+
+const request = (
+  application: ReturnType<typeof createApp>,
+  path: string,
+  remoteAddress = PEER,
+) => application.request(path, {}, { incoming: { socket: { remoteAddress } } });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const REMOVED_ROUTES = [
   { method: "GET", path: "/api/v1/ledger/events" },
@@ -122,5 +143,55 @@ describe("request completed log line", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]?.status).toBe(404);
     expect(entries[0]?.clientId).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("shared relay access control", () => {
+  it("shares one per-client budget across chain, price and FX", async () => {
+    const fetchMock = stubUpstreams();
+    const application = setup({ CHAIN_RATE_LIMIT_BUDGET: 3 });
+
+    expect((await request(application, PRICE_PATH)).status).toBe(200);
+    expect((await request(application, FX_PATH)).status).toBe(200);
+    expect((await request(application, CHAIN_PATH)).status).toBe(200);
+    const callsBeforeRefusal = fetchMock.mock.calls.length;
+    const refused = await request(application, CHAIN_PATH);
+
+    expect(refused.status).toBe(429);
+    const refusal = await expectError(refused);
+    expect(refusal.code).toBe("CHAIN_RATE_LIMITED");
+    const details = refusal.details as { retryAfterMs?: unknown };
+    expect(typeof details.retryAfterMs).toBe("number");
+    expect(details.retryAfterMs).toBeGreaterThanOrEqual(0);
+    expect(details.retryAfterMs).toBeLessThanOrEqual(
+      env.CHAIN_RATE_LIMIT_WINDOW_MS,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(callsBeforeRefusal);
+  });
+
+  it("leaves another client served after the shared budget is spent", async () => {
+    stubUpstreams();
+    const application = setup({ CHAIN_RATE_LIMIT_BUDGET: 1 });
+
+    expect((await request(application, PRICE_PATH)).status).toBe(200);
+    expect((await request(application, PRICE_PATH)).status).toBe(429);
+    expect((await request(application, FX_PATH, OTHER_PEER)).status).toBe(200);
+  });
+
+  it("counts a request whose query fails validation against the shared budget", async () => {
+    const fetchMock = stubUpstreams();
+    const application = setup({ CHAIN_RATE_LIMIT_BUDGET: 1 });
+
+    const invalid = await request(
+      application,
+      "/api/v1/price/series?currency=BRL",
+    );
+    const refused = await request(application, CHAIN_PATH);
+
+    expect(invalid.status).toBe(400);
+    expect((await expectError(invalid)).code).toBe("VALIDATION_ERROR");
+    expect(refused.status).toBe(429);
+    expect((await expectError(refused)).code).toBe("CHAIN_RATE_LIMITED");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -3,16 +3,19 @@ import { cors } from "hono/cors";
 import {
   createChainConfig,
   createChainRoutes,
-  fxRoutes,
+  createFxRoutes,
+  createPriceRoutes,
   healthRoutes,
-  priceRoutes,
 } from "./features";
 import {
   AppError,
   type AppVariables,
   apiResponseError,
   createClientIdentifierMiddleware,
+  createOriginGuard,
   createRateLimiter,
+  createRateLimitGuard,
+  createRelayGuard,
   createRequestIdMiddleware,
   type Env,
   env,
@@ -34,6 +37,10 @@ export const createApp = ({
     budget: config.CHAIN_RATE_LIMIT_BUDGET,
     windowMs: config.CHAIN_RATE_LIMIT_WINDOW_MS,
   });
+  const relayGuard = createRelayGuard(
+    createOriginGuard(config.CORS_ORIGIN),
+    createRateLimitGuard(limiter),
+  );
 
   return new Hono<{ Variables: AppVariables }>()
     .basePath("/api/v1")
@@ -46,9 +53,9 @@ export const createApp = ({
     .use(httpLoggerMiddleware)
     .use(cors({ origin: config.CORS_ORIGIN }))
     .route("/", healthRoutes)
-    .route("/price", priceRoutes)
-    .route("/fx", fxRoutes)
-    .route("/chain", createChainRoutes(createChainConfig(config), limiter))
+    .route("/price", createPriceRoutes(relayGuard))
+    .route("/fx", createFxRoutes(relayGuard))
+    .route("/chain", createChainRoutes(createChainConfig(config), relayGuard))
     .notFound((c) =>
       c.json(
         apiResponseError("NOT_FOUND", `Route not found: ${c.req.path}`),

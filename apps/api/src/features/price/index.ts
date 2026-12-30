@@ -1,4 +1,4 @@
-export { priceRoutes } from "./price.route";
+export { createPriceRoutes } from "./price.route";
 export type {
   PriceQuery,
   PriceSeriesResponse,
