@@ -47,6 +47,7 @@ COPY --from=build --chown=satbasis:satbasis /app/apps/web/.next/standalone ./
 COPY --from=build --chown=satbasis:satbasis /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=satbasis:satbasis /app/apps/web/public ./apps/web/public
 COPY --from=build --chown=satbasis:satbasis /app/apps/api/dist/server.mjs ./api/server.mjs
+COPY --from=build --chown=satbasis:satbasis /app/THIRD_PARTY_NOTICES.md ./THIRD_PARTY_NOTICES.md
 COPY --chown=satbasis:satbasis docker/proxy.mjs docker/entrypoint.sh ./docker/
 
 RUN chmod +x ./docker/entrypoint.sh
