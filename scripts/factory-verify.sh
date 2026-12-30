@@ -178,6 +178,22 @@ if is_lint_only_change; then
   exit "$failed"
 fi
 
+# The criteria gate prints its own PASS or per-id FAIL lines; a step that dies
+# without printing one is the gate failing to start, which is a FAIL rather
+# than a silent green. A manual run with no run id, or a run with no criteria
+# file, is nothing to judge and prints no line.
+log="$(mktemp)"
+if node scripts/check-criteria.mjs "$run_id" >"$log" 2>&1; then
+  cat "$log"
+else
+  cat "$log"
+  if ! grep -q '^FAIL ' "$log"; then
+    printf 'FAIL criteria\n'
+  fi
+  failed=1
+fi
+rm -f "$log"
+
 check typecheck pnpm typecheck
 check build pnpm build
 
