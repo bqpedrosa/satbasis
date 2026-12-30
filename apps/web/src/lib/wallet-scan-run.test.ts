@@ -14,6 +14,7 @@ import {
 } from "@satbasis/core";
 import {
   DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
 } from "@satbasis/core/fixtures";
 import { describe, expect, it, vi } from "vitest";
@@ -38,6 +39,11 @@ const ACCOUNT = {
 const LEGACY_ACCOUNT = {
   descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
   accountType: "legacy",
+} as const;
+
+const TAPROOT_ACCOUNT = {
+  descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+  accountType: "taproot",
 } as const;
 
 const WALLET_ID = "wallet_run";
@@ -726,6 +732,94 @@ describe("runWalletScan: one pipeline for a stored wallet", () => {
     expect(
       secondPort.calls.some((call) => call.address === EXTERNAL[0].address),
     ).toBe(false);
+  });
+
+  it("reads a stored taproot script type and walks its bc1p addresses", async () => {
+    const sources = makeSources({
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      scriptType: "p2tr",
+    });
+    const chainState = makeChainState();
+    const taprootFirst = deriveAddress(TAPROOT_ACCOUNT, 0, 0).address;
+    const taprootFirstInternal = deriveAddress(TAPROOT_ACCOUNT, 1, 0).address;
+    const { port, calls } = makePort({ used: [taprootFirst] });
+
+    expect(taprootFirst.startsWith("bc1p")).toBe(true);
+    expect(taprootFirstInternal.startsWith("bc1p")).toBe(true);
+
+    const first = await run(port, chainState.store, sources.store);
+
+    expect(first.ok).toBe(true);
+    expect(calls.some((call) => call.address === taprootFirst)).toBe(true);
+    expect(calls.some((call) => call.address === EXTERNAL[0].address)).toBe(
+      false,
+    );
+    expect(
+      [...chainState.rows.values()].find(
+        (row) => row.chain === 0 && row.index === 0,
+      )?.address,
+    ).toBe(taprootFirst);
+    expect(
+      [...chainState.rows.values()].find(
+        (row) => row.chain === 1 && row.index === 0,
+      )?.address,
+    ).toBe(taprootFirstInternal);
+    expect(
+      [...chainState.rows.values()].every((row) =>
+        row.address.startsWith("bc1p"),
+      ),
+    ).toBe(true);
+
+    const refreshPort = makePort({ used: [taprootFirst] });
+    const refreshed = await run(
+      refreshPort.port,
+      chainState.store,
+      sources.store,
+    );
+
+    expect(refreshed.ok).toBe(true);
+    expect(refreshPort.calls.length).toBeGreaterThan(0);
+    expect(
+      refreshPort.calls.every((call) => call.address.startsWith("bc1p")),
+    ).toBe(true);
+    expect(
+      refreshPort.calls.some((call) => call.address === taprootFirst),
+    ).toBe(true);
+
+    const taprootRow = (chain: 0 | 1, index: number): Address => ({
+      id: makeAddressId({ walletId: WALLET_ID, chain, index }),
+      walletId: WALLET_ID,
+      chain,
+      index,
+      address: deriveAddress(TAPROOT_ACCOUNT, chain, index).address,
+      derivationPath: `${chain}/${index}`,
+      used: index === 19,
+    });
+    const extensionState = makeChainState({
+      previous: [
+        ...Array.from({ length: 20 }, (_, index) => taprootRow(0, index)),
+        ...Array.from({ length: 20 }, (_, index) => taprootRow(1, index)),
+      ],
+    });
+    const extensionPort = makePort();
+    const extended = await run(
+      extensionPort.port,
+      extensionState.store,
+      sources.store,
+      { extend: true },
+    );
+
+    expect(extended.ok).toBe(true);
+    expect(extensionPort.calls.length).toBeGreaterThan(0);
+    expect(
+      extensionPort.calls.every((call) => call.address.startsWith("bc1p")),
+    ).toBe(true);
+    expect(
+      extensionPort.calls.some(
+        (call) =>
+          call.address === deriveAddress(TAPROOT_ACCOUNT, 0, 20).address,
+      ),
+    ).toBe(true);
   });
 
   it("reads the descriptor by id and never carries it onward", async () => {

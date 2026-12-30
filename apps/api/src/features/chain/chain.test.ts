@@ -20,6 +20,8 @@ import type { ChainHistoryResponse, ChainUtxosResponse } from "./index";
 const ADDRESS = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
 const P2SH_ADDRESS = "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf";
 const OTHER_ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+const TAPROOT_ADDRESS =
+  "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr";
 const TXID = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
 const XPUB =
   "xpub661MyMwAqRbcFkPHucMnrGNzDwb6teAX1RbKQmqtEF8kK3Z7LZ59qafCjB9eCRLiTVG3uxBxgKvRgbubRhqSKXnGGb1aoaqLrpMBDrVxga8";
@@ -185,6 +187,23 @@ describe("GET /api/v1/chain/utxos", () => {
     expect(await expectSuccess<ChainUtxosResponse>(res)).toEqual([]);
     expect(fetchMock).toHaveBeenCalledWith(
       `https://mempool.space/api/address/${P2SH_ADDRESS}/utxo`,
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+  });
+
+  it("accepts a taproot bech32m address and queries it upstream", async () => {
+    const fetchMock = stubFetch(() => jsonResponse([]));
+    const { application } = setup();
+
+    const res = await request(
+      application,
+      `/api/v1/chain/utxos?address=${TAPROOT_ADDRESS}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(await expectSuccess<ChainUtxosResponse>(res)).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://mempool.space/api/address/${TAPROOT_ADDRESS}/utxo`,
       expect.objectContaining({ signal: expect.anything() }),
     );
   });

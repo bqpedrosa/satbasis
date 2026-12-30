@@ -444,9 +444,8 @@
       "checksumMismatch": "That key did not pass its checksum — a character is probably missing or mistyped. Copy the whole key again from your wallet.",
       "notAccountLevel": "That is not an account key. It looks like a master or chain key, so no addresses can be derived from it. Export the account's extended public key instead.",
       "prefixMismatch": "This key is {prefix}, which does not match the {accountType} account you selected.",
-      "unsupportedAccountType": "satbasis derives native segwit, nested segwit and legacy addresses; a {accountType} account cannot be tracked yet. Nothing was added.",
       "unconfirmedTitle": "Confirm the xpub is a {accountType} account",
-      "unconfirmedBody": "An xpub carries a public key and chain code but not the account purpose, so its label alone cannot tell a native segwit, nested segwit or legacy account apart. Confirm this account is {accountType} before deriving addresses, because the wrong declared type would produce the wrong addresses.",
+      "unconfirmedBody": "An xpub carries a public key and chain code but not the account purpose, so its label alone cannot tell which account type it belongs to. Confirm this account is {accountType} before deriving addresses, because the wrong declared type would produce the wrong addresses.",
       "unconfirmedField": "I checked, and this is a {accountType} account",
       "row": {
         "undecided": "{count, plural, one {# undecided output} other {# undecided outputs}} · {sats} sats",

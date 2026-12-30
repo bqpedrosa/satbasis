@@ -87,10 +87,6 @@ export const WalletDescriptorForm = ({
         return t("wallet.checksumMismatch");
       case "notAccountLevel":
         return t("wallet.notAccountLevel");
-      case "unsupportedAccountType":
-        return t("wallet.unsupportedAccountType", {
-          accountType: accountTypeLabel,
-        });
       case "prefixMismatch":
         return validation.detectedPrefix === null
           ? t("wallet.malformed")

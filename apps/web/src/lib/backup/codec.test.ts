@@ -78,9 +78,9 @@ const containsBytes = (haystack: Uint8Array, needle: string): boolean => {
 };
 
 describe("encryptBackup header", () => {
-  it("writes a v6 header with the KDF identifier, parameters, salt and IV", async () => {
-    expect(BACKUP_FORMAT_VERSION).toBe(6);
-    expect(SUPPORTED_BACKUP_VERSIONS).toEqual([1, 2, 3, 4, 5, 6]);
+  it("writes a v7 header with the KDF identifier, parameters, salt and IV", async () => {
+    expect(BACKUP_FORMAT_VERSION).toBe(7);
+    expect(SUPPORTED_BACKUP_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const bytes = await encryptBackup(makeBackupPayload(), PASSPHRASE, {
       iterations: 1_000,
       now: 1_700_000_000_000,
@@ -95,7 +95,7 @@ describe("encryptBackup header", () => {
     expect(bytes.length).toBeGreaterThan(4 + headerLength(bytes));
   });
 
-  it("writes a v6 header a reader predating v6 refuses", async () => {
+  it("writes a v7 header a reader predating v7 refuses", async () => {
     const bytes = await encryptBackup(makeBackupPayload(), PASSPHRASE, {
       iterations: 1_000,
       now: 1_700_000_000_000,
@@ -107,6 +107,7 @@ describe("encryptBackup header", () => {
         z.literal(3),
         z.literal(4),
         z.literal(5),
+        z.literal(6),
       ]),
       kdf: z.object({
         id: z.literal(BACKUP_KDF_ID),
@@ -117,7 +118,7 @@ describe("encryptBackup header", () => {
       exportedAt: z.number().int(),
     });
 
-    expect(readBackupHeader(bytes).version).toBe(6);
+    expect(readBackupHeader(bytes).version).toBe(7);
     expect(
       previousReaderHeaderSchema.safeParse(JSON.parse(headerText(bytes)))
         .success,
@@ -224,7 +225,7 @@ describe("readBackupVersion", () => {
       }),
     );
 
-    expect(readBackupVersion(bytes)).toBe(7);
+    expect(readBackupVersion(bytes)).toBe(8);
     await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toThrow();
   });
 
@@ -244,7 +245,7 @@ describe("readBackupVersion", () => {
 
 describe("readBackupHeader", () => {
   it("accepts every supported format version", () => {
-    for (const version of [1, 2, 3, 4, 5, 6]) {
+    for (const version of [1, 2, 3, 4, 5, 6, 7]) {
       expect(
         readBackupHeader(headerBytes(makeHeader({ version }))).version,
       ).toBe(version);
@@ -252,7 +253,7 @@ describe("readBackupHeader", () => {
   });
 
   it("rejects a version outside the supported range while the version reader reports it", () => {
-    for (const version of [0, 7]) {
+    for (const version of [0, 8]) {
       const bytes = headerBytes(makeHeader({ version }));
 
       expect(() => readBackupHeader(bytes)).toThrow();

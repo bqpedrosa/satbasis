@@ -379,12 +379,12 @@ that gate. A Strike key is a feed of the account and never a `kind` of its own
 
 **Wallet** — a `Source` of kind `wallet`, described by a public descriptor and
 its declared account type: native segwit (BIP84, `zpub`), nested segwit (BIP49,
-`ypub`) or legacy (BIP44, `xpub`), with taproot (BIP86) refused. Watch-only: no
+`ypub`), legacy (BIP44, `xpub`) or taproot (BIP86, `xpub`). Watch-only: no
 spending secret is ever held.
 
 **Descriptor** — a public extended key (`zpub`, `ypub` or `xpub`) paired with
-the declared account type that selects BIP84, BIP49 or BIP44 derivation; an
-`xpub` is accepted only after confirmation naming the declared type. Never
+the declared account type that selects BIP84, BIP49, BIP44 or BIP86 derivation;
+an `xpub` is accepted only after confirmation naming the declared type. Never
 transmitted; address derivation is local.
 
 **Utxo** — an on-chain output at an address the wallet controls, stored with what
@@ -531,17 +531,19 @@ rebuild. A runtime-only flip without a rebuild is unsupported.
 **Backup file** — an encrypted `.satbasis` file (legacy `.zksats` files still restore) holding the local ledger, its
 transfer groups, its deleted entries' tombstones (with delete-captured
 provenance at format version 5), its statement records,
-deposits, sources (with their wallet descriptors and script types at format
-version 6), the opt-in exchange keys and the preferences, and never the price
-cache. The format version travels in the authenticated header, so a v1 file (no
-groups), a v2 file (no tombstones), a v3 file (no statement records), a v4 file
-(legacy tombstones without provenance) and a v5 file (no wallet script types, a
-restored wallet reading as native segwit) still restore, while a reader that
-predates the tombstones refuses a v3 file, one that predates the statement
-records refuses a v4 file, one that predates tombstone provenance refuses a v5
-file, and one that predates wallet script types refuses a v6 file as
-`unsupported-version` rather than strip the field (ADR-0020, ADR-0037,
-ADR-0062, ADR-0075, ADR-0128, ADR-0143); a build that predates a
+deposits, sources (with their wallet descriptors and script types, admitting
+`p2tr` from format version 7), the opt-in exchange keys and the preferences, and
+never the price cache. The format version travels in the authenticated header,
+so a v1 file (no groups), a v2 file (no tombstones), a v3 file (no statement
+records), a v4 file (legacy tombstones without provenance), a v5 file (no wallet
+script types, a restored wallet reading as native segwit) and a v6 file (wallet
+script types that predate taproot) still restore, while a reader that predates
+the tombstones refuses a v3 file, one that predates the statement records
+refuses a v4 file, one that predates tombstone provenance refuses a v5 file,
+one that predates wallet script types refuses a v6 file, and one that predates
+taproot script types refuses a v7 file as `unsupported-version` rather than
+strip the field (ADR-0020, ADR-0037, ADR-0062, ADR-0075, ADR-0128, ADR-0143,
+ADR-0144); a build that predates a
 `pairingStatus` value refuses an event carrying it at `ledgerEventSchema` rather
 than stripping the claim (ADR-0062, ADR-0089, ADR-0091). The format version, KDF parameters
 and export timestamp live in an authenticated header, so the file is

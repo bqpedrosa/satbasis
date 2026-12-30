@@ -59,6 +59,9 @@ export const DEMO_CHAIN_LEGACY_FIRST_ADDRESS =
 export const DEMO_CHAIN_NESTED_FIRST_ADDRESS =
   "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf";
 
+export const DEMO_CHAIN_TAPROOT_FIRST_ADDRESS =
+  "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr";
+
 export const DEMO_CHAIN_DESTINATION_ADDRESS =
   "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
 
@@ -97,6 +100,8 @@ const LEGACY_TXID =
   "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1";
 const NESTED_TXID =
   "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+const TAPROOT_TXID =
+  "b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3";
 
 const outsideInput: DemoChainVin = {
   spentOutpoint: { txid: EXTERNAL_TXID, vout: 0 },
@@ -206,6 +211,33 @@ export const DEMO_CHAIN_ANSWERS: readonly DemoChainAnswer[] = [
         valueSats: 40_000,
         blockHeight: 800_300,
         blockTime: 1_700_000_300_000,
+      },
+    ],
+  },
+  {
+    address: DEMO_CHAIN_TAPROOT_FIRST_ADDRESS,
+    history: [
+      {
+        txid: TAPROOT_TXID,
+        blockHeight: 800_400,
+        blockTime: 1_700_000_400_000,
+        feeSats: 0,
+        vin: [outsideInput],
+        vout: [
+          {
+            valueSats: 30_000,
+            address: DEMO_CHAIN_TAPROOT_FIRST_ADDRESS,
+          },
+        ],
+      },
+    ],
+    utxos: [
+      {
+        txid: TAPROOT_TXID,
+        vout: 0,
+        valueSats: 30_000,
+        blockHeight: 800_400,
+        blockTime: 1_700_000_400_000,
       },
     ],
   },

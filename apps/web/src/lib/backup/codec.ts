@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { type BackupPayload, backupPayloadSchema } from "./payload";
 
-export const BACKUP_FORMAT_VERSION = 6;
-export const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4, 5, 6] as const;
+export const BACKUP_FORMAT_VERSION = 7;
+export const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const;
 export const BACKUP_KDF_ID = "PBKDF2-HMAC-SHA256";
 export const BACKUP_KDF_ITERATIONS = 600_000;
 
@@ -68,6 +68,7 @@ const backupHeaderSchema = z.object({
     z.literal(4),
     z.literal(5),
     z.literal(6),
+    z.literal(7),
   ]),
   kdf: z.object({
     id: z.literal(BACKUP_KDF_ID),

@@ -81,7 +81,7 @@ counterparty, reference, source and fee
 | `Source.lastError` | last error | rendered as a translated failure code (#184) |
 | `Source.createdAt`, `.updatedAt` | nothing | remove |
 | `Wallet.descriptor` | never rendered; read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020), the intake guard, which refuses a second source over a stored account (ADR-0049), ADR-0036's election, which groups the sources that share one descriptor, and the receipts pass, run by both the wallet scan and a statement import, which supplies them to that election; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device (ADR-0026) | domain |
-| `Wallet.scriptType` | nothing | domain (read by the wallet scan/sync/extension to select the account type, carried by the backup at format version 6; ADR-0026, ADR-0143) |
+| `Wallet.scriptType` | nothing | domain (read by the wallet scan/sync/extension to select the account type; admits `p2wpkh`, `p2sh-p2wpkh`, `p2pkh` and `p2tr`; carried by the backup at format version 7; ADR-0026, ADR-0143, ADR-0144) |
 | `Wallet.scan` | scan progress | rendered |
 | `ChainScan.gapLimit`, `usedAddresses`, `boundaryState` | progress and the boundary state | rendered |
 | `ChainScan.scannedAddresses` | progress | rendered |
@@ -160,8 +160,9 @@ Retained by a landed decision:
   supplies them to that election; and through `readWalletDescriptor` by the
   wallet scan, which derives the address chains on the device (ADR-0026)
 - `Wallet.scriptType` — never rendered; read back by the wallet scan, sync and
-  extension to select the account type, and carried in the backup at format
-  version 6 (ADR-0026, ADR-0143).
+  extension to select the account type (admitting `p2wpkh`, `p2sh-p2wpkh`,
+  `p2pkh` and `p2tr`), and carried in the backup at format version 7 (ADR-0026,
+  ADR-0143, ADR-0144).
 
 Unclaimed:
 

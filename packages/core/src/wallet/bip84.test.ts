@@ -5,6 +5,7 @@ import { addressSchema } from "../contract";
 import {
   DEMO_BIP44_XPUB_DESCRIPTOR,
   DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
   DEMO_TRUNCATED_DESCRIPTOR,
   DEMO_VPUB_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
@@ -31,6 +32,11 @@ const LEGACY_ACCOUNT = {
 const NESTED_ACCOUNT = {
   descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
   accountType: "nestedSegwit",
+} as const;
+
+const TAPROOT_ACCOUNT = {
+  descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+  accountType: "taproot",
 } as const;
 
 const CHAINS = [0, 1] as const;
@@ -90,8 +96,6 @@ const BIP49_VECTORS = [
   },
 ] as const;
 
-const REFUSED_ACCOUNT_TYPES = ["taproot"] as const;
-
 const REFUSED_DESCRIPTORS = [
   {
     label: "a nested segwit ypub declared native segwit",
@@ -103,6 +107,18 @@ const REFUSED_DESCRIPTORS = [
     label: "a zpub declared legacy",
     descriptor: DEMO_WALLET_DESCRIPTOR,
     accountType: "legacy",
+    reason: /does not match the declared account type/,
+  },
+  {
+    label: "a zpub declared taproot",
+    descriptor: DEMO_WALLET_DESCRIPTOR,
+    accountType: "taproot",
+    reason: /does not match the declared account type/,
+  },
+  {
+    label: "a ypub declared taproot",
+    descriptor: DEMO_YPUB_DESCRIPTOR,
+    accountType: "taproot",
     reason: /does not match the declared account type/,
   },
   {
@@ -145,6 +161,21 @@ describe("deriveAddress", () => {
         vector,
       );
     }
+  });
+
+  it("derives BIP86 mainnet P2TR addresses for both chains", () => {
+    expect(deriveAddress(TAPROOT_ACCOUNT, 0, 0)).toEqual({
+      chain: 0,
+      index: 0,
+      address: "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+      derivationPath: "0/0",
+    });
+    expect(deriveAddress(TAPROOT_ACCOUNT, 1, 0)).toEqual({
+      chain: 1,
+      index: 0,
+      address: "bc1p3qkhfews2uk44qtvauqyr2ttdsw7svhkl9nkm9s9c3x4ax5h60wqwruhk7",
+      derivationPath: "1/0",
+    });
   });
 
   it.each(BIP84_VECTORS)(
@@ -210,19 +241,6 @@ describe("deriveAddress", () => {
       }
     }
   });
-
-  it.each(REFUSED_ACCOUNT_TYPES)(
-    "refuses a %s declaration without deriving an address",
-    (accountType) => {
-      expect(() =>
-        deriveAddress(
-          { descriptor: DEMO_WALLET_DESCRIPTOR, accountType },
-          0,
-          0,
-        ),
-      ).toThrow(/native segwit/);
-    },
-  );
 
   it.each(REFUSED_DESCRIPTORS)(
     "refuses $label and names the cause",

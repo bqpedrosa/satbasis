@@ -62,7 +62,7 @@ const ALLOWED_MISSES = 1;
  */
 const TREE_BLOCKS = [
   {
-    copies: 4,
+    copies: 2,
     key: [
       "await openAddFlow(page);",
       'await chooseIntake(page, "Wallet descriptor");',
