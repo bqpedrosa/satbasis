@@ -1,6 +1,5 @@
 type RateLimitDecision =
-  | { allowed: true }
-  | { allowed: false; retryAfterMs: number };
+  { allowed: true } | { allowed: false; retryAfterMs: number };
 
 export type RateLimiter = {
   bucketCount: () => number;

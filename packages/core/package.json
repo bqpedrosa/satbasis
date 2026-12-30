@@ -24,19 +24,19 @@
     "format": "biome format --write"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@types/node": "^26.6.11",
-    "@types/papaparse": "^5.5.2",
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^26.6.12",
+    "@types/papaparse": "^5.5.3",
     "@vitest/coverage-v8": "4.1.12",
     "typescript": "^7",
     "vitest": "4.1.12"
   },
   "dependencies": {
-    "@noble/curves": "^2.4.0",
-    "@noble/hashes": "^2.4.0",
-    "@scure/base": "^2.4.0",
-    "@scure/bip32": "^2.4.0",
-    "papaparse": "^5.7.1",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "@scure/bip32": "^2.5.0",
+    "papaparse": "^5.7.2",
     "zod": "^4.6.7"
   }
 }

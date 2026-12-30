@@ -1,15 +1,5 @@
 export type AppErrorStatus =
-  | 400
-  | 401
-  | 403
-  | 404
-  | 409
-  | 422
-  | 429
-  | 500
-  | 502
-  | 503
-  | 504;
+  400 | 401 | 403 | 404 | 409 | 422 | 429 | 500 | 502 | 503 | 504;
 
 export abstract class AppError extends Error {
   abstract readonly code: string;
