@@ -1,3 +1,4 @@
+// Dead-export half of CONTRIBUTING.md §4.8: include is exports/types; re-exported entry exports, signature types, vendored ui and unreachable files are unseen.
 {
   "$schema": "./node_modules/knip/schema.json",
   "include": ["exports", "types"],

@@ -1,14 +1,11 @@
 #!/usr/bin/env node
-// Enforces the seam rule CONTRIBUTING.md §4.11 states: a block of code the tree
-// writes twice is one seam wearing two names. A review reported Duplicated Code
-// as a judgement finding for seven consecutive passes, and a judgement never
-// blocks, so the class becomes a check (dark-factory ADR-0016, ADR-0027). It
-// reads the whole tree: a change's own diff is the engine census's business,
-// while a pair already in the tree is this check's.
-//
-// The window is lines, not a parser: no dependency, and the threshold below is
-// the project standard the ledger's lesson asks for. Blank lines and indentation
-// are not what a copy shares, so they are normalised away before comparing.
+// Enforces the seam rule CONTRIBUTING.md §4.11 states: a block a production file
+// writes twice is one seam. A judgement never blocks, so the class is a check
+// (dark-factory ADR-0016, ADR-0027); it reads the whole tree's production source,
+// not the diff, with a normalised line window rather than a parser. Tests, specs,
+// playwright, mocks, fixtures and vendored primitives stay its carve-out, and
+// MAX_BLOCKS is a ratchet that may only go down (ADR-0011).
+// Pinned by scripts/check-duplication.test.mjs.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 

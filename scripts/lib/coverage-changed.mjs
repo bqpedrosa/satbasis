@@ -1,19 +1,9 @@
 /**
- * The decisions a changed-lines coverage gate makes: which changed files it
- * judges, what one line of a package's coverage artifact means, and what the gate
- * prints. The artifact reader and the suite runner are the CLI's, so every rule
- * here is a unit `pnpm test:scripts` pins without running a suite.
- *
- * The rule is ADR-0020's: a changed source line no unit test executes fails the
- * gate. It is read from the unit suites' istanbul report
- * (`coverage/coverage-final.json`), so the verdict is a replay of the run the unit
- * gate already made.
- *
- * The judged set is the tree's changed source under the package directories
- * `coverage-packages.json` names, minus test files and fixtures. A judged file the
- * artifact does not carry is silent rather than a failure, because a package
- * instruments only what its unit suite owns: a route component is Playwright's
- * (ADR-0020 states that reach).
+ * Decisions of the changed-lines coverage gate: which changed files it judges,
+ * what one line of a package's istanbul artifact means, and what the gate
+ * prints. The rule and judged set are ADR-0020's; a judged file the artifact
+ * omits is silent because only a package's unit suite instruments its paths.
+ * Pinned by scripts/lib/coverage-changed.test.mjs.
  */
 import { relative } from "node:path";
 

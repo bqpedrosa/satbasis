@@ -1,30 +1,11 @@
 /**
- * What the integration gate prints from a Playwright JSON report: one signature
- * line per failing spec, and beneath it the cause the report carries for that
- * spec. Every rule here is a value `pnpm test:scripts` pins without running a
- * suite, and `scripts/playwright-failures.mjs` is the only reader of stdin and
- * of the stderr file.
- *
- * The signature is the engine's key: the same `FAIL
- * apps/web/playwright/<file>::<title>` line the gate printed before
- * `scripts/factory-verify.sh` was asked to carry a cause (ADR-0022). The cause is
- * inert text beside those lines, so every cause line carries a fixed prefix that
- * no verdict pattern matches: `scripts/lib/verify-records.mjs` trims a line
- * before it tests `PASS`/`FAIL`, which is why indentation alone would not keep a
- * stack frame out of the count.
- *
- * A suite can also fail before a spec exists: a spec file that throws at load
- * leaves `suites` empty and the cause in the report's own top-level `errors[]`.
- * For that shape the module prints one `FAIL integration` line — the single line
- * the engine counts, printed here because the shell's fallback would otherwise
- * print it alone — and beneath it one bounded block composed of every entry's
- * `message` then `stack`. Playwright's stderr is not appended when the report
- * itself supplied the cause.
- *
- * Only the report's own error text is read. A result's `stdout`, `stderr`,
- * `attachments`, `error.value` and `error.snippet` hold page content — a typed
- * passphrase among it — and never reach the transcript (CONTRIBUTING.md §5.4,
- * §7.6).
+ * Renders the integration gate's transcript from Playwright's JSON report: one
+ * signature line per failing spec and beneath it the cause the report carries
+ * (bounded, prefixed `cause:`, never page content), or one `FAIL integration`
+ * block from top-level errors when no spec exists. Only the report's error text
+ * is read; stdout, stderr, attachments, `error.value` and `error.snippet` stay
+ * out of the transcript (CONTRIBUTING.md §5.4, §7.6). Shapes are ADR-0022's
+ * and ADR-0024's; scripts/lib/playwright-failures.test.mjs pins them.
  */
 
 export const CAUSE_LINE_BOUND = 12;

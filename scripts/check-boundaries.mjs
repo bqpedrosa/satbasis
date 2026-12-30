@@ -1,14 +1,10 @@
 #!/usr/bin/env node
-// Enforces the import-shape rules CONTRIBUTING.md states, so they are caught by
-// `pnpm lint` before a reviewer has to point them out.
-//
-// §4.8  a barrel must not re-export a "use client" module, and production
-//       code takes symbols from the barrel (own path only for "use client")
-// §8.3.2 production code must not import from @/mocks
-// §8.4  a test must take a barrel-exposed symbol from the barrel, and production
-//       code must not import a test helper
-// §5.2  an apps/web module takes only types from @satbasis/api, and no walked
-//       file reaches across an app boundary with a relative apps/ path
+// Enforces the import-shape rules CONTRIBUTING.md states, so `pnpm lint` catches
+// them before review: §4.8 barrels and "use client", §8.3.2 @/mocks, §8.4 test
+// helpers and barrel imports, §5.2 cross-app and @satbasis/api type-only.
+// Production code takes symbols from the barrel (own path only for "use client").
+// The vendored components/ui primitives and mock setup are exempt; it does not
+// walk apps/web/playwright. Pinned by scripts/check-boundaries.test.mjs; ADR-0026.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import {

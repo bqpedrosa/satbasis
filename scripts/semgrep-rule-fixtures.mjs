@@ -1,23 +1,12 @@
 #!/usr/bin/env node
-//
-// Proves every rule `.semgrep/rules` holds still fires: each rule carries a
-// seeded violating and a clean snippet under `.semgrep/fixtures/<rule id>/`,
-// which this copies into a temporary tree at the path its first line declares
-// and scans once. A rule without fixtures, a fixture whose rule is gone, and a
-// scan that could not run each fail the pass rather than reading as a green.
-//
-// It is a step of `pnpm security` and of the weekly job in
-// `.github/workflows/security.yml` (CONTRIBUTING.md §9.4, ADR-0027,
-// ADR-0028). Only the weekly job runs it under the pinned engine: its
-// `rules` job installs semgrep 1.177.0 (`SEMGREP_VERSION`) and fails
-// unless `semgrep --version` matches. The local run uses whatever
-// `semgrep` `augmentPath()` finds on `PATH`, asserting no version and
-// naming `SEMGREP_INSTALL_HINT` only as the hint printed when none
-// is found. It is still outside `pnpm verify`, `pnpm lint` and
-// `pnpm test:scripts`: semgrep is not a binary the harness guarantees,
-// so a gate that needs it is a gate people learn to skip.
-// `pnpm security:rules` runs it alone.
-//
+// Proves every rule in `.semgrep/rules` still fires: each rule has a violating
+// and a clean fixture under `.semgrep/fixtures/<rule id>/`, copied to a
+// temporary tree at the path each declares and scanned once. Missing fixtures,
+// extra fixtures, unreadable inputs and scans that cannot run fail closed; it
+// cannot see a clean half the engine parses permissively (no `errors[]`), so it
+// proves no negative there. The fixtures are its cases. A step of `pnpm security`
+// and the weekly job, outside `pnpm verify`, `pnpm lint` and `pnpm test:scripts`
+// (ADR-0011, ADR-0027, ADR-0028); `pnpm security:rules` runs it alone.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,

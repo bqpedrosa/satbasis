@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Enforces the colocated test CONTRIBUTING.md §7.3.3 requires, so a React Query
-// hook that ships without one fails `pnpm lint` instead of surfacing as a review
-// finding. The check is deliberately narrow: it reads the import that makes a
-// module a React Query hook and looks for a sibling test file, and it judges no
-// other part of the section (one hook per file, composition) — those are still a
-// review's to decide.
+// Enforces the colocated test CONTRIBUTING.md §7.3.3 requires for a React Query
+// hook, so `pnpm lint` catches it before review. It reads the TanStack Query
+// import and a sibling test file only; one hook per file, composition and the
+// rest of §7.3.3 stay the review's. Pinned by scripts/check-hooks.test.mjs;
+// ADR-0034.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import {
   basename,

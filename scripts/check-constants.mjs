@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Enforces the constant-naming rule CONTRIBUTING.md §4.4 states, so it is
-// caught by `pnpm lint` instead of surfacing as a review finding. Biome's
-// naming convention selects by declaration kind, modifier and scope only, so
-// it cannot tell a static array from a client or a repository declared with
-// `const`; this inspects the initializer instead.
+// Enforces the module-scope constant-naming rule CONTRIBUTING.md §4.4 states, so
+// `pnpm lint` catches it before review. Biome selects declarations by kind,
+// modifier and scope only, not initializer, so this reads initializers; the rest
+// stays review's. Pinned by scripts/check-constants.test.mjs; ADR-0034.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 
