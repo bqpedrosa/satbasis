@@ -6,10 +6,12 @@ import {
   DEMO_CHAIN_FIRST_ADDRESS,
   DEMO_CHAIN_LATE_ANSWER,
   DEMO_CHAIN_LATE_IMPORT_HISTORY,
+  DEMO_CHAIN_TAPROOT_FIRST_ADDRESS,
 } from "./chain";
 import {
   DEMO_BIP44_XPUB_DESCRIPTOR,
   DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
 } from "./sources";
 
@@ -33,6 +35,11 @@ const NESTED_WALK = deriveWalletChains({
   accountType: "nestedSegwit",
 });
 
+const TAPROOT_WALK = deriveWalletChains({
+  descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+  accountType: "taproot",
+});
+
 const DERIVED = new Set([
   ...EXTERNAL,
   ...INTERNAL,
@@ -40,6 +47,8 @@ const DERIVED = new Set([
   ...LEGACY_WALK.internal.addresses.map((address) => address.address),
   ...NESTED_WALK.external.addresses.map((address) => address.address),
   ...NESTED_WALK.internal.addresses.map((address) => address.address),
+  ...TAPROOT_WALK.external.addresses.map((address) => address.address),
+  ...TAPROOT_WALK.internal.addresses.map((address) => address.address),
 ]);
 
 const answerFor = (address: string) =>
@@ -50,6 +59,13 @@ describe("the demo chain answers", () => {
     for (const answer of DEMO_CHAIN_ANSWERS) {
       expect(DERIVED.has(answer.address)).toBe(true);
     }
+  });
+
+  it("puts the taproot answer at the taproot walk's first external address", () => {
+    expect(TAPROOT_WALK.external.addresses[0]?.address).toBe(
+      DEMO_CHAIN_TAPROOT_FIRST_ADDRESS,
+    );
+    expect(DEMO_CHAIN_TAPROOT_FIRST_ADDRESS.startsWith("bc1p")).toBe(true);
   });
 
   it("puts the used boundary address at the end of the external chain", () => {

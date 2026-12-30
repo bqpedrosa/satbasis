@@ -176,3 +176,4 @@ record.
 | [0141](0141-backup-headers-cap-kdf-iterations-and-pin-salt-iv-lengths.md) | Backup headers cap KDF iterations at 2,000,000 and pin salt and IV lengths — supersedes ADR-0020 |
 | [0142](0142-the-relay-guards-price-and-fx-and-refuses-redirects.md) | The relay guards price and FX, and refuses upstream redirects — adds to ADR-0025 |
 | [0143](0143-the-backup-carries-the-wallet-script-type.md) | The backup carries the wallet's script type at format version 6 — adds to ADR-0020, names ADR-0062, names ADR-0026, names ADR-0128 |
+| [0144](0144-the-backup-carries-a-taproot-script-type-at-format-version-7.md) | The backup carries a taproot script type at format version 7 — adds to ADR-0143, names ADR-0020, names ADR-0062, names ADR-0026 |

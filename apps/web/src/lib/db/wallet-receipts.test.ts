@@ -18,6 +18,7 @@ import {
 import {
   DEMO_BIP44_XPUB_DESCRIPTOR,
   DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
   DEMO_WALLET_DESCRIPTOR,
   makeDemoSource,
 } from "@satbasis/core/fixtures";
@@ -1216,11 +1217,11 @@ describe("a transfer from an added non-native account to a native segwit account
     id: string;
     label: string;
     descriptor: string;
-    accountType: "legacy" | "nestedSegwit" | "nativeSegwit";
+    accountType: "legacy" | "nestedSegwit" | "nativeSegwit" | "taproot";
     confirmedPrefix: boolean;
     expectedPrefix: "xpub" | "ypub" | "zpub";
-    expectedScriptType: "p2pkh" | "p2sh-p2wpkh" | "p2wpkh";
-    expectedAddressPrefix: "1" | "3" | "bc1";
+    expectedScriptType: "p2pkh" | "p2sh-p2wpkh" | "p2wpkh" | "p2tr";
+    expectedAddressPrefix: "1" | "3" | "bc1" | "bc1p";
   };
 
   const addAccount = async (account: AccountSeed): Promise<void> => {
@@ -1414,6 +1415,19 @@ describe("a transfer from an added non-native account to a native segwit account
       expectedPrefix: "ypub",
       expectedScriptType: "p2sh-p2wpkh",
       expectedAddressPrefix: "3",
+    });
+  });
+
+  it("pairs a taproot-to-native self-transfer from added accounts and carries the known basis", async () => {
+    await expectKnownBasisCarriedToNative({
+      id: "src_added_taproot",
+      label: "Taproot wallet",
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      accountType: "taproot",
+      confirmedPrefix: true,
+      expectedPrefix: "xpub",
+      expectedScriptType: "p2tr",
+      expectedAddressPrefix: "bc1p",
     });
   });
 });

@@ -8,6 +8,7 @@ import {
 import {
   COINBASE_CSV_EXPORT,
   DEMO_BIP44_XPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
 } from "@satbasis/core/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_COOKIE } from "@/i18n";
@@ -320,6 +321,42 @@ describe("restoreBackup away from the UI", () => {
     ).toBe("1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA");
   });
 
+  it("carries a taproot wallet's script type through export and restore", async () => {
+    await sourceRepository.saveWalletSource({
+      source: makeSource({ id: "src_taproot", label: "Taproot wallet" }),
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      scriptType: "p2tr",
+    });
+    const bytes = await exportSeeded();
+    const payload = await decryptBackup(bytes, PASSPHRASE);
+
+    expect(payload.sources).toContainEqual(
+      expect.objectContaining({
+        id: "src_taproot",
+        scriptType: "p2tr",
+      }),
+    );
+
+    await wipe();
+    await restoreFile(bytes);
+
+    const [record] = await sourceRepository.listWalletDescriptors();
+
+    expect(record).toEqual({
+      sourceId: "src_taproot",
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      createdAt: 1_700_000_000_000,
+      scriptType: "p2tr",
+    });
+    expect(
+      deriveAddress(
+        { descriptor: record?.descriptor ?? "", accountType: "taproot" },
+        0,
+        0,
+      ).address,
+    ).toBe("bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr");
+  });
+
   it("restores a pre-field backup's wallet as native segwit", async () => {
     const oldPayload = makeBackupPayload({
       sources: [{ ...makeSource({ id: "src_old" }), descriptor: "zpub-old" }],
@@ -472,7 +509,7 @@ describe("restoreBackup away from the UI", () => {
     expect(readBackupHeader(reexport.bytes).version).toBe(
       BACKUP_FORMAT_VERSION,
     );
-    expect(BACKUP_FORMAT_VERSION).toBe(6);
+    expect(BACKUP_FORMAT_VERSION).toBe(7);
     expect(
       payload.sources.every(
         (source) => source.kind === "strike" || source.kind === "wallet",
@@ -572,7 +609,7 @@ describe("restoreBackup away from the UI", () => {
     const bytes = await exportSeeded();
     const payload = await decryptBackup(bytes, PASSPHRASE);
 
-    expect(readBackupHeader(bytes).version).toBe(6);
+    expect(readBackupHeader(bytes).version).toBe(7);
     expect(payload.deletedEvents).toEqual(tombstones);
 
     await wipe();

@@ -2,9 +2,11 @@ import "fake-indexeddb/auto";
 import {
   type Address,
   type ChainStateUtxo,
+  deriveAddress,
   makeAddressId,
   makeUtxoId,
 } from "@satbasis/core";
+import { DEMO_BIP86_XPUB_DESCRIPTOR } from "@satbasis/core/fixtures";
 import { afterEach, describe, expect, it } from "vitest";
 import { clearChainState, listUtxos, recordAddresses, recordUtxos } from "./db";
 import {
@@ -462,6 +464,42 @@ describe("readWalletSummaries", () => {
 
     expect(summaries.wallet_a).toMatchObject({ outputs: 1, sats: 10_000 });
     expect(summaries.wallet_b).toMatchObject({ outputs: 2, sats: 25_000 });
+  });
+
+  it("summarises stored bc1p address rows and their unspent outputs", async () => {
+    const walletId = "wallet_taproot";
+    const account = {
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      accountType: "taproot",
+    } as const;
+    const taprootRow = (chain: 0 | 1, index: number): Address => ({
+      ...addressRow(walletId, chain, index, index === 0),
+      address: deriveAddress(account, chain, index).address,
+    });
+    const addresses = [
+      ...Array.from({ length: 20 }, (_, index) => taprootRow(0, index)),
+      ...Array.from({ length: 20 }, (_, index) => taprootRow(1, index)),
+    ];
+
+    expect(addresses.every((row) => row.address.startsWith("bc1p"))).toBe(true);
+
+    await recordAddresses(addresses);
+    await recordUtxos([
+      utxoRow(walletId, 0, 42_000),
+      utxoRow(walletId, 1, 8_000, 1, 1, {
+        spentByTxid: "b".repeat(64),
+        spentBlockHeight: 800_001,
+        spentBlockTime: 1_700_000_100_000,
+      }),
+    ]);
+
+    const summaries = await readWalletSummaries([walletId]);
+
+    expect(summaries[walletId]).toMatchObject({
+      addresses: 40,
+      outputs: 1,
+      sats: 42_000,
+    });
   });
 
   it("excludes a spent row written through recordUtxos and keeps it stored", async () => {

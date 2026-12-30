@@ -206,6 +206,32 @@ describe("readBackupPayload source membership", () => {
     });
   });
 
+  it("carries a taproot wallet's p2tr beside its descriptor", async () => {
+    const wallet = makeSource({ id: "src_wallet", kind: "wallet" });
+    const deps = makeBackupDeps();
+    const payload = await readBackupPayload({
+      ...deps,
+      sources: {
+        ...deps.sources,
+        listSources: async () => [wallet],
+        listWalletDescriptors: async () => [
+          {
+            sourceId: "src_wallet",
+            descriptor: "xpub-taproot",
+            createdAt: 1,
+            scriptType: "p2tr",
+          },
+        ],
+      },
+    });
+
+    expect(payload.sources[0]).toEqual({
+      ...wallet,
+      descriptor: "xpub-taproot",
+      scriptType: "p2tr",
+    });
+  });
+
   it("carries a key only for the sources that opted in", async () => {
     const optedIn = makeSource({
       id: "src_in",

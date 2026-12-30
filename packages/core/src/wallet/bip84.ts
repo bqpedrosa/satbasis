@@ -1,14 +1,15 @@
+import { schnorr, secp256k1 } from "@noble/curves/secp256k1.js";
 import { ripemd160 } from "@noble/hashes/legacy.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { base58, bech32 } from "@scure/base";
+import { base58, bech32, bech32m } from "@scure/base";
 import { HDKey } from "@scure/bip32";
 import {
+  ACCOUNT_TYPE_ALLOWED_PREFIXES,
   ACCOUNT_TYPE_SCRIPT_TYPES,
   type AccountType,
   type Address,
+  type DescriptorPrefix,
   type ScriptType,
-  SUPPORTED_ACCOUNT_TYPES,
-  type SupportedAccountType,
 } from "../contract";
 
 const DESCRIPTOR_PREFIX_LENGTH = 4;
@@ -25,31 +26,20 @@ const UINT32_LENGTH = 4;
 
 const MAINNET_HRP = "bc";
 const WITNESS_VERSION = 0;
+const TAPROOT_WITNESS_VERSION = 1;
+const TAPROOT_TWEAK_TAG = "TapTweak";
 const P2PKH_VERSION = 0x00;
 const P2SH_VERSION = 0x05;
 const HASH160_LENGTH = 20;
 const CHECKSUM_LENGTH_BYTES = 4;
 const WITNESS_PROGRAM_PREFIX = [0x00, 0x14] as const;
 
-const UNSUPPORTED_ACCOUNT_TYPE_MESSAGE =
-  "Only a native segwit, nested segwit or legacy account descriptor derives addresses";
 const UNSUPPORTED_DESCRIPTOR_MESSAGE =
   "Only a mainnet zpub, ypub or xpub descriptor derives addresses";
 const PREFIX_MISMATCH_MESSAGE =
   "The descriptor does not match the declared account type";
 const MALFORMED_DESCRIPTOR_MESSAGE =
   "The descriptor is not a decodable extended public key";
-
-const ALLOWED_PREFIXES: Record<SupportedAccountType, readonly string[]> = {
-  nativeSegwit: ["zpub", "xpub"],
-  nestedSegwit: ["ypub", "xpub"],
-  legacy: ["xpub"],
-};
-
-const isSupportedAccountType = (
-  value: AccountType,
-): value is SupportedAccountType =>
-  SUPPORTED_ACCOUNT_TYPES.some((accountType) => accountType === value);
 
 export type WalletChain = Address["chain"];
 
@@ -65,7 +55,7 @@ export type AddressPoint = Pick<
 
 export type AccountKey = HDKey;
 
-const isMainnetPrefix = (prefix: string): boolean =>
+const isMainnetPrefix = (prefix: string): prefix is DescriptorPrefix =>
   prefix === "zpub" || prefix === "ypub" || prefix === "xpub";
 
 const decode = (value: string): Uint8Array | null => {
@@ -84,10 +74,6 @@ const readUint32 = (bytes: Uint8Array, offset: number): number =>
   ).getUint32(0);
 
 export const parseAccountKey = (account: DescriptorAccount): AccountKey => {
-  if (!isSupportedAccountType(account.accountType)) {
-    throw new Error(UNSUPPORTED_ACCOUNT_TYPE_MESSAGE);
-  }
-
   const prefix = account.descriptor.slice(0, DESCRIPTOR_PREFIX_LENGTH);
 
   if (!isMainnetPrefix(prefix)) {
@@ -100,7 +86,7 @@ export const parseAccountKey = (account: DescriptorAccount): AccountKey => {
     throw new Error(MALFORMED_DESCRIPTOR_MESSAGE);
   }
 
-  if (!ALLOWED_PREFIXES[account.accountType].includes(prefix)) {
+  if (!ACCOUNT_TYPE_ALLOWED_PREFIXES[account.accountType].includes(prefix)) {
     throw new Error(PREFIX_MISMATCH_MESSAGE);
   }
 
@@ -122,6 +108,34 @@ const base58Check = (body: Uint8Array): string => {
 
   return base58.encode(payload);
 };
+
+const bytesToBigInt = (bytes: Uint8Array): bigint => {
+  let value = BigInt(0);
+
+  for (const byte of bytes) {
+    value = (value << BigInt(8)) | BigInt(byte);
+  }
+
+  return value;
+};
+
+const taprootOutputKey = (publicKey: Uint8Array): Uint8Array => {
+  const point = secp256k1.Point.fromBytes(publicKey);
+  const internalKey = schnorr.utils.pointToBytes(point);
+  const lift = schnorr.utils.lift_x(bytesToBigInt(internalKey));
+  const tweak = bytesToBigInt(
+    schnorr.utils.taggedHash(TAPROOT_TWEAK_TAG, internalKey),
+  );
+  const output = lift.add(secp256k1.Point.BASE.multiply(tweak));
+
+  return schnorr.utils.pointToBytes(output);
+};
+
+const encodeTaprootAddress = (outputKey: Uint8Array): string =>
+  bech32m.encode(MAINNET_HRP, [
+    TAPROOT_WITNESS_VERSION,
+    ...bech32m.toWords(outputKey),
+  ]);
 
 const encodeAddress = (scriptType: ScriptType, hash160: Uint8Array): string => {
   if (scriptType === "p2wpkh") {
@@ -160,17 +174,18 @@ export const addressFromKey = (
   chain: WalletChain,
   index: number,
 ): AddressPoint => {
-  if (!isSupportedAccountType(accountType)) {
-    throw new Error(UNSUPPORTED_ACCOUNT_TYPE_MESSAGE);
-  }
-
   const node = key.deriveChild(chain).deriveChild(index);
-  const hash160 = ripemd160(sha256(node.publicKey as Uint8Array));
+  const scriptType = ACCOUNT_TYPE_SCRIPT_TYPES[accountType];
+  const publicKey = node.publicKey as Uint8Array;
+  const address =
+    scriptType === "p2tr"
+      ? encodeTaprootAddress(taprootOutputKey(publicKey))
+      : encodeAddress(scriptType, ripemd160(sha256(publicKey)));
 
   return {
     chain,
     index,
-    address: encodeAddress(ACCOUNT_TYPE_SCRIPT_TYPES[accountType], hash160),
+    address,
     derivationPath: `${chain}/${index}`,
   };
 };
