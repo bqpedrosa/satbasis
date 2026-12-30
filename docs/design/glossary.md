@@ -367,7 +367,7 @@ kept after this session", when the opt-in is off, and
 `Sources.strikeKey.privacyStored` when it is on — and `Settings.strikeKey.action`
 forgets every kept key without touching the account (ADR-0047 §7). A kept key
 travels in a `.satbasis` backup payload as the `strikeKeys` member, and a restore
-writes the rows back (ADR-0047 §10, ADR-0020, ADR-0021); `Settings.trust.shared`
+writes the rows back (ADR-0047 §10, ADR-0020, ADR-0021); `Settings.privacy.statement`
 carries the statement about the kept key leaving the device, and what encrypting
 the file protects is *Passphrase*'s to state. Neither state is a key in use by the app:
 the value is never sent to `apps/api`, and the browser sends it to the party that

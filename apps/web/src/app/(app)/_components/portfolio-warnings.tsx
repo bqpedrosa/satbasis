@@ -7,7 +7,7 @@ import type {
 } from "@satbasis/core";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { MobileDisclosure } from "@/components/mobile-disclosure";
+import { Disclosure } from "@/components/disclosure";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { formatDate, formatSats } from "@/lib";
 
@@ -114,13 +114,13 @@ export const PortfolioWarnings = ({
   );
 
   return mobile ? (
-    <MobileDisclosure
+    <Disclosure
       label={t("warningsTitle")}
       summary={t("warningsSummary", { count: warnings.length })}
       testIdPrefix="warnings"
     >
       {card}
-    </MobileDisclosure>
+    </Disclosure>
   ) : (
     card
   );

@@ -171,3 +171,5 @@ record.
 | [0136](0136-a-statement-lag-candidate-carries-its-exchange-lot-basis.md) | A statement-lag candidate carries its exchange-lot basis — supersedes ADR-0034, supersedes ADR-0107, names ADR-0109, names ADR-0111, names ADR-0112, names ADR-0116, names ADR-0122, names ADR-0133, names ADR-0134 |
 | [0137](0137-the-auto-refresh-hook-reads-the-statement-set-to-detect-a-retry-trigger.md) | The auto-refresh hook reads the statement set to detect a retry trigger — supersedes ADR-0133, names ADR-0116, names ADR-0109, names ADR-0085, names ADR-0075, names ADR-0047 |
 | [0138](0138-the-backup-export-is-named-satbasis-and-legacy-zksats-still-restores.md) | The backup export is named satbasis and legacy .zksats still restores — supersedes ADR-0020 |
+| [0139](0139-deleted-entries-render-inside-the-collapsed-advanced-disclosure.md) | Deleted entries render inside the collapsed Advanced disclosure — supersedes ADR-0128 |
+| [0140](0140-the-settings-trust-copy-citations-are-corrected-by-supersession.md) | The Settings trust-copy citations are corrected by supersession — supersedes ADR-0055, supersedes ADR-0047, supersedes ADR-0056, supersedes ADR-0138 |

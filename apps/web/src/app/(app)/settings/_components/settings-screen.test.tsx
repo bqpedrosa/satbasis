@@ -54,16 +54,35 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+const expectBefore = (first: HTMLElement, second: HTMLElement) => {
+  expect(
+    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+};
+
 describe("SettingsScreen", () => {
-  it("renders every settings section", () => {
+  it("renders every settings section in order with the advanced cards collapsed", async () => {
+    await saveStrikeKey("src_strike", "fake-strike-key-for-tests");
     renderScreen();
 
-    expect(screen.getByTestId("settings-preferences")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-deployment")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-backup")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-trust")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-deleted-entries")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-delete")).toBeInTheDocument();
+    await screen.findByTestId("settings-strike-key");
+
+    const preferences = screen.getByTestId("settings-preferences");
+    const backup = screen.getByTestId("settings-backup");
+    const strikeKey = screen.getByTestId("settings-strike-key");
+    const privacy = screen.getByTestId("settings-privacy");
+    const deleteAll = screen.getByTestId("settings-delete");
+    const disclosure = screen.getByTestId("settings-advanced-disclosure");
+
+    expectBefore(preferences, backup);
+    expectBefore(backup, strikeKey);
+    expectBefore(strikeKey, privacy);
+    expectBefore(privacy, deleteAll);
+    expectBefore(deleteAll, disclosure);
+
+    expect(screen.getByTestId("settings-deployment")).not.toBeVisible();
+    expect(screen.getByTestId("settings-deleted-entries")).not.toBeVisible();
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
   });
 
   it("renders the static deployment copy for the same-origin relay and upstream defaults", () => {
@@ -88,62 +107,88 @@ describe("SettingsScreen", () => {
     expect(card).not.toHaveTextContent("Configured by the relay");
   });
 
-  it("renders one trust statement about this instance and no deployment mode columns", () => {
+  it("renders the privacy card statement and the legal disclaimer once", () => {
     renderScreen();
 
-    const instance = screen.getByTestId("settings-trust-instance");
+    const card = screen.getByTestId("settings-privacy");
 
-    expect(instance).toHaveTextContent(
-      "satbasis talks only to the relay at this address.",
+    expect(card).toHaveTextContent("Your data & privacy");
+    expect(card).toHaveTextContent(
+      "What leaves this device and what stays on it.",
     );
-    expect(instance).toHaveTextContent(
-      /whoever runs the relay at this address/i,
+    expect(screen.getByTestId("settings-privacy-statement")).toHaveTextContent(
+      "satbasis talks only to the relay at this address: it can see which addresses you query and nothing else, and only individual addresses are ever queried. The connected exchange is called directly from this browser with your own read-only key, and CSV statements are parsed on this device. Your wallet descriptor leaves it only inside the encrypted backup you export, and a stored exchange key leaves it only in that backup and in direct requests to the exchange that issued it.",
     );
-    expect(instance).toHaveTextContent(/nothing else/i);
-    expect(instance).toHaveTextContent(
-      /the connected exchange is called directly from this browser with your own read-only key/i,
+    expect(screen.getAllByTestId("settings-privacy-legal")).toHaveLength(1);
+    expect(screen.getByTestId("settings-privacy-legal")).toHaveTextContent(
+      "satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional.",
     );
-    expect(instance).toHaveTextContent(
-      /CSV statements are parsed on this device/i,
-    );
-    expect(screen.getByTestId("settings-trust")).not.toHaveTextContent(
-      /Strike/i,
+    expect(screen.queryByTestId("settings-trust")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("settings-trust-storage"),
+    ).not.toBeInTheDocument();
+    expect("trust" in messages.Settings).toBe(false);
+    expect("disclaimer" in messages.Shell).toBe(false);
+  });
+
+  it("trims the Preferences help copy and removes the Theme help line", () => {
+    renderScreen();
+
+    expect(screen.getByTestId("settings-preferences")).toHaveTextContent(
+      "Stored in this browser only.",
     );
     expect(
-      screen.queryByTestId("settings-trust-self-hosted"),
-    ).not.toBeInTheDocument();
+      screen.getByText(
+        "Used by the price card and chart; the portfolio stays in the ledger's currency.",
+      ),
+    ).toBeInTheDocument();
     expect(
-      screen.queryByTestId("settings-trust-hosted"),
+      screen.getByText("English is the only language available."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Choose how the interface looks."),
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId("settings-trust-storage")).toHaveTextContent(
-      "Data in this browser is not encrypted",
+    expect("themeHelp" in messages.Settings.preferences).toBe(false);
+  });
+
+  it("reduces the Backup caveat to one sentence", () => {
+    renderScreen();
+
+    const caveat = screen.getByTestId("backup-not-encrypted");
+
+    expect(caveat).toHaveTextContent(
+      "Data in this browser is not encrypted, and the browser may clear it; the file you export is what keeps your ledger.",
     );
-    expect(screen.getByTestId("settings-trust-eviction")).toHaveTextContent(
-      "may clear this storage",
+    expect(caveat).not.toHaveTextContent(
+      "The data in this browser is not encrypted",
     );
   });
 
-  it("says the descriptor and the exchange key leave only in the exported backup and direct requests to the issuing exchange", () => {
+  it("opens the Advanced disclosure to reveal Deployment and Deleted entries unchanged", async () => {
     renderScreen();
 
-    const shared = screen.getByTestId("settings-trust-shared");
+    const disclosure = screen.getByTestId("settings-advanced-disclosure");
+    const region = screen.getByTestId("settings-advanced-disclosure-region");
 
-    expect(shared).toHaveTextContent(
-      "your wallet descriptor leaves this device only inside the passphrase-encrypted .satbasis file you export",
+    expect(disclosure).toHaveAccessibleName("Advanced / technical details");
+    expect(disclosure).toHaveClass("min-h-11");
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(region).toHaveAttribute("hidden");
+    expect(screen.getByTestId("settings-deployment")).not.toBeVisible();
+    expect(screen.getByTestId("settings-deleted-entries")).not.toBeVisible();
+
+    fireEvent.click(disclosure);
+
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(region).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("settings-deployment")).toBeVisible();
+    expect(screen.getByTestId("settings-deleted-entries")).toBeVisible();
+    expect(screen.getByTestId("settings-deployment")).toHaveTextContent(
+      "/api on this origin",
     );
-    expect(shared).toHaveTextContent(
-      "only individual addresses are ever queried",
-    );
-    expect(shared).not.toHaveTextContent("both modes");
-    expect(shared).not.toHaveTextContent("never transmitted");
-    expect(shared).not.toHaveTextContent("never leaves this device");
-    expect(shared).toHaveTextContent(
-      "A stored exchange key leaves this device only inside the encrypted backup file you export",
-    );
-    expect(shared).toHaveTextContent(
-      "in direct requests to the exchange that issued it",
-    );
-    expect(shared).not.toHaveTextContent(/Strike/i);
+    expect(
+      await screen.findByTestId("settings-deleted-entries-empty"),
+    ).toHaveTextContent("No deleted entries.");
   });
 
   it("surfaces a storage failure when the currency cannot be written", async () => {

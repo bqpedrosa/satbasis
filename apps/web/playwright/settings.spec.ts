@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import messages from "../messages/en.json";
 import { DATABASE_NAME, DEMO_SEEDED_KEY } from "../src/lib/db/database-names";
 import {
   REAL_ONLY_EVENT_ID,
@@ -16,6 +17,19 @@ const chooseCurrency = async (page: Page, name: string) => {
   await page.getByTestId("settings-currency").click();
   await page.getByRole("option", { name }).click();
 };
+
+const openAdvanced = async (page: Page) => {
+  await page.getByTestId("settings-advanced-disclosure").click();
+};
+
+const SETTINGS_VIEWPORTS = [
+  { width: 375, height: 667 },
+  { width: 412, height: 915 },
+  { width: 700, height: 800 },
+  { width: 1024, height: 768 },
+  { width: 1280, height: 800 },
+  { width: 1280, height: 720 },
+] as const;
 
 test.describe("settings screen", () => {
   test("persists the display currency across a reload", async ({ page }) => {
@@ -46,6 +60,7 @@ test.describe("settings screen", () => {
     page,
   }) => {
     await gotoSettled(page, "/settings");
+    await openAdvanced(page);
 
     const card = page.getByTestId("settings-deployment");
 
@@ -66,26 +81,74 @@ test.describe("settings screen", () => {
     await expect(card).not.toContainText("Configured by the relay");
   });
 
-  test("states what this instance's relay can see", async ({ page }) => {
+  test("renders the privacy card and the legal disclaimer once", async ({
+    page,
+  }) => {
     await gotoSettled(page, "/settings");
 
-    await expect(page.getByTestId("settings-trust-instance")).toContainText(
-      /whoever runs the relay at this address/i,
+    const card = page.getByTestId("settings-privacy");
+
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Your data & privacy");
+    await expect(card).toContainText(
+      "What leaves this device and what stays on it.",
     );
-    await expect(page.getByTestId("settings-trust-instance")).toContainText(
-      /nothing else/i,
+    await expect(page.getByTestId("settings-privacy-statement")).toContainText(
+      "it can see which addresses you query and nothing else",
     );
-    await expect(page.getByTestId("settings-trust-self-hosted")).toHaveCount(0);
-    await expect(page.getByTestId("settings-trust-hosted")).toHaveCount(0);
-    await expect(page.getByTestId("settings-trust-storage")).toContainText(
-      "Data in this browser is not encrypted",
+    await expect(page.getByTestId("settings-privacy-legal")).toHaveCount(1);
+    await expect(page.getByTestId("settings-privacy-legal")).toContainText(
+      "not financial, tax, or legal advice",
     );
-    await expect(page.getByTestId("settings-trust-eviction")).toContainText(
-      "may clear this storage",
-    );
+    await expect(
+      page.getByText(/^satbasis is a local-first portfolio/),
+    ).toHaveCount(1);
+    await expect(page.getByTestId("settings-trust")).toHaveCount(0);
+    await expect(page.getByTestId("settings-trust-instance")).toHaveCount(0);
+    await expect(page.getByTestId("settings-trust-storage")).toHaveCount(0);
+    expect("trust" in messages.Settings).toBe(false);
+    expect("disclaimer" in messages.Shell).toBe(false);
     await expect(page.getByTestId("backup-not-encrypted")).toContainText(
-      "not encrypted",
+      "Data in this browser is not encrypted, and the browser may clear it; the file you export is what keeps your ledger.",
     );
+    await expect(page.getByTestId("settings-preferences")).toContainText(
+      "Used by the price card and chart; the portfolio stays in the ledger's currency.",
+    );
+    await expect(page.getByTestId("settings-preferences")).toContainText(
+      "English is the only language available.",
+    );
+    await expect(page.getByText("Choose how the interface looks.")).toHaveCount(
+      0,
+    );
+  });
+
+  test("keeps Advanced / technical details collapsed until opened", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoSettled(page, "/settings");
+
+    const disclosure = page.getByTestId("settings-advanced-disclosure");
+
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("settings-deployment")).toBeHidden();
+    await expect(page.getByTestId("settings-deleted-entries")).toBeHidden();
+
+    const box = await disclosure.boundingBox();
+
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await disclosure.click();
+
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("settings-deployment")).toBeVisible();
+    await expect(page.getByTestId("settings-deleted-entries")).toBeVisible();
+    await expect(page.getByTestId("settings-deployment")).toContainText(
+      "/api on this origin",
+    );
+    await expect(
+      page.getByTestId("settings-deleted-entries-empty"),
+    ).toContainText("No deleted entries.");
   });
 
   test("exports an encrypted backup file", async ({ page }) => {
@@ -619,6 +682,7 @@ test.describe("settings screen", () => {
 
       await gotoSettled(settingsPage, "/settings");
       await reloadSettled(settingsPage);
+      await openAdvanced(settingsPage);
 
       const card = settingsPage.getByTestId("settings-deleted-entries");
       const row = card.getByTestId("deleted-entry-row");
@@ -649,6 +713,7 @@ test.describe("settings screen", () => {
       await expect(page.getByTestId("activity-row")).toHaveCount(1);
 
       await reloadSettled(settingsPage);
+      await openAdvanced(settingsPage);
       await expect(
         settingsPage.getByTestId("settings-deleted-entries-empty"),
       ).toBeVisible();
@@ -671,6 +736,7 @@ test.describe("settings screen", () => {
 
     await seedLedgerRows(page, { deletedEvents: [legacyTombstone] });
     await gotoSettled(page, "/settings");
+    await openAdvanced(page);
 
     const card = page.getByTestId("settings-deleted-entries");
     const row = card.getByTestId("deleted-entry-row");
@@ -736,18 +802,55 @@ test.describe("settings screen", () => {
     );
   });
 
-  test("does not scroll the page sideways", async ({ page }) => {
-    await page.setViewportSize({ width: 1024, height: 768 });
+  test("does not scroll the page sideways across the viewport ladder", async ({
+    page,
+  }) => {
     await gotoSettled(page, "/settings");
+    await openAdvanced(page);
 
-    await expect(page.getByTestId("settings-preferences")).toBeVisible();
+    for (const viewport of SETTINGS_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await expect(page.getByTestId("settings-preferences")).toBeVisible();
 
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    );
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
 
-    expect(overflow).toBeLessThanOrEqual(0);
+      expect(overflow).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("keeps the backup dialog inside the viewport at the narrow and short edges", async ({
+    page,
+  }) => {
+    for (const viewport of [
+      { width: 375, height: 667 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await gotoSettled(page, "/settings");
+      await page.getByTestId("backup-export").click();
+
+      const dialog = page.getByTestId("backup-export-dialog");
+
+      await expect(dialog).toBeVisible();
+
+      const box = await dialog.boundingBox();
+
+      expect(box).not.toBeNull();
+      if (box === null) {
+        continue;
+      }
+      expect(box.x).toBeGreaterThanOrEqual(16 - 1);
+      expect(box.y).toBeGreaterThanOrEqual(16 - 1);
+      expect(box.width).toBeLessThanOrEqual(viewport.width - 32 + 1);
+      expect(box.height).toBeLessThanOrEqual(viewport.height - 32 + 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - 16 + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 16 + 1);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
   });
 });

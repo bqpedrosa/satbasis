@@ -60,13 +60,14 @@ repository. Four consequences worth carrying into #43:
 | Display currency | `SUPPORTED_CURRENCIES` (`USD`, `EUR`), labelled via `Settings.preferences.currencies.*` | static list, user input |
 | Language | `LOCALES`, labelled via `Settings.preferences.locales.*` | static list, user input |
 | Theme | `system`, `light`, `dark`, labelled via `Settings.preferences.themes.*` | static list, user input |
-| Per-field help | `Settings.preferences.*Help` | static copy |
+| Per-field help | `Settings.preferences.currencyHelp` (used by the price card and chart while the portfolio stays in the ledger's currency), `Settings.preferences.localeHelp` (`English is the only language available.`); Theme has no help line (`Settings.preferences.themeHelp` is removed) | static copy |
 
 ### Deployment (read-only)
 
-None of these is editable here; the browser cannot reach a node directly and
-issues no relay request for this card (`README.md`, `CONTRIBUTING.md` §5.4,
-#33, #734).
+Rendered inside the collapsed Advanced / technical details disclosure, with no
+editable fields. None of these is editable here; the browser cannot reach a node
+directly and issues no relay request for this card (`README.md`,
+`CONTRIBUTING.md` §5.4, #33, #734).
 
 | Element | Value | Source |
 | --- | --- | --- |
@@ -89,7 +90,7 @@ issues no relay request for this card (`README.md`, `CONTRIBUTING.md` §5.4,
 | Passphrase, confirmation fields | entered by the user, `type="password"`, never rendered, logged or cached beyond the dialog | user input |
 | Mismatch message | `Settings.backup.mismatch`, shown when the confirmation differs | derived |
 | Failure message | `Settings.backup.error`, or `Settings.backup.exportErrorInsecureContext` when WebCrypto is unavailable on an insecure origin and the backup cannot be encrypted; nothing is downloaded and `lastBackupAt` is unchanged | derived |
-| Encryption notice | `Settings.backup.notEncrypted` states that live browser storage is not encrypted and only the exported file is | static copy |
+| Encryption notice | `Settings.backup.notEncrypted` is the single caveat sentence: `Data in this browser is not encrypted, and the browser may clear it; the file you export is what keeps your ledger.` | static copy |
 | Not-recoverable note | `Settings.backup.notRecoverable` | static copy |
 | Cancel, export | `Settings.backup.cancel`, `.exportConfirm` | static copy |
 | Restore dialog: title, description | `Settings.backup.restoreTitle`, `.restoreDescription` | static copy |
@@ -118,8 +119,8 @@ add-source flow (#96). This control forgets it without touching the source.
 ### Deleted entries
 
 The read-only list renders every tombstone stored in `deleted-events` under the
-Settings screen, after Stored exchange key and before Delete all local data
-(ADR-0128).
+Settings screen, inside the collapsed Advanced / technical details disclosure
+after Deployment, with no restore control and unchanged behavior (ADR-0128).
 
 | Element | Value | Source |
 | --- | --- | --- |
@@ -150,18 +151,26 @@ Settings screen, after Stored exchange key and before Delete all local data
 | Parts named as removed | the `Settings.danger.removed.*` labels of the parts the report names, joined with `Intl.ListFormat`: `preferences`, `locale`, `ledger`, `deposits`, `sources`, `statements`, `strikeKeys`, `chainState`, `prices`, `fxSeries`, `reconciliations`, `persistence` | derived (`LocalDataClearError.removed`) |
 | Refusal with nothing removed | `Errors.storageWrite`, the shared message, shown only when the report is empty or absent | static copy |
 
-### Trust statement
+### Your data & privacy
 
 Copy mirrors `README.md` and `CONTRIBUTING.md` §5.4 and must stay in step with
-both.
+both. The card carries the privacy statement and the legal disclaimer once, in
+small muted text.
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Section title, description | `Settings.trust.title`, `.description` | static copy |
-| Instance statement | `Settings.trust.instance` states that the app talks only to the relay at this address, that whoever runs that relay can see which addresses are queried and nothing else, that the connected exchange is called directly from the browser with the person's own read-only key (exchange-agnostically, never naming a single exchange as the only one), and that CSV statements are parsed on this device | static copy |
-| Shared statement | `Settings.trust.shared` states that only individual addresses are ever queried, that the wallet descriptor leaves the device only inside the passphrase-encrypted `.satbasis` file a person exports, and that a stored exchange key leaves the device only inside the encrypted backup file a person exports and in direct requests to the exchange that issued it | static copy |
-| Encryption statement | `Settings.trust.storage` states that live browser storage is not encrypted and only the exported `.satbasis` file is | static copy |
-| Eviction risk | `Settings.trust.eviction` states that the browser may clear this storage, so the exported file is what survives | static copy |
+| Card test id | `data-testid="settings-privacy"` | static markup |
+| Section title, description | `Settings.privacy.title` (`Your data & privacy`), `Settings.privacy.description` (`What leaves this device and what stays on it.`) | static copy |
+| Statement paragraph | `Settings.privacy.statement` at `data-testid="settings-privacy-statement"`: the app talks only to the relay at this address, which can see which addresses are queried and nothing else, and only individual addresses are ever queried; the connected exchange is called directly from the browser with the person's own read-only key (exchange-agnostically, never naming a single exchange as the only one) and CSV statements are parsed on this device; the wallet descriptor leaves the device only inside the encrypted backup exported, and a stored exchange key leaves it only in that backup and in direct requests to the exchange that issued it | static copy |
+| Legal disclaimer | `Settings.privacy.legal` at `data-testid="settings-privacy-legal"`: `satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional.` in small muted text | static copy |
+
+### Advanced / technical details disclosure
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Disclosure control | `Settings.advanced.title` (`Advanced / technical details`), focusable button with `aria-expanded`/`aria-controls`, at least 44px tall on mobile | static copy |
+| Default state | collapsed on load; closed content is hidden and unreachable by keyboard and screen readers | internal |
+| Contents | the unchanged Deployment card and Deleted entries card, revealed together when opened and placed below Delete all local data | internal |
 
 ## Contract additions this screen forced
 
@@ -181,9 +190,9 @@ both.
   proxies price lookups. Both are `apps/api` operator configuration, which the
   browser must not hold (§5.4). This screen shows them read-only rather than
   inventing an editable contract. #43 should hand the fields to #33.
-- **No deployment-mode flag — the screen states one instance.** The Trust card
-  describes the instance the person is on — whoever runs the relay at this
-  address — and has no hosted/self-hosted flag, badge or column (#731).
+- **No deployment-mode flag — the screen states one instance.** The privacy
+  card describes the instance the person is on without a hosted/self-hosted
+  flag, badge or column (#731).
 - **Resolved — the backup format and membership are fixed.** Export writes a
   `.satbasis` v1 file (legacy `.zksats` files still restore) ([ADR-0020](../adr/0020-zksats-v1-backup-format.md)):
   events, deposits, sources with their wallet descriptors, the opt-in Strike

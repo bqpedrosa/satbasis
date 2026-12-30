@@ -30,8 +30,7 @@
     },
     "toggleSidebar": "Toggle sidebar",
     "closeSidebar": "Close sidebar",
-    "mobileDescription": "Primary navigation",
-    "disclaimer": "satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional."
+    "mobileDescription": "Primary navigation"
   },
   "Settings": {
     "description": "Preferences, backup and how this deployment handles your data.",
@@ -39,18 +38,17 @@
       "title": "Preferences",
       "description": "Stored in this browser only.",
       "currency": "Display currency",
-      "currencyHelp": "The price card and its chart use this currency. The portfolio is valued in the currency the ledger records, so a ledger recorded entirely in another currency shows its value, cost basis and gain there.",
+      "currencyHelp": "Used by the price card and chart; the portfolio stays in the ledger's currency.",
       "currencies": {
         "USD": "US dollar (USD)",
         "EUR": "Euro (EUR)"
       },
       "locale": "Language",
-      "localeHelp": "English is the only language shipped so far.",
+      "localeHelp": "English is the only language available.",
       "locales": {
         "en": "English"
       },
       "theme": "Theme",
-      "themeHelp": "Choose how the interface looks.",
       "themes": {
         "system": "System",
         "light": "Light",
@@ -76,7 +74,7 @@
       "lastBackup": "Last backup",
       "never": "Never",
       "age": "{count, plural, =0 {Today} one {# day ago} other {# days ago}}",
-      "notEncrypted": "The data in this browser is not encrypted; the file you export is. The browser may clear this storage, so the backup file is what keeps your ledger.",
+      "notEncrypted": "Data in this browser is not encrypted, and the browser may clear it; the file you export is what keeps your ledger.",
       "export": "Export backup",
       "restore": "Restore from backup",
       "exportTitle": "Export backup",
@@ -151,13 +149,14 @@
         "description": "Description"
       }
     },
-    "trust": {
-      "title": "What this relay can see",
-      "description": "satbasis is local-first. The app calls the relay at this address for chain queries and prices, and the connected exchange only for the checks you start.",
-      "instance": "satbasis talks only to the relay at this address. Whoever runs the relay at this address can see which addresses are queried — and nothing else. The connected exchange is called directly from this browser with your own read-only key, so it never reaches a server, and CSV statements are parsed on this device.",
-      "shared": "For chain queries, only individual addresses are ever queried, and your wallet descriptor leaves this device only inside the passphrase-encrypted .satbasis file you export. A stored exchange key leaves this device only inside the encrypted backup file you export, and in direct requests to the exchange that issued it.",
-      "storage": "Data in this browser is not encrypted. Only the .satbasis backup file you export is encrypted, with your passphrase.",
-      "eviction": "The browser may clear this storage on its own — after a long idle period, or when it needs the space — so the exported file is what survives."
+    "privacy": {
+      "title": "Your data & privacy",
+      "description": "What leaves this device and what stays on it.",
+      "statement": "satbasis talks only to the relay at this address: it can see which addresses you query and nothing else, and only individual addresses are ever queried. The connected exchange is called directly from this browser with your own read-only key, and CSV statements are parsed on this device. Your wallet descriptor leaves it only inside the encrypted backup you export, and a stored exchange key leaves it only in that backup and in direct requests to the exchange that issued it.",
+      "legal": "satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional."
+    },
+    "advanced": {
+      "title": "Advanced / technical details"
     }
   },
   "Mock": {

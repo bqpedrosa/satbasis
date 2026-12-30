@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { MobileDisclosure } from "@/components/mobile-disclosure";
+import { Disclosure } from "@/components/disclosure";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import {
   type DerivedPortfolioSnapshot,
@@ -131,12 +131,12 @@ export const PortfolioBreakdown = ({
   }
 
   return (
-    <MobileDisclosure
+    <Disclosure
       label={t("breakdownTitle")}
       summary={t("breakdownSummary", { count: snapshot.breakdown.length })}
       testIdPrefix="breakdown"
     >
       {card}
-    </MobileDisclosure>
+    </Disclosure>
   );
 };

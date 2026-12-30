@@ -8,7 +8,7 @@ import {
 import { Info, TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { MobileDisclosure } from "@/components/mobile-disclosure";
+import { Disclosure } from "@/components/disclosure";
 import {
   Card,
   CardContent,
@@ -485,16 +485,13 @@ export const PortfolioCard = ({
           {changeCard}
         </div>
       </div>
-      <MobileDisclosure
-        label={t("costBasisDisclosure")}
-        testIdPrefix="cost-basis"
-      >
+      <Disclosure label={t("costBasisDisclosure")} testIdPrefix="cost-basis">
         {costBasisBlock}
         <div className="grid grid-cols-1 gap-4">
           {gainCard}
           {realisedCard}
         </div>
-      </MobileDisclosure>
+      </Disclosure>
       {chart}
     </>
   ) : (

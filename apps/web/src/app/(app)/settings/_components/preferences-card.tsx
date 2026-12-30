@@ -153,7 +153,6 @@ export const PreferencesCard = () => {
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">{t("themeHelp")}</p>
         </div>
       </CardContent>
     </Card>

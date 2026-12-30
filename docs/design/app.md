@@ -359,39 +359,44 @@ criteria.
 
 ## Settings
 
-Route: `/settings` — local preferences, deployment facts, backup, trust and
-danger actions.
+Route: `/settings` — local preferences, backup, privacy and danger actions.
 
 ### Composition
 
 The page header carries the Settings title and description inside the pinned
-band. Cards stack below it in this order: Preferences, Deployment and Backup,
-Trust, the conditional stored Strike key card, Deleted entries, and Delete all
-local data.
+band. Cards stack below it in this order: Preferences, Backup, the conditional
+stored Strike key card, Your data & privacy, Delete all local data, and then a
+collapsed Advanced / technical details disclosure containing Deployment and
+Deleted entries.
 
-- **Preferences:** display currency, language and theme selects with their
-  existing help copy. Language remains the shipped enabled single-option
-  selector (`English`); no fake extra locale and no disabled state.
-- **Deployment:** read-only static rows naming the relay endpoint as `/api` on
-  this origin, the node and price provider defaults as `mempool.space` unless
-  `CHAIN_UPSTREAM_BASE_URL` / `PRICE_PROVIDER_BASE_URL` is set, and the FX
-  default as Frankfurter unless `FX_PROVIDER_BASE_URL` is set. No runtime
-  hosted/self-hosted mode badge appears.
+- **Preferences:** display currency, language and theme selects with trimmed
+  help copy: currency is used by the price card and chart while the portfolio
+  stays in the ledger's currency; English is the only language available; and
+  Theme carries no help line. Language remains the shipped enabled
+  single-option selector (`English`); no fake extra locale and no disabled
+  state.
 - **Backup:** last-backup age and date, with export and restore flows in the
-  shared dialog geometry.
-- **Trust:** one statement about the instance the person is on — the app talks
-  only to the relay at this address, and whoever runs that relay can see which
-  addresses are queried and nothing else; the exchange connected for the checks
-  the person starts is called directly from the browser with their own read-only
-  key; CSV statements are parsed on this device; and a stored exchange key
-  leaves only inside the encrypted backup and in direct requests to the exchange
-  that issued it — plus the shared, storage and eviction statements. No
-  self-hosted/hosted columns and no mode badge.
-- **Deleted entries:** a read-only list of every stored tombstone with its
-  deletion and entry dates, translated entry type, sats amount and source and
-  description, using explicit unrecorded/not-provided fallbacks for legacy or
-  null provenance, sorted most-recent deletion first with an explicit empty
-  state and no restore or un-delete control (ADR-0128).
+  shared dialog geometry, and one caveat sentence stating that browser data is
+  not encrypted and may be cleared while the exported file keeps the ledger.
+- **Your data & privacy:** one condensed statement covering the relay, direct
+  read-only exchange calls and on-device CSV parsing, and the encrypted backup
+  carrying the descriptor and any stored exchange key, followed by the single
+  legal disclaimer in small muted text. No self-hosted/hosted columns and no
+  mode badge.
+- **Advanced / technical details:** a disclosure collapsed on load whose closed
+  content is hidden and unreachable by keyboard and screen readers, with a
+  focusable control at least 44px tall on mobile. Opening it reveals both cards
+  unchanged:
+  - **Deployment:** read-only static rows naming the relay endpoint as `/api`
+    on this origin, the node and price provider defaults as `mempool.space`
+    unless `CHAIN_UPSTREAM_BASE_URL` / `PRICE_PROVIDER_BASE_URL` is set, and the
+    FX default as Frankfurter unless `FX_PROVIDER_BASE_URL` is set. No runtime
+    hosted/self-hosted mode badge appears.
+  - **Deleted entries:** a read-only list of every stored tombstone with its
+    deletion and entry dates, translated entry type, sats amount and source
+    and description, using explicit unrecorded/not-provided fallbacks for
+    legacy or null provenance, sorted most-recent deletion first with an
+    explicit empty state and no restore or un-delete control (ADR-0128).
 - **Dialogs:** fit within `calc(100% - 2rem)` width and `calc(100dvh - 2rem)`
   height with internal scroll, so no action is clipped at narrow widths or
   short viewports.
@@ -399,20 +404,23 @@ local data.
 ### Viewport ladder
 
 - **Below `sm` (including 375px):** cards stack full-width inside the shell's
-  16px inset; Preferences is one column; Deployment and Backup are stacked
+  16px inset; Preferences is one column; the privacy card and disclosure stack
   single-column; dialogs fit within the margins above with internal scroll; the
   page never scrolls sideways.
 - **From `sm` (640px):** Preferences uses three columns.
-- **From `lg` (1024px):** Deployment and Backup sit side by side in two
-  columns.
+- **From `lg` (1024px):** cards remain stacked full-width above the Advanced
+  disclosure.
 
 ### Rendered states
 
 - Backup never-backed-up and age states; export and restore dialogs with
   passphrase mismatch, pending, disabled and failure messages; restore failure
   reasons from the field list.
-- Exchange-agnostic Trust copy with no single exchange named as the only
-  supported source, and on-device CSV parsing.
+- Condensed privacy statement with the legal disclaimer once, exchange-agnostic
+  and with no single exchange named as the only supported source, and on-device
+  CSV parsing.
+- Advanced disclosure collapsed on load with Deployment and Deleted entries
+  hidden and unreachable, and expanded with both cards visible and unchanged.
 - Stored Strike key card hidden when none is stored, shown with forget
   confirmation pending and storage-write failure states.
 - Deleted entries list empty state, populated rows with provenance, and legacy
@@ -427,22 +435,24 @@ local data.
 What must not happen: no extra or fake locale option, no disabled language
 selector, no runtime mode badge, no editable deployment fields, no page-level
 sideways scroll, no dialog overflowing the width/height budget or clipping
-its actions instead of scrolling internally, and Trust copy must not name a
-single exchange as the only supported source or claim a data flow beyond
-those stated.
+its actions instead of scrolling internally, no legal disclaimer outside the
+privacy card, and privacy copy must not name a single exchange as the only
+supported source or claim a data flow beyond those stated.
 
 ### What to match
 
 The card stacking and breakpoint columns, the single enabled English
-selector and its help copy, read-only Deployment rows, Trust's single instance
-statement without a mode badge, and dialogs constrained to the viewport with
-internal scroll.
+selector and its trimmed help copy, the single caveat sentence on Backup,
+the privacy card's statement and legal line, the collapsed Advanced
+disclosure placement and accessible toggle, and dialogs constrained to the
+viewport with internal scroll.
 
 ### What not to match
 
 Do not match a fake second locale, a disabled language control, a
-hosted/self-hosted mode badge or columns, editable deployment configuration, or
-the current unconstrained confirmation-dialog geometry.
+hosted/self-hosted mode badge or columns, editable deployment configuration,
+a visible Deployment or Deleted entries card on load, or the current
+unconstrained confirmation-dialog geometry.
 
 ### Implementation references
 
@@ -473,6 +483,6 @@ criteria.
   `AlertDialog` content uses the default small alert width and has no
   `calc(100dvh - 2rem)` height limit or internal scroll region, unlike the
   export/restore `Dialog` content, so tall content can overflow rather than
-  scroll inside the dialog. Preferences, Deployment and Backup breakpoints
+  scroll inside the dialog. Preferences and Backup breakpoints
   already match, and the export/restore dialogs already satisfy
   the geometry.

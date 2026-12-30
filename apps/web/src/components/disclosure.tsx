@@ -4,19 +4,19 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { cn } from "@/lib";
 
-type MobileDisclosureProps = {
+type DisclosureProps = {
   label: string;
   summary?: string;
   testIdPrefix: string;
   children: ReactNode;
 };
 
-export const MobileDisclosure = ({
+export const Disclosure = ({
   label,
   summary,
   testIdPrefix,
   children,
-}: Readonly<MobileDisclosureProps>) => {
+}: Readonly<DisclosureProps>) => {
   const [open, setOpen] = useState(false);
   const regionId = useId();
   const buttonTestId = `${testIdPrefix}-disclosure`;

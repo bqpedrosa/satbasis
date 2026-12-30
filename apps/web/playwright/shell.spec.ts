@@ -4,6 +4,7 @@ import {
   makeDemoSource,
   makeDemoSources,
 } from "@satbasis/core/fixtures";
+import messages from "../messages/en.json";
 import { boxOf, seedLedgerRows, skipDemoSeed } from "./ledger-helpers";
 import { gotoSettled } from "./settle";
 
@@ -39,7 +40,7 @@ const MOBILE_CONTENT_INSET = 16;
 const DESKTOP_CONTENT_INSET = 24;
 const BOX_TOLERANCE_PX = 1;
 const SAFE_AREA_INSET_PX = 34;
-const FOOTER_VIEWPORTS = [
+const CHECKED_VIEWPORTS = [
   { width: 375, height: 667 },
   { width: 412, height: 915 },
   { width: 700, height: 800 },
@@ -47,9 +48,6 @@ const FOOTER_VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 1280, height: 720 },
 ] as const;
-const DISCLAIMER =
-  "satbasis is a local-first portfolio and cost-basis tracker. Figures are estimates for information only — not financial, tax, or legal advice. Verify calculations against your records and consult a qualified tax professional.";
-
 type Box = Awaited<ReturnType<typeof boxOf>>;
 type Viewport = { width: number; height: number };
 
@@ -93,118 +91,6 @@ const scrollDocument = async (page: Page): Promise<void> => {
 
 const bottomNav = (page: Page): Locator =>
   page.locator('nav[aria-label="Primary navigation"]');
-
-const footerOf = (page: Page): Locator => page.locator("footer");
-
-const expectSharedFooter = async (page: Page): Promise<void> => {
-  const footer = footerOf(page);
-  await expect(footer).toHaveCount(1);
-  await expect(footer).toHaveText(DISCLAIMER);
-  await expect(footer).toBeVisible();
-};
-
-const holdIdbReads = (page: Page) =>
-  page.addInitScript(() => {
-    const descriptor = Object.getOwnPropertyDescriptor(
-      IDBRequest.prototype,
-      "onsuccess",
-    );
-    const setHandler = descriptor?.set;
-
-    if (!setHandler) {
-      throw new Error("IDBRequest.onsuccess has no setter to wrap");
-    }
-
-    const pending: Array<() => void> = [];
-    let released = false;
-    const release = () => {
-      released = true;
-
-      for (const run of pending.splice(0)) {
-        run();
-      }
-    };
-    (window as unknown as { __releaseIdbReads: () => void }).__releaseIdbReads =
-      release;
-
-    Object.defineProperty(IDBRequest.prototype, "onsuccess", {
-      configurable: true,
-      enumerable: descriptor.enumerable,
-      get: descriptor.get,
-      set(handler: ((this: IDBRequest, event: Event) => void) | null) {
-        if (typeof handler !== "function") {
-          setHandler.call(this, handler);
-          return;
-        }
-
-        const request = this;
-        setHandler.call(request, function (this: IDBRequest, event: Event) {
-          if (request.transaction?.mode !== "readonly" || released) {
-            handler.call(this, event);
-            return;
-          }
-          pending.push(() => handler.call(this, event));
-        });
-      },
-    });
-  });
-
-const releaseIdbReads = async (page: Page): Promise<void> => {
-  await page.evaluate(() => {
-    (
-      window as unknown as { __releaseIdbReads: () => void }
-    ).__releaseIdbReads();
-  });
-};
-
-const failIdbReads = (page: Page) =>
-  page.addInitScript(() => {
-    const readMethods = [
-      "get",
-      "getKey",
-      "getAll",
-      "getAllKeys",
-      "getAllRecords",
-      "count",
-      "openCursor",
-      "openKeyCursor",
-    ] as const;
-
-    for (const prototype of [IDBObjectStore.prototype, IDBIndex.prototype]) {
-      for (const name of readMethods) {
-        const original = (prototype as unknown as Record<string, unknown>)[
-          name
-        ];
-
-        if (typeof original !== "function") {
-          continue;
-        }
-
-        Object.defineProperty(prototype, name, {
-          configurable: true,
-          writable: true,
-          value: function (
-            this: IDBObjectStore | IDBIndex,
-            ...args: unknown[]
-          ) {
-            const transaction =
-              "objectStore" in this
-                ? this.objectStore.transaction
-                : this.transaction;
-
-            if (transaction?.mode === "readonly") {
-              throw new Error("simulated local store read failure");
-            }
-
-            return (original as (...callArgs: unknown[]) => unknown).apply(
-              this,
-              args,
-            );
-          },
-        });
-      }
-    }
-  });
 
 const expectPinnedOpaque = async (element: Locator): Promise<void> => {
   const box = await boxOf(element);
@@ -351,104 +237,38 @@ const expectNoMobileTopChrome = async (page: Page): Promise<void> => {
   ).toHaveCount(0);
 };
 
-type FooterState = Awaited<ReturnType<typeof readFooterState>>;
-
-const readFooterState = async (page: Page) => {
-  const footer = footerOf(page);
-
-  return footer.evaluate((node) => {
-    const wrapper = node.parentElement;
-    const main = document.querySelector('[data-slot="sidebar-inset"]');
-    const header = document.querySelector("header");
+const readContentFrameState = async (page: Page) =>
+  page.evaluate(() => {
+    const wrapper = document.querySelector('[data-slot="sidebar-inset"] > div');
     const nav = document.querySelector('nav[aria-label="Primary navigation"]');
-    const content = wrapper?.firstElementChild;
-    const rect = node.getBoundingClientRect();
-    const style = getComputedStyle(node);
-    const wrapperStyle = wrapper === null ? null : getComputedStyle(wrapper);
-    const probe = document.createElement("span");
-    probe.className = "text-muted-foreground";
-    probe.style.position = "absolute";
-    probe.style.visibility = "hidden";
-    document.body.appendChild(probe);
-    const mutedColor = getComputedStyle(probe).color;
-    probe.remove();
-    const headerRect = header?.getBoundingClientRect();
-    const navRect = nav?.getBoundingClientRect();
+    if (!wrapper || !nav) {
+      throw new Error("expected the content wrapper and bottom nav to exist");
+    }
+    const wrapperStyle = getComputedStyle(wrapper);
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    const wrapperPaddingBottom = Number.parseFloat(wrapperStyle.paddingBottom);
 
     return {
-      left: rect.left,
-      right: rect.right,
-      top: rect.top,
-      bottom: rect.bottom,
-      headerLeft: headerRect?.left ?? 0,
-      headerRight: headerRect?.right ?? 0,
-      contentBottom: content?.getBoundingClientRect().bottom ?? rect.top,
-      wrapperBottom: wrapper?.getBoundingClientRect().bottom ?? rect.bottom,
-      wrapperPaddingBottom:
-        wrapperStyle === null
-          ? 0
-          : Number.parseFloat(wrapperStyle.paddingBottom),
-      fontSize: Number.parseFloat(style.fontSize),
-      color: style.color,
-      mutedColor,
-      backgroundColor: style.backgroundColor,
-      mainBackground:
-        main === null ? "" : getComputedStyle(main).backgroundColor,
-      position: style.position,
-      zIndex: style.zIndex,
-      borderTopWidth: Number.parseFloat(style.borderTopWidth),
-      borderTopStyle: style.borderTopStyle,
-      paddingTop: Number.parseFloat(style.paddingTop),
-      marginTop: Number.parseFloat(style.marginTop),
-      scrollHeight: document.documentElement.scrollHeight,
-      scrollWidth: document.documentElement.scrollWidth,
+      wrapperPaddingBottom,
+      contentBottom: wrapperRect.bottom - wrapperPaddingBottom,
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
-      scrollY: window.scrollY,
-      linkCount: node.querySelectorAll(
-        "a, button, input, select, textarea, [role='button'], [tabindex]",
-      ).length,
-      inHeader: header?.contains(node) ?? false,
-      inSidebar:
-        document.querySelector('[data-slot="sidebar"]')?.contains(node) ??
-        false,
-      navTop: navRect?.top ?? null,
-      navHeight: navRect?.height ?? 0,
+      navTop: navRect.top,
+      navHeight: navRect.height,
     };
   });
-};
 
-const expectClearsBottomNav = (state: FooterState): void => {
+const expectClearsBottomNav = (state: {
+  contentBottom: number;
+  navHeight: number;
+  navTop: number | null;
+}): void => {
   if (state.navHeight > 0 && state.navTop !== null) {
-    expect(state.bottom).toBeLessThanOrEqual(state.navTop + BOX_TOLERANCE_PX);
+    expect(state.contentBottom).toBeLessThanOrEqual(
+      state.navTop + BOX_TOLERANCE_PX,
+    );
   }
-};
-
-const expectFooterGeometry = (state: FooterState, viewport: Viewport): void => {
-  const inset =
-    viewport.width < 768 ? MOBILE_CONTENT_INSET : DESKTOP_CONTENT_INSET;
-
-  expectNear(state.left, state.headerLeft + inset);
-  expectNear(state.right, state.headerRight - inset);
-  expect(state.fontSize).toBe(12);
-  expect(state.color).toBe(state.mutedColor);
-  expect(
-    state.backgroundColor === "rgba(0, 0, 0, 0)" ||
-      state.backgroundColor === state.mainBackground,
-  ).toBe(true);
-  expect(state.position).toBe("static");
-  expect(state.zIndex).toBe("auto");
-  expect(state.borderTopWidth).toBeGreaterThan(0);
-  expect(state.borderTopStyle).toBe("solid");
-  expect(state.paddingTop).toBeGreaterThan(0);
-  expect(state.marginTop).toBeGreaterThan(0);
-  expect(state.scrollWidth).toBeLessThanOrEqual(state.innerWidth);
-  expect(state.linkCount).toBe(0);
-  expect(state.inHeader).toBe(false);
-  expect(state.inSidebar).toBe(false);
-  expect(state.top).toBeGreaterThanOrEqual(
-    state.contentBottom - BOX_TOLERANCE_PX,
-  );
 };
 
 const waitForRouteState = async (
@@ -469,9 +289,7 @@ const waitForRouteState = async (
     } else if (path === "/sources") {
       await expect(page.getByTestId("sources-empty")).toBeVisible();
     } else {
-      await expect(
-        page.getByTestId("settings-deleted-entries-empty"),
-      ).toBeVisible();
+      await expect(page.getByTestId("settings-privacy")).toBeVisible();
     }
 
     return;
@@ -484,26 +302,8 @@ const waitForRouteState = async (
   } else if (path === "/sources") {
     await expect(page.getByTestId("source-row").first()).toBeVisible();
   } else {
-    await expect(page.getByTestId("settings-trust")).toBeVisible();
+    await expect(page.getByTestId("settings-privacy")).toBeVisible();
   }
-};
-
-const expectFooterCoveredByOverlay = async (page: Page): Promise<void> => {
-  const box = await boxOf(footerOf(page));
-  const covered = await page.evaluate(
-    ({ x, y }) => {
-      const top = document.elementFromPoint(x, y);
-
-      return (
-        top?.closest(
-          '[data-slot="dialog-overlay"], [data-slot="dialog-content"], [data-slot="sheet-overlay"], [data-slot="sheet-content"]',
-        ) !== null
-      );
-    },
-    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-  );
-
-  expect(covered).toBe(true);
 };
 
 const scrollToEndClearance = async (page: Page) =>
@@ -512,21 +312,17 @@ const scrollToEndClearance = async (page: Page) =>
     window.scrollTo(0, max);
     const nav = document.querySelector('nav[aria-label="Primary navigation"]');
     const wrapper = document.querySelector('[data-slot="sidebar-inset"] > div');
-    const content = wrapper?.firstElementChild;
-    const footer = wrapper?.lastElementChild;
-    if (!nav || !content || !footer) {
-      throw new Error(
-        "expected the bottom nav, page content and shared footer to exist",
-      );
+    if (!nav || !wrapper) {
+      throw new Error("expected the bottom nav and page content to exist");
     }
     const navRect = nav.getBoundingClientRect();
-    const contentRect = content.getBoundingClientRect();
-    const footerRect = footer.getBoundingClientRect();
+    const wrapperStyle = getComputedStyle(wrapper);
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const paddingBottom = Number.parseFloat(wrapperStyle.paddingBottom);
 
     return {
       maxScroll: max,
-      contentBottom: contentRect.bottom,
-      footerBottom: footerRect.bottom,
+      contentBottom: wrapperRect.bottom - paddingBottom,
       navTop: navRect.top,
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
@@ -593,6 +389,32 @@ const expectDescriptionInBand = async (state: {
 };
 
 test.describe("app shell", () => {
+  test("renders no footer and no shell disclaimer copy on any screen", async ({
+    page,
+  }) => {
+    expect("disclaimer" in messages.Shell).toBe(false);
+
+    for (const route of ROUTES) {
+      await gotoSettled(page, route.path);
+
+      await expect(page.locator("footer")).toHaveCount(0);
+      await expect(page.getByRole("contentinfo")).toHaveCount(0);
+
+      if (route.path === "/settings") {
+        await expect(page.getByTestId("settings-privacy-legal")).toContainText(
+          messages.Settings.privacy.legal,
+        );
+        await expect(
+          page.getByText(messages.Settings.privacy.legal),
+        ).toHaveCount(1);
+      } else {
+        await expect(
+          page.getByText(messages.Settings.privacy.legal),
+        ).toHaveCount(0);
+      }
+    }
+  });
+
   test("shows the bottom navigation bar and pins the page header at the viewport top on every screen below md", async ({
     page,
   }) => {
@@ -627,9 +449,6 @@ test.describe("app shell", () => {
         const endState = await scrollToEndClearance(page);
         expect(endState.maxScroll).toBeGreaterThan(32);
         expect(endState.contentBottom).toBeLessThanOrEqual(
-          endState.navTop + BOX_TOLERANCE_PX,
-        );
-        expect(endState.footerBottom).toBeLessThanOrEqual(
           endState.navTop + BOX_TOLERANCE_PX,
         );
         expect(endState.scrollWidth).toBeLessThanOrEqual(endState.innerWidth);
@@ -734,194 +553,23 @@ test.describe("app shell", () => {
     }
   });
 
-  test("renders the shared disclaimer footer once on every screen in populated and empty states", async ({
-    browser,
-    page,
-  }) => {
-    for (const route of ROUTES) {
-      await gotoSettled(page, route.path);
-      await waitForRouteState(page, route.path, "populated", route.heading);
-      await expectSharedFooter(page);
-    }
-
-    const emptyContext = await browser.newContext({
-      baseURL: new URL(page.url()).origin,
-    });
-    const emptyPage = await emptyContext.newPage();
-    await skipDemoSeed(emptyPage);
-
-    for (const route of ROUTES) {
-      await gotoSettled(emptyPage, route.path);
-      await waitForRouteState(emptyPage, route.path, "empty", route.heading);
-      await expectSharedFooter(emptyPage);
-    }
-
-    await emptyContext.close();
-  });
-
-  test("renders the shared disclaimer footer on every screen while loading and when local reads fail", async ({
-    page,
-  }) => {
-    const context = page.context();
-    const loadingPage = await context.newPage();
-    await skipDemoSeed(loadingPage);
-    await holdIdbReads(loadingPage);
-
-    for (const route of ROUTES) {
-      await gotoSettled(loadingPage, route.path);
-      await expectSharedFooter(loadingPage);
-
-      if (route.path === "/") {
-        await expect(
-          loadingPage.getByTestId("portfolio-loading"),
-        ).toBeVisible();
-      } else if (route.path === "/activity") {
-        await expect(loadingPage.getByTestId("activity-loading")).toBeVisible();
-      } else if (route.path === "/sources") {
-        await expect(loadingPage.getByTestId("sources-loading")).toBeVisible();
-      }
-
-      await releaseIdbReads(loadingPage);
-      await waitForRouteState(loadingPage, route.path, "empty", route.heading);
-      await expectSharedFooter(loadingPage);
-    }
-
-    await loadingPage.close();
-
-    const errorPage = await context.newPage();
-    await skipDemoSeed(errorPage);
-    await failIdbReads(errorPage);
-
-    for (const route of ROUTES) {
-      await gotoSettled(errorPage, route.path);
-      await expectSharedFooter(errorPage);
-
-      if (route.path === "/") {
-        await expect(errorPage.getByTestId("price-error")).toBeVisible();
-      } else if (route.path === "/activity") {
-        await expect(errorPage.getByTestId("activity-error")).toBeVisible();
-      } else if (route.path === "/sources") {
-        await expect(errorPage.getByTestId("sources-error")).toBeVisible();
-      } else {
-        await expect(
-          errorPage.getByTestId("settings-deleted-entries-error"),
-        ).toBeVisible();
-      }
-    }
-
-    await errorPage.close();
-  });
-
-  test("keeps the shared footer at its geometry and in normal flow across the viewport ladder", async ({
-    page,
-  }) => {
-    await page.setViewportSize(FOOTER_VIEWPORTS[0]);
-    await seedScrollableShell(page);
-
-    for (const viewport of FOOTER_VIEWPORTS) {
-      await page.setViewportSize(viewport);
-
-      for (const route of ROUTES) {
-        await gotoSettled(page, route.path);
-        await waitForRouteState(page, route.path, "populated", route.heading);
-        await waitForScrollableDocument(page);
-        await expectSharedFooter(page);
-
-        const topState = await readFooterState(page);
-        expectFooterGeometry(topState, viewport);
-        expect(topState.scrollHeight).toBeGreaterThan(
-          topState.innerHeight + 32,
-        );
-
-        await scrollDocument(page);
-
-        const scrolledState = await readFooterState(page);
-        expectNear(topState.top - scrolledState.top, scrolledState.scrollY);
-        expect(scrolledState.top).toBeGreaterThanOrEqual(
-          scrolledState.contentBottom - BOX_TOLERANCE_PX,
-        );
-
-        await page.evaluate(() =>
-          window.scrollTo(0, document.documentElement.scrollHeight),
-        );
-
-        const endState = await readFooterState(page);
-        expectNear(endState.top - endState.contentBottom, endState.marginTop);
-        expect(endState.bottom).toBeLessThanOrEqual(
-          endState.innerHeight + BOX_TOLERANCE_PX,
-        );
-
-        if (endState.navHeight > 0 && endState.navTop !== null) {
-          expect(endState.navTop).toBeGreaterThan(0);
-        }
-        expectClearsBottomNav(endState);
-      }
-    }
-  });
-
-  test("pins the shared footer to the bottom of short screens and keeps it in flow on long ones", async ({
-    page,
-  }) => {
-    await skipDemoSeed(page);
-    let shortCount = 0;
-    let longCount = 0;
-
-    for (const viewport of FOOTER_VIEWPORTS) {
-      await page.setViewportSize(viewport);
-
-      for (const route of ROUTES) {
-        await gotoSettled(page, route.path);
-        await waitForRouteState(page, route.path, "empty", route.heading);
-        await expectSharedFooter(page);
-
-        const state = await readFooterState(page);
-        expectFooterGeometry(state, viewport);
-
-        if (state.scrollHeight <= state.innerHeight + 1) {
-          shortCount += 1;
-          expectNear(
-            state.bottom,
-            state.wrapperBottom - state.wrapperPaddingBottom,
-          );
-
-          expectClearsBottomNav(state);
-        } else {
-          longCount += 1;
-          await page.evaluate(() =>
-            window.scrollTo(0, document.documentElement.scrollHeight),
-          );
-          const endState = await readFooterState(page);
-          expect(endState.bottom).toBeLessThanOrEqual(
-            endState.innerHeight + BOX_TOLERANCE_PX,
-          );
-
-          expectClearsBottomNav(endState);
-        }
-      }
-    }
-
-    expect(shortCount).toBeGreaterThan(0);
-    expect(longCount).toBeGreaterThan(0);
-  });
-
   test("clears a nonzero emulated bottom safe-area inset above the mobile bottom nav", async ({
     page,
   }) => {
     await skipDemoSeed(page);
     const cdp = await page.context().newCDPSession(page);
 
-    for (const viewport of FOOTER_VIEWPORTS) {
+    for (const viewport of CHECKED_VIEWPORTS) {
       await page.setViewportSize(viewport);
 
       for (const route of ROUTES) {
         await gotoSettled(page, route.path);
         await waitForRouteState(page, route.path, "empty", route.heading);
-        await expectSharedFooter(page);
 
         await cdp.send("Emulation.setSafeAreaInsetsOverride", {
           insets: {},
         });
-        const baseline = await readFooterState(page);
+        const baseline = await readContentFrameState(page);
         await cdp.send("Emulation.setSafeAreaInsetsOverride", {
           insets: {
             bottom: SAFE_AREA_INSET_PX,
@@ -931,7 +579,7 @@ test.describe("app shell", () => {
         await page.evaluate(() =>
           window.scrollTo(0, document.documentElement.scrollHeight),
         );
-        const insetState = await readFooterState(page);
+        const insetState = await readContentFrameState(page);
         const isMobileNav = viewport.width < 768;
 
         expectNear(
@@ -948,40 +596,13 @@ test.describe("app shell", () => {
         expect(insetState.navTop).not.toBeNull();
         expectClearsBottomNav(insetState);
 
-        expect(insetState.bottom).toBeLessThanOrEqual(
+        expect(insetState.contentBottom).toBeLessThanOrEqual(
           insetState.innerHeight - SAFE_AREA_INSET_PX + BOX_TOLERANCE_PX,
         );
       }
     }
 
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
-  });
-
-  test("keeps the shared footer in the page behind open dialog and sheet overlays", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const [source] = makeDemoSources();
-    const [event] = makeDemoLedgerEvents();
-    await seedLedgerRows(page, { sources: [source], events: [event] });
-    await gotoSettled(page, "/sources");
-    await waitForRouteState(page, "/sources", "populated", "Sources");
-    await expectSharedFooter(page);
-
-    const dialog = page.getByTestId("add-source-dialog");
-    await page.getByTestId("sources-add").click();
-    await expect(dialog).toBeVisible();
-    await expectSharedFooter(page);
-    await expectFooterCoveredByOverlay(page);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-
-    await gotoSettled(page, "/activity");
-    await waitForRouteState(page, "/activity", "populated", "Activity");
-    await page.getByTestId("activity-row-open").first().click();
-    await expect(page.locator('[data-slot="sheet-content"]')).toBeVisible();
-    await expectSharedFooter(page);
-    await expectFooterCoveredByOverlay(page);
   });
 
   test("keeps the sidebar expanded on desktop with no toggle", async ({
