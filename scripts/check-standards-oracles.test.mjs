@@ -37,11 +37,15 @@ const rootFor = ({ config, documents, manifest, files }) => {
     writeFileSync(file, content);
   }
 
-  for (const path of files ?? []) {
+  const fileEntries = Array.isArray(files)
+    ? files.map((path) => [path, ""])
+    : Object.entries(files ?? {});
+
+  for (const [path, content] of fileEntries) {
     const file = join(root, path);
 
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "");
+    writeFileSync(file, content);
   }
 
   return root;
@@ -68,13 +72,16 @@ const document = (lines) => `${lines.join("\n")}\n`;
 
 const SCHEMA = 'documents = ["CONTRIBUTING.md"]';
 
-const config = (body = SCHEMA) => `[standards]\n${body}\n`;
+const config = (body = SCHEMA, commands = 'verify = "true"') =>
+  `[commands]\n${commands}\n\n[standards]\n${body}\n`;
 
 const SCRIPTS = { lint: "biome check .", "test:unit": "turbo run test:unit" };
 
 const context = {
   scripts: new Set(Object.keys(SCRIPTS)),
   exists: (path) => path === "scripts/check-boundaries.mjs",
+  reachedScripts: new Set(Object.keys(SCRIPTS)),
+  reachedFiles: new Set(["scripts/check-boundaries.mjs"]),
 };
 
 after(() => {
@@ -114,15 +121,17 @@ describe("oracleIsKnown", () => {
     }
   });
 
-  it("reads a `pnpm <script>` the root package.json declares (#586)", () => {
+  it("reads a `pnpm <script>` the root package.json declares and the verify chain reaches (#586, #786)", () => {
     assert.equal(oracleIsKnown("`pnpm lint`.", context), true);
     assert.equal(oracleIsKnown("`pnpm test:unit`.", context), true);
   });
 
-  it("reads a `node scripts/<file>.mjs` that is on disk (#586)", () => {
+  it("reads a `node scripts/<file>.mjs` that is on disk and reached (#586, #786)", () => {
     const withScript = {
       scripts: new Set(),
       exists: (path) => path === "scripts/check-commits.mjs",
+      reachedScripts: new Set(),
+      reachedFiles: new Set(["scripts/check-commits.mjs"]),
     };
 
     assert.equal(
@@ -139,7 +148,7 @@ describe("oracleIsKnown", () => {
     );
   });
 
-  it("reads a bare scripts path the way it reads the command that runs it (#586)", () => {
+  it("reads a bare scripts path the way it reads the command that runs it (#586, #786)", () => {
     assert.equal(
       oracleIsKnown(
         "`scripts/check-boundaries.mjs`, run by `pnpm lint`.",
@@ -332,7 +341,7 @@ describe("check-standards-oracles", () => {
 
   it("reads a `node scripts/<file>.mjs` against the tree it runs in (#586)", () => {
     const root = rootFor({
-      config: config(),
+      config: config(SCHEMA, 'verify = "node scripts/check-commits.mjs"'),
       manifest: SCRIPTS,
       files: ["scripts/check-commits.mjs"],
       documents: {
@@ -396,5 +405,460 @@ describe("check-standards-oracles", () => {
       result.output,
       /::error::cannot read package\.json, which is where a `pnpm <script>` oracle is looked up/,
     );
+  });
+
+  it("passes a pnpm oracle the verify command itself runs (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "pnpm lint"'),
+      manifest: { lint: "biome check .", dev: "node dev.mjs" },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Linting — held by: pnpm lint",
+          "",
+          "Oracle: `pnpm lint`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("passes a node oracle the verify command itself runs (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "node scripts/verify.mjs"'),
+      manifest: {},
+      files: { "scripts/verify.mjs": "" },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Commits",
+          "",
+          "Oracle: `node scripts/verify.mjs`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("passes oracles reached through runner gates above and below the marker (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "bash scripts/factory-verify.sh {id}"'),
+      manifest: { lint: "biome check ." },
+      files: {
+        "scripts/factory-verify.sh": document([
+          "#!/usr/bin/env bash",
+          "check unit node scripts/unit.mjs",
+          "# BEGIN:project-gates",
+          "check lint pnpm run lint",
+          "check bare scripts/bare.mjs",
+          "exit 0",
+        ]),
+        "scripts/unit.mjs": "",
+        "scripts/bare.mjs": "",
+      },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Unit — held by: node scripts/unit.mjs",
+          "",
+          "Oracle: `pnpm lint`.",
+          "",
+          "Oracle: `scripts/bare.mjs`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("follows a composed package-script chain from a runner gate (#616, #786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "bash scripts/factory-verify.sh {id}"'),
+      manifest: {
+        lint: "pnpm check:standards-window && npm run check:standards-oracles",
+        "check:standards-window": "node scripts/check-standards-window.mjs",
+        "check:standards-oracles": "node scripts/check-standards-oracles.mjs",
+      },
+      files: {
+        "scripts/factory-verify.sh": document([
+          "#!/usr/bin/env bash",
+          "check lint pnpm run lint",
+          "exit 0",
+        ]),
+        "scripts/check-standards-window.mjs": "",
+        "scripts/check-standards-oracles.mjs": "",
+      },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Window — held by: pnpm check:standards-window",
+          "",
+          "Oracle: `node scripts/check-standards-oracles.mjs`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("follows package scripts invoked by run-s and package managers (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "pnpm verify"'),
+      manifest: {
+        verify: "run-s check:a check:b",
+        "check:a": "yarn check:c",
+        "check:b": "bun run check:c",
+        "check:c": "node scripts/check.mjs",
+      },
+      files: { "scripts/check.mjs": "" },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Check — held by: pnpm check:a",
+          "",
+          "Oracle: `node scripts/check.mjs`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("fails a pnpm oracle declared in package.json but not reached from verify (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "pnpm lint"'),
+      manifest: { lint: "biome check .", dev: "node dev.mjs" },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Dev Server — held by: pnpm dev",
+          "",
+          "Oracle: `pnpm dev`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 1);
+    assert.match(
+      result.output,
+      /section "Dev Server", marks its heading `held by: pnpm dev`, which names `pnpm dev` but no gate reachable from the verify chain runs it/,
+    );
+    assert.match(
+      result.output,
+      /section "Dev Server", declares `Oracle: `pnpm dev`\.`, which names `pnpm dev` but no gate reachable from the verify chain runs it/,
+    );
+  });
+
+  it("fails a node script on disk that no gate reachable from verify runs (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "pnpm lint"'),
+      manifest: { lint: "biome check ." },
+      files: { "scripts/gone.mjs": "" },
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Gone",
+          "",
+          "Oracle: `node scripts/gone.mjs`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 1);
+    assert.match(
+      result.output,
+      /section "Gone", declares `Oracle: `node scripts\/gone\.mjs`\.`, which names `node scripts\/gone\.mjs` but no gate reachable from the verify chain runs it/,
+    );
+  });
+
+  it("fails a script removed from lint after being defined (#786)", () => {
+    const root = rootFor({
+      config: config(SCHEMA, 'verify = "bash scripts/factory-verify.sh {id}"'),
+      manifest: {
+        lint: "biome check .",
+        "check:foo": "node scripts/check-foo.mjs",
+      },
+      files: {
+        "scripts/factory-verify.sh": document([
+          "#!/usr/bin/env bash",
+          "check lint pnpm run lint",
+          "exit 0",
+        ]),
+        "scripts/check-foo.mjs": "",
+      },
+      documents: {
+        "CONTRIBUTING.md": document(["## Foo — held by: pnpm check:foo"]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 1);
+    assert.match(
+      result.output,
+      /section "Foo", marks its heading `held by: pnpm check:foo`, which names `pnpm check:foo` but no gate reachable from the verify chain runs it/,
+    );
+  });
+
+  it("fails closed when [commands] verify is missing or unreadable (#786)", () => {
+    for (const invalid of [
+      {
+        config: `[standards]\n${SCHEMA}\n`,
+        expected: /has no \[commands\] table/,
+      },
+      {
+        config: `[commands]\nverify = 12\n\n[standards]\n${SCHEMA}\n`,
+        expected: /\[commands\] verify is not a string/,
+      },
+      {
+        config: `[commands]\nverify = "unterminated\n\n[standards]\n${SCHEMA}\n`,
+        expected: /\[commands\] verify is not a string/,
+      },
+      {
+        config: `[commands]\nchange = "true"\n\n[standards]\n${SCHEMA}\n`,
+        expected: /has no \[commands\] verify/,
+      },
+    ]) {
+      const root = rootFor({
+        config: invalid.config,
+        manifest: { lint: "biome check ." },
+        documents: {
+          "CONTRIBUTING.md": document(["## Lint", "", "Oracle: `pnpm lint`."]),
+        },
+      });
+
+      const result = run(root);
+
+      assert.equal(result.status, 1, invalid.config);
+      assert.match(result.output, invalid.expected, invalid.config);
+    }
+  });
+
+  it("fails closed when the verify chain cannot be resolved (#786)", () => {
+    const missingRunner = rootFor({
+      config: config(SCHEMA, 'verify = "bash scripts/missing-runner.sh {id}"'),
+      manifest: { lint: "biome check ." },
+      documents: {
+        "CONTRIBUTING.md": document(["## Lint", "", "Oracle: `pnpm lint`."]),
+      },
+    });
+
+    const missingRunnerResult = run(missingRunner);
+
+    assert.equal(missingRunnerResult.status, 1);
+    assert.match(
+      missingRunnerResult.output,
+      /::error::.*missing-runner\.sh.*cannot be read/,
+    );
+
+    const missingScript = rootFor({
+      config: config(SCHEMA, 'verify = "pnpm lint"'),
+      manifest: {},
+      documents: {
+        "CONTRIBUTING.md": document(["## Lint", "", "Oracle: `pnpm lint`."]),
+      },
+    });
+
+    const missingScriptResult = run(missingScript);
+
+    assert.equal(missingScriptResult.status, 1);
+    assert.match(
+      missingScriptResult.output,
+      /::error::.*declares no `lint` script/,
+    );
+  });
+
+  it("passes an oracle only [commands] commitCheck reaches (#787)", () => {
+    const root = rootFor({
+      config: config(
+        SCHEMA,
+        'verify = "true"\ncommitCheck = "node scripts/check-commits.mjs --stdin {file} < {file}"',
+      ),
+      manifest: SCRIPTS,
+      files: ["scripts/check-commits.mjs"],
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Commit Messages — held by: node scripts/check-commits.mjs",
+          "",
+          "Oracle: `node scripts/check-commits.mjs <base>..<head>`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("passes oracles only [commands] validate reaches (#787)", () => {
+    const root = rootFor({
+      config: config(
+        SCHEMA,
+        'verify = "true"\nvalidate = "pnpm check:commits && pnpm check:pr --run {id}"',
+      ),
+      manifest: {
+        "check:commits": "node scripts/check-commits.mjs",
+        "check:pr": "node scripts/check-pull-request.mjs",
+      },
+      files: ["scripts/check-commits.mjs", "scripts/check-pull-request.mjs"],
+      documents: {
+        "CONTRIBUTING.md": document([
+          "## Commits — held by: pnpm check:commits",
+          "",
+          "Oracle: `node scripts/check-pull-request.mjs`.",
+        ]),
+      },
+    });
+
+    const result = run(root);
+
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.output, /::error::/);
+  });
+
+  it("passes a workspace script a filtered exec runs (#787)", () => {
+    for (const workspace of [
+      'packages: ["apps/*"]\n',
+      'packages:\n  - "apps/*"\n',
+    ]) {
+      const root = rootFor({
+        config: config(
+          SCHEMA,
+          'verify = "bash scripts/factory-verify.sh {id}"',
+        ),
+        manifest: {
+          ...SCRIPTS,
+          "test:integration": "turbo run test:integration",
+        },
+        files: {
+          "scripts/factory-verify.sh": document([
+            "#!/usr/bin/env bash",
+            "check integration pnpm --filter @satbasis/web exec playwright test --reporter=json",
+            "exit 0",
+          ]),
+          "pnpm-workspace.yaml": workspace,
+          "apps/web/package.json": JSON.stringify({
+            name: "@satbasis/web",
+            scripts: { "test:integration": "playwright test" },
+          }),
+        },
+        documents: {
+          "CONTRIBUTING.md": document([
+            "## Integration — held by: pnpm test:integration",
+            "",
+            "Oracle: `pnpm test:integration`.",
+          ]),
+        },
+      });
+
+      const result = run(root);
+
+      assert.equal(result.status, 0, workspace);
+      assert.doesNotMatch(result.output, /::error::/);
+    }
+  });
+
+  it("fails a workspace oracle when the filtered exec matches no script name (#787)", () => {
+    const setup = (scripts) =>
+      rootFor({
+        config: config(
+          SCHEMA,
+          'verify = "bash scripts/factory-verify.sh {id}"',
+        ),
+        manifest: {
+          ...SCRIPTS,
+          "test:integration": "turbo run test:integration",
+        },
+        files: {
+          "scripts/factory-verify.sh": document([
+            "#!/usr/bin/env bash",
+            "check integration pnpm --filter @satbasis/web exec playwright test --reporter=json",
+            "exit 0",
+          ]),
+          "pnpm-workspace.yaml": document(["packages:", '  - "apps/*"']),
+          "apps/web/package.json": JSON.stringify({
+            name: "@satbasis/web",
+            scripts,
+          }),
+        },
+        documents: {
+          "CONTRIBUTING.md": document([
+            "## Integration",
+            "",
+            "Oracle: `pnpm test:integration`.",
+          ]),
+        },
+      });
+
+    for (const scripts of [
+      { "test:e2e": "playwright test" },
+      { "test:integration": "vitest" },
+    ]) {
+      const result = run(setup(scripts));
+
+      assert.equal(result.status, 1);
+      assert.match(
+        result.output,
+        /section "Integration", declares `Oracle: `pnpm test:integration`\.`, which names `pnpm test:integration` but no gate reachable from the verify chain runs it/,
+      );
+    }
+  });
+
+  it("fails closed when [commands] commitCheck or validate is unreadable (#787)", () => {
+    for (const invalid of [
+      {
+        commands: 'verify = "true"\ncommitCheck = 12',
+        expected: /\[commands\] commitCheck is not a string/,
+      },
+      {
+        commands: 'verify = "true"\ncommitCheck = "unterminated',
+        expected: /\[commands\] commitCheck is not a string/,
+      },
+      {
+        commands: 'verify = "true"\nvalidate = 12',
+        expected: /\[commands\] validate is not a string/,
+      },
+      {
+        commands: 'verify = "true"\nvalidate = "unterminated',
+        expected: /\[commands\] validate is not a string/,
+      },
+      {
+        commands:
+          'verify = "true"\ncommitCheck = "true"\ncommitCheck = "false"',
+        expected: /\[commands\] commitCheck is not a single readable value/,
+      },
+      {
+        commands: 'verify = "true"\nvalidate = "true"\nvalidate = "false"',
+        expected: /\[commands\] validate is not a single readable value/,
+      },
+    ]) {
+      const root = rootFor({
+        config: config(SCHEMA, invalid.commands),
+        manifest: SCRIPTS,
+        documents: {
+          "CONTRIBUTING.md": document(["## Lint", "", "Oracle: `pnpm lint`."]),
+        },
+      });
+
+      const result = run(root);
+
+      assert.equal(result.status, 1, invalid.commands);
+      assert.match(result.output, invalid.expected, invalid.commands);
+    }
   });
 });
