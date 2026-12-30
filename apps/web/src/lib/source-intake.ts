@@ -14,8 +14,7 @@ const delay = (ms: number): Promise<void> =>
   });
 
 export type StrikeKeyValidation =
-  | { valid: true }
-  | { valid: false; reason: "rejected" };
+  { valid: true } | { valid: false; reason: "rejected" };
 
 export const validateStrikeKey = async (
   apiKey: string,

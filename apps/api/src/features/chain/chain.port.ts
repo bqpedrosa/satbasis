@@ -16,8 +16,7 @@ export type ChainQueryFailure =
   | { reason: "invalid-payload" };
 
 export type ChainQueryResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; failure: ChainQueryFailure };
+  { ok: true; data: T } | { ok: false; failure: ChainQueryFailure };
 
 export type ChainPort = {
   fetchUtxos: (

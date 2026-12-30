@@ -23,8 +23,7 @@ type ChainObservedTransaction = {
 };
 
 export type ChainHistoryOutpoint =
-  | { txid: string; vout: number }
-  | { txid: null; vout: null };
+  { txid: string; vout: number } | { txid: null; vout: null };
 
 type ChainHistoryOutput = {
   n: number;

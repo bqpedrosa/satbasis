@@ -10,9 +10,7 @@ export type CsvRow = {
 };
 
 export type MinorParse =
-  | { status: "ok"; value: number }
-  | { status: "empty" }
-  | { status: "invalid" };
+  { status: "ok"; value: number } | { status: "empty" } | { status: "invalid" };
 
 export type MinorResult =
   | { ok: true; value: number }
