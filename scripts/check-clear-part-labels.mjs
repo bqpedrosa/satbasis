@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 
-// The delete-all report names every part it removed from Settings.danger.removed.*,
-// so each member of LocalDataClearPart needs a label there and each label needs a
-// member. Both sides are read from the tree; this file names neither list. An input
-// it cannot read, a declaration it cannot find, and a member that is not a bare
-// string literal all fail closed: a check that compared two empty sets would read
-// exactly like a rule that passes (ADR-0011).
-// It cannot see a second locale catalogue (en ships alone, §7.5) or the copy's wording.
+// Each LocalDataClearPart member needs a non-empty Settings.danger.removed.<part>
+// label in apps/web/messages/en.json and each label needs a member (§9.1).
+// Both sides are read from the tree; unreadable or non-literal input fails
+// closed (ADR-0011). It cannot see another locale or judge the copy.
+// Pinned by scripts/check-clear-part-labels.test.mjs.
 
 import { readFileSync } from "node:fs";
 

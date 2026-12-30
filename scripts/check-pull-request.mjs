@@ -1,33 +1,10 @@
 #!/usr/bin/env node
-// Enforces CONTRIBUTING.md 3.1: the title a landing carries on its commit, and
-// the acceptance criteria a source-touching change owes.
-//
-// Two paths, because there are two landings (docs/design/adr/0064).
-//
-//   A pull request is read from `gh pr view`, and its criteria from the
-//   description: a change no run certified has no ticket the review is handed.
-//
-//   A run's delivery is read from the run's own record. `.factory/runs/<id>/`
-//   holds the description the landing publishes (`pr-body.md`), the subject its
-//   commit carries (`pr-title.txt`), the diff the review judged (`diff.patch`)
-//   and the ticket's number (`change.md`). The criteria come from that ticket,
-//   `gh issue view <number>`: its "Acceptance criteria" `- [ ]` items are what
-//   this check reads, and where they must be for a change to carry any.
-//
-// The description the delivery publishes is on disk before `validate` runs —
-// the engine writes `pr-body.md` in the artifacts step and the pr stage's
-// composition rewrites it if a repair left it stale — so nothing here reads the
-// string `describeDelivered` builds in-process for the review.
-//
-//   node scripts/check-pull-request.mjs                    a pull request, via gh
-//   node scripts/check-pull-request.mjs <pr.json>          that call, stubbed
-//   node scripts/check-pull-request.mjs --run <id>         a delivery, via gh
-//   node scripts/check-pull-request.mjs --run <id> --ticket <issue.json>
-//                                                          that call, stubbed
-//
-// The two stub flags exist for the same reason the positional one does: a
-// caller that already holds the payload hands it over rather than paying for a
-// second `gh` call, and a test can drive both paths without a tracker.
+// Enforces CONTRIBUTING.md §3.1: a landing's Conventional Commit title and the
+// acceptance criteria a source-touching change owes, read from the ticket for a
+// run's delivery and from the PR description for a pull request
+// (docs/design/adr/0064). Stubbed payload flags let tests drive both paths; it
+// does not judge the criteria's quality, only their presence and shape.
+// Pinned by scripts/check-pull-request.test.mjs.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

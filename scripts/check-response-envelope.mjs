@@ -1,24 +1,11 @@
 #!/usr/bin/env node
 // Enforces the single response envelope CONTRIBUTING.md §4.7 states, so a
-// second `ApiResponse` family fails `pnpm lint` instead of arriving as a review
-// finding. It reads declarations only, because the package's own barrels hand
-// both out — `apps/api/src/index.ts` and `apps/api/src/lib/index.ts` re-export
-// the types and the helpers, which §4.7 requires — so an import and a
-// `export … from` are what a legitimate use looks like and never a violation.
-//
-// What it does not catch is a helper that builds the same shape under another
-// name (`okResponse`, or an `{ success: true, data }` literal written inline),
-// a declaration whose keyword and name are split across lines, and a package
-// outside `apps/*/src` and `packages/*/src`. Those stay the review's, which is
-// also why the walk is the whole tree rather than the diff.
-//
-// A declaration is read at column zero, where a module-level one sits. That is
-// what keeps `  type ApiResponse,` inside an `export { … } from` list — the
-// shape both barrels use to hand the envelope out — from reading as a second
-// declaration, which is the false positive worth missing one for. An indented
-// one inside a namespace is the miss that buys it.
-//
-//   node scripts/check-response-envelope.mjs [root ...]
+// second ApiResponse family fails `pnpm lint`. It reads declarations at column
+// zero only, because the barrels re-export the envelope and must not read as
+// declarations; helpers built under another name, inline shapes, split
+// declarations, indented namespaces and files outside apps/*/src and
+// packages/*/src stay the review's. Pinned by
+// scripts/check-response-envelope.test.mjs; ADR-0034.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";

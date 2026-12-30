@@ -1,28 +1,12 @@
 #!/usr/bin/env node
 /**
- * The changed-lines coverage gate `scripts/factory-verify.sh` runs last: the
- * changed source files under the package directories `coverage-packages.json`
- * names, judged against the unit suites' istanbul report, printed as
- *
- *     PASS coverage-changed
- *     FAIL coverage-changed:<repository-relative source>:<line>
- *     FAIL coverage-changed
- *
- * The first is printed only when every judged changed line is executed; the
- * second is one line per changed line no test executes, with the line as its
- * stable key — the defect is that line, and nothing about it changes between
- * attempts; the third is the gate saying it could not produce a verdict at all
- * (no merge base, no runnable suite, no readable artifact). A run that judged
- * nothing prints no line, because a gate that did not run must not read as one
- * that passed (ADR-0011).
- *
- * `pnpm verify`, CI's `checks` job and `.githooks/pre-push` do not run it (ADR-0020).
- *
- * `pnpm test:unit` runs before this gate, so the artifact is on disk and the
- * `turbo run test:unit` below is a cache replay, not a second suite. Asking turbo
- * for the artifact is also what ties it to this tree (ADR-0020): a cache hit
- * restores the bytes from the content key, and a miss runs the suite once, so an
- * artifact absent or left over from other bytes cannot pass as evidence.
+ * The changed-lines coverage gate `scripts/factory-verify.sh` runs last: judges
+ * changed source under `coverage-packages.json` against the unit suites'
+ * istanbul report, printing PASS, one FAIL line per unexecuted changed line, or
+ * FAIL when it cannot reach a verdict; silence means nothing was judged.
+ * A file missing from the artifact is silent because only a package's own unit
+ * suite instruments its paths (ADR-0020). Pinned by
+ * scripts/coverage-changed.test.mjs; ADR-0020, ADR-0015.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

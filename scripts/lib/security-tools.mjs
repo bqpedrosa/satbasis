@@ -1,6 +1,8 @@
 /**
  * What both security entry points share: the PATH a user-scoped install can
- * sit outside of, and the install the semgrep step names when it is missing.
+ * sit outside of, and the semgrep install hint. Used by scripts/security.mjs
+ * and scripts/semgrep-rule-fixtures.mjs; their fixture pass is its oracle
+ * (ADR-0027, ADR-0028).
  */
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";

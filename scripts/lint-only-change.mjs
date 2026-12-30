@@ -1,21 +1,12 @@
 #!/usr/bin/env node
 /**
- * The one definition of a lint-only change, consumed by both verification
- * paths: `scripts/factory-verify.sh` and `.github/workflows/ci.yml`.
- *
- * A change is lint-only when the changed-path list is non-empty and every
- * path in it is either markdown (ends `.md`) or the root `factory.toml`.
- * Anything else — a source file, a JSON catalogue, a lockfile, a workflow, a
- * script, another `.toml` file — is not lint-only, and neither is an empty
- * or undeterminable list: when the changed set cannot be read, the caller
- * runs the full verification sequence exactly as it would for source. The
- * classification is fail-safe toward running gates, never toward skipping
- * them (docs/agents/adr/0032).
- *
- * The CLI takes the paths as arguments when any are given, and otherwise as
- * newline-separated stdin, so the shell verify and the workflow both pipe a
- * `git diff --name-only` listing into it. It prints nothing and exits 0 when
- * the change is lint-only, 1 otherwise; the exit code is the whole verdict.
+ * The one definition of a lint-only change, consumed by
+ * `scripts/factory-verify.sh` and `.github/workflows/ci.yml`: a non-empty
+ * changed-path list whose every path is markdown or the root `factory.toml`.
+ * Anything else, and an empty or undeterminable list, is not lint-only so the
+ * caller runs the full sequence (ADR-0032). CLI reads arguments or stdin and
+ * prints nothing: exit 0 is lint-only, 1 otherwise. Pinned by
+ * scripts/lint-only-change.test.mjs.
  */
 
 import { readFileSync } from "node:fs";

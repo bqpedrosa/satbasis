@@ -1,11 +1,8 @@
 /**
- * The paths a tree has changed, and the base they are read against.
- *
- * `verify` judges the files on disk, so its selection is the tracked diff
- * against the merge base plus the untracked files. CI's
- * selection reads a committed diff instead, because a fresh checkout has no
- * working tree worth reading. Both callers of this module are local, so there
- * is one copy of the local rule rather than one per caller.
+ * The changed paths and base a tree is read against: verify reads the tracked
+ * diff from the merge base plus untracked files, while CI reads a committed
+ * diff. `resolveBase`, `changedPaths` and `changedLines` return the data the
+ * callers use. Pinned by scripts/lib/changed-paths.test.mjs; ADR-0020.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

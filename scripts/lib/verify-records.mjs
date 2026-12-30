@@ -1,14 +1,8 @@
 /**
- * What the factory's own run records say, as numbers: which stages a run paid
- * for, how long each took, and what a `verify` attempt printed. Every function
- * here reads text and returns a value, so `pnpm test:scripts` pins the arithmetic
- * without a run directory and `scripts/measure-cycle.mjs` and
- * `scripts/selection-miss.mjs` are the only file-system readers.
- *
- * The records are the engine's, not this repository's: `.factory/runs/<id>/`
- * holds one `history.ndjson` line per stage action (`ms` is the stage's wall
- * clock, `at` when it finished), a `status.json` whose `createdAt`/`updatedAt`
- * bound the run, and the `evidence/verify-*.log` one attempt printed.
+ * Reads the factory's run records as numbers: stage and verify timings, gate
+ * verdicts and changed paths from a run's `diff.patch`. It reads text only;
+ * `scripts/measure-cycle.mjs` and `scripts/selection-miss.mjs` own file-system
+ * access. Pinned by scripts/lib/verify-records.test.mjs; ADR-0019.
  */
 
 /** The parsed history of one run. A line the engine wrote badly is dropped. */

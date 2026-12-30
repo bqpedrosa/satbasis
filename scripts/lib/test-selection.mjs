@@ -1,26 +1,10 @@
 /**
- * Which unit tests a changed-file set has to run, and when the answer is "all of
- * them". Issue #455 asks for the rule — and for its misses — before any selector,
- * so nothing here runs a suite or prints a verdict: `scripts/selection-miss.mjs`
- * is the measurement, `scripts/lib/verify-records.mjs` is the run records, and
- * this module is the decision they are judged against.
- *
- * The rule narrows, so every uncertainty widens it (the ticket's conservatism):
- *
- * - a dependency record that is **missing** — a module the scan could not read, a
- *   specifier it could not resolve, a dynamic import it cannot follow, a changed
- *   source the scan never saw — is a reason to run more, never evidence that
- *   nothing can break;
- * - a **shared** path (a barrel, a test helper, a fixture, a vitest config or
- *   setup file) is a path many tests reach without naming it, so the record
- *   cannot say who is downstream;
- * - a path that reaches a **package root** — anything outside a package's `src/`
- *   that a build, a suite or a workspace reads — is one no test imports, and its
- *   effect is not something the import graph can describe.
- *
- * A documentation change is the one path no unit test reads, and it is ignored
- * rather than widened: `docs/` and `*.md` are not modules, and counting them
- * would widen every run that touches a document.
+ * Maps a changed-file set to the unit tests that must run, or the whole suite.
+ * Every uncertainty widens: a missing dependency record, a shared path (barrel,
+ * helper, fixture, config), a package-root change, or a null record runs every
+ * test, while a documentation change is ignored as unread. It runs no suite and
+ * prints no verdict; `scripts/selection-miss.mjs` measures it. Pinned by
+ * scripts/lib/test-selection.test.mjs; ADR-0019 owns the decision.
  */
 import { posix } from "node:path";
 

@@ -1,24 +1,11 @@
 #!/usr/bin/env node
 /**
- * The selection-miss measure issue #455 asks for: over the recorded window, would
- * the rule in `scripts/lib/test-selection.mjs` have skipped a test file the full
- * unit suite failed on?
- *
- *     node scripts/selection-miss.mjs [runs-dir]
- *
- * Three inputs, and a run is judged only when all three exist:
- *
- * - the run's changed files, from its `diff.patch`;
- * - its full unit-suite verdict, from the `PASS unit` / `FAIL …` lines its
- *   `evidence/verify-*.log` printed;
- * - this tree's import graph, which is the dependency record the rule reads. The
- *   graph is today's, not the run's, so a changed path today's tree no longer
- *   holds is a missing record and widens the selection — the direction that
- *   cannot flatter the rule.
- *
- * A run the window cannot judge is counted and named rather than dropped, and a
- * window with no failing unit test says so: `0 misses / N judged` over a window
- * that never saw the unit gate fail is not evidence that the rule is safe.
+ * Measures, over recorded runs, whether `scripts/lib/test-selection.mjs` would
+ * have skipped a test file the full unit suite failed on. A run is judged only
+ * when its diff, unit verdict and today's import graph all exist; an unjudgeable
+ * run is counted and named rather than dropped, and a window with no failing
+ * unit test says it settles nothing. Pinned by scripts/selection-miss.test.mjs;
+ * ADR-0019.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";

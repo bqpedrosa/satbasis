@@ -1,13 +1,9 @@
 #!/usr/bin/env node
-// Enforces the settle rule CONTRIBUTING.md §8.4 states: every navigation in
-// apps/web/playwright goes through the helper in apps/web/playwright/settle.ts,
-// which resolves once the loaded document has left the state it publishes while
-// booting. A raw page.goto() or page.reload() is issued into a document nobody
-// has waited for — the recorded mechanism of the red notes under
-// apps/web/playwright/evidence/ — so this refuses one by name, except in the two
-// files whose own subject is the navigation: the helper itself, and csp.spec.ts,
-// whose cases claim response headers and load a document the app does not own.
-// It judges nothing about whether the state a case waits on is the right one.
+// Enforces the settle rule CONTRIBUTING.md §8.4 states: every page.goto() or
+// page.reload() under apps/web/playwright goes through apps/web/playwright/
+// settle.ts, except that helper and csp.spec.ts. It cannot judge whether the
+// state a case waits on is the right one. Pinned by
+// scripts/check-navigations.test.mjs; docs/design/adr/0076 owns the rule.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 

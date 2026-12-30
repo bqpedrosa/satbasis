@@ -1,20 +1,10 @@
 #!/usr/bin/env node
 /**
- * The baseline issue #455 asks for before anything changes: what the factory's
- * own run records say about the cycle and about what a `verify` attempt costs,
- * printed from `.factory/runs` with the arithmetic in one place so a figure in an
- * ADR can name the command that produced it.
- *
- *     node scripts/measure-cycle.mjs [runs-dir] [--since <yyyy-mm-dd>]
- *
- * `--since` is how a reading is restricted to a window, which is what makes a
- * quoted median repeatable: the ticket's own figure names a window and a date, and
- * one that is not reproducible is not a baseline.
- *
- * Nothing here is a gate and nothing here judges a change: it reads records the
- * engine wrote, on this host, and prints numbers. A runs directory is not in the
- * tree (`.factory/` is ignored), so the default is the one a checkout has and an
- * argument is how another one is measured.
+ * Prints the cycle and `verify` cost figures from `.factory/runs`, with
+ * `[runs-dir] [--since <yyyy-mm-dd>]` selecting the window. Nothing here is a
+ * gate or judges a change; it reads the engine's records and prints numbers,
+ * and the default runs directory is a checkout's own ignored `.factory/runs`.
+ * Pinned by scripts/measure-cycle.test.mjs; ADR-0019.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

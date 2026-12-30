@@ -1,15 +1,11 @@
 #!/usr/bin/env node
-// Runs the guidance corpus the plan stage is handed (CONTRIBUTING.md §7.2) with
-// the three things this tree needs around it: the installed copy rather than
-// `@latest`, telemetry off, and a guide too large to print saved where the
-// reading harness can open it. The last is why this file exists. `retrieve`
-// writes anything over 9.5 KB to the platform's temp directory, which on macOS
-// resolves through `/private/var/…` to a path outside the harness's allowlist —
-// and the CLI takes no output-dir flag, so the environment `os.tmpdir()` reads
-// and the directory being there are the only levers (`saveRetrievedGuides` skips
-// a candidate that does not exist). Both are set here, from this file's own
-// location rather than the working directory, so a stage typing the same command
-// from `apps/web` or from a run's worktree root lands in that tree's directory.
+// Runs the installed guidance corpus for the plan stage with telemetry off and
+// temp-directory names pointed at this tree's `.factory/tmp`, because guides
+// over the CLI's print limit go to `os.tmpdir()` outside the reading harness's
+// allowlist and the CLI has no output-dir flag. It resolves the CLI from the
+// installed package and runs from the repository root whatever directory it is
+// invoked from. Pinned by scripts/mwg.test.mjs; CONTRIBUTING.md §7.2;
+// ADR-0034.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";

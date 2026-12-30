@@ -1,33 +1,15 @@
 #!/usr/bin/env node
 
 /**
- * A test file's repeated arrange block, decided against the helper that already
- * performs it (§8.4 Helpers). A block is a maximal run of four or more
- * consecutive non-blank lines that appears at three or more sites once
- * indentation and spacing are normalised — §8.4's threshold, and this script's
- * own floor, not `check-duplication`'s eight.
+ * A test file's repeated arrange block decided against the helper that already
+ * performs it (§4.11, §8.4 Helpers), comparing steps rather than lines.
  *
- * Steps are compared, not lines: a line naming a locator, or asserting on one,
- * is a step, and every literal other than the locator's own first argument is
- * erased, so a block that passes `"Ledger"` where the helper takes `label`
- * still pairs with it. A same-file `const name = async (…) => {…}` call is read
- * through once, so a block written with the file's own helpers pairs with the
- * helper that performs those steps inline. A block of five or more steps may
- * leave one step unmatched, because a helper may do more than the block and the
- * block may assert something the helper does not.
- *
- * Scope: test files under `apps/` and `packages/`, outside the path classes
+ * Scope: test files under `apps/` and `packages/` outside the path classes
  * `NOT_JUDGED` skips — §4.11 enumerates them — where the repetition stays the
- * review's. Production source, mocks, fixtures
- * and the vendored primitives stay `check-duplication`'s carve-out (§4.11), and
- * the helper modules are read for their bodies, never judged. A repetition no
- * helper performs writes no finding and is not counted — creating that helper is
- * the review's, because "Prefer clarity over DRY" is a reading of the test and
- * not a line.
- *
- * Whether the helper is the right abstraction, whether a repaired test's
- * existing block should be extracted, and whether the repeated lines assert the
- * right thing stay with the review.
+ * review's; production paths and helper bodies are outside the walk. Whether
+ * the helper is right, whether an existing block should be extracted and whether
+ * the repeated lines assert the right thing stay with the review.
+ * Pinned by scripts/check-arrange-blocks.test.mjs; ADR-0021, ADR-0031.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
