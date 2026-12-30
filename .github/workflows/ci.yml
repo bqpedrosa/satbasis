@@ -11,8 +11,10 @@ name: CI
 #
 # A pull request is the other path: a change no run certified has had nothing
 # else, so it keeps the full gate — lint alone when the change is lint-only
-# (docs/agents/adr/0032). The weekly security workflow covers master
-# beside the guard, and no schedule is added here.
+# (docs/agents/adr/0032). Its jobs start together, so the run's wall clock is
+# the longer of Checks and Integration rather than their sum
+# (docs/agents/adr/0035). The weekly security workflow covers master beside
+# the guard, and no schedule is added here.
 on:
   push:
     branches: [master]
@@ -141,7 +143,9 @@ jobs:
 
   integration:
     name: Integration tests
-    needs: [checks]
+    # Runs beside Checks rather than after it: the pull request's wall clock is
+    # the longer of the two jobs rather than their sum, at the cost of
+    # Playwright minutes when Checks fails (docs/agents/adr/0035).
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
