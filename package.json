@@ -8,7 +8,7 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "lint": "biome check --error-on-warnings . && pnpm check:boundaries && pnpm check:constants && pnpm check:dead-exports && pnpm check:duplication && pnpm check:hooks && pnpm check:test-assertions && pnpm check:arrange-blocks && pnpm check:navigations && pnpm check:clear-part-labels && pnpm check:response-envelope && pnpm check:standards-window && pnpm check:standards-oracles && pnpm test:scripts",
+    "lint": "biome check --error-on-warnings . && pnpm check:boundaries && pnpm check:constants && pnpm check:dead-exports && pnpm check:duplication && pnpm check:hooks && pnpm check:test-assertions && pnpm check:arrange-blocks && pnpm check:test-helpers && pnpm check:navigations && pnpm check:clear-part-labels && pnpm check:response-envelope && pnpm check:standards-window && pnpm check:standards-oracles && pnpm test:scripts",
     "check:arrange-blocks": "node scripts/check-arrange-blocks.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:clear-part-labels": "node scripts/check-clear-part-labels.mjs",
@@ -21,7 +21,8 @@
     "check:hooks": "node scripts/check-hooks.mjs",
     "check:navigations": "node scripts/check-navigations.mjs",
     "check:test-assertions": "node scripts/check-test-assertions.mjs",
-    "test:scripts": "node --test scripts/check-arrange-blocks.test.mjs scripts/check-boundaries.test.mjs scripts/check-clear-part-labels.test.mjs scripts/check-commits.test.mjs scripts/check-constants.test.mjs scripts/check-criteria.test.mjs scripts/check-duplication.test.mjs scripts/check-hooks.test.mjs scripts/check-navigations.test.mjs scripts/check-pull-request.test.mjs scripts/check-response-envelope.test.mjs scripts/check-standards-oracles.test.mjs scripts/check-standards-window.test.mjs scripts/check-test-assertions.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/coverage-changed.test.mjs scripts/lib/playwright-failures.test.mjs scripts/coverage-changed.test.mjs scripts/lint-only-change.test.mjs scripts/lib/verify-records.test.mjs scripts/measure-cycle.test.mjs scripts/mwg.test.mjs scripts/lib/test-selection.test.mjs scripts/selection-miss.test.mjs",
+    "check:test-helpers": "node scripts/check-test-helpers.mjs",
+    "test:scripts": "node --test scripts/check-arrange-blocks.test.mjs scripts/check-boundaries.test.mjs scripts/check-clear-part-labels.test.mjs scripts/check-commits.test.mjs scripts/check-constants.test.mjs scripts/check-criteria.test.mjs scripts/check-duplication.test.mjs scripts/check-hooks.test.mjs scripts/check-navigations.test.mjs scripts/check-pull-request.test.mjs scripts/check-response-envelope.test.mjs scripts/check-standards-oracles.test.mjs scripts/check-standards-window.test.mjs scripts/check-test-assertions.test.mjs scripts/check-test-helpers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/coverage-changed.test.mjs scripts/lib/playwright-failures.test.mjs scripts/coverage-changed.test.mjs scripts/lint-only-change.test.mjs scripts/lib/verify-records.test.mjs scripts/measure-cycle.test.mjs scripts/mwg.test.mjs scripts/lib/test-selection.test.mjs scripts/selection-miss.test.mjs",
     "check:commits": "node scripts/check-commits.mjs",
     "check:pr": "node scripts/check-pull-request.mjs",
     "security": "node scripts/security.mjs",
