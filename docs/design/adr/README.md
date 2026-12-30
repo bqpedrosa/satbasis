@@ -173,3 +173,4 @@ record.
 | [0138](0138-the-backup-export-is-named-satbasis-and-legacy-zksats-still-restores.md) | The backup export is named satbasis and legacy .zksats still restores — supersedes ADR-0020 |
 | [0139](0139-deleted-entries-render-inside-the-collapsed-advanced-disclosure.md) | Deleted entries render inside the collapsed Advanced disclosure — supersedes ADR-0128 |
 | [0140](0140-the-settings-trust-copy-citations-are-corrected-by-supersession.md) | The Settings trust-copy citations are corrected by supersession — supersedes ADR-0055, supersedes ADR-0047, supersedes ADR-0056, supersedes ADR-0138 |
+| [0141](0141-backup-headers-cap-kdf-iterations-and-pin-salt-iv-lengths.md) | Backup headers cap KDF iterations at 2,000,000 and pin salt and IV lengths — supersedes ADR-0020 |

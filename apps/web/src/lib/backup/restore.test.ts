@@ -45,6 +45,7 @@ import {
   makeSource,
   makeStatementRecord,
   makeTransferGroup,
+  replaceHeader,
   replaceHeaderText,
   tamperExportedAt,
   tamperHeaderValue,
@@ -871,6 +872,54 @@ describe("restoreBackup file validation", () => {
       expect(download).not.toHaveBeenCalled();
       expect(await state()).toEqual(before);
     }
+  });
+
+  it("reports a header above the KDF bound as corrupt", async () => {
+    await seedStores();
+    const bytes = await exportSeeded();
+    const before = await state();
+    const download = vi.fn();
+    const replaceStores = vi.fn();
+    const setPreferences = vi.fn();
+    const deriveKey = vi.spyOn(crypto.subtle, "deriveKey");
+    const invalidHeaders: [string, Uint8Array][] = [
+      [
+        "iterations above the bound",
+        replaceHeader(bytes, (header) => ({
+          ...header,
+          kdf: { id: "PBKDF2-HMAC-SHA256", iterations: 2_000_001 },
+        })),
+      ],
+      [
+        "a salt shorter than 16 bytes",
+        replaceHeader(bytes, (header) => ({
+          ...header,
+          salt: base64(new Uint8Array(15)),
+        })),
+      ],
+      [
+        "an IV shorter than 12 bytes",
+        replaceHeader(bytes, (header) => ({
+          ...header,
+          iv: base64(new Uint8Array(11)),
+        })),
+      ],
+    ];
+
+    for (const [label, file] of invalidHeaders) {
+      expect([
+        label,
+        await failureOf(
+          restoreFile(file, { download, replaceStores, setPreferences }),
+        ),
+      ]).toEqual([label, "corrupt"]);
+    }
+
+    expect(download).not.toHaveBeenCalled();
+    expect(replaceStores).not.toHaveBeenCalled();
+    expect(setPreferences).not.toHaveBeenCalled();
+    expect(deriveKey).not.toHaveBeenCalled();
+    expect(await state()).toEqual(before);
   });
 
   it("refuses a format version it does not understand in its own words", async () => {

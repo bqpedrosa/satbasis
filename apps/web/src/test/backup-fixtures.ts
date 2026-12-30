@@ -58,6 +58,21 @@ export const replaceHeaderText = (
   return out;
 };
 
+export const replaceHeader = (
+  bytes: Uint8Array,
+  replace: (header: Record<string, unknown>) => Record<string, unknown>,
+): Uint8Array => {
+  const header = JSON.parse(headerText(bytes)) as Record<string, unknown>;
+  const framed = frameHeader(JSON.stringify(replace(header)));
+  const ciphertext = bytes.slice(HEADER_LENGTH_BYTES + headerLength(bytes));
+  const out = new Uint8Array(framed.length + ciphertext.length);
+
+  out.set(framed, 0);
+  out.set(ciphertext, framed.length);
+
+  return out;
+};
+
 export const tamperExportedAt = (bytes: Uint8Array): Uint8Array =>
   replaceHeaderText(bytes, (header) =>
     header.replace(/"exportedAt":(\d+)/, (_match, value: string) => {

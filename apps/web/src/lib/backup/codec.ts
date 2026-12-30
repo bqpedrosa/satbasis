@@ -6,6 +6,7 @@ export const SUPPORTED_BACKUP_VERSIONS = [1, 2, 3, 4, 5] as const;
 export const BACKUP_KDF_ID = "PBKDF2-HMAC-SHA256";
 export const BACKUP_KDF_ITERATIONS = 600_000;
 
+const MAX_KDF_ITERATIONS = 2_000_000;
 const HEADER_LENGTH_BYTES = 4;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
@@ -28,32 +29,6 @@ const assertWebCrypto = (): void => {
   }
 };
 
-const backupHeaderSchema = z.object({
-  version: z.union([
-    z.literal(1),
-    z.literal(2),
-    z.literal(3),
-    z.literal(4),
-    z.literal(5),
-  ]),
-  kdf: z.object({
-    id: z.literal(BACKUP_KDF_ID),
-    iterations: z.number().int().positive(),
-  }),
-  salt: z.string().min(1),
-  iv: z.string().min(1),
-  exportedAt: z.number().int(),
-});
-
-const backupVersionSchema = z.object({ version: z.number().int() });
-
-type BackupHeader = z.infer<typeof backupHeaderSchema>;
-
-type EncryptBackupOptions = {
-  iterations?: number;
-  now?: number;
-};
-
 const copyBytes = (source: Uint8Array): BackupBytes => {
   const copy = new Uint8Array(source.length);
 
@@ -74,6 +49,41 @@ const decodeBase64 = (value: string): BackupBytes => {
   }
 
   return bytes;
+};
+
+const base64SchemaOfDecodedBytes = (length: number) =>
+  z.string().refine((value) => {
+    try {
+      return decodeBase64(value).length === length;
+    } catch {
+      return false;
+    }
+  });
+
+const backupHeaderSchema = z.object({
+  version: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+  ]),
+  kdf: z.object({
+    id: z.literal(BACKUP_KDF_ID),
+    iterations: z.number().int().positive().max(MAX_KDF_ITERATIONS),
+  }),
+  salt: base64SchemaOfDecodedBytes(SALT_BYTES),
+  iv: base64SchemaOfDecodedBytes(IV_BYTES),
+  exportedAt: z.number().int(),
+});
+
+const backupVersionSchema = z.object({ version: z.number().int() });
+
+type BackupHeader = z.infer<typeof backupHeaderSchema>;
+
+type EncryptBackupOptions = {
+  iterations?: number;
+  now?: number;
 };
 
 const randomBytes = (length: number): BackupBytes =>

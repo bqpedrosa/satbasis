@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   frameHeader,
@@ -22,6 +22,52 @@ import {
 } from "./codec";
 
 const PASSPHRASE = "correct horse battery staple";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const makeHeader = (
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  version: BACKUP_FORMAT_VERSION,
+  kdf: { id: BACKUP_KDF_ID, iterations: 1_000 },
+  salt: btoa(String.fromCharCode(...new Uint8Array(16).fill(3))),
+  iv: btoa(String.fromCharCode(...new Uint8Array(12).fill(5))),
+  exportedAt: 1_700_000_000_000,
+  ...overrides,
+});
+
+const headerBytes = (header: Record<string, unknown>): Uint8Array =>
+  frameHeader(JSON.stringify(header));
+
+const withField = (field: string, value: unknown) => {
+  const header = makeHeader();
+
+  if (!field.startsWith("kdf.")) {
+    return { ...header, [field]: value };
+  }
+
+  const kdf = header.kdf as Record<string, unknown>;
+
+  return {
+    ...header,
+    kdf: { ...kdf, [field.slice("kdf.".length)]: value },
+  };
+};
+
+const withoutField = (field: string) => {
+  const header = makeHeader();
+
+  if (!field.startsWith("kdf.")) {
+    delete header[field];
+    return header;
+  }
+
+  const kdf = header.kdf as Record<string, unknown>;
+  delete kdf[field.slice("kdf.".length)];
+  return { ...header, kdf };
+};
 
 const containsBytes = (haystack: Uint8Array, needle: string): boolean => {
   const pattern = new TextEncoder().encode(needle);
@@ -110,6 +156,41 @@ describe("encryptBackup header", () => {
     expect(first).not.toEqual(second);
   });
 
+  it("rejects an iteration count above the bound", async () => {
+    const bytes = frameHeader(
+      JSON.stringify({
+        ...makeHeader(),
+        kdf: { id: BACKUP_KDF_ID, iterations: 2_000_001 },
+      }),
+    );
+    const deriveKey = vi
+      .spyOn(crypto.subtle, "deriveKey")
+      .mockRejectedValue(new Error("deriveKey must not run"));
+
+    expect(() => readBackupHeader(bytes)).toThrow(
+      "backup header is not a supported version",
+    );
+    await expect(decryptBackup(bytes, PASSPHRASE)).rejects.toThrow(
+      "backup header is not a supported version",
+    );
+    expect(deriveKey).not.toHaveBeenCalled();
+  });
+
+  it("accepts the default iteration count", () => {
+    expect(BACKUP_KDF_ITERATIONS).toBe(600_000);
+
+    for (const iterations of [BACKUP_KDF_ITERATIONS, 2_000_000]) {
+      const bytes = frameHeader(
+        JSON.stringify({
+          ...makeHeader(),
+          kdf: { id: BACKUP_KDF_ID, iterations },
+        }),
+      );
+
+      expect(readBackupHeader(bytes).kdf.iterations).toBe(iterations);
+    }
+  });
+
   it("rejects a header whose export timestamp was tampered with", async () => {
     const bytes = await encryptBackup(makeBackupPayload(), PASSPHRASE, {
       iterations: 1_000,
@@ -157,6 +238,132 @@ describe("readBackupVersion", () => {
     expect(() => readBackupVersion(frameHeader("not json"))).toThrow();
     expect(() => readBackupVersion(frameHeader("{}"))).toThrow();
     expect(() => readBackupVersion(frameHeader('{"version":"1"}'))).toThrow();
+  });
+});
+
+describe("readBackupHeader", () => {
+  it("accepts every supported format version", () => {
+    for (const version of [1, 2, 3, 4, 5]) {
+      expect(
+        readBackupHeader(headerBytes(makeHeader({ version }))).version,
+      ).toBe(version);
+    }
+  });
+
+  it("rejects a version outside the supported range while the version reader reports it", () => {
+    for (const version of [0, 6]) {
+      const bytes = headerBytes(makeHeader({ version }));
+
+      expect(() => readBackupHeader(bytes)).toThrow();
+      expect(readBackupVersion(bytes)).toBe(version);
+    }
+  });
+
+  it("rejects a salt of the wrong length", () => {
+    for (const length of [15, 17]) {
+      const salt = btoa(String.fromCharCode(...new Uint8Array(length)));
+
+      expect(() =>
+        readBackupHeader(headerBytes(makeHeader({ salt }))),
+      ).toThrow();
+    }
+
+    for (const salt of ["", "not base64!"]) {
+      expect(() =>
+        readBackupHeader(headerBytes(makeHeader({ salt }))),
+      ).toThrow();
+    }
+
+    const valid = makeHeader();
+
+    expect(readBackupHeader(headerBytes(valid)).salt).toBe(valid.salt);
+  });
+
+  it("rejects an IV of the wrong length", () => {
+    for (const length of [11, 13]) {
+      const iv = btoa(String.fromCharCode(...new Uint8Array(length)));
+
+      expect(() => readBackupHeader(headerBytes(makeHeader({ iv })))).toThrow();
+    }
+
+    for (const iv of ["", "not base64!"]) {
+      expect(() => readBackupHeader(headerBytes(makeHeader({ iv })))).toThrow();
+    }
+
+    const valid = makeHeader();
+
+    expect(readBackupHeader(headerBytes(valid)).iv).toBe(valid.iv);
+  });
+
+  it("rejects a header missing any required field", () => {
+    const fields = [
+      "version",
+      "kdf",
+      "kdf.id",
+      "kdf.iterations",
+      "salt",
+      "iv",
+      "exportedAt",
+    ];
+
+    for (const field of fields) {
+      expect(() =>
+        readBackupHeader(headerBytes(withoutField(field))),
+      ).toThrow();
+    }
+  });
+
+  it("rejects a header with a null or wrong-typed field", () => {
+    const fields = [
+      "version",
+      "kdf",
+      "kdf.id",
+      "kdf.iterations",
+      "salt",
+      "iv",
+      "exportedAt",
+    ];
+    const wrongTypes: [string, unknown][] = [
+      ["version", "5"],
+      ["kdf", "kdf"],
+      ["kdf.id", 1],
+      ["kdf.iterations", "1000"],
+      ["salt", 16],
+      ["iv", 12],
+      ["exportedAt", "1700000000000"],
+    ];
+
+    for (const [field, wrong] of wrongTypes) {
+      expect(() =>
+        readBackupHeader(headerBytes(withField(field, wrong))),
+      ).toThrow();
+    }
+
+    for (const field of fields) {
+      expect(() =>
+        readBackupHeader(headerBytes(withField(field, null))),
+      ).toThrow();
+    }
+  });
+
+  it("rejects a non-integer or non-positive iteration count and export timestamp", () => {
+    for (const iterations of [1_000.5, 0, -1]) {
+      expect(() =>
+        readBackupHeader(headerBytes(withField("kdf.iterations", iterations))),
+      ).toThrow();
+    }
+
+    expect(() =>
+      readBackupHeader(
+        headerBytes(withField("exportedAt", 1_700_000_000_000.5)),
+      ),
+    ).toThrow();
+  });
+
+  it("rejects any KDF identifier other than PBKDF2-HMAC-SHA256", () => {
+    expect(() =>
+      readBackupHeader(headerBytes(withField("kdf.id", "PBKDF2-HMAC-SHA512"))),
+    ).toThrow();
   });
 });
 
