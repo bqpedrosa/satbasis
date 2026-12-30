@@ -4,9 +4,11 @@ import {
   COINBASE_CSV_EXPORT,
   DEMO_BIP44_XPUB_DESCRIPTOR,
   DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
   DEMO_CHAIN_FIRST_ADDRESS,
   DEMO_CHAIN_LEGACY_FIRST_ADDRESS,
   DEMO_CHAIN_NESTED_FIRST_ADDRESS,
+  DEMO_CHAIN_TAPROOT_FIRST_ADDRESS,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
   STRIKE_CSV_INFLOWS,
   STRIKE_CSV_STATEMENT,
@@ -31,6 +33,10 @@ import {
   findSourceId,
   readStoredKey,
 } from "./strike-key-helpers";
+import {
+  addWalletAccountAndScan,
+  openWalletDescriptorIntake,
+} from "./wallet-account-helpers";
 import { closeWalletPanel, openWalletPanel } from "./wallet-panel-helpers";
 
 const ZPUB =
@@ -55,11 +61,6 @@ const chooseIntake = async (page: Page, name: string) => {
 const chooseNewAccount = async (page: Page) => {
   await page.getByTestId("strike-account-select").click();
   await page.getByRole("option", { name: "New account" }).click();
-};
-
-const chooseAccountType = async (page: Page, name: string) => {
-  await page.getByTestId("wallet-account-type").click();
-  await page.getByRole("option", { name }).click();
 };
 
 const addStatement = async (page: Page, name: string, text: string) => {
@@ -264,9 +265,7 @@ test.describe("sources screen", () => {
   test("derives a zpub, scans it and reports each chain's boundary", async ({
     page,
   }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
@@ -320,9 +319,7 @@ test.describe("sources screen", () => {
   test("syncs a stored wallet and proves the boundary gap", async ({
     page,
   }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
@@ -603,9 +600,7 @@ test.describe("sources screen", () => {
     await closeWalletPanel(page);
   });
   test("keeps a long account key inside the dialog", async ({ page }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
 
     const overflow = await page
@@ -646,9 +641,7 @@ test.describe("sources screen", () => {
   test("asks before reading an xpub as a native segwit account", async ({
     page,
   }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(XPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
@@ -672,36 +665,12 @@ test.describe("sources screen", () => {
   });
 
   test("adds a legacy account from an xpub and scans it", async ({ page }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
-    await chooseAccountType(page, "Legacy (BIP44)");
-    await page.getByTestId("source-label-input").fill("Old wallet");
-    await page
-      .getByTestId("wallet-descriptor-input")
-      .fill(DEMO_BIP44_XPUB_DESCRIPTOR);
-    await page.getByTestId("wallet-descriptor-submit").click();
-
-    await expect(page.getByTestId("wallet-prefix-notice")).toContainText(
-      "Legacy (BIP44)",
-    );
-    await page.getByTestId("wallet-prefix-confirm").click();
-    await page.getByTestId("wallet-descriptor-submit").click();
-
-    await expect(page.getByTestId("wallet-results")).toBeVisible({
-      timeout: 15_000,
+    const legacySourceId = await addWalletAccountAndScan(page, {
+      label: "Old wallet",
+      accountType: "Legacy (BIP44)",
+      descriptor: DEMO_BIP44_XPUB_DESCRIPTOR,
+      confirmation: "Legacy (BIP44)",
     });
-    await expect(page.getByTestId("wallet-scan-done")).toContainText(
-      "1 UTXO found",
-    );
-    await page.getByTestId("wallet-scan-done-button").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
-
-    const legacySourceId = await findSourceId(page, "Old wallet");
-
-    if (legacySourceId === null) {
-      throw new Error("the legacy source was not persisted");
-    }
 
     await page
       .getByRole("button", { name: "Open details for Old wallet" })
@@ -780,30 +749,11 @@ test.describe("sources screen", () => {
   test("adds a nested segwit account from a ypub and scans it", async ({
     page,
   }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
-    await chooseAccountType(page, "Nested segwit (BIP49)");
-    await page.getByTestId("source-label-input").fill("Nested wallet");
-    await page
-      .getByTestId("wallet-descriptor-input")
-      .fill(DEMO_BIP49_YPUB_DESCRIPTOR);
-    await page.getByTestId("wallet-descriptor-submit").click();
-
-    await expect(page.getByTestId("wallet-results")).toBeVisible({
-      timeout: 15_000,
+    const nestedSourceId = await addWalletAccountAndScan(page, {
+      label: "Nested wallet",
+      accountType: "Nested segwit (BIP49)",
+      descriptor: DEMO_BIP49_YPUB_DESCRIPTOR,
     });
-    await expect(page.getByTestId("wallet-scan-done")).toContainText(
-      "1 UTXO found",
-    );
-    await page.getByTestId("wallet-scan-done-button").click();
-    await expect(page.getByTestId("add-source-dialog")).toBeHidden();
-
-    const nestedSourceId = await findSourceId(page, "Nested wallet");
-
-    if (nestedSourceId === null) {
-      throw new Error("the nested source was not persisted");
-    }
 
     const nestedRows = (
       await readStoreRows<{
@@ -842,12 +792,73 @@ test.describe("sources screen", () => {
     ).toBeVisible();
   });
 
+  test("adds a taproot account from an xpub and scans it", async ({ page }) => {
+    const taprootSourceId = await addWalletAccountAndScan(page, {
+      label: "Taproot wallet",
+      accountType: "Taproot (BIP86)",
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      confirmation: "Taproot (BIP86)",
+    });
+
+    const taprootRows = (
+      await readStoreRows<{
+        walletId: string;
+        chain: number;
+        index: number;
+        address: string;
+      }>(page, "addresses")
+    ).filter((row) => row.walletId === taprootSourceId);
+
+    expect(
+      taprootRows.find((row) => row.chain === 0 && row.index === 0)?.address,
+    ).toBe(DEMO_CHAIN_TAPROOT_FIRST_ADDRESS);
+    expect(
+      taprootRows
+        .filter((row) => row.chain === 0)
+        .every((row) => row.address.startsWith("bc1p")),
+    ).toBe(true);
+
+    const storedTaproot = (
+      await readStoreRows<{
+        id: string;
+        descriptor?: string;
+        scriptType?: string;
+      }>(page, "sources")
+    ).find((row) => row.id === taprootSourceId);
+
+    expect(storedTaproot).toMatchObject({
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      scriptType: "p2tr",
+    });
+
+    await reloadSettled(page);
+
+    const reloadedRow = page
+      .getByTestId("source-row")
+      .filter({ hasText: "Taproot wallet" });
+
+    await expect(reloadedRow).toBeVisible();
+    await reloadedRow.getByTestId("wallet-scan-now").click();
+    await expect(reloadedRow.getByTestId("wallet-scan-now")).toBeEnabled({
+      timeout: 15_000,
+    });
+
+    await reloadedRow
+      .getByRole("button", { name: "Open details for Taproot wallet" })
+      .click();
+    await expect(page.getByTestId("source-wallet-panel")).toBeVisible();
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "1 output",
+    );
+    await expect(page.getByTestId("wallet-chain-external-found")).toContainText(
+      "30,000 sats",
+    );
+  });
+
   test("refuses a nested segwit key as a native segwit account", async ({
     page,
   }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(YPUB);
     await page.getByTestId("wallet-descriptor-submit").click();
@@ -859,9 +870,7 @@ test.describe("sources screen", () => {
   });
 
   test("refuses a key that fails its checksum", async ({ page }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("Ledger");
     await page.getByTestId("wallet-descriptor-input").fill(CORRUPTED);
     await page.getByTestId("wallet-descriptor-submit").click();
@@ -873,9 +882,7 @@ test.describe("sources screen", () => {
   });
 
   test("refuses a label another source already uses", async ({ page }) => {
-    await gotoSettled(page, "/sources");
-    await openAddFlow(page);
-    await chooseIntake(page, "Wallet descriptor");
+    await openWalletDescriptorIntake(page);
     await page.getByTestId("source-label-input").fill("  strike ");
     await page.getByTestId("wallet-descriptor-input").fill(ZPUB);
     await page.getByTestId("wallet-descriptor-submit").click();

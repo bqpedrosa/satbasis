@@ -2,6 +2,7 @@ import type { ScanFailureCode, Source, WalletScan } from "@satbasis/core";
 import {
   DEMO_BIP44_XPUB_DESCRIPTOR,
   DEMO_BIP49_YPUB_DESCRIPTOR,
+  DEMO_BIP86_XPUB_DESCRIPTOR,
   DEMO_CORRUPTED_DESCRIPTOR,
   DEMO_NON_ACCOUNT_DESCRIPTOR,
   DEMO_SECOND_ACCOUNT_DESCRIPTOR,
@@ -399,21 +400,52 @@ describe("WalletDescriptorForm", () => {
     });
   });
 
-  it("refuses taproot and does not claim legacy or nested cannot be tracked", async () => {
+  it("asks for confirmation naming taproot before reading an xpub", async () => {
     renderForm();
 
     await chooseAccountType("Taproot (BIP86)");
-    fill("Taproot wallet", DEMO_WALLET_DESCRIPTOR);
+    fill("Taproot wallet", DEMO_BIP86_XPUB_DESCRIPTOR);
     submit();
 
-    const error = await screen.findByTestId("wallet-descriptor-error");
+    const notice = await screen.findByTestId("wallet-prefix-notice");
 
-    expect(error).toHaveTextContent("Taproot (BIP86)");
-    expect(error).not.toHaveTextContent("native segwit addresses only");
-    expect(error).toHaveTextContent(
-      "satbasis derives native segwit, nested segwit and legacy addresses",
+    expect(notice).toHaveTextContent(
+      "Confirm the xpub is a Taproot (BIP86) account",
     );
+    expect(notice).toHaveTextContent(
+      "I checked, and this is a Taproot (BIP86) account",
+    );
+    expect(notice).not.toHaveTextContent(
+      "native segwit, nested segwit or legacy",
+    );
+    expect(screen.getByTestId("wallet-prefix-confirm")).toBeInTheDocument();
     expect(screen.queryByTestId("wallet-scan")).not.toBeInTheDocument();
+  });
+
+  it("derives a taproot account once confirmed", async () => {
+    renderForm();
+
+    await chooseAccountType("Taproot (BIP86)");
+    fill("Taproot wallet", DEMO_BIP86_XPUB_DESCRIPTOR);
+    submit();
+
+    fireEvent.click(await screen.findByTestId("wallet-prefix-confirm"));
+    submit();
+
+    await waitForResults();
+
+    const stored = (await listSources()).find(
+      (source) => source.label === "Taproot wallet",
+    );
+    const record = await readWalletDescriptor(stored?.id ?? "");
+
+    expect(record).toMatchObject({
+      descriptor: DEMO_BIP86_XPUB_DESCRIPTOR,
+      scriptType: "p2tr",
+    });
+    expect(screen.getByTestId("wallet-scan-done")).toHaveTextContent(
+      "4 UTXOs found",
+    );
   });
 
   it("derives from an xpub once the account type is confirmed", async () => {

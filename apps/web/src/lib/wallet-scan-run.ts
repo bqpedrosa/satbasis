@@ -111,6 +111,7 @@ const ACCOUNT_TYPE_BY_SCRIPT_TYPE: Record<ScriptType, AccountType> = {
   p2wpkh: "nativeSegwit",
   "p2sh-p2wpkh": "nestedSegwit",
   p2pkh: "legacy",
+  p2tr: "taproot",
 };
 
 const CHAIN_KEYS: Record<WalletChain, (typeof CHAINS)[number]> = {

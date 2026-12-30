@@ -257,7 +257,7 @@ describe("backupPayloadSchema", () => {
     expect(parsed.success).toBe(false);
   });
 
-  it("carries a wallet source's script type and defaults an old file's absence", () => {
+  it("carries a taproot wallet's script type and refuses an unknown one", () => {
     const base = {
       events: [],
       deposits: [],
@@ -280,17 +280,22 @@ describe("backupPayloadSchema", () => {
       ...base,
       sources: [source({ scriptType: "p2pkh" })],
     });
+    const taproot = backupPayloadSchema.parse({
+      ...base,
+      sources: [source({ scriptType: "p2tr" })],
+    });
     const old = backupPayloadSchema.parse({
       ...base,
       sources: [source()],
     });
 
     expect(legacy.sources[0]).toMatchObject({ scriptType: "p2pkh" });
+    expect(taproot.sources[0]).toMatchObject({ scriptType: "p2tr" });
     expect(old.sources[0]).not.toHaveProperty("scriptType");
     expect(
       backupPayloadSchema.safeParse({
         ...base,
-        sources: [source({ scriptType: "p2tr" })],
+        sources: [source({ scriptType: "p2sh" })],
       }).success,
     ).toBe(false);
   });

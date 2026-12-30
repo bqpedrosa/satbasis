@@ -209,7 +209,7 @@ export const walletScanSchema = z.object({
 
 export type WalletScan = z.infer<typeof walletScanSchema>;
 
-export const SCRIPT_TYPES = ["p2wpkh", "p2sh-p2wpkh", "p2pkh"] as const;
+export const SCRIPT_TYPES = ["p2wpkh", "p2sh-p2wpkh", "p2pkh", "p2tr"] as const;
 
 export type ScriptType = (typeof SCRIPT_TYPES)[number];
 
@@ -275,13 +275,9 @@ export const ACCOUNT_TYPES = [
 
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-export const SUPPORTED_ACCOUNT_TYPES = [
-  "nativeSegwit",
-  "nestedSegwit",
-  "legacy",
-] as const;
+export const SUPPORTED_ACCOUNT_TYPES = ACCOUNT_TYPES;
 
-export type SupportedAccountType = (typeof SUPPORTED_ACCOUNT_TYPES)[number];
+export type SupportedAccountType = AccountType;
 
 export const ACCOUNT_TYPE_SCRIPT_TYPES: Record<
   SupportedAccountType,
@@ -290,6 +286,17 @@ export const ACCOUNT_TYPE_SCRIPT_TYPES: Record<
   nativeSegwit: "p2wpkh",
   nestedSegwit: "p2sh-p2wpkh",
   legacy: "p2pkh",
+  taproot: "p2tr",
+};
+
+export const ACCOUNT_TYPE_ALLOWED_PREFIXES: Record<
+  SupportedAccountType,
+  readonly DescriptorPrefix[]
+> = {
+  nativeSegwit: ["zpub", "xpub"],
+  nestedSegwit: ["ypub", "xpub"],
+  legacy: ["xpub"],
+  taproot: ["xpub"],
 };
 
 export type DescriptorValidationReason =
@@ -297,7 +304,6 @@ export type DescriptorValidationReason =
   | "checksumMismatch"
   | "wrongNetwork"
   | "notAccountLevel"
-  | "unsupportedAccountType"
   | "prefixMismatch"
   | "unconfirmedPrefix";
 

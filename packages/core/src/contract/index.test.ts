@@ -237,12 +237,12 @@ describe("wallet script types", () => {
   });
 
   it("admits exactly the supported script types", () => {
-    expect(SCRIPT_TYPES).toEqual(["p2wpkh", "p2sh-p2wpkh", "p2pkh"]);
+    expect(SCRIPT_TYPES).toEqual(["p2wpkh", "p2sh-p2wpkh", "p2pkh", "p2tr"]);
 
     for (const scriptType of SCRIPT_TYPES) {
       expect(walletSchema.safeParse(walletRow(scriptType)).success).toBe(true);
     }
 
-    expect(walletSchema.safeParse(walletRow("p2tr")).success).toBe(false);
+    expect(walletSchema.safeParse(walletRow("p2sh")).success).toBe(false);
   });
 });

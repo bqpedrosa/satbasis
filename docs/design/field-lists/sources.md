@@ -246,15 +246,14 @@ the files that landed and names the rest in `Sources.coinbaseCsv.partial`.
 | Element | Value | Source |
 | --- | --- | --- |
 | Field description | `Sources.wallet.description` | static copy |
-| Account type selector | `ACCOUNT_TYPES` — native segwit, nested segwit, legacy, taproot; the first three are derived (`p2wpkh`, `p2sh-p2wpkh`, `p2pkh`), taproot is refused as `unsupportedAccountType` | user input (the declaration) |
-| Stored script type | the `scriptType` derived from the declaration (`p2wpkh`, `p2sh-p2wpkh` or `p2pkh`) is saved on the wallet source and read back by every scan, sync and extension; a stored row written before the field defaults to `p2wpkh`. The backup carries it at format version 6 (ADR-0143) | user input through the account type selector |
+| Account type selector | `ACCOUNT_TYPES` — native segwit, nested segwit, legacy, taproot; all four derive (`p2wpkh`, `p2sh-p2wpkh`, `p2pkh`, `p2tr`), with taproot derived from a confirmed `xpub` (BIP86) | user input (the declaration) |
+| Stored script type | the `scriptType` derived from the declaration (`p2wpkh`, `p2sh-p2wpkh`, `p2pkh` or `p2tr`) is saved on the wallet source and read back by every scan, sync and extension; a stored row written before the field defaults to `p2wpkh`. The backup carries it at format version 7 (ADR-0143, ADR-0144) | user input through the account type selector |
 | Descriptor field | written once beside the script type; read back through `listWalletDescriptors` by the encrypted backup export (ADR-0020, ADR-0143), the intake guard, which refuses a second source over a stored account (ADR-0049), ADR-0036's election, which groups the sources that share one descriptor, and the receipts pass, run by both the wallet scan and a statement import, which supplies them to that election; and through `readWalletDescriptor` by the wallet scan, which derives the address chains on the device from the descriptor and stored script type (ADR-0026); never rendered, logged or cached | user input |
 | Security statement | `Sources.wallet.security` | static copy |
 | Malformed error | `Sources.wallet.malformed` | derived from core validation |
 | Checksum error | `Sources.wallet.checksumMismatch` | derived |
 | Account-level error | `Sources.wallet.notAccountLevel` | derived |
 | Testnet error | `Sources.wallet.wrongNetwork` | derived |
-| Unsupported account type | `Sources.wallet.unsupportedAccountType` with the declared type; names the supported types and refuses only taproot today | derived |
 | Duplicate descriptor refusal | `Sources.duplicateDescriptor` with the existing account's label, rendered at the descriptor field | derived (creation-time check) |
 | Prefix mismatch | `Sources.wallet.prefixMismatch` with `DescriptorValidation.detectedPrefix` and the declared type | derived |
 | xpub confirmation notice | `Sources.wallet.unconfirmedTitle`, `.unconfirmedBody`, with the declared account type label | static copy, shown when the failure is `unconfirmedPrefix` |
@@ -503,8 +502,8 @@ New in `packages/core/src/contract/index.ts`, with the confidence each deserves.
 | Addition | Why | Confidence |
 | --- | --- | --- |
 | `CsvImportReport`, `CsvImportUnrecognisedRow`, `CsvImportRowReason`, `CsvImportRowClass` | The report is the only way a user learns a file imported partially. Unrecognised rows are deliberately **not** `LedgerEvent`s: a row that could not be read has no place in the event taxonomy, and a row holding no bitcoin is one of them, reported as skipped (ADR-0045). | Counts are solid (#30 requires them). The `CsvImportRowReason` set is a **guess** — #30 owns the parser and should confirm or replace it. |
-| `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPES`, `SupportedAccountType`, `ACCOUNT_TYPE_SCRIPT_TYPES`, `SCRIPT_TYPES`, `ScriptType` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a nested segwit, legacy or taproot one. | The four types are BIP44/49/84/86 fact. Native segwit (`p2wpkh`), nested segwit (`p2sh-p2wpkh`) and legacy (`p2pkh`) derive; taproot stays refused as `unsupportedAccountType`. |
-| `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, unsupportedAccountType, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
+| `ACCOUNT_TYPES`, `AccountType`, `SUPPORTED_ACCOUNT_TYPES`, `SupportedAccountType`, `ACCOUNT_TYPE_SCRIPT_TYPES`, `SCRIPT_TYPES`, `ScriptType` | The account type is a **user declaration**, not something the key carries. It decides which script type is derived, and it is the only way to tell a native segwit account from a nested segwit, legacy or taproot one. | The four types are BIP44/49/84/86 fact. Native segwit (`p2wpkh`), nested segwit (`p2sh-p2wpkh`), legacy (`p2pkh`) and taproot (`p2tr`) all derive. |
+| `DescriptorIntake`, `DescriptorValidationReason` (malformed, checksumMismatch, wrongNetwork, notAccountLevel, prefixMismatch, unconfirmedPrefix) | A boolean cannot produce the readable error #40 requires, and each refusal needs different words. `unconfirmedPrefix` is the case where the key is probably fine and the *label* is what is wrong. `checksumMismatch` and `notAccountLevel` are the two ways the key itself is unusable before the label is even read. | **Design decision, see below.** |
 | `DescriptorValidation` valid branch (`prefix`, `accountType`, `scriptType`) | Carries the declaration as `accountType: SupportedAccountType` and the matching `scriptType: ScriptType` into the stored wallet source and backup. Not rendered by any element today. | Design decision. |
 | `ChainScan.usedAddresses`, `ChainScan.boundaryState`, `ChainScan.gapLimit` | Without them the screen cannot report progress or say which of the four boundaries ended each chain's walk. | **Settled by #179 and #184.** `CHAIN_BOUNDARY_STATES` replaces the `gapLimitReached`/`scanComplete` booleans and gains `inconclusive` (ADR-0078); `boundaryState` is `null` while the scan runs and after a failure. |
 | `WalletScan`, `WalletScanStatus`, `Wallet.scan` (replacing `Wallet.chains`) | Progress, per-chain results and the UTXO count belong to one observable object, so the add flow can render progress from the same shape the entity stores. | **Settled by #179 and #184**, as above. |
@@ -526,7 +525,7 @@ type is not recoverable from the string**: a BIP32 account key sits at depth 3
 and records the account index, not the purpose level, so `m/44'/0'/0'`,
 `m/49'/0'/0'`, `m/84'/0'/0'` and `m/86'/0'/0'` all serialise to identically
 shaped keys. Ledger Live's `xpub` can therefore be a native segwit account (fine),
-a legacy account, or a taproot account (both of which would derive the wrong
+a legacy or taproot account (each of which would derive the wrong
 addresses).
 
 So the rule became: **the user declares the account type, and the declaration
@@ -535,11 +534,10 @@ carries the meaning.**
 | Pasted prefix | Declared account | Outcome |
 | --- | --- | --- |
 | `zpub` | native segwit | accepted, derives `p2wpkh` |
-| `zpub` | nested segwit or legacy | `prefixMismatch` |
+| `zpub` | nested segwit, legacy or taproot | `prefixMismatch` |
 | `ypub` | nested segwit | accepted, derives `p2sh-p2wpkh` |
-| `ypub` | native segwit or legacy | `prefixMismatch` |
-| `xpub` | native segwit, nested segwit or legacy | accepted only after explicit confirmation naming the declared type, derives its script type |
-| any prefix | taproot | `unsupportedAccountType` |
+| `ypub` | native segwit, legacy or taproot | `prefixMismatch` |
+| `xpub` | native segwit, nested segwit, legacy or taproot | accepted only after explicit confirmation naming the declared type, derives its script type (BIP86 `p2tr` for taproot) |
 | any testnet prefix | any | `wrongNetwork` |
 | valid key whose depth is not 3 | any | `notAccountLevel` |
 | corrupted base58check | any | `checksumMismatch` |
@@ -559,9 +557,9 @@ Three follow-ups this creates:
 - **The residual risk is a wrong declaration**, which is now covered by the
   empty-account warning: a completed scan that proves a 20-address gap on both
   chains and finds no used address on either is surfaced, so a legacy account
-  confirmed as native segwit (or any other mismatch among the supported types)
-  produces a visible warning rather than a silently empty portfolio. Taproot is
-  refused before confirmation, so it cannot reach a scan.
+  confirmed as native segwit (or any other mismatch among the supported types,
+  taproot included) produces a visible warning rather than a silently empty
+  portfolio.
 
 ## Unknowns
 
@@ -599,14 +597,14 @@ Three follow-ups this creates:
   exists, but it puts the risk on the user. Reading the account's own metadata
   (BIP380 descriptors, or the wallet's export format, which do carry the script
   type) would remove the guess. Flagged for #33.
-- **Resolved — nested segwit and legacy derive; taproot is refused.** Nested
-  segwit (`ypub`/`xpub`, BIP49) derives `p2sh-p2wpkh` and legacy (`xpub`,
-  BIP44) derives `p2pkh`; taproot remains listed so the screen refuses it as
-  `unsupportedAccountType` before any confirmation.
+- **Resolved — all four account types derive.** Nested segwit (`ypub`/`xpub`,
+  BIP49) derives `p2sh-p2wpkh`, legacy (`xpub`, BIP44) derives `p2pkh`, and
+  taproot (confirmed `xpub`, BIP86) derives `p2tr`; no declared account type is
+  refused as unsupported.
 - **Resolved — the declared script type is stored.** The wallet source stores
   `scriptType` beside its descriptor (absent reads as `p2wpkh`), and the backup
-  carries it at format version 6 so a restored legacy or nested segwit wallet
-  derives the same addresses (ADR-0143).
+  carries it at format version 7 so a restored legacy, nested segwit or taproot
+  wallet derives the same addresses (ADR-0143, ADR-0144).
 - **One entry per account.** A wallet that exports several account keys produces
   several `Source`s, each added separately. Whether the flow should ask for the
   account once and fan out is unspecified.
@@ -622,7 +620,7 @@ Three follow-ups this creates:
   shows them. The activity screen does not either.
 - `Wallet.scriptType` — not rendered, but retained by domain consumers: the
   wallet scan reads it back to select the account type, and the backup carries
-  it (ADR-0143).
+  it (ADR-0143, ADR-0144).
 - `Wallet.descriptor` — never rendered; read back through `listWalletDescriptors`
   by the encrypted backup export (ADR-0020), the intake guard, which refuses a
   second source over a stored account (ADR-0049), ADR-0036's election, which
