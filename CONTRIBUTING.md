@@ -50,7 +50,7 @@ The same check requires acceptance criteria whenever the change touches `apps/*/
 Oracle: review; the AI review gate.
 
 - Use `git commit --fixup` during review iterations, and squash fixups before merging.
-- A pull request merges once discussions are resolved and CI passes; a delivery has landed by the moment the guard reads it, so a red guard is not a change that never landed — it is the landing run's repair, and the ticket stays open until the guard concludes green.
+- A pull request merges once discussions are resolved and CI passes; a delivery has landed by the moment the master-push run reads it, so a red master-push run is not a change that never landed — it is the landing run's repair, and the ticket stays open until that run concludes green.
 - Every pull request is reviewed, whoever opened it, and the review is of the diff the pull request delivers: a change to the branch after a review makes that review stale, and a stale review is a review again before the pull request leaves draft.
 - A change is ready to land when no finding against it names a rule this file states, every acceptance criterion it or its ticket states is met, and every finding a review raised against it is disposed of. A finding is disposed of when it is repaired in the change, filed as an issue carrying acceptance criteria and a readiness marker ([docs/agents/triage-labels.md](docs/agents/triage-labels.md)), or named as a non-goal in the description the change publishes. A finding with none of the three is not ready ([docs/agents/adr/0013](docs/agents/adr/0013-a-finding-is-disposed-of-in-one-of-three-records.md)).
 
